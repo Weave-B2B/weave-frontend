@@ -69,3 +69,34 @@
 `.env.example`을 `.env.local`로 복사하면 개발 화면의 기본 연결 설정과 최초 조회 프로젝트 ID가 적용된다. 현재 작업 환경에는 이미 설정했다. 기존 탭에서 입력한 sessionStorage 설정이 있으면 환경변수보다 우선하므로 연결 설정에서 위 ID로 변경한다.
 
 프로젝트는 API가 아닌 **로컬 테스트 SQL로 생성**했다. 따라서 데이터가 존재한다는 사실과 프로젝트 API 성공은 별개다. 현재는 위 실제 ID로 조회해도 500이 반환되므로 백엔드 로그에서 원인을 확인해야 한다.
+
+## 500 오류 원인 진단 (2026-11-03 추가 확인)
+
+기존 8080은 유지하고, 최신 Gradle 의존성으로 진단용 8081 서버를 실행해 비교했다. 진단 서버는 `spring.jpa.hibernate.ddl-auto=none`으로 실행하여 스키마를 자동 변경하지 않았다.
+
+### 1. 기존 서버의 실행 의존성이 오래됨
+
+기존 8080 프로세스의 classpath에는 현재 build.gradle이 요구하는 OAuth/JWT 의존성이 누락되어 있었다. 동일 classpath로 별도 실행하면 `NoClassDefFoundError: org/springframework/security/oauth2/jwt/JwtException`으로 시작에 실패했다. 최신 `./gradlew bootRun`으로 실행한 진단 서버는 정상 시작했다.
+
+동일 테스트 PM으로 프로젝트 생성 요청을 비교하면 기존 8080은 HTTP 500, 최신 8081은 **HTTP 201**을 반환했다. 최신 서버에서 API로 생성한 진단 프로젝트 ID는 `c60e2c6e-925d-4510-8ce6-b850b4091e6c`다. 앞의 SQL seed 프로젝트와 별개다.
+
+조치: 기존 백엔드를 중지하고 현재 Gradle 설정으로 다시 빌드·실행한다. IDE 실행이라면 Gradle 프로젝트 의존성도 다시 불러온다.
+
+### 2. DB 마이그레이션 미적용으로 조회 실패
+
+최신 8081의 프로젝트 상세·문서 목록·현재 기준선 조회 로그에서 다음 예외를 확인했다.
+
+```text
+SQLState: 42703
+ERROR: column b1_0.change_agreement_id does not exist
+```
+
+`project/entity/Baseline.java`는 `baseline.change_agreement_id`를 매핑하지만 현재 DB의 baseline 테이블에는 해당 컬럼이 없다. 저장소의 `src/main/resources/db/manual/V20261103__e_agreement_tables.sql`에 컬럼 및 인덱스 추가 구문이 있다. 프로젝트 상세도 현재 기준선을 조회하므로 같은 오류가 전파된다.
+
+조치: 백엔드 팀이 DB 상태와 선행 조건을 확인한 후 위 마이그레이션을 적용한다. 이번 진단에서는 E 마이그레이션이나 해당 컬럼을 임의로 추가하지 않았다.
+
+### 3. 변경 요청 인증 연결 문제는 별도
+
+최신 서버에서 변경 요청 목록은 HTTP 401 / `GLOBAL_UNAUTHORIZED`를 반환했다. 개발 인증 헤더를 전달해도 B 컨트롤러가 요구하는 `authenticatedCompanyMemberId` request attribute는 채워지지 않는다. 공통 인증 컨텍스트 연결 작업이 필요하다.
+
+진단용 8081 서버는 확인 후 종료하며, 기존 8080 실행 프로세스와 백엔드 소스는 변경하지 않았다. 파일 업로드·기준선 생성·AI 분석까지 성공한 것은 아니다.
