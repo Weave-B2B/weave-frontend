@@ -1,0 +1,71 @@
+# 로그인 이후 백엔드 연동
+
+## 실행과 테스트
+
+- 프런트: `npm run dev` → http://localhost:5173
+- 백엔드: 기존 weave-backend의 local 프로필 → http://127.0.0.1:8080
+- 백엔드 주소 변경: `.env.local`에 `WEAVE_BACKEND_URL=...` 설정 후 Vite 재시작
+- 요청 규격 및 실패 처리 테스트: `npm test` (응답 모의 테스트)
+- 빌드: `npm run build`
+- 기존 디자인 샘플: http://localhost:5173/?demo=1
+
+기본 화면은 로그인 이후의 실제 API 모드다. 샘플 데이터로 자동 대체하지 않는다. Google 로그인 구현은 이번 범위에서 제외했다.
+
+## local 인증 설정
+
+홈 상단 `연결 설정`에서 **이미 DB에 등록된** 회사 UUID, 회사 구성원 UUID, 실제 역할(ADMIN/PM/MEMBER)을 입력한다. 이 설정은 현재 탭의 sessionStorage에 보관하며, local 프로필의 `DevHeaderCurrentMemberProvider`에 맞춰 `X-Dev-Company-Id`, `X-Dev-Member-Id`, `X-Dev-Member-Role`을 보낸다. 입력값만으로 회사·구성원을 생성하거나 접근 권한을 보장하지 않는다. 프로젝트 멤버십 등은 백엔드가 확인한다.
+
+운영 빌드에서는 개발 헤더와 개발 설정 폼이 비활성화된다. Google 인증 연결 시 `src/api/client.ts`의 `setApiSession(accessToken, companyId)`를 호출하고 인증된 워크스페이스에 연결해야 한다. 현재 운영용 Google 로그인·refresh 자동화는 구현하지 않았다. access token을 localStorage에 보관하지 않는다.
+
+## 연결한 API
+
+| 화면 동작 | API / 처리 |
+| --- | --- |
+| 프로젝트 생성 | `POST /api/v1/projects` |
+| 프로젝트 열기·새로고침 | `GET /api/v1/projects/{id}` |
+| 문서 목록 | `GET /api/v1/projects/{id}/documents` (전체 페이지 조회) |
+| PDF 업로드 | upload-url 발급 → 서명 URL로 PUT → file complete → document 등록 |
+| 기준선 조회·이력 | baselines, baselines/current |
+| 기준선 저장 | document ID가 아닌 documentVersionIds로 `POST .../baselines` |
+| 변경 요청 목록·원문·등록 | change-requests 목록·상세·POST |
+| 검토 버전 생성·조회 | review-versions POST·GET |
+| 요청 항목 전체 저장 | items PUT, expectedItemRevision 포함 |
+| 수동 범위 판단 | judgments POST, 판단 사유 포함 |
+
+프로젝트 생성 폼은 백엔드 DTO에 맞게 `customerName`, `projectName`, `contractType`, `startDate`, `endDate`, `projectCurrency`를 보낸다. 계약 총액과 회사 역할·담당자 자유 입력은 현재 생성 DTO에 없어 실제 API 모드에서 제거했다. PM은 백엔드 기본 규칙에 따라 생성한 구성원으로 지정한다.
+
+문서는 현재 백엔드가 지원하는 PDF 50MB 이하로 제한한다. SHA-256을 계산하고 업로드 서명에 지정된 method/requiredHeaders를 그대로 사용한다. API 인증 헤더는 저장소로 보내지 않는다. 기준선 선택은 최신 버전이 APPROVED인 문서만 보여준다. 저장되지 않은 문서 선택 개수와 실제 적용 기준선 개수를 구분한다.
+
+## 백엔드 팀과 함께 해결할 항목
+
+1. **프로젝트 전체 목록 API 없음**: 지금은 프로젝트 UUID로 열거나 생성한 프로젝트를 보여준다. 브라우저에는 회사별 프로젝트 ID만 기억하고 내용은 매번 서버에서 조회한다. 전체 목록·대시보드 집계 API를 추가하면 교체한다. 미지원 집계는 `—`로 표시한다.
+2. **변경 요청·판단의 인증 전달 미완성**: B/C 컨트롤러는 `@RequestAttribute("authenticatedCompanyMemberId")`를 요구하지만 현재 소스에는 이를 설정하는 필터/인터셉터가 없다. 프런트의 개발 헤더만으로 이 속성을 만들 수 없다. 백엔드의 검증된 인증 컨텍스트에서 이 속성을 제공하거나 CurrentMember 계약으로 통합해야 한다. 오류를 프런트에서 숨기거나 임의 성공으로 처리하지 않는다.
+3. **변경 요청 최초 상태 설정**: 백엔드의 `weave.changerequest.initial-progress-status`와 업무 상태 정책 확인이 필요하다. 프런트 우선순위는 NORMAL/HIGH/LOW, 채널은 EMAIL/MEETING/MESSENGER/OTHER로 보내며 현재 DTO는 문자열을 받는다.
+4. **AI 실행 API 없음**: `AiAnalysisController`에 실제 매핑 메서드가 없어 AI 완료를 흉내 내지 않는다. 검토 버전과 수동 항목 편집 기능만 연결했다.
+5. **파일 저장소**: local 프로필의 LocalStack(4566), S3 버킷·브라우저 CORS가 필요하다. 파일 업로드만 성공하고 문서 등록에 실패할 경우 백엔드의 미참조 파일 정리 정책도 필요하다.
+6. **Google 인증 및 개발 인증 분리**: 현재 local 프로필은 개발 헤더를 사용한다. 운영 JWT·회사 선택·토큰 갱신 및 공통 오류 처리 계약은 후속 작업이다.
+
+## 실제 환경 확인 결과 (2026-11-03)
+
+- 5173 화면 및 React 모듈: HTTP 200.
+- 8080 백엔드 직접 호출과 5173 프록시를 통한 프로젝트 상세 요청: 모두 `GLOBAL_INTERNAL_ERROR` / HTTP 500. 개발 헤더를 제공해도 동일했다.
+- 초기 DB에는 회사 구성원·프로젝트가 없었으며, 이후 사용자 요청으로 로컬 테스트 회사·사용자·PM·프로젝트·소속을 생성했다. 백엔드 제공 초기화 SQL로 누락된 auth_session/audit_event 테이블도 생성했지만 프로젝트 생성·조회는 여전히 HTTP 500을 반환한다.
+- 따라서 실제 저장·조회 성공 시나리오와 파일 업로드 성공은 아직 검증하지 못했다. 모의 응답 테스트 통과와 실제 백엔드 성공 검증은 구분한다.
+
+오류에는 서버의 code·message·HTTP 상태를 표시한다. 저장 요청은 자동 재시도하지 않으며, 409 버전 충돌 시 사용자에게 오류를 보여준다. 문서 업로드가 실패하면 complete/문서 등록을 진행하지 않는다. 로딩 중에는 이전 프로젝트 데이터가 새 프로젝트 데이터로 보이지 않도록 비운다.
+
+## 임의 로컬 테스트 데이터
+
+`npm run dev:seed`로 로컬 Docker 컨테이너 `weave-postgres`의 `weave` DB에 아래 데이터를 추가한다. 고정 UUID와 ON CONFLICT DO NOTHING을 사용하므로 재실행해도 기존 데이터를 덮어쓰지 않는다. 이 스크립트는 원격 DB 주소를 받지 않는다.
+
+| 대상 | UUID |
+| --- | --- |
+| 테스트 회사 | `10000000-0000-4000-8000-000000000001` |
+| 테스트 PM | `10000000-0000-4000-8000-000000000002` |
+| 테스트 사용자 | `10000000-0000-4000-8000-000000000003` |
+| 테스트 프로젝트 | `10000000-0000-4000-8000-000000000004` |
+| 프로젝트 PM 소속 | `10000000-0000-4000-8000-000000000005` |
+
+`.env.example`을 `.env.local`로 복사하면 개발 화면의 기본 연결 설정과 최초 조회 프로젝트 ID가 적용된다. 현재 작업 환경에는 이미 설정했다. 기존 탭에서 입력한 sessionStorage 설정이 있으면 환경변수보다 우선하므로 연결 설정에서 위 ID로 변경한다.
+
+프로젝트는 API가 아닌 **로컬 테스트 SQL로 생성**했다. 따라서 데이터가 존재한다는 사실과 프로젝트 API 성공은 별개다. 현재는 위 실제 ID로 조회해도 500이 반환되므로 백엔드 로그에서 원인을 확인해야 한다.

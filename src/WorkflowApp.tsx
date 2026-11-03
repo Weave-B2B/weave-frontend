@@ -35,7 +35,7 @@ type Screen = 'projects' | 'project' | 'documents' | 'requests' | 'request'
 type Modal = 'project' | 'document' | 'request' | 'history' | 'baseline-documents' | null
 type ItemScope = 'IN_SCOPE' | 'UNCLEAR' | 'OUT_OF_SCOPE'
 
-type Project = {
+export type Project = {
   id: string
   name: string
   client: string
@@ -52,28 +52,29 @@ type Project = {
   amount?: number
 }
 
-type ProjectDocument = {
+export type ProjectDocument = {
   id: string
   projectId: string
   title: string
   type: string
   version: string
   effective: string
-  indexing: '완료' | '처리 중'
+  indexing: '완료' | '처리 중' | '실패'
   fileName: string
 }
 
-type BaselineVersion = {
+export type BaselineVersion = {
   id: string
   projectId: string
   version: string
   effectiveDate: string
   reason: string
   documentIds: string[]
+  documentCount?: number
   createdAt: string
 }
 
-type RequestItem = {
+export type RequestItem = {
   id: string
   content: string
   kind: string
@@ -83,7 +84,9 @@ type RequestItem = {
   evidenceSource?: string
 }
 
-type ChangeRequest = {
+export type ChangeRequest = {
+  number?: string
+  reviewVersionId?: string
   id: string
   projectId: string
   title: string
@@ -480,7 +483,7 @@ function PageHeading({ eyebrow, title, description, children }: { eyebrow: strin
   return <div className="page-heading"><div><div className="eyebrow"><span />{eyebrow}</div><h1>{title}<b>.</b></h1><p>{description}</p></div>{children && <div className="heading-buttons">{children}</div>}</div>
 }
 
-function ProjectsScreen({ projects, requests, search, setSearch, onOpen, onCreate }: { projects: Project[]; requests: ChangeRequest[]; search: string; setSearch: (value: string) => void; onOpen: (id: string) => void; onCreate: () => void }) {
+export function ProjectsScreen({ projects, requests, search, setSearch, onOpen, onCreate, live = false }: { projects: Project[]; requests: ChangeRequest[]; search: string; setSearch: (value: string) => void; onOpen: (id: string) => void; onCreate: () => void; live?: boolean }) {
   const [status, setStatus] = useState('전체')
   const [client, setClient] = useState('')
   const [period, setPeriod] = useState('')
@@ -495,21 +498,23 @@ function ProjectsScreen({ projects, requests, search, setSearch, onOpen, onCreat
   })
   const reviewCount = requests.filter((item) => item.stage === 'review').length
   const metrics = [
-    { label: '확인 필요', value: `${reviewCount}건`, detail: `AI 검토: ${requests.filter((item) => item.stage === 'results').length}건 ∙ 승인: 0` },
-    { label: '처리 중', value: `${requests.length}건`, detail: `${new Set(requests.map((item) => item.projectId)).size}개 프로젝트에서 진행 중` },
-    { label: '고객 협의 중', value: '0건', detail: '답변 대기 0건' },
-    { label: '미청구', value: '0만원', detail: '청구 가능 0건' },
+    { label: '확인 필요', value: live ? '—' : `${reviewCount}건`, detail: live ? '전체 집계 API 연동 예정' : `AI 검토: ${requests.filter((item) => item.stage === 'results').length}건 ∙ 승인: 0` },
+    { label: '처리 중', value: live ? '—' : `${requests.length}건`, detail: live ? '전체 집계 API 연동 예정' : `${new Set(requests.map((item) => item.projectId)).size}개 프로젝트에서 진행 중` },
+    { label: '고객 협의 중', value: live ? '—' : '0건', detail: live ? '집계 API 연동 예정' : '답변 대기 0건' },
+    { label: '미청구', value: live ? '—' : '0만원', detail: live ? '집계 API 연동 예정' : '청구 가능 0건' },
   ]
   return <div className="project-overview" data-node-id="1011:17838">
-    <header className="overview-heading"><div><h1>Project Overview</h1><p>좋은 아침입니다. 업데이트 {today.replace(/-/g, '.')}</p></div><div className="overview-actions"><label className="overview-select"><span>조회 범위</span><select aria-label="조회 범위" value={scope} onChange={(event) => setScope(event.target.value)}><option>전체</option><option>내 프로젝트</option></select></label><button className="overview-create" onClick={onCreate}>새프로젝트<span className="design-slot large" aria-hidden="true" /></button></div></header>
+    <header className="overview-heading"><div><h1>Project Overview</h1><p>좋은 아침입니다. 업데이트 {today.replace(/-/g, '.')}</p></div><div className="overview-actions"><label className="overview-select"><span>조회 범위</span><select aria-label="조회 범위" value={scope} onChange={(event) => setScope(event.target.value)}><option>전체</option>{!live && <option>내 프로젝트</option>}</select></label><button className="overview-create" onClick={onCreate}>새프로젝트<span className="design-slot large" aria-hidden="true" /></button></div></header>
     <section className="overview-metrics" aria-label="프로젝트 현황">{metrics.map((metric) => <div key={metric.label}><span className="overview-metric-label">{metric.label}</span><strong>{metric.value}</strong><small>{metric.detail}</small></div>)}</section>
     <section className="overview-list"><div className="overview-toolbar"><div className="overview-list-title"><h2>프로젝트 목록</h2><div className="overview-tabs" aria-label="프로젝트 상태">{['진행 중', '완료', '전체'].map((item) => <button key={item} aria-pressed={status === item} className={status === item ? 'selected' : ''} onClick={() => setStatus(item)}>{item} {projects.filter((project) => item === '전체' || (item === '완료' ? project.status === '완료' : project.status !== '완료')).length}</button>)}</div></div><div className="overview-filters"><select aria-label="고객사" value={client} onChange={(event) => setClient(event.target.value)}><option value="">고객사</option>{[...new Set(projects.map((item) => item.client))].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="기간" value={period} onChange={(event) => setPeriod(event.target.value)}><option value="">기간</option><option value="active">진행 기간</option><option value="ended">종료된 기간</option></select><label className="overview-search"><input aria-label="프로젝트·고객사 검색" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="프로젝트 ∙ 고객사 검색" /><span className="design-slot large" aria-hidden="true" /></label></div></div>
     <div className="overview-table-scroll"><table className="overview-table"><thead><tr>{['프로젝트 명 ∙ 고객사', '담당PM', '계약금액', '기간', '변경 요청 / 확인필요', '누적 변경 영향', '상태'].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody><tr className="overview-divider"><td colSpan={7}><img src="/assets/project-table-divider.svg" alt="" /></td></tr>{filtered.map((item) => <tr key={item.id}><td><button className="overview-project-link" onClick={() => onOpen(item.id)}><strong>{item.name}</strong><small>{item.client}</small></button></td><td><span className="overview-pm" title={item.manager || '담당자 미지정'} aria-label={item.manager || '담당자 미지정'} /></td><td>{item.amount?.toLocaleString('ko-KR') ?? '미등록'}</td><td className="overview-period">{item.startDate && item.endDate ? `${item.startDate.slice(2).replace(/-/g, '.')}-${item.endDate.slice(2).replace(/-/g, '.')}` : '기간 미등록'}</td><td>{item.requests}건 / {requests.filter((request) => request.projectId === item.id && request.stage === 'review').length}건</td><td><span>—</span><small>—</small></td><td>{item.status}</td></tr>)}</tbody></table></div>{!filtered.length && <div className="overview-empty">조건에 맞는 프로젝트가 없습니다.<button onClick={() => { setSearch(''); setStatus('전체'); setClient(''); setPeriod(''); setScope('전체') }}>필터 초기화</button></div>}</section>
   </div>
 }
 
-function ProjectCreateDialog({ onClose, onSubmit }: { onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
+export function ProjectCreateDialog({ onClose, onSubmit, backendMode = false }: { onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void; backendMode?: boolean }) {
   const dialogRef = useRef<HTMLDivElement>(null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
   const [startDate, setStartDate] = useState('')
   useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null
@@ -517,7 +522,7 @@ function ProjectCreateDialog({ onClose, onSubmit }: { onClose: () => void; onSub
     document.body.style.overflow = 'hidden'
     dialogRef.current?.querySelector('input')?.focus()
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') closeRef.current()
       if (event.key === 'Tab') {
         const elements = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button, input, select') ?? [])
         const first = elements[0], last = elements[elements.length - 1]
@@ -527,25 +532,25 @@ function ProjectCreateDialog({ onClose, onSubmit }: { onClose: () => void; onSub
     }
     document.addEventListener('keydown', handleKey)
     return () => { document.body.style.overflow = previousOverflow; document.removeEventListener('keydown', handleKey); previousFocus?.focus() }
-  }, [onClose])
+  }, [])
   return <div className="project-create-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><div ref={dialogRef} className="project-create-dialog" role="dialog" aria-modal="true" aria-labelledby="project-create-title"><h2 id="project-create-title">새 프로젝트 생성</h2><form onSubmit={(event) => {
     const data = new FormData(event.currentTarget)
-    if (!String(data.get('name')).trim() || !String(data.get('client')).trim() || !String(data.get('manager')).trim()) { event.preventDefault(); return }
+    if (!String(data.get('name')).trim() || !String(data.get('client')).trim() || (!backendMode && !String(data.get('manager')).trim())) { event.preventDefault(); return }
     onSubmit(event)
-  }}><Field label="프로젝트명"><input name="name" placeholder="모노마켓 커머스 구축" required maxLength={100} /></Field><Field label="고객사 / 수행사 이름"><input name="client" placeholder="모노마켓" required maxLength={100} /></Field><fieldset className="project-company-role"><legend>회사의 역할</legend><div><select name="role" aria-label="회사의 역할"><option>SI 업체</option><option>고객사</option><option>협력사</option></select><input name="manager" aria-label="담당자명" placeholder="담당자명" required maxLength={50} /></div></fieldset><Field label="프로젝트 기간"><span className="project-date-fields"><input aria-label="프로젝트 시작일" name="startDate" type="date" required value={startDate} onChange={(event) => setStartDate(event.target.value)} /><span>–</span><input aria-label="프로젝트 종료일" name="endDate" type="date" min={startDate || undefined} required /></span></Field><Field label="총 계약 금액"><input name="amount" type="number" min="0" max="999999999999999" step="1" placeholder="000,000,000" required /></Field><button className="project-create-submit" type="submit">프로젝트 생성</button></form></div></div>
+  }}><Field label="프로젝트명"><input name="name" placeholder="모노마켓 커머스 구축" required maxLength={100} /></Field><Field label="고객사 / 수행사 이름"><input name="client" placeholder="모노마켓" required maxLength={100} /></Field>{backendMode ? <div className="form-two"><Field label="계약 유형"><select name="contractType"><option value="FIXED_PRICE">고정 금액</option><option value="TIME_AND_MATERIAL">투입 공수</option></select></Field><Field label="계약 통화"><select name="currency"><option>KRW</option><option>USD</option><option>EUR</option></select></Field></div> : <fieldset className="project-company-role"><legend>회사의 역할</legend><div><select name="role" aria-label="회사의 역할"><option>SI 업체</option><option>고객사</option><option>협력사</option></select><input name="manager" aria-label="담당자명" placeholder="담당자명" required maxLength={50} /></div></fieldset>}<Field label="프로젝트 기간"><span className="project-date-fields"><input aria-label="프로젝트 시작일" name="startDate" type="date" required value={startDate} onChange={(event) => setStartDate(event.target.value)} /><span>–</span><input aria-label="프로젝트 종료일" name="endDate" type="date" min={startDate || undefined} required /></span></Field>{!backendMode && <Field label="총 계약 금액"><input name="amount" type="number" min="0" max="999999999999999" step="1" placeholder="000,000,000" required /></Field>}<button className="project-create-submit" type="submit">프로젝트 생성</button></form></div></div>
 }
 
-function ProjectScreen({ project, baseline, documents, baselineIds, requests, onDocuments, onRequests, onNewRequest, onOpenRequest, onEditBaseline, onNewBaseline }: { project: Project; baseline?: BaselineVersion; documents: ProjectDocument[]; baselineIds: string[]; requests: ChangeRequest[]; onDocuments: () => void; onRequests: () => void; onNewRequest: () => void; onOpenRequest: (id: string) => void; onEditBaseline: () => void; onNewBaseline: () => void }) {
+export function ProjectScreen({ project, baseline, documents, baselineIds, requests, onDocuments, onRequests, onNewRequest, onOpenRequest, onEditBaseline, onNewBaseline, baselineCount, unavailable = [] }: { project: Project; baseline?: BaselineVersion; documents: ProjectDocument[]; baselineIds: string[]; requests: ChangeRequest[]; onDocuments: () => void; onRequests: () => void; onNewRequest: () => void; onOpenRequest: (id: string) => void; onEditBaseline: () => void; onNewBaseline: () => void; baselineCount?: number; unavailable?: string[] }) {
   const indexedCount = documents.filter((document) => document.indexing === '완료').length
   const reviewCount = requests.filter((request) => request.stage === 'review').length
   const currentBaselineDocuments = documents.filter((document) => baselineIds.includes(document.id))
   const metrics = [
-    { label: '등록 문서', value: `${documents.length}건`, detail: '프로젝트 전체', tone: 'sage' },
-    { label: '색인 완료', value: `${indexedCount}건`, detail: `전체 ${documents.length}건`, tone: 'blue' },
+    { label: '등록 문서', value: unavailable.includes('documents') ? '—' : `${documents.length}건`, detail: '프로젝트 전체', tone: 'sage' },
+    { label: '색인 완료', value: unavailable.includes('documents') ? '—' : `${indexedCount}건`, detail: `전체 ${documents.length}건`, tone: 'blue' },
     { label: '현재 기준선', value: project.baseline, detail: `${currentBaselineDocuments.length}개 문서 포함`, tone: 'green' },
-    { label: '기준선 이력', value: `${project.baseline === '미지정' ? 0 : Number(project.baseline.slice(1)) + 1}개`, detail: '적용 버전', tone: 'gold' },
+    { label: '기준선 이력', value: unavailable.includes('baselines') ? '—' : `${baselineCount ?? (project.baseline === '미지정' ? 0 : Number(project.baseline.slice(1)) + 1)}개`, detail: '적용 버전', tone: 'gold' },
     { label: '변경 요청', value: `${requests.length}건`, detail: '전체 요청', tone: 'coral' },
-    { label: '확인 대기', value: `${reviewCount}건`, detail: '항목 검토 필요', tone: 'slate' },
+    { label: '확인 대기', value: unavailable.includes('requests') ? '—' : `${reviewCount}건`, detail: '항목 검토 필요', tone: 'slate' },
   ]
 
   return <div className="page-wrap project-detail-page">
@@ -559,14 +564,14 @@ function ProjectScreen({ project, baseline, documents, baselineIds, requests, on
     <section className="content-section baseline-project-panel">
       <div className="baseline-panel-heading"><div><span className="panel-kicker">DOCUMENT BASELINE</span><h2>문서 기준</h2><p>현재 적용 중인 기준선과 포함 문서를 관리합니다.</p></div><div className="baseline-actions"><button className="secondary-button" onClick={onDocuments}>문서 전체 보기<ArrowRight size={14} /></button><button className="primary-button" onClick={onEditBaseline}><Settings2 size={15} />기준선 수정</button></div></div>
       <div className="baseline-active-bar"><span className="baseline-active-icon"><FileCheck2 size={16} /></span><span><small>현재 적용 중</small><strong>{project.baseline}</strong></span><i /><span className="baseline-effective"><small>적용일</small><strong>{baseline?.effectiveDate.replace(/-/g, '.') ?? '적용일 미지정'}</strong></span><span className="baseline-document-total"><strong>{currentBaselineDocuments.length}</strong><small>포함 문서</small></span><button className="history-link" onClick={onDocuments}>변경 이력 <ChevronDown size={14} /></button></div>
-      <div className="baseline-document-table"><div className="table-head baseline-row-grid"><span>문서명</span><span>문서 유형</span><span>버전</span><span>적용일</span><span>색인 상태</span><span>기준선</span><span /></div>{documents.map((document) => <div className="baseline-row-grid baseline-document-row" key={document.id}><span className="doc-title-cell"><span className="file-type-icon"><FileText size={16} /></span><span><strong>{document.title}</strong><small>{document.fileName}</small></span></span><span><TypeTag>{document.type}</TypeTag></span><span className="version-cell">{document.version}</span><span>{document.effective}</span><span><StatusChip label={document.indexing} tone={document.indexing === '완료' ? 'green' : 'blue'} /></span><span>{baselineIds.includes(document.id) ? <span className="included-label"><Check size={12} />포함</span> : <span className="excluded-label">미포함</span>}</span><button className="row-action" aria-label={`${document.title} 문서 관리`} onClick={onDocuments}><MoreHorizontal size={17} /></button></div>)}{documents.length === 0 && <div className="empty-documents"><FileText size={20} /><strong>등록된 문서가 없습니다</strong><button onClick={onDocuments}>문서 등록하기<ArrowRight size={14} /></button></div>}</div>
+      <div className="baseline-document-table"><div className="table-head baseline-row-grid"><span>문서명</span><span>문서 유형</span><span>버전</span><span>적용일</span><span>색인 상태</span><span>기준선</span><span /></div>{documents.map((document) => <div className="baseline-row-grid baseline-document-row" key={document.id}><span className="doc-title-cell"><span className="file-type-icon"><FileText size={16} /></span><span><strong>{document.title}</strong><small>{document.fileName}</small></span></span><span><TypeTag>{document.type}</TypeTag></span><span className="version-cell">{document.version}</span><span>{document.effective}</span><span><StatusChip label={document.indexing} tone={document.indexing === '완료' ? 'green' : 'blue'} /></span><span>{baselineIds.includes(document.id) ? <span className="included-label"><Check size={12} />포함</span> : <span className="excluded-label">미포함</span>}</span><button className="row-action" aria-label={`${document.title} 문서 관리`} onClick={onDocuments}><MoreHorizontal size={17} /></button></div>)}{documents.length === 0 && <div className="empty-documents"><FileText size={20} /><strong>{unavailable.includes('documents') ? '문서를 불러오지 못했습니다' : '등록된 문서가 없습니다'}</strong><button onClick={onDocuments}>문서 등록하기<ArrowRight size={14} /></button></div>}</div>
       <div className="baseline-panel-footer"><span><Info size={14} />기준선을 수정하면 새 버전으로 저장되며 이전 적용 이력은 유지됩니다.</span><button onClick={onEditBaseline}>기준선 문서 선택<ArrowRight size={14} /></button></div>
     </section>
     <section className="content-section project-requests-panel"><SectionHeading eyebrow="CHANGE REQUESTS" title="최근 변경 요청" action="요청 목록" onAction={onRequests} /><div className="request-list compact-list">{requests.slice(0, 3).map((request) => <button key={request.id} className="request-row" onClick={() => onOpenRequest(request.id)}><span className="request-id">{request.id}</span><span className="request-title-wrap"><strong>{request.title}</strong><small>{request.requester} · {request.received}</small></span><StatusChip label={request.status} tone={request.stage === 'results' ? 'green' : 'amber'} /><ChevronRight size={16} /></button>)}</div></section>
   </div>
 }
 
-function DocumentsScreen({ project, baseline, documents, baselineIds, setBaselineIds, onUpload, onSetBaseline, onHistory }: { project: Project; baseline?: BaselineVersion; documents: ProjectDocument[]; baselineIds: string[]; setBaselineIds: (ids: string[]) => void; onUpload: () => void; onSetBaseline: () => void; onHistory: () => void }) {
+export function DocumentsScreen({ project, baseline, documents, baselineIds, setBaselineIds, onUpload, onSetBaseline, onHistory, appliedBaselineIds }: { project: Project; baseline?: BaselineVersion; documents: ProjectDocument[]; baselineIds: string[]; setBaselineIds: (ids: string[]) => void; onUpload: () => void; onSetBaseline: () => void; onHistory: () => void; appliedBaselineIds?: string[] }) {
   const toggle = (id: string) => setBaselineIds(baselineIds.includes(id) ? baselineIds.filter((value) => value !== id) : [...baselineIds, id])
   return <div className="page-wrap">
     <PageHeading eyebrow="DOCUMENTS & BASELINE" title="문서 · 기준선" description={`${project.name}의 계약·SOW·명세서를 관리하고 분석 기준을 지정합니다.`}>
@@ -574,7 +579,7 @@ function DocumentsScreen({ project, baseline, documents, baselineIds, setBaselin
       <button className="secondary-button" onClick={onSetBaseline}><Settings2 size={15} />기준선 수정</button>
       <button className="primary-button" onClick={onUpload}><Upload size={15} />문서 등록</button>
     </PageHeading>
-    <div className="baseline-banner"><span className="baseline-banner-icon"><FileCheck2 size={18} /></span><div><small>현재 적용 중인 기준선</small><strong>{project.baseline} <span>·</span> {baseline?.effectiveDate.replace(/-/g, '.') ?? '적용일 미지정'} · 문서 {baselineIds.length}건 포함</strong></div><button onClick={onSetBaseline}>새 기준선 등록 <Plus size={14} /></button></div>
+    <div className="baseline-banner"><span className="baseline-banner-icon"><FileCheck2 size={18} /></span><div><small>현재 적용 중인 기준선</small><strong>{project.baseline} <span>·</span> {baseline?.effectiveDate.replace(/-/g, '.') ?? '적용일 미지정'} · 문서 {(appliedBaselineIds ?? baselineIds).length}건 포함</strong></div><button onClick={onSetBaseline}>새 기준선 등록 <Plus size={14} /></button></div>
     <div className="document-toolbar"><div><strong>등록 문서</strong><span>{documents.length}개</span></div><label className="doc-select-all"><input type="checkbox" checked={documents.length > 0 && baselineIds.length === documents.length} onChange={() => setBaselineIds(baselineIds.length === documents.length ? [] : documents.map((item) => item.id))} />기준선에 포함</label></div>
     <div className="document-table"><div className="table-head doc-table-grid"><span>문서명</span><span>유형</span><span>버전</span><span>적용일</span><span>색인 상태</span><span>기준선</span><span /></div>{documents.map((document) => <div className="doc-table-grid document-table-row" key={document.id}><span className="doc-title-cell"><span className="file-type-icon"><FileText size={17} /></span><span><strong>{document.title}</strong><small>{document.fileName}</small></span></span><span><TypeTag>{document.type}</TypeTag></span><span className="version-cell">{document.version}</span><span>{document.effective}</span><span><StatusChip label={document.indexing} tone={document.indexing === '완료' ? 'green' : 'blue'} /></span><span><input className="baseline-checkbox" type="checkbox" checked={baselineIds.includes(document.id)} onChange={() => toggle(document.id)} aria-label={`${document.title} 기준선 포함`} /></span><button className="row-action" aria-label={`${document.title} 작업`} onClick={onUpload}><MoreHorizontal size={17} /></button></div>)}</div>
     <div className="baseline-footnote"><Info size={15} /><span>기준선 수정은 새 버전으로 저장되며 이전 기준선은 이력에 남습니다.</span><button onClick={onSetBaseline}>선택 문서로 기준선 저장<ArrowRight size={14} /></button></div>
@@ -615,15 +620,15 @@ function TypeTag({ children }: { children: ReactNode }) {
   return <span className="type-tag">{children}</span>
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+export function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="form-field"><span>{label}</span>{children}</label>
 }
 
-function Dialog({ title, kicker, onClose, onSubmit, submitLabel, children }: { title: string; kicker: string; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void; submitLabel: string; children: ReactNode }) {
+export function Dialog({ title, kicker, onClose, onSubmit, submitLabel, children }: { title: string; kicker: string; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void; submitLabel: string; children: ReactNode }) {
   return <div className="dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className="dialog-panel" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><header className="dialog-heading"><div><span>{kicker}</span><h2 id="dialog-title">{title}</h2></div><button className="icon-button" aria-label="닫기" onClick={onClose}><X size={18} /></button></header><form onSubmit={onSubmit}>{children}<div className="dialog-actions"><button type="button" className="secondary-button" onClick={onClose}>취소</button><button type="submit" className="primary-button"><Plus size={15} />{submitLabel}</button></div></form></section></div>
 }
 
-function BaselineDocumentPicker({ project, documents, initialIds, onClose, onSave }: { project: Project; documents: ProjectDocument[]; initialIds: string[]; onClose: () => void; onSave: (documentIds: string[], effectiveDate: string, reason: string) => void }) {
+export function BaselineDocumentPicker({ project, documents, initialIds, onClose, onSave }: { project: Project; documents: ProjectDocument[]; initialIds: string[]; onClose: () => void; onSave: (documentIds: string[], effectiveDate: string, reason: string) => void }) {
   const [selectedIds, setSelectedIds] = useState(initialIds)
   const [category, setCategory] = useState('전체 문서')
   const [search, setSearch] = useState('')
@@ -652,8 +657,8 @@ function BaselineDocumentPicker({ project, documents, initialIds, onClose, onSav
   </section></div>
 }
 
-function BaselineHistoryDialog({ project, baselines, onClose }: { project: Project; baselines: BaselineVersion[]; onClose: () => void }) {
-  return <div className="dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className="dialog-panel history-panel" role="dialog" aria-modal="true" aria-labelledby="history-title"><header className="dialog-heading"><div><span>BASELINE VERSIONS</span><h2 id="history-title">기준선 이력</h2></div><button className="icon-button" aria-label="닫기" onClick={onClose}><X size={18} /></button></header><div className="history-list">{baselines.map((baseline) => <div className={`history-entry ${baseline.version === project.baseline ? 'current' : ''}`} key={baseline.id}><span className="history-version">{baseline.version}</span><span><strong>{baseline.version === project.baseline ? '현재 적용 중' : baseline.reason}</strong><small>{baseline.effectiveDate} · 기준 문서 {baseline.documentIds.length}건 · {baseline.createdAt}</small></span>{baseline.version === project.baseline && <i>CURRENT</i>}</div>)}</div>{!baselines.length && <div className="picker-empty">등록된 기준선 이력이 없습니다.</div>}<p className="history-note"><Info size={14} />기준선 버전은 문서 구성과 적용일을 함께 보존합니다.</p></section></div>
+export function BaselineHistoryDialog({ project, baselines, onClose }: { project: Project; baselines: BaselineVersion[]; onClose: () => void }) {
+  return <div className="dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><section className="dialog-panel history-panel" role="dialog" aria-modal="true" aria-labelledby="history-title"><header className="dialog-heading"><div><span>BASELINE VERSIONS</span><h2 id="history-title">기준선 이력</h2></div><button className="icon-button" aria-label="닫기" onClick={onClose}><X size={18} /></button></header><div className="history-list">{baselines.map((baseline) => <div className={`history-entry ${baseline.version === project.baseline ? 'current' : ''}`} key={baseline.id}><span className="history-version">{baseline.version}</span><span><strong>{baseline.version === project.baseline ? '현재 적용 중' : baseline.reason}</strong><small>{baseline.effectiveDate} · 기준 문서 {baseline.documentCount ?? baseline.documentIds.length}건 · {baseline.createdAt}</small></span>{baseline.version === project.baseline && <i>CURRENT</i>}</div>)}</div>{!baselines.length && <div className="picker-empty">등록된 기준선 이력이 없습니다.</div>}<p className="history-note"><Info size={14} />기준선 버전은 문서 구성과 적용일을 함께 보존합니다.</p></section></div>
 }
 
 export default App

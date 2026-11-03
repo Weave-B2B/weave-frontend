@@ -1,6 +1,9 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import App from './WorkflowApp'
+import DemoApp from './WorkflowApp'
+import LiveWorkflowApp from './LiveWorkflowApp'
+
+const App = new URLSearchParams(window.location.search).get('demo') === '1' ? DemoApp : LiveWorkflowApp
 import './workflow.css'
 import './overview.css'
 

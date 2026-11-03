@@ -1,0 +1,74 @@
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, message: string, public retryable = false) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+export type DevelopmentContext = { companyId: string; memberId: string; role: 'ADMIN' | 'PM' | 'MEMBER' }
+let context: DevelopmentContext | null = null
+let accessToken: string | null = null
+let companyId: string | null = null
+
+/** Google 로그인 연결 시 access token은 메모리에만 보관한다. */
+export function setApiSession(token: string | null, selectedCompanyId: string | null) {
+  accessToken = token
+  companyId = selectedCompanyId
+}
+export function setDevelopmentContext(value: DevelopmentContext | null) {
+  context = import.meta.env.DEV ? value : null
+}
+
+export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  if (!path.startsWith('/api/v1/')) throw new Error('API 경로가 올바르지 않습니다.')
+  const headers = new Headers(options.headers)
+  headers.set('Accept', 'application/json')
+  if (options.body) headers.set('Content-Type', 'application/json')
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+  if (companyId) headers.set('X-Company-Id', companyId)
+  if (import.meta.env.DEV && context) {
+    headers.set('X-Dev-Company-Id', context.companyId)
+    headers.set('X-Dev-Member-Id', context.memberId)
+    headers.set('X-Dev-Member-Role', context.role)
+  }
+  const controller = new AbortController()
+  const abort = () => controller.abort(options.signal?.reason)
+  options.signal?.addEventListener('abort', abort, { once: true })
+  if (options.signal?.aborted) abort()
+  const timer = setTimeout(() => controller.abort(), 30_000)
+  try {
+    const response = await fetch(path, { ...options, headers, credentials: 'include', signal: controller.signal })
+    const body = response.status === 204 ? null : await response.text()
+    let value: unknown = null
+    try { value = body ? JSON.parse(body) : null } catch { /* proxy/HTML errors are handled below */ }
+    if (!response.ok) {
+      const error = value as { code?: string; message?: string; retryable?: boolean } | null
+      throw new ApiError(response.status, error?.code || 'HTTP_ERROR', error?.message || `서버 요청에 실패했습니다. (HTTP ${response.status})`, error?.retryable)
+    }
+    if (body && value === null) throw new ApiError(response.status, 'INVALID_RESPONSE', '서버가 JSON 형식이 아닌 응답을 반환했습니다. API 프록시를 확인해 주세요.')
+    return value as T
+  } catch (error) {
+    if (error instanceof ApiError) throw error
+    if (options.signal?.aborted) throw error
+    if (controller.signal.aborted) throw new ApiError(0, 'TIMEOUT', '응답 시간이 초과되었습니다. 저장 여부를 확인한 뒤 다시 시도해 주세요.')
+    throw new ApiError(0, 'NETWORK_ERROR', '서버에 연결할 수 없습니다. 백엔드 실행 상태를 확인해 주세요.')
+  } finally {
+    clearTimeout(timer)
+    options.signal?.removeEventListener('abort', abort)
+  }
+}
+
+export const jsonBody = (value: unknown) => ({ method: 'POST', body: JSON.stringify(value) })
+export const errorMessage = (error: unknown) => error instanceof ApiError
+  ? `${error.message} [${error.code}${error.status ? ` · ${error.status}` : ''}]`
+  : error instanceof Error ? error.message : '처리 중 오류가 발생했습니다.'
+
+export type Page<T> = { content: T[]; totalPages: number }
+export async function allPages<T>(path: string, signal?: AbortSignal): Promise<T[]> {
+  const result: T[] = []
+  for (let page = 0; ; page++) {
+    const response = await api<Page<T>>(`${path}${path.includes('?') ? '&' : '?'}page=${page}&size=100`, { signal })
+    result.push(...response.content)
+    if (page + 1 >= response.totalPages) return result
+  }
+}
