@@ -35,7 +35,7 @@
 | 요청 항목 전체 저장 | items PUT, expectedItemRevision 포함 |
 | 수동 범위 판단 | judgments POST, 판단 사유 포함 |
 
-프로젝트 생성 폼은 백엔드 DTO에 맞게 `customerName`, `projectName`, `contractType`, `startDate`, `endDate`, `projectCurrency`를 보낸다. 계약 총액과 회사 역할·담당자 자유 입력은 현재 생성 DTO에 없어 실제 API 모드에서 제거했다. PM은 백엔드 기본 규칙에 따라 생성한 구성원으로 지정한다.
+프로젝트 생성 폼은 백엔드 DTO에 맞게 `customerName`, `projectName`, `contractType`, `startDate`, `endDate`, `projectCurrency`를 보낸다. 화면에서는 디자인대로 회사의 역할·담당자명·총 계약 금액도 입력받지만, 현재 생성 DTO에 해당 필드가 없어 API로는 보내지 않고 생성 직후 목록에만 반영한다(새로고침 시 사라짐). `contractType`은 `FIXED_PRICE`, `projectCurrency`는 `KRW` 기본값으로 보낸다. PM은 백엔드 기본 규칙에 따라 생성한 구성원으로 지정한다.
 
 문서는 현재 백엔드가 지원하는 PDF 50MB 이하로 제한한다. SHA-256을 계산하고 업로드 서명에 지정된 method/requiredHeaders를 그대로 사용한다. API 인증 헤더는 저장소로 보내지 않는다. 기준선 선택은 최신 버전이 APPROVED인 문서만 보여준다. 저장되지 않은 문서 선택 개수와 실제 적용 기준선 개수를 구분한다.
 

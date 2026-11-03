@@ -1,0 +1,360 @@
+/* Figma "⭐ Projects (확인용)" — 프로젝트 홈·상세·문서 기준·요청 목록과 모달 */
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Field, Modal, MoreMenu, Slot, shortDate, today, won, type ChangeRequest, type DocRole, type Project, type ProjectDoc } from './core'
+
+/* ───────── 프로젝트 홈 ───────── */
+export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCreate }: { user: { name: string; email: string; provider: 'google' | 'email' } | null; onProfile: () => void; onLogout: () => void; projects: Project[]; onOpen: (id: string) => void; onCreate: (project: Project) => void }) {
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [scope, setScope] = useState<'전체 프로젝트' | '내 프로젝트'>('전체 프로젝트')
+  const [scopeOpen, setScopeOpen] = useState(false)
+  const [tab, setTab] = useState<'진행 중' | '완료' | '전체'>('전체')
+  const [client, setClient] = useState('')
+  const [period, setPeriod] = useState('')
+  const [search, setSearch] = useState('')
+  const [creating, setCreating] = useState(false)
+  const scoped = projects.filter((item) => scope === '전체 프로젝트' || item.mine)
+  const list = scoped.filter((item) => (tab === '전체' || item.status === tab) && (!client || item.client === client)
+    && (!period || (item.start <= `${period}-31` && item.end >= `${period}-01`))
+    && `${item.name} ${item.client}`.toLowerCase().includes(search.trim().toLowerCase()))
+  const count = (status: string) => scoped.filter((item) => item.status === status).length
+  const clients = [...new Set(projects.map((item) => item.client))]
+  return <main className="wv-page">
+    <header className="wv-page-head">
+      <div><h1>Project Overview</h1><p>좋은 아침입니다. 업데이트 날짜</p></div>
+      <div className="wv-head-actions">
+        <div className="wv-dropdown">
+          <button type="button" className="wv-chip-button" aria-haspopup="menu" aria-expanded={scopeOpen} onClick={() => setScopeOpen((open) => !open)}>조회 범위<Slot size={16} /></button>
+          {scopeOpen && <div className="wv-dropdown-menu" role="menu">{(['전체 프로젝트', '내 프로젝트'] as const).map((value) => <button type="button" role="menuitemradio" aria-checked={scope === value} key={value} className={scope === value ? 'selected' : ''} onClick={() => { setScope(value); setScopeOpen(false) }}>{value}</button>)}</div>}
+        </div>
+        <button type="button" className="wv-dark-button" onClick={() => setCreating(true)}>새 프로젝트 생성<Slot /></button>
+        <ProfileMenu user={user} open={profileOpen} onToggle={setProfileOpen} onProfile={onProfile} onLogout={onLogout} />
+      </div>
+    </header>
+    <section className="wv-card wv-metrics" aria-label="요약">
+      {[['확인 필요', 'N건', 'AI 검토: 3건 · 승인: N'], ['처리 중', 'N건', '4개 프로젝트에서 진행 중'], ['고객 협의 중', 'N건', '답변 대기 3건'], ['미청구', 'N만원', '청구 가능 4건']].map(([label, value, sub]) => <div key={label}><span className="wv-tag">{label}</span><strong>{value}</strong><small>{sub}</small></div>)}
+    </section>
+    <section className="wv-card wv-list">
+      <div className="wv-list-toolbar">
+        <div className="wv-list-title"><h2>프로젝트 목록</h2><div className="wv-tabs-small" role="tablist">{([['진행 중', count('진행 중')], ['완료', count('완료')], ['전체', scoped.length]] as const).map(([label, value]) => <button type="button" role="tab" aria-selected={tab === label} key={label} className={tab === label ? 'active' : ''} onClick={() => setTab(label)}>{label} {value}</button>)}</div></div>
+        <div className="wv-filters">
+          <label className="wv-filter"><span>고객사</span><select aria-label="고객사" value={client} onChange={(event) => setClient(event.target.value)}><option value="">전체</option>{clients.map((value) => <option key={value}>{value}</option>)}</select></label>
+          <label className="wv-filter"><span>기간</span><input aria-label="기간" type="month" value={period} onChange={(event) => setPeriod(event.target.value)} /></label>
+          <label className="wv-search"><input placeholder="프로젝트 · 고객사 검색" value={search} onChange={(event) => setSearch(event.target.value)} /><Slot /></label>
+        </div>
+      </div>
+      <div className="wv-table-scroll"><table className="wv-table wv-project-table">
+        <thead><tr>{['프로젝트 명 · 고객사', '담당PM', '계약금액', '기간', '변경 요청 / 확인필요', '누적 변경 영향', '상태'].map((label) => <th key={label}>{label}</th>)}</tr></thead>
+        <tbody>{list.map((item) => <tr key={item.id} tabIndex={0} onClick={() => onOpen(item.id)} onKeyDown={(event) => { if (event.key === 'Enter') onOpen(item.id) }}>
+          <td><strong>{item.name}</strong><small>{item.client}</small></td>
+          <td><span className="wv-avatar" title={item.manager} aria-label={item.manager} /></td>
+          <td>{item.amount ? won(item.amount) : '000,000,000'}</td>
+          <td className="wv-period"><span>{item.start && item.end ? `${shortDate(item.start)}-${shortDate(item.end)}` : '00.00.00-00.00'}</span>{item.delay && <b>{item.delay}</b>}</td>
+          <td>{item.requests.length}건 / {item.requests.reduce((sum, request) => sum + request.reviewCount, 0)}건</td>
+          <td className="wv-impact"><span>{item.impactMd}</span><span>{item.impactAmount}</span></td>
+          <td>{item.status}</td>
+        </tr>)}</tbody>
+      </table></div>
+      {!list.length && <p className="wv-empty">조건에 맞는 프로젝트가 없습니다.</p>}
+    </section>
+    {creating && <CreateProjectModal onClose={() => setCreating(false)} onCreate={(project) => { onCreate(project); setCreating(false) }} />}
+  </main>
+}
+
+/* 프로젝트 홈 오른쪽 위 프로필 버튼: 프로필 설정·로그아웃 */
+function ProfileMenu({ user, open, onToggle, onProfile, onLogout }: { user: { name: string; email: string; provider: 'google' | 'email' } | null; open: boolean; onToggle: (open: boolean) => void; onProfile: () => void; onLogout: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event: MouseEvent) => { if (!ref.current?.contains(event.target as Node)) onToggle(false) }
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onToggle(false) }
+    document.addEventListener('mousedown', onDown); document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [open, onToggle])
+  const name = user?.name || '게스트'
+  return <div className="wv-dropdown wv-profile-menu" ref={ref}>
+    <button type="button" className="wv-profile-button" aria-label={`${name} 프로필 메뉴`} aria-haspopup="menu" aria-expanded={open} onClick={() => onToggle(!open)}>{name.slice(0, 1)}</button>
+    {open && <div className="wv-dropdown-menu wv-profile-dropdown" role="menu">
+      <div className="wv-profile-summary"><strong>{name}</strong><small>{user?.email || '로그인하지 않은 상태'}</small>{user?.provider === 'google' && <span className="wv-provider">Google 계정</span>}</div>
+      <button type="button" role="menuitem" onClick={() => { onToggle(false); onProfile() }}>프로필 설정</button>
+      <button type="button" role="menuitem" onClick={() => { onToggle(false); onLogout() }}>로그아웃</button>
+    </div>}
+  </div>
+}
+
+export function newProject(values: { name: string; client: string; role?: string; manager?: string; start?: string; end?: string; amount?: number }): Project {
+  return { id: `p-${Date.now()}`, name: values.name, client: values.client, role: values.role || '', manager: values.manager || '', start: values.start || '', end: values.end || '',
+    amount: values.amount || 0, impactMd: '+0MD', impactAmount: '0', status: '진행 중', mine: true, baselineNo: 1, docs: [], requests: [] }
+}
+
+/* 새 프로젝트 생성 — 회사의 역할은 직접 입력(예: SI 업체) */
+function CreateProjectModal({ onClose, onCreate }: { onClose: () => void; onCreate: (project: Project) => void }) {
+  const [amount, setAmount] = useState('')
+  const [start, setStart] = useState('')
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = event.currentTarget
+    if (!form.reportValidity()) return
+    const data = new FormData(form)
+    const text = (key: string) => String(data.get(key) || '').trim()
+    if (!text('name') || !text('client') || !text('role') || !text('manager')) return
+    onCreate(newProject({ name: text('name'), client: text('client'), role: text('role'), manager: text('manager'), start: text('start'), end: text('end'), amount: Number(amount) }))
+  }
+  return <Modal label="새 프로젝트 생성" onClose={onClose} className="wv-create-modal">
+    <h2 className="wv-modal-title">새 프로젝트 생성</h2>
+    <form className="wv-modal-form" onSubmit={submit}>
+      <Field label="프로젝트명"><input name="name" placeholder="모노마켓 커머스 구축" required maxLength={100} /></Field>
+      <Field label="고객사 / 수행사 이름"><input name="client" placeholder="모노마켓" required maxLength={100} /></Field>
+      <fieldset className="wv-pair"><legend className="wv-field-label">회사의 역할</legend><div><input name="role" aria-label="회사의 역할" placeholder="SI 업체" required maxLength={50} className="strong" /><input name="manager" aria-label="담당자명" placeholder="담당자명" required maxLength={50} /></div></fieldset>
+      <Field label="프로젝트 기간"><span className="wv-date-range"><input name="start" type="date" aria-label="프로젝트 시작일" required value={start} onChange={(event) => setStart(event.target.value)} /><span>-</span><input name="end" type="date" aria-label="프로젝트 종료일" min={start || undefined} required /></span></Field>
+      <Field label="총 계약 금액"><input aria-label="총 계약 금액" inputMode="numeric" placeholder="000,000,000" required value={amount.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} onChange={(event) => setAmount(event.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 15))} /></Field>
+      <button className="wv-primary wv-block wv-tall" type="submit">프로젝트 생성</button>
+    </form>
+  </Modal>
+}
+
+/* ───────── 프로젝트 상세 ───────── */
+const docTypes = ['기능명세서', '과업범위기술서', '계약서', '견적서', '변경합의서', '승인 증빙', '기타']
+const shortType: Record<string, string> = { 기능명세서: '기능명세', 과업범위기술서: '과업범위', 계약서: '계약', 견적서: '견적서', 변경합의서: '변경합의', '승인 증빙': '승인 증빙', 기타: '기타' }
+
+export function ProjectDetail({ project, onChange, onAnalyze, onAssistant, onHome }: { project: Project; onChange: (project: Project) => void; onAnalyze: (request: ChangeRequest) => void; onAssistant: (request: ChangeRequest) => void; onHome: () => void }) {
+  const [tab, setTab] = useState<'docs' | 'requests'>('docs')
+  const [modal, setModal] = useState<null | 'doc' | 'picker' | 'request' | 'end'>(null)
+  const [menu, setMenu] = useState<string | null>(null)
+  const [selectedDoc, setSelectedDoc] = useState<string | null>(null)
+  const [expanded, setExpanded] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
+  const hasDocs = project.docs.length > 0
+  const pending = project.docs.filter((doc) => doc.pending)
+  const days = project.end ? Math.ceil((new Date(project.end).getTime() - Date.now()) / 86_400_000) : null
+  const progress = project.start && project.end ? Math.min(100, Math.max(0, (Date.now() - new Date(project.start).getTime()) / (new Date(project.end).getTime() - new Date(project.start).getTime()) * 100)) : 0
+  const reviewTotal = project.requests.reduce((sum, request) => sum + request.reviewCount, 0)
+  const flash = (text: string) => { setNotice(text); window.setTimeout(() => setNotice(''), 2400) }
+  const update = (patch: Partial<Project>) => onChange({ ...project, ...patch })
+
+  // 문서 추가: 기준선이 비어 있으면 바로 반영, 이미 기준 문서가 있으면 "새로운 기준 생성 / 현재 버전에 적용" 선택 대기
+  const addDocs = (docs: ProjectDoc[]) => {
+    if (!hasDocs) { update({ docs }); flash('문서를 등록했어요.') }
+    else update({ docs: [...project.docs, ...docs.map((doc) => ({ ...doc, pending: true }))] })
+  }
+  const settle = (mode: 'new' | 'current' | 'cancel') => {
+    if (mode === 'cancel') { update({ docs: project.docs.filter((doc) => !doc.pending) }); return }
+    const docs = project.docs.map((doc) => ({ ...doc, pending: false }))
+    // 새 기준선은 판단에 쓰는 문서(기준 적용·검토 중)만 이어받는다
+    if (mode === 'new') { update({ baselineNo: project.baselineNo + 1, docs: docs.filter((doc) => doc.role !== '참고') }); flash(`새로운 기준 #${project.baselineNo + 1}을 만들었어요.`) }
+    else { update({ docs }); flash(`현재 기준 #${project.baselineNo}에 적용했어요.`) }
+  }
+
+  return <main className="wv-page wv-detail">
+    <button type="button" className="wv-back" onClick={onHome}>← 프로젝트 홈</button>
+    <header className="wv-detail-head">
+      <div>
+        <div className="wv-detail-title"><h1>{project.name}</h1>
+          <span className="wv-timeline"><small>{project.start ? project.start.slice(5).replace('-', '.') : '00.00'}</small><i><b style={{ width: `${progress}%` }} /></i><small>{project.end ? project.end.slice(5).replace('-', '.') : '00.00'}</small>{days !== null && <em>· {days >= 0 ? `D-${days}일 남았어요` : `${-days}일 지났어요`}</em>}</span>
+        </div>
+        <p>{project.client} · {project.role || '직무'}</p>
+      </div>
+      <button type="button" className="wv-square-button" aria-label="프로젝트 메뉴">···</button>
+    </header>
+    <section className="wv-card wv-detail-metrics" aria-label="프로젝트 현황">
+      <div><h2>누적 변경 영향</h2><div className="wv-metric-row">
+        {hasDocs ? <><Metric label="추가 공수" value="+24MD" sub="확정 요청 기준" /><Metric label="추가 비용" value="+320만원" sub="확정 요청 기준" /><Metric label="일정 영향" value="+N일" sub="납기 11.27→12.04" /></>
+          : <><Metric label="추가 공수" value="0" sub="확정 요청 기준" /><Metric label="추가 비용" value="0" sub="확정 요청 기준" /><Metric label="일정 영향" value="0" sub="납기 11.27→12.04" /></>}
+      </div></div>
+      <div><h2>요청 현황</h2><div className="wv-metric-row">
+        <Metric label="확인 필요" value={hasDocs ? `${reviewTotal ? 3 : 0}건` : '0'} /><Metric label="내부 검토" value={hasDocs ? '2건' : '0'} /><Metric label="고객 협의" value={hasDocs ? '1건' : '0'} />
+      </div></div>
+    </section>
+    <section className="wv-card wv-detail-body">
+      <div className="wv-segmented" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === 'docs'} className={tab === 'docs' ? 'active' : ''} onClick={() => setTab('docs')}>문서 기준</button>
+        <button type="button" role="tab" aria-selected={tab === 'requests'} className={tab === 'requests' ? 'active' : ''} onClick={() => setTab('requests')}>요청 목록</button>
+      </div>
+
+      {tab === 'docs' && <>
+        <div className="wv-section-head">
+          <div>
+            {hasDocs ? <h2 className="wv-baseline">#{project.baselineNo}<MoreMenu label="기준 메뉴" open={menu === 'baseline'} onToggle={(open) => setMenu(open ? 'baseline' : null)} items={[
+              { label: '기준 수정하기', onClick: () => setModal('picker') },
+              { label: '기준 종료/삭제', onClick: () => setModal('end'), danger: true },
+            ]} /></h2> : <h2>등록된 문서가 없습니다.</h2>}
+            <p className="wv-bullet">AI가 변경 요청 판단에 사용하는 문서</p>
+          </div>
+          <div className="wv-section-actions">
+            {hasDocs && <button type="button" className="wv-dark-button" onClick={() => setModal('picker')}>등록된 문서 불러오기<Slot /></button>}
+            <button type="button" className="wv-dark-button" onClick={() => setModal('doc')}>문서 추가<Slot /></button>
+          </div>
+        </div>
+        <div className="wv-table-scroll"><table className="wv-table wv-doc-table">
+          <thead><tr><th>기준 문서</th><th>문서 유형</th><th>버전</th><th>판단 역할</th><th>등록일</th></tr></thead>
+          <tbody>
+            {!hasDocs && <tr className="wv-placeholder-row"><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td></tr>}
+            {project.docs.map((doc) => <tr key={doc.id} className={`${selectedDoc === doc.id ? 'selected' : ''}${doc.pending ? ' pending' : ''}${doc.role !== '참고' ? ' strong' : ''}`} onClick={() => !doc.pending && setSelectedDoc((current) => current === doc.id ? null : doc.id)}>
+              <td>{doc.title}</td><td>{doc.type}</td><td>{doc.version}</td><td>{doc.role}</td>
+              <td><span className="wv-row-end">{doc.registered}{selectedDoc === doc.id && <MoreMenu label={`${doc.title} 메뉴`} open={menu === doc.id} onToggle={(open) => setMenu(open ? doc.id : null)} items={[
+                { label: '판단 역할 변경', onClick: () => update({ docs: project.docs.map((item) => item.id === doc.id ? { ...item, role: nextRole(item.role) } : item) }) },
+                { label: '문서 삭제', danger: true, onClick: () => { update({ docs: project.docs.filter((item) => item.id !== doc.id) }); setSelectedDoc(null) } },
+              ]} />}</span></td>
+            </tr>)}
+          </tbody>
+        </table></div>
+        {pending.length > 0 && <div className="wv-pending-bar" role="region" aria-label="추가한 문서 적용 방식">
+          <span>추가한 문서 {pending.length}건을 어떻게 적용할까요?</span>
+          <button type="button" onClick={() => settle('new')}>새로운 기준 생성</button>
+          <button type="button" onClick={() => settle('current')}>현재 버전에 적용</button>
+          <button type="button" onClick={() => settle('cancel')}>취소</button>
+        </div>}
+      </>}
+
+      {tab === 'requests' && <>
+        <div className="wv-section-head wv-request-head">
+          <div className="wv-current-baseline"><h2>현재 기준 V1.2</h2><Slot size={16} /><span>26.09.02부터 적용</span></div>
+          <div className="wv-section-actions"><MoreMenu label="요청 목록 메뉴" open={menu === 'requests'} onToggle={(open) => setMenu(open ? 'requests' : null)} items={[{ label: '기준선 변경', onClick: () => setTab('docs') }]} /><button type="button" className="wv-dark-button" onClick={() => setModal('request')}>변경 요청 등록<Slot /></button></div>
+        </div>
+        <div className="wv-table-scroll"><table className="wv-table wv-request-table">
+          <thead><tr><th>원문</th><th>채널</th><th>담당자</th><th>요청일</th><th>추출 요청</th><th>검토 필요</th></tr></thead>
+          <tbody>{project.requests.map((request) => [
+            <tr key={request.id} className="strong" aria-expanded={expanded === request.id} tabIndex={0} onClick={() => setExpanded((current) => current === request.id ? null : request.id)} onKeyDown={(event) => { if (event.key === 'Enter') setExpanded((current) => current === request.id ? null : request.id) }}>
+              <td><span className="wv-row-title"><Slot size={12} />{request.title}</span></td><td>{request.channel}</td><td>{request.owner}</td><td>{request.date}</td><td>{request.items.length}건</td><td>{request.reviewCount}건</td>
+            </tr>,
+            expanded === request.id && <tr key={`${request.id}-items`} className="wv-nested-row"><td colSpan={6}><div className="wv-nested">
+              <table className="wv-table"><thead><tr><th>변경 요청</th><th>범위 판단</th><th>처리 상태</th></tr></thead>
+                <tbody>{request.items.map((item) => <tr key={item.title} className="strong" tabIndex={0} onClick={() => onAssistant(request)} onKeyDown={(event) => { if (event.key === 'Enter') onAssistant(request) }}><td>{item.title}</td><td>{item.scope}</td><td>{item.status}</td></tr>)}</tbody>
+              </table>
+              <button type="button" className="wv-text" onClick={() => onAnalyze(request)}>AI 분석 화면에서 보기 →</button>
+            </div></td></tr>,
+          ])}</tbody>
+        </table></div>
+        {!project.requests.length && <p className="wv-empty">등록된 변경 요청이 없습니다.</p>}
+      </>}
+      <p className="wv-toast" role="status">{notice}</p>
+    </section>
+
+    {modal === 'doc' && <DocAddModal hasBaseline={hasDocs} onClose={() => setModal(null)} onAdd={(docs) => { addDocs(docs); setModal(null) }} />}
+    {modal === 'picker' && <DocPickerModal onClose={() => setModal(null)} onAdd={(docs) => { addDocs(docs); setModal(null) }} />}
+    {modal === 'request' && <RequestCreateModal onClose={() => setModal(null)} onSave={(request, analyze) => { update({ requests: [request, ...project.requests] }); setModal(null); setTab('requests'); if (analyze) onAnalyze(request); else flash('임시 저장했어요.') }} />}
+    {modal === 'end' && <Modal label="기준 종료/삭제" onClose={() => setModal(null)} className="wv-confirm-modal">
+      <h2 className="wv-modal-title">기준 #{project.baselineNo}을 종료할까요?</h2>
+      <p className="wv-confirm-text">기준 문서 목록이 비워지고, 새 문서를 추가하면 새 기준이 시작돼요.</p>
+      <div className="wv-modal-actions"><button type="button" className="wv-secondary" onClick={() => setModal(null)}>취소</button><button type="button" className="wv-black" onClick={() => { update({ docs: [], baselineNo: project.baselineNo + 1 }); setModal(null) }}>종료/삭제</button></div>
+    </Modal>}
+  </main>
+}
+
+const nextRole = (role: DocRole): DocRole => role === '기준 적용' ? '검토 중' : role === '검토 중' ? '참고' : '기준 적용'
+
+function Metric({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return <div className="wv-metric"><span className="wv-tag">{label}</span><strong>{value}</strong>{sub && <small>{sub}</small>}</div>
+}
+
+/* 문서 추가 — 토글 켜짐: 기준 적용 / 꺼짐: 검토 중(참고용 체크 시 참고) */
+type UploadFile = { id: string; name: string; size: string; state: '추출 완료' | '업로드 중' }
+function DocAddModal({ hasBaseline, onClose, onAdd }: { hasBaseline: boolean; onClose: () => void; onAdd: (docs: ProjectDoc[]) => void }) {
+  const [files, setFiles] = useState<UploadFile[]>([])
+  const [active, setActive] = useState(0)
+  const [meta, setMeta] = useState<{ type: string; version: string }[]>([])
+  const [effective, setEffective] = useState(today())
+  const [useAsBaseline, setUseAsBaseline] = useState(true)
+  const [reference, setReference] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const [error, setError] = useState('')
+  const accept = (list: FileList | null) => {
+    if (!list) return
+    const valid = Array.from(list).filter((file) => /\.(pdf|docx|xlsx)$/i.test(file.name) && file.size <= 52_428_800)
+    if (valid.length < list.length) setError('PDF, DOCX, XLSX 형식의 50MB 이하 파일만 올릴 수 있어요.'); else setError('')
+    const added = valid.map((file) => ({ id: `${file.name}-${Math.random()}`, name: file.name, size: `${Math.max(1, Math.round(file.size / 1_048_576))}MB`, state: '업로드 중' as const }))
+    setFiles((current) => [...current, ...added])
+    setMeta((current) => [...current, ...added.map((file) => ({ type: guessType(file.name), version: 'V1.0' }))])
+    added.forEach((file) => window.setTimeout(() => setFiles((current) => current.map((item) => item.id === file.id ? { ...item, state: '추출 완료' } : item)), 1200))
+  }
+  const remove = (index: number) => { setFiles((current) => current.filter((_, position) => position !== index)); setMeta((current) => current.filter((_, position) => position !== index)); setActive(0) }
+  const current = meta[active]
+  const role: DocRole = useAsBaseline ? '기준 적용' : reference ? '참고' : '검토 중'
+  const submit = () => {
+    if (!files.length) { setError('등록할 파일을 올려 주세요.'); return }
+    if (files.some((file) => file.state !== '추출 완료')) { setError('업로드가 끝난 뒤 등록할 수 있어요.'); return }
+    const date = effective.slice(5).replace('-', '.')
+    onAdd(files.map((file, index) => ({ id: `doc-${Date.now()}-${index}`, title: file.name.replace(/\.[^.]+$/, ''), type: shortType[meta[index].type] || meta[index].type, version: meta[index].version.toUpperCase(), role, registered: date })))
+  }
+  return <Modal label="문서추가" onClose={onClose} className="wv-doc-modal">
+    <h2 className="wv-modal-title">문서추가</h2>
+    <div className="wv-modal-form">
+      <div className="wv-field"><span className="wv-field-label">파일 업로드</span>
+        <label className={`wv-dropzone${dragging ? ' dragging' : ''}`} onDragOver={(event) => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={(event) => { event.preventDefault(); setDragging(false); accept(event.dataTransfer.files) }}>
+          <Slot size={22} dark /><strong>파일을 이곳으로 드래그하거나 클릭하여 업로드하세요.</strong><small>PDF, DOCX, XLSX · 최대 50MB</small>
+          <input type="file" multiple accept=".pdf,.docx,.xlsx" onChange={(event) => { accept(event.target.files); event.target.value = '' }} />
+        </label>
+      </div>
+      {files.map((file, index) => <div className="wv-file" key={file.id}><Slot size={22} dark /><span><strong>{file.name}</strong><small>{file.size} · {file.state}</small></span><button type="button" className="wv-file-remove" aria-label={`${file.name} 삭제`} onClick={() => remove(index)}>×</button></div>)}
+      {current && <div className="wv-two">
+        <Field label="문서 유형"><select value={current.type} onChange={(event) => setMeta((list) => list.map((item, position) => position === active ? { ...item, type: event.target.value } : item))}>{docTypes.map((type) => <option key={type}>{type}</option>)}</select></Field>
+        <Field label="버전"><span className="wv-input-with-hint"><input value={current.version} onChange={(event) => setMeta((list) => list.map((item, position) => position === active ? { ...item, version: event.target.value } : item))} maxLength={10} /><small>{hasBaseline ? '동일한 이름이 있어요' : ''}</small></span></Field>
+        {files.length > 1 && <div className="wv-file-tabs" role="tablist" aria-label="파일 선택">{files.map((file, index) => <button type="button" role="tab" aria-selected={active === index} key={file.id} className={active === index ? 'active' : ''} onClick={() => setActive(index)}>파일 {index + 1}</button>)}</div>}
+      </div>}
+      <Field label="기준 적용일" hint="이 날짜부터 변경 요청 판단에 적용됩니다."><input type="date" value={effective} onChange={(event) => setEffective(event.target.value)} required /></Field>
+      <div className="wv-toggle-row">
+        <span id="baseline-toggle">이 문서를 변경 요청 판단 기준으로 사용</span>
+        <button type="button" role="switch" aria-checked={useAsBaseline} aria-labelledby="baseline-toggle" className={`wv-switch${useAsBaseline ? ' on' : ''}`} onClick={() => { setUseAsBaseline((value) => !value); setReference(false) }}><i /></button>
+      </div>
+      {useAsBaseline ? <small className="wv-field-hint">{current ? `${current.type} ${current.version} 적용일 이후 요청부터 새로운 기준으로 분석됩니다.` : '적용일 이후 요청부터 새로운 기준으로 분석됩니다.'}</small>
+        : <label className="wv-check"><input type="checkbox" checked={reference} onChange={(event) => setReference(event.target.checked)} />참고용</label>}
+      {error && <p className="wv-field-error" role="alert">{error}</p>}
+      <div className="wv-modal-actions"><button type="button" className="wv-gray" onClick={onClose}>취소</button><button type="button" className="wv-black" onClick={submit}>등록 및 기준 변경</button></div>
+    </div>
+  </Modal>
+}
+const guessType = (name: string) => /명세|spec/i.test(name) ? '기능명세서' : /sow|과업/i.test(name) ? '과업범위기술서' : /견적|quo/i.test(name) ? '견적서' : /계약|ctr/i.test(name) ? '계약서' : '기타'
+
+/* 등록된 문서 불러오기 */
+const library = [
+  { id: 'l1', title: '정보시스템 구축 계약서', code: 'CTR-A-001-v1.0', group: '계약 · 범위', type: '계약' },
+  { id: 'l2', title: '최초 견적서', code: 'QUO-A-001-v1.0', group: '견적 · 비용', type: '견적서' },
+  { id: 'l3', title: '과업범위기술서', code: 'SOW-A-001-v1.0', group: '계약 · 범위', type: '과업범위' },
+  { id: 'l4', title: '기능 명세서', code: 'FSP-A-001-v1.0', group: '기획 · 명세', type: '기능명세' },
+  { id: 'l5', title: '배송 조회 링크 변경합의서', code: 'CO-A-001-v1.0', group: '합의 · 승인', type: '변경합의' },
+]
+function DocPickerModal({ onClose, onAdd }: { onClose: () => void; onAdd: (docs: ProjectDoc[]) => void }) {
+  const [group, setGroup] = useState('전체')
+  const [selected, setSelected] = useState<string[]>(['l1', 'l2'])
+  const list = useMemo(() => library.filter((doc) => group === '전체' || doc.group === group), [group])
+  const toggle = (id: string) => setSelected((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id])
+  return <Modal label="등록된 문서 불러오기" onClose={onClose} className="wv-picker-modal">
+    <h2 className="wv-picker-title">등록된 문서 불러오기</h2>
+    <div className="wv-picker-tabs" role="tablist">{['전체', '계약 · 범위', '기획 · 명세', '견적 · 비용', '합의 · 승인'].map((value) => <button type="button" role="tab" aria-selected={group === value} key={value} className={group === value ? 'active' : ''} onClick={() => setGroup(value)}>{value}</button>)}</div>
+    <ul className="wv-picker-list">{list.map((doc) => { const on = selected.includes(doc.id); return <li key={doc.id}>
+      <button type="button" aria-pressed={on} className={on ? 'selected' : ''} onClick={() => toggle(doc.id)}>
+        <span><strong>{doc.title}</strong><small>{doc.code}</small></span><span>V0.1</span><span>2026.09.01</span><span className="wv-status-chip">검토 완료</span><span className="wv-pick-mark" aria-hidden="true">{on ? '×' : '⋮'}</span>
+      </button></li> })}</ul>
+    <div className="wv-picked">{selected.map((id) => { const doc = library.find((item) => item.id === id)!; return <button type="button" key={id} onClick={() => toggle(id)} aria-label={`${doc.title} 선택 해제`}>{doc.title}<Slot size={14} /></button> })}</div>
+    <div className="wv-modal-actions"><button type="button" className="wv-secondary" onClick={onClose}>취소</button><button type="button" className="wv-primary" disabled={!selected.length} onClick={() => onAdd(selected.map((id, index) => { const doc = library.find((item) => item.id === id)!; return { id: `lib-${Date.now()}-${index}`, title: doc.title, type: doc.type, version: 'V0.1', role: '검토 중', registered: today().slice(5).replace('-', '.') } }))}>선택 문서 추가</button></div>
+  </Modal>
+}
+
+/* 변경 요청 등록 */
+function RequestCreateModal({ onClose, onSave }: { onClose: () => void; onSave: (request: ChangeRequest, analyze: boolean) => void }) {
+  const [channel, setChannel] = useState('이메일')
+  const [text, setText] = useState('')
+  const [files, setFiles] = useState<{ name: string; size: string }[]>([])
+  const [requester, setRequester] = useState('')
+  const [team, setTeam] = useState('')
+  const [date, setDate] = useState(today())
+  const [error, setError] = useState('')
+  const save = (analyze: boolean) => {
+    if (!text.trim() && !files.length) { setError('요청 원문을 입력하거나 파일을 첨부해 주세요.'); return }
+    const title = text.trim().split('\n')[0].slice(0, 40) || files[0].name
+    onSave({ id: `r-${Date.now()}`, title, channel, owner: requester || '미지정', date: date.slice(5).replace('-', '.'), reviewCount: 0, items: [] }, analyze)
+  }
+  return <Modal label="변경 요청 등록" onClose={onClose} className="wv-request-modal">
+    <h2 className="wv-modal-title">변경 요청 등록</h2>
+    <div className="wv-modal-form">
+      <div className="wv-channel-tabs" role="tablist" aria-label="접수 채널">{['이메일', '회의 메모', '전화', '메신저', '기타'].map((value) => <button type="button" role="tab" aria-selected={channel === value} key={value} className={channel === value ? 'active' : ''} onClick={() => setChannel(value)}>{value}</button>)}</div>
+      <label className="wv-source-box"><span className="wv-sr-only">요청 원문</span>{!text && <span className="wv-source-placeholder" aria-hidden="true"><Slot size={20} dark />원문을 입력하거나 붙여 넣어 주세요. (스크린샷, 음성 파일 등)</span>}<textarea value={text} onChange={(event) => setText(event.target.value)} /></label>
+      <div className="wv-divider-label"><span>관련 자료(첨부)</span></div>
+      {files.length ? <div className="wv-attach-list">{files.map((file, index) => <span className="wv-attach" key={`${file.name}-${index}`}><Slot size={22} dark /><span><strong>{file.name}</strong><small>{file.size}</small></span><button type="button" aria-label={`${file.name} 삭제`} onClick={() => setFiles((list) => list.filter((_, position) => position !== index))}>×</button></span>)}<label className="wv-attach-more" aria-label="파일 더 첨부">+<input type="file" multiple onChange={(event) => { const list = Array.from(event.target.files || []); setFiles((current) => [...current, ...list.map((file) => ({ name: file.name, size: `${Math.max(1, Math.round(file.size / 1_048_576))}MB` }))]); event.target.value = '' }} /></label></div>
+        : <label className="wv-attach-zone"><span aria-hidden="true">+</span><small>요청과 함께 전달받은 파일이 있다면 첨부해주세요.</small><input type="file" multiple onChange={(event) => { const list = Array.from(event.target.files || []); setFiles(list.map((file) => ({ name: file.name, size: `${Math.max(1, Math.round(file.size / 1_048_576))}MB` }))); event.target.value = '' }} /></label>}
+      <fieldset className="wv-pair"><legend className="wv-field-label">요청자</legend><div><input aria-label="요청자 이름" placeholder="김서연" value={requester} onChange={(event) => setRequester(event.target.value)} maxLength={50} /><input aria-label="요청자 소속" placeholder="소속" value={team} onChange={(event) => setTeam(event.target.value)} maxLength={50} /></div></fieldset>
+      <Field label="요청 일시"><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></Field>
+      {error && <p className="wv-field-error" role="alert">{error}</p>}
+      <div className="wv-modal-actions"><button type="button" className="wv-secondary" onClick={() => save(false)}>임시 저장</button><button type="button" className="wv-primary" onClick={() => save(true)}>등록하고 AI 분석</button></div>
+    </div>
+  </Modal>
+}

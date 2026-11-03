@@ -114,7 +114,9 @@ export default function LiveWorkflowApp() {
       setModal(null)
       try {
         const detail = await workflow.getProject(created.projectId)
-        setProjects((current) => [workflow.projectModel(detail), ...current.filter((item) => item.id !== created.projectId)])
+        // 역할·담당자·계약 금액은 생성 API에 아직 필드가 없어 화면 목록에만 반영한다.
+        const createdModel = { ...workflow.projectModel(detail), role: String(data.get('role')).trim(), manager: String(data.get('manager')).trim(), amount: Number(data.get('amount')) }
+        setProjects((current) => [createdModel, ...current.filter((item) => item.id !== created.projectId)])
         openProject(created.projectId)
       } catch (error) { setNotice(`프로젝트가 생성되었습니다. ID: ${created.projectId}. 상세 조회 실패: ${errorMessage(error)}`) }
     })

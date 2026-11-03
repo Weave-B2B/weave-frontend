@@ -180,7 +180,7 @@ function App() {
     const item: Project = {
       id: `p-${Date.now()}`, name: String(data.get('name')).trim(), client: String(data.get('client')).trim(),
       status: '진행 중', baseline: '미지정', documents: 0, requests: 0, updated: '방금 전', color: 'green',
-      manager: String(data.get('manager')).trim(), role: String(data.get('role')),
+      manager: String(data.get('manager')).trim(), role: String(data.get('role')).trim(),
       startDate: String(data.get('startDate')), endDate: String(data.get('endDate')), amount: Number(data.get('amount')),
     }
     setProjects((current) => [item, ...current])
@@ -516,6 +516,7 @@ export function ProjectCreateDialog({ onClose, onSubmit, backendMode = false }: 
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   const [startDate, setStartDate] = useState('')
+  const [amount, setAmount] = useState('')
   useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null
     const previousOverflow = document.body.style.overflow
@@ -524,7 +525,7 @@ export function ProjectCreateDialog({ onClose, onSubmit, backendMode = false }: 
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') closeRef.current()
       if (event.key === 'Tab') {
-        const elements = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button, input, select') ?? [])
+        const elements = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button, input:not([type=hidden]), select') ?? [])
         const first = elements[0], last = elements[elements.length - 1]
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
@@ -535,9 +536,15 @@ export function ProjectCreateDialog({ onClose, onSubmit, backendMode = false }: 
   }, [])
   return <div className="project-create-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><div ref={dialogRef} className="project-create-dialog" role="dialog" aria-modal="true" aria-labelledby="project-create-title"><h2 id="project-create-title">새 프로젝트 생성</h2><form onSubmit={(event) => {
     const data = new FormData(event.currentTarget)
-    if (!String(data.get('name')).trim() || !String(data.get('client')).trim() || (!backendMode && !String(data.get('manager')).trim())) { event.preventDefault(); return }
+    if (!String(data.get('name')).trim() || !String(data.get('client')).trim() || !String(data.get('role')).trim() || !String(data.get('manager')).trim() || !String(data.get('amount'))) { event.preventDefault(); return }
     onSubmit(event)
-  }}><Field label="프로젝트명"><input name="name" placeholder="모노마켓 커머스 구축" required maxLength={100} /></Field><Field label="고객사 / 수행사 이름"><input name="client" placeholder="모노마켓" required maxLength={100} /></Field>{backendMode ? <div className="form-two"><Field label="계약 유형"><select name="contractType"><option value="FIXED_PRICE">고정 금액</option><option value="TIME_AND_MATERIAL">투입 공수</option></select></Field><Field label="계약 통화"><select name="currency"><option>KRW</option><option>USD</option><option>EUR</option></select></Field></div> : <fieldset className="project-company-role"><legend>회사의 역할</legend><div><select name="role" aria-label="회사의 역할"><option>SI 업체</option><option>고객사</option><option>협력사</option></select><input name="manager" aria-label="담당자명" placeholder="담당자명" required maxLength={50} /></div></fieldset>}<Field label="프로젝트 기간"><span className="project-date-fields"><input aria-label="프로젝트 시작일" name="startDate" type="date" required value={startDate} onChange={(event) => setStartDate(event.target.value)} /><span>–</span><input aria-label="프로젝트 종료일" name="endDate" type="date" min={startDate || undefined} required /></span></Field>{!backendMode && <Field label="총 계약 금액"><input name="amount" type="number" min="0" max="999999999999999" step="1" placeholder="000,000,000" required /></Field>}<button className="project-create-submit" type="submit">프로젝트 생성</button></form></div></div>
+  }}><Field label="프로젝트명"><input name="name" placeholder="모노마켓 커머스 구축" required maxLength={100} /></Field><Field label="고객사 / 수행사 이름"><input name="client" placeholder="모노마켓" required maxLength={100} /></Field>
+    <fieldset className="project-company-role"><legend>회사의 역할</legend><div><input name="role" aria-label="회사의 역할" placeholder="SI 업체" required maxLength={50} /><input name="manager" aria-label="담당자명" placeholder="담당자명" required maxLength={50} /></div></fieldset>
+    <Field label="프로젝트 기간"><span className="project-date-fields"><input aria-label="프로젝트 시작일" name="startDate" type="date" required value={startDate} onChange={(event) => setStartDate(event.target.value)} /><span>–</span><input aria-label="프로젝트 종료일" name="endDate" type="date" min={startDate || undefined} required /></span></Field>
+    <Field label="총 계약 금액"><input aria-label="총 계약 금액" inputMode="numeric" autoComplete="off" placeholder="000,000,000" required value={amount.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} onChange={(event) => setAmount(event.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 15))} /><input type="hidden" name="amount" value={amount} /></Field>
+    {/* 계약 유형·통화는 아직 화면 입력이 없어 백엔드 필수값을 기본값으로 보낸다. */}
+    {backendMode && <><input type="hidden" name="contractType" value="FIXED_PRICE" /><input type="hidden" name="currency" value="KRW" /></>}
+    <button className="project-create-submit" type="submit">프로젝트 생성</button></form></div></div>
 }
 
 export function ProjectScreen({ project, baseline, documents, baselineIds, requests, onDocuments, onRequests, onNewRequest, onOpenRequest, onEditBaseline, onNewBaseline, baselineCount, unavailable = [] }: { project: Project; baseline?: BaselineVersion; documents: ProjectDocument[]; baselineIds: string[]; requests: ChangeRequest[]; onDocuments: () => void; onRequests: () => void; onNewRequest: () => void; onOpenRequest: (id: string) => void; onEditBaseline: () => void; onNewBaseline: () => void; baselineCount?: number; unavailable?: string[] }) {

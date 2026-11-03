@@ -1,0 +1,88 @@
+/* Figma "Login & Sign up (v0.4)" setting-* — 설정(개인·시스템·팀 관리·권한) */
+import { useState, type ReactNode } from 'react'
+import { useNav, type Screen } from './core'
+
+const tabs: [Screen, string][] = [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정'], ['settings-integration', '외부 연동'], ['settings-security', '보안']]
+
+export function Settings({ workspace, userName, email, provider, onHome }: { workspace: string; userName: string; email?: string; provider?: 'google' | 'email'; onHome: () => void }) {
+  const { screen, go } = useNav()
+  return <main className="wv-page wv-settings">
+    <button type="button" className="wv-back" onClick={onHome}>← 프로젝트 홈</button>
+    <h1 className="wv-settings-title">설정</h1>
+    <div className="wv-settings-grid">
+      <aside className="wv-settings-side">
+        <section><small>프로필</small><div className="wv-profile"><span className="wv-avatar-lg" aria-hidden="true" />{userName}</div></section>
+        <section><small>회사 정보</small><span className="wv-logo-box" aria-hidden="true" /><span>{workspace}</span></section>
+        <section><small>요금제</small><strong className="wv-plan">Standard platform</strong><span>NN,000 원 / 월</span><small>사용자 N명 및 부가 서비스 N개 포함</small></section>
+        <section><small>사용자 및 그룹</small><span>활성화된 사용자 N명</span><small>사용자 그룹 N개</small></section>
+      </aside>
+      <div>
+        <nav className="wv-settings-tabs" role="tablist">{tabs.map(([id, label]) => <button type="button" role="tab" aria-selected={screen === id} key={id} className={screen === id ? 'active' : ''} onClick={() => go(id)}>{label}</button>)}</nav>
+        <section className="wv-card wv-settings-card">
+          {screen === 'settings-profile' && <ProfileTab userName={userName} email={email} provider={provider} />}
+          {screen === 'settings-company' && <CompanyTab workspace={workspace} />}
+          {screen === 'settings-team' && <TeamTab userName={userName} />}
+          {screen === 'settings-permission' && <PermissionTab />}
+          {(screen === 'settings-integration' || screen === 'settings-security') && <p className="wv-empty">Figma에 아직 설계되지 않은 탭이에요.</p>}
+        </section>
+      </div>
+    </div>
+  </main>
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="wv-setting-row"><span className="wv-setting-label">{label}</span><div className="wv-setting-value">{children}</div></div>
+}
+
+function Upload({ label }: { label: string }) {
+  const [name, setName] = useState('')
+  return <label className="wv-upload"><span className="wv-upload-box" aria-hidden="true" /><small>{name || '파일을 이곳으로 드래그하거나 클릭하여 업로드하세요.'}</small><input type="file" accept="image/*" aria-label={label} onChange={(event) => setName(event.target.files?.[0]?.name || '')} /></label>
+}
+
+function ProfileTab({ userName, email, provider }: { userName: string; email?: string; provider?: 'google' | 'email' }) {
+  return <>
+    <h2>기본 정보</h2>
+    <Row label="사진"><Upload label="프로필 사진" /></Row>
+    <Row label="이름"><input aria-label="성" defaultValue={userName.slice(0, 1)} className="sm" /><input aria-label="이름" defaultValue={userName.slice(1)} className="sm" /></Row>
+    <Row label="사용자 계정"><input aria-label="사용자 계정" defaultValue={email || 'username@comany.com'} className="md" readOnly={provider === 'google'} />{provider === 'google' ? <span className="wv-provider">Google 계정으로 로그인</span> : <><button type="button" className="wv-link-red">이메일 변경</button><button type="button" className="wv-link-muted">SMTP 설정</button></>}</Row>
+    <Row label="비밀번호">{provider === 'google' ? <small className="wv-muted">Google 계정은 Google에서 비밀번호를 관리해요.</small> : <button type="button" className="wv-link-red">비밀번호 변경</button>}</Row>
+    <Row label="직무 / 직책 / 상세"><select aria-label="직무" defaultValue="기획 및 제작" className="sm"><option>기획 및 제작</option><option>개발</option><option>디자인</option></select><select aria-label="직책" defaultValue="리드" className="sm"><option>리드</option><option>매니저</option><option>멤버</option></select><input aria-label="상세 직무" defaultValue="PM (프로젝트 매니저)" className="sm" /></Row>
+    <h2 className="wv-gap-top">추가 정보</h2>
+    <Row label="연락처"><input aria-label="연락처" placeholder="02-0000-0000" className="sm" /></Row>
+    <Row label="전화번호"><input aria-label="전화번호" placeholder="010-0000-0000" className="sm" /></Row>
+  </>
+}
+
+function CompanyTab({ workspace }: { workspace: string }) {
+  return <>
+    <h2>기본 정보</h2>
+    <Row label="로고"><Upload label="회사 로고" /></Row>
+    <Row label="회사명"><input aria-label="회사명" defaultValue={workspace} className="sm" /></Row>
+    <Row label="주소"><span className="wv-address"><input aria-label="도로명 / 지번" placeholder="도로명 / 지번" className="md" /><input aria-label="우편번호" placeholder="우편번호" className="sm" /><input aria-label="상세 주소" placeholder="상세 주소" className="md" /></span></Row>
+    <Row label="대표 전화번호"><input aria-label="대표 전화번호" placeholder="02-0000-0000" className="sm" /></Row>
+    <Row label="대표 이메일"><input aria-label="대표 이메일" type="email" placeholder="contact@company.com" className="sm" /></Row>
+    <Row label="사업자등록번호"><input aria-label="사업자등록번호" placeholder="000-00-00000" className="sm" /></Row>
+  </>
+}
+
+function TeamTab({ userName }: { userName: string }) {
+  const [tab, setTab] = useState<'사용자' | '팀'>('사용자')
+  const active = [[userName, 'username@company.com', '전체', '관리자'], ['사용자2', 'username2@company.com', '실무자', '사용자'], ['사용자3', 'username3@company.com', '영업', '사용자']]
+  const waiting = [['사용자4', 'username4@company.com', '실무자', '사용자'], ['사용자5', 'username5@company.com', '실무자', '사용자'], ['사용자6', 'username6@company.com', 'HR', '사용자']]
+  const table = (title: string, rows: string[][]) => <><h3>{title}</h3><table className="wv-table wv-team-table"><thead><tr><th>사용자</th><th>이메일</th><th>권한</th><th>상태</th></tr></thead><tbody>{rows.map(([name, email, role, state]) => <tr key={email}><td><span className="wv-user"><span className="wv-avatar-ring" aria-hidden="true" />{name}</span></td><td>{email}</td><td>{role}</td><td className={state === '관리자' ? 'wv-red' : ''}>{state}</td></tr>)}</tbody></table></>
+  return <>
+    <h2>사용자 그룹</h2>
+    <div className="wv-underline-tabs" role="tablist">{(['사용자', '팀'] as const).map((value) => <button type="button" role="tab" aria-selected={tab === value} key={value} className={tab === value ? 'active' : ''} onClick={() => setTab(value)}>{value}</button>)}</div>
+    {tab === '사용자' ? <>{table('활성화된 사용자', active)}{table('대기 중인 사용자', waiting)}</> : <p className="wv-empty">등록된 팀이 없습니다.</p>}
+  </>
+}
+
+function PermissionTab() {
+  return <>
+    <h2>세트</h2>
+    <p className="wv-permission-note">권한 설정을 통해 다양한 유형의 사용자가 보고 수행할 수 있는 작업을 정의할 수 있습니다. 각 사용자는 반드시 하나의 권한 세트에 배정되어야 합니다.</p>
+    <table className="wv-table wv-permission-table"><thead><tr><th>권한명</th><th /><th /></tr></thead>
+      <tbody>{['전체', '프로젝트 매니저', '영업', '실무자', '고객사', '읽기 전용', '편집 가능'].map((name) => <tr key={name}><td>{name}</td><td><button type="button" className="wv-link-muted">모듈 및 작업 권한 설정</button></td><td><button type="button" className="wv-link-muted">캘린더 및 작업 권한 설정</button></td></tr>)}</tbody>
+    </table>
+  </>
+}
