@@ -1,11 +1,39 @@
-# Brand Message Project Review UI
+# Brand Message 프로젝트 검토 UI
 
-Standalone React/Vite frontend prototype for the A/B/C/G MVP flow:
-Google sign-in entry, projects, source documents and baseline selection, raw change request intake, Agent 1 item review, and Agent 2 evidence/scope review.
+Weave의 A/B/C/G MVP 흐름을 확인하기 위한 React/Vite 기반 프런트엔드 프로토타입입니다.
+
+현재 다음 화면과 기능을 제공합니다.
+
+- Google 로그인 진입 화면
+- 프로젝트 조회 및 선택
+- 원본 문서와 계약 기준선 선택
+- 고객 변경 요청 원문 접수
+- Agent 1 변경 항목 검토
+- Agent 2 근거 및 범위 판단 검토
+
+## 실행 방법
+
+Node.js와 npm이 설치된 환경에서 다음 명령어를 실행합니다.
 
 ```bash
 npm install
 npm run dev
 ```
 
-The current workflow uses in-memory sample data. Google OAuth, document upload, Agent 1/2 job execution, and persisted project/request data are not connected yet. The Google login endpoint exists in the backend, but the browser OAuth client configuration is not available in this frontend workspace.
+프로덕션 빌드는 다음 명령어로 확인할 수 있습니다.
+
+```bash
+npm run build
+npm run preview
+```
+
+## 현재 연동 상태
+
+현재 화면의 업무 흐름은 메모리 기반 샘플 데이터를 사용합니다. 다음 기능은 아직 실제 백엔드와 연결되지 않았습니다.
+
+- Google OAuth 로그인
+- 문서 업로드
+- Agent 1·2 작업 실행
+- 프로젝트 및 변경 요청 데이터 저장·조회
+
+Google 로그인 엔드포인트는 백엔드에 구현되어 있지만, 이 프런트엔드 저장소에는 아직 브라우저용 OAuth 클라이언트 설정이 없습니다.
