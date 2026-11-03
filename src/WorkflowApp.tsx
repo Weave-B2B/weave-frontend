@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -45,6 +45,11 @@ type Project = {
   requests: number
   updated: string
   color: string
+  manager?: string
+  role?: string
+  startDate?: string
+  endDate?: string
+  amount?: number
 }
 
 type ProjectDocument = {
@@ -170,8 +175,10 @@ function App() {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     const item: Project = {
-      id: `p-${Date.now()}`, name: String(data.get('name')), client: String(data.get('client')),
-      status: '기준선 준비', baseline: '미지정', documents: 0, requests: 0, updated: '방금 전', color: 'green',
+      id: `p-${Date.now()}`, name: String(data.get('name')).trim(), client: String(data.get('client')).trim(),
+      status: '진행 중', baseline: '미지정', documents: 0, requests: 0, updated: '방금 전', color: 'green',
+      manager: String(data.get('manager')).trim(), role: String(data.get('role')),
+      startDate: String(data.get('startDate')), endDate: String(data.get('endDate')), amount: Number(data.get('amount')),
     }
     setProjects((current) => [item, ...current])
     setModal(null)
@@ -275,7 +282,7 @@ function App() {
   }
 
   return (
-    <div className="workspace-shell">
+    <div className={`workspace-shell ${screen === 'projects' ? 'overview-shell' : ''}`}>
       <aside className="app-sidebar">
         <button className="wordmark" onClick={() => setScreen('projects')} aria-label="Brand Message 홈"><span className="logo-mark"><i /><i /><i /></span><strong className="brand-wordmark">Brand Message</strong></button>
         <button className="org-switch"><span className="org-avatar">W</span><span><strong>위브테크</strong><small>워크스페이스</small></span><ChevronDown size={15} /></button>
@@ -293,14 +300,14 @@ function App() {
 
       <main className="workspace-main">
         <header className="workspace-topbar"><div className="top-breadcrumb"><button onClick={() => setScreen('projects')}>프로젝트</button><ChevronRight size={14} />{screen === 'projects' ? <strong>전체 프로젝트</strong> : <><button onClick={() => setScreen('project')}>{project.name}</button><ChevronRight size={14} /><strong>{screenLabel(screen)}</strong></>}</div><div className="top-actions"><span className="demo-label"><i />데모 모드</span><button className="top-icon" aria-label="도움말" onClick={() => notify('도움말은 준비 중입니다.')}><CircleHelp size={18} /></button><button className="top-icon top-bell" aria-label="알림" onClick={() => notify('새 알림이 없습니다.')}><Bell size={18} /><i /></button><span className="top-separator" /><span className="profile-avatar small-avatar">도</span></div></header>
-        {screen === 'projects' && <ProjectsScreen projects={projects.filter((item) => `${item.name} ${item.client}`.toLowerCase().includes(search.toLowerCase()))} search={search} setSearch={setSearch} onOpen={goToProject} onCreate={() => setModal('project')} />}
+        {screen === 'projects' && <ProjectsScreen projects={projects} requests={requests} search={search} setSearch={setSearch} onOpen={goToProject} onCreate={() => setModal('project')} />}
         {screen === 'project' && <ProjectScreen project={project} baseline={currentBaselines[0]} documents={projectDocuments} baselineIds={baselineIds} requests={projectRequests} onDocuments={() => setScreen('documents')} onRequests={() => setScreen('requests')} onNewRequest={() => setModal('request')} onOpenRequest={openRequest} onEditBaseline={openBaselineEditor} onNewBaseline={openBaselineEditor} />}
         {screen === 'documents' && <DocumentsScreen project={project} baseline={currentBaselines[0]} documents={projectDocuments} baselineIds={baselineIds} setBaselineIds={setBaselineIds} onUpload={() => setModal('document')} onSetBaseline={openBaselineEditor} onHistory={() => setModal('history')} />}
         {screen === 'requests' && <RequestsScreen project={project} requests={projectRequests} onCreate={() => setModal('request')} onOpen={openRequest} />}
         {screen === 'request' && <RequestDetail request={currentRequest} project={project} onBack={() => setScreen('requests')} onUpdate={updateItem} onRemove={removeItem} onAdd={addItem} onRunAgentTwo={runAgentTwo} onChangeScope={(id, scope) => updateItem(id, { scope })} notify={notify} />}
       </main>
 
-      {modal === 'project' && <Dialog title="새 프로젝트" kicker="PROJECT SETUP" onClose={() => setModal(null)} onSubmit={createProject} submitLabel="프로젝트 생성"><Field label="프로젝트명"><input name="name" placeholder="예: 고객 포털 고도화" required /></Field><Field label="고객사"><input name="client" placeholder="회사명을 입력하세요" required /></Field><p className="dialog-hint"><Info size={15} /> 프로젝트를 생성한 뒤 계약 문서와 기준선을 등록할 수 있습니다.</p></Dialog>}
+      {modal === 'project' && <ProjectCreateDialog onClose={() => setModal(null)} onSubmit={createProject} />}
       {modal === 'document' && <Dialog title="문서 등록" kicker="PROJECT DOCUMENTS" onClose={() => setModal(null)} onSubmit={createDocument} submitLabel="문서 등록"><Field label="문서명"><input name="title" placeholder="문서명을 입력하세요" required /></Field><div className="form-two"><Field label="문서 유형"><select name="type"><option>계약서</option><option>SOW</option><option>명세서</option><option>기타</option></select></Field><Field label="적용일"><input name="effective" type="date" /></Field></div><label className="file-drop"><Upload size={19} /><strong>파일을 선택하거나 여기에 놓으세요</strong><span>PDF, DOCX · 데모에서는 업로드를 저장하지 않습니다</span><input name="file" type="file" accept=".pdf,.doc,.docx" /></label></Dialog>}
       {modal === 'request' && <Dialog title="변경 요청 등록" kicker="NEW CHANGE REQUEST" onClose={() => setModal(null)} onSubmit={createRequest} submitLabel="요청 등록 후 항목 확인"><Field label="요청 제목"><input name="title" placeholder="요청 내용을 짧게 요약하세요" required /></Field><div className="form-two"><Field label="요청자"><input name="requester" placeholder="요청자 이름" /></Field><Field label="접수 경로"><select name="channel"><option>이메일</option><option>미팅</option><option>메신저</option><option>기타</option></select></Field></div><Field label="요청 원문"><textarea name="originalText" rows={5} placeholder="고객 요청 원문을 그대로 입력하세요" required /></Field><p className="dialog-hint"><Sparkles size={15} /> 등록 후 Agent 1이 항목화한 데모 결과를 확인하고 수정할 수 있습니다.</p></Dialog>}
       {modal === 'history' && <BaselineHistoryDialog project={project} baselines={currentBaselines} onClose={() => setModal(null)} />}
@@ -473,8 +480,59 @@ function PageHeading({ eyebrow, title, description, children }: { eyebrow: strin
   return <div className="page-heading"><div><div className="eyebrow"><span />{eyebrow}</div><h1>{title}<b>.</b></h1><p>{description}</p></div>{children && <div className="heading-buttons">{children}</div>}</div>
 }
 
-function ProjectsScreen({ projects, search, setSearch, onOpen, onCreate }: { projects: Project[]; search: string; setSearch: (value: string) => void; onOpen: (id: string) => void; onCreate: () => void }) {
-  return <div className="page-wrap projects-page"><PageHeading eyebrow="YOUR WORKSPACE" title="프로젝트" description="프로젝트 문서와 변경 요청을 한곳에서 관리하세요."><button className="primary-button" onClick={onCreate}><Plus size={16} />새 프로젝트</button></PageHeading><div className="projects-toolbar"><div className="projects-count"><strong>내 프로젝트</strong><span>{projects.length}개</span></div><label className="search-box"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="프로젝트명 또는 고객사 검색" /></label><button className="filter-button" aria-label="정렬" onClick={() => setSearch('')}><Settings2 size={16} /></button></div><div className="project-grid">{projects.map((item) => <button className="project-card" key={item.id} onClick={() => onOpen(item.id)}><div className="project-card-top"><span className={`project-emblem ${item.color}`}><FolderKanban size={19} /></span><span className={`project-state ${item.baseline === '미지정' ? 'needs-baseline' : ''}`}><i />{item.status}</span><MoreHorizontal size={18} className="project-more" /></div><span className="project-client">{item.client}</span><strong className="project-name">{item.name}</strong><div className="project-card-meta"><span><FileText size={14} />문서 {item.documents}</span><span><ListChecks size={14} />요청 {item.requests}</span></div><div className="project-card-footer"><span>현재 기준선 <b>{item.baseline}</b></span><span>{item.updated}</span></div></button>)}</div><div className="projects-note"><Info size={15} />프로젝트별 문서를 등록하고 현재 기준선을 지정하면 변경 요청 분석을 시작할 수 있습니다.</div></div>
+function ProjectsScreen({ projects, requests, search, setSearch, onOpen, onCreate }: { projects: Project[]; requests: ChangeRequest[]; search: string; setSearch: (value: string) => void; onOpen: (id: string) => void; onCreate: () => void }) {
+  const [status, setStatus] = useState('전체')
+  const [client, setClient] = useState('')
+  const [period, setPeriod] = useState('')
+  const [scope, setScope] = useState('전체')
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
+  const filtered = projects.filter((item) => {
+    return `${item.name} ${item.client}`.toLowerCase().includes(search.toLowerCase())
+      && (status === '전체' || (status === '완료' ? item.status === '완료' : item.status !== '완료'))
+      && (!client || item.client === client)
+      && (!period || (period === 'active' ? (!item.endDate || item.endDate >= today) : Boolean(item.endDate && item.endDate < today)))
+      && (scope === '전체' || item.manager === '김도윤')
+  })
+  const reviewCount = requests.filter((item) => item.stage === 'review').length
+  const metrics = [
+    { label: '확인 필요', value: `${reviewCount}건`, detail: `AI 검토: ${requests.filter((item) => item.stage === 'results').length}건 ∙ 승인: 0` },
+    { label: '처리 중', value: `${requests.length}건`, detail: `${new Set(requests.map((item) => item.projectId)).size}개 프로젝트에서 진행 중` },
+    { label: '고객 협의 중', value: '0건', detail: '답변 대기 0건' },
+    { label: '미청구', value: '0만원', detail: '청구 가능 0건' },
+  ]
+  return <div className="project-overview" data-node-id="1011:17838">
+    <header className="overview-heading"><div><h1>Project Overview</h1><p>좋은 아침입니다. 업데이트 {today.replace(/-/g, '.')}</p></div><div className="overview-actions"><label className="overview-select"><span>조회 범위</span><select aria-label="조회 범위" value={scope} onChange={(event) => setScope(event.target.value)}><option>전체</option><option>내 프로젝트</option></select></label><button className="overview-create" onClick={onCreate}>새프로젝트<span className="design-slot large" aria-hidden="true" /></button></div></header>
+    <section className="overview-metrics" aria-label="프로젝트 현황">{metrics.map((metric) => <div key={metric.label}><span className="overview-metric-label">{metric.label}</span><strong>{metric.value}</strong><small>{metric.detail}</small></div>)}</section>
+    <section className="overview-list"><div className="overview-toolbar"><div className="overview-list-title"><h2>프로젝트 목록</h2><div className="overview-tabs" aria-label="프로젝트 상태">{['진행 중', '완료', '전체'].map((item) => <button key={item} aria-pressed={status === item} className={status === item ? 'selected' : ''} onClick={() => setStatus(item)}>{item} {projects.filter((project) => item === '전체' || (item === '완료' ? project.status === '완료' : project.status !== '완료')).length}</button>)}</div></div><div className="overview-filters"><select aria-label="고객사" value={client} onChange={(event) => setClient(event.target.value)}><option value="">고객사</option>{[...new Set(projects.map((item) => item.client))].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="기간" value={period} onChange={(event) => setPeriod(event.target.value)}><option value="">기간</option><option value="active">진행 기간</option><option value="ended">종료된 기간</option></select><label className="overview-search"><input aria-label="프로젝트·고객사 검색" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="프로젝트 ∙ 고객사 검색" /><span className="design-slot large" aria-hidden="true" /></label></div></div>
+    <div className="overview-table-scroll"><table className="overview-table"><thead><tr>{['프로젝트 명 ∙ 고객사', '담당PM', '계약금액', '기간', '변경 요청 / 확인필요', '누적 변경 영향', '상태'].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody><tr className="overview-divider"><td colSpan={7}><img src="/assets/project-table-divider.svg" alt="" /></td></tr>{filtered.map((item) => <tr key={item.id}><td><button className="overview-project-link" onClick={() => onOpen(item.id)}><strong>{item.name}</strong><small>{item.client}</small></button></td><td><span className="overview-pm" title={item.manager || '담당자 미지정'} aria-label={item.manager || '담당자 미지정'} /></td><td>{item.amount?.toLocaleString('ko-KR') ?? '미등록'}</td><td className="overview-period">{item.startDate && item.endDate ? `${item.startDate.slice(2).replace(/-/g, '.')}-${item.endDate.slice(2).replace(/-/g, '.')}` : '기간 미등록'}</td><td>{item.requests}건 / {requests.filter((request) => request.projectId === item.id && request.stage === 'review').length}건</td><td><span>—</span><small>—</small></td><td>{item.status}</td></tr>)}</tbody></table></div>{!filtered.length && <div className="overview-empty">조건에 맞는 프로젝트가 없습니다.<button onClick={() => { setSearch(''); setStatus('전체'); setClient(''); setPeriod(''); setScope('전체') }}>필터 초기화</button></div>}</section>
+  </div>
+}
+
+function ProjectCreateDialog({ onClose, onSubmit }: { onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const [startDate, setStartDate] = useState('')
+  useEffect(() => {
+    const previousFocus = document.activeElement as HTMLElement | null
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    dialogRef.current?.querySelector('input')?.focus()
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+      if (event.key === 'Tab') {
+        const elements = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button, input, select') ?? [])
+        const first = elements[0], last = elements[elements.length - 1]
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
+      }
+    }
+    document.addEventListener('keydown', handleKey)
+    return () => { document.body.style.overflow = previousOverflow; document.removeEventListener('keydown', handleKey); previousFocus?.focus() }
+  }, [onClose])
+  return <div className="project-create-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}><div ref={dialogRef} className="project-create-dialog" role="dialog" aria-modal="true" aria-labelledby="project-create-title"><h2 id="project-create-title">새 프로젝트 생성</h2><form onSubmit={(event) => {
+    const data = new FormData(event.currentTarget)
+    if (!String(data.get('name')).trim() || !String(data.get('client')).trim() || !String(data.get('manager')).trim()) { event.preventDefault(); return }
+    onSubmit(event)
+  }}><Field label="프로젝트명"><input name="name" placeholder="모노마켓 커머스 구축" required maxLength={100} /></Field><Field label="고객사 / 수행사 이름"><input name="client" placeholder="모노마켓" required maxLength={100} /></Field><fieldset className="project-company-role"><legend>회사의 역할</legend><div><select name="role" aria-label="회사의 역할"><option>SI 업체</option><option>고객사</option><option>협력사</option></select><input name="manager" aria-label="담당자명" placeholder="담당자명" required maxLength={50} /></div></fieldset><Field label="프로젝트 기간"><span className="project-date-fields"><input aria-label="프로젝트 시작일" name="startDate" type="date" required value={startDate} onChange={(event) => setStartDate(event.target.value)} /><span>–</span><input aria-label="프로젝트 종료일" name="endDate" type="date" min={startDate || undefined} required /></span></Field><Field label="총 계약 금액"><input name="amount" type="number" min="0" max="999999999999999" step="1" placeholder="000,000,000" required /></Field><button className="project-create-submit" type="submit">프로젝트 생성</button></form></div></div>
 }
 
 function ProjectScreen({ project, baseline, documents, baselineIds, requests, onDocuments, onRequests, onNewRequest, onOpenRequest, onEditBaseline, onNewBaseline }: { project: Project; baseline?: BaselineVersion; documents: ProjectDocument[]; baselineIds: string[]; requests: ChangeRequest[]; onDocuments: () => void; onRequests: () => void; onNewRequest: () => void; onOpenRequest: (id: string) => void; onEditBaseline: () => void; onNewBaseline: () => void }) {
