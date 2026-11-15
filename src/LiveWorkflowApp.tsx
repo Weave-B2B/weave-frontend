@@ -165,7 +165,15 @@ export default function LiveWorkflowApp() {
     {modal === 'history' && project && <BaselineHistoryDialog project={project} baselines={baselines} onClose={closeModal} />}
     {modal === 'request' && project && <Dialog title="변경 요청 등록" kicker={project.name} submitLabel="요청 등록" onClose={closeModal} onSubmit={(event) => {
       event.preventDefault(); const data = new FormData(event.currentTarget)
-      void run(async () => { const created = await workflow.createRequest(projectId, data); setModal(null); setRequestId(created.changeRequestId); setScreen('request'); refresh() })
+      void run(async () => {
+        const created = await workflow.createRequest(projectId, data)
+        const review = await workflow.createReview(projectId, created.changeRequestId)
+        await workflow.decomposeReview(projectId, created.changeRequestId, review.reviewVersionId)
+        setModal(null)
+        setRequestId(created.changeRequestId)
+        setScreen('request')
+        refresh()
+      })
     }}><Field label="요청 제목"><input name="title" required maxLength={500} /></Field><div className="form-two"><Field label="요청자"><input name="requester" maxLength={500} /></Field><Field label="우선순위"><select name="priority"><option value="NORMAL">보통</option><option value="HIGH">높음</option><option value="LOW">낮음</option></select></Field></div><div className="form-two"><Field label="접수 경로"><select name="channel"><option value="EMAIL">이메일</option><option value="MEETING">미팅</option><option value="MESSENGER">메신저</option><option value="OTHER">기타</option></select></Field><Field label="접수 일시"><input name="receivedAt" type="datetime-local" required defaultValue={new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16)} /></Field></div><Field label="요청 원문"><textarea name="originalText" rows={5} required /></Field></Dialog>}
     {busy && <div className="live-busy" role="status" aria-live="polite">서버에 저장 중입니다…</div>}
   </div>
@@ -198,7 +206,7 @@ function LiveRequestDetail({ projectId, requestId, onBack }: { projectId: string
     lock.current = true; setBusy(true); setError(''); setMessage('')
     try { await action() } catch (error) { setError(errorMessage(error)) } finally { lock.current = false; setBusy(false) }
   }
-  return <section className="page-wrap"><button className="back-link" onClick={onBack}><ArrowLeft size={15} />변경 요청 목록</button>{loading && <p role="status">변경 요청을 불러오는 중입니다.</p>}{error && <div className="live-error" role="alert">{error}<button disabled={busy} onClick={() => setReload((value) => value + 1)}>다시 조회</button></div>}{message && <p role="status">{message}</p>}{detail && <><h1>{detail.model.title}</h1><p>{detail.model.number} · {detail.model.status}</p><section className="content-section"><h2>요청 원문</h2>{detail.value.sources.map((source) => <article key={source.requestSourceId}><p>{source.requester || '요청자 미지정'} · {source.channel} · {source.receivedAt}</p><p className="live-original">{source.originalText}</p></article>)}</section><section className="content-section"><h2>요청 항목 검토</h2><p>자동 분석 API는 아직 제공되지 않습니다. 검토 버전을 만들고 항목을 직접 입력할 수 있습니다.</p>{!detail.review ? <button className="primary-button" disabled={busy} onClick={() => { void run(async () => { await workflow.createReview(projectId, requestId); setReload((value) => value + 1) }) }}>검토 버전 생성</button> : <form onSubmit={(event) => {
+  return <section className="page-wrap"><button className="back-link" onClick={onBack}><ArrowLeft size={15} />변경 요청 목록</button>{loading && <p role="status">변경 요청을 불러오는 중입니다.</p>}{error && <div className="live-error" role="alert">{error}<button disabled={busy} onClick={() => setReload((value) => value + 1)}>다시 조회</button></div>}{message && <p role="status">{message}</p>}{detail && <><h1>{detail.model.title}</h1><p>{detail.model.number} · {detail.model.status}</p><section className="content-section"><h2>요청 원문</h2>{detail.value.sources.map((source) => <article key={source.requestSourceId}><p>{source.requester || '요청자 미지정'} · {source.channel} · {source.receivedAt}</p><p className="live-original">{source.originalText}</p></article>)}</section><section className="content-section"><h2>요청 항목 검토</h2><p>Agent 1이 요청 원문을 분석하여 항목을 채웁니다. 항목을 직접 수정하거나 추가할 수 있습니다.</p>{!detail.review ? <button className="primary-button" disabled={busy} onClick={() => { void run(async () => { const review = await workflow.createReview(projectId, requestId); await workflow.decomposeReview(projectId, requestId, review.reviewVersionId); setReload((value) => value + 1) }) }}>검토 버전 생성</button> : <form onSubmit={(event) => {
     event.preventDefault()
     void run(async () => {
       const saved = await workflow.saveItems(projectId, requestId, detail.review!.reviewVersionId, { expectedItemRevision: revision, reason: reason.trim(), items: items.map((item) => ({ requestItemId: item.id, itemType: item.kind, content: item.content.trim(), requestSourceId: item.sourceId, sourceStart: item.sourceStart, sourceEnd: item.sourceEnd, predecessorItemIds: [] })) })

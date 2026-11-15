@@ -84,6 +84,7 @@ export async function getRequest(id: string, requestId: string, signal?: AbortSi
   return { value, review, model: { ...requestModel(value), requester: value.sources[0]?.requester || '미지정', channel: value.sources[0]?.channel || '미지정', originalText: value.sources.map((source) => source.originalText).join('\n\n'), items } }
 }
 export const createRequest = (id: string, data: FormData) => api<{ changeRequestId: string }>(`${base(id)}/change-requests`, jsonBody({ title: String(data.get('title')).trim(), priority: data.get('priority'), originalText: String(data.get('originalText')).trim(), requester: data.get('requester') || null, channel: data.get('channel'), receivedAt: new Date(String(data.get('receivedAt'))).toISOString(), fileObjectIds: [] }))
-export const createReview = (id: string, requestId: string) => api(`${base(id)}/change-requests/${requestId}/review-versions`, jsonBody({ sourceReviewVersionId: null }))
+export const createReview = (id: string, requestId: string) => api<{ reviewVersionId: string }>(`${base(id)}/change-requests/${requestId}/review-versions`, jsonBody({ sourceReviewVersionId: null }))
+export const decomposeReview = (id: string, requestId: string, reviewId: string) => api<ReviewDto>(`${base(id)}/change-requests/${requestId}/review-versions/${reviewId}/decompose`, jsonBody({}))
 export const saveItems = (id: string, requestId: string, reviewId: string, payload: unknown) => api<ReviewDto>(`${base(id)}/change-requests/${requestId}/review-versions/${reviewId}/items`, { method: 'PUT', body: JSON.stringify(payload) })
 export const saveJudgment = (id: string, itemId: string, scopeStatus: string, judgmentReason: string) => api(`${base(id)}/request-items/${itemId}/judgments`, jsonBody({ scopeStatus, judgmentReason, evidenceIds: [] }))
