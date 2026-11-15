@@ -7,9 +7,13 @@ import * as workflow from './api/workflow'
 import './design/design.css'
 import './live-request.css'
 
-type EditItem = { id: string | null; content: string; kind: string; sourceId: string | null; sourceStart: number | null; sourceEnd: number | null }
-type ReviewItem = { requestItemId: string; itemType: string; content: string; requestSourceId: string | null; sourceStart: number | null; sourceEnd: number | null }
-const toEdit = (item: ReviewItem): EditItem => ({ id: item.requestItemId, kind: item.itemType, content: item.content, sourceId: item.requestSourceId, sourceStart: item.sourceStart, sourceEnd: item.sourceEnd })
+type EditItem = { id: string | null; content: string; kind: string; changeKind: string | null; sourceId: string | null; sourceStart: number | null; sourceEnd: number | null }
+type ReviewItem = { requestItemId: string; itemType: string; changeKind?: string | null; content: string; requestSourceId: string | null; sourceStart: number | null; sourceEnd: number | null }
+const toEdit = (item: ReviewItem): EditItem => ({ id: item.requestItemId, kind: item.itemType, changeKind: item.changeKind ?? null, content: item.content, sourceId: item.requestSourceId, sourceStart: item.sourceStart, sourceEnd: item.sourceEnd })
+const itemTypes: Record<string, string> = { function: '기능', constraint: '제약', deadline: '일정', dependency: '의존성', question: '질문' }
+const changeKinds: Record<string, string> = { feature_add: '기능 추가', feature_change: '기능 변경', ui_content: '화면·콘텐츠', non_functional: '비기능' }
+const isFunction = (kind: string) => kind.trim().toLowerCase() === 'function'
+const itemTypeName = (kind: string, changeKind?: string | null) => (isFunction(kind) && changeKind && changeKinds[changeKind]) || itemTypes[kind.trim().toLowerCase()] || kind
 const scopes = [{ value: 'IN_SCOPE', label: '범위 안' }, { value: 'UNCLEAR', label: '판단 보류' }, { value: 'OUT_OF_SCOPE', label: '범위 밖' }]
 const formatDate = (value: string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? value : date.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) }
 
@@ -72,7 +76,7 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
   const update = (index: number, patch: Partial<EditItem>) => setItems((list) => list.map((value, position) => position === index ? { ...value, ...patch } : value))
   const save = () => void run(async () => {
     const review = detail!.review!
-    const saved = await workflow.saveItems(projectId, requestId, review.reviewVersionId, { expectedItemRevision: revision, reason: reason.trim(), items: items.map((item) => ({ requestItemId: item.id, itemType: item.kind, content: item.content.trim(), requestSourceId: item.sourceId, sourceStart: item.sourceStart, sourceEnd: item.sourceEnd, predecessorItemIds: [] })) })
+    const saved = await workflow.saveItems(projectId, requestId, review.reviewVersionId, { expectedItemRevision: revision, reason: reason.trim(), items: items.map((item) => ({ requestItemId: item.id, itemType: item.kind, changeKind: isFunction(item.kind) ? item.changeKind : null, content: item.content.trim(), requestSourceId: item.sourceId, sourceStart: item.sourceStart, sourceEnd: item.sourceEnd, predecessorItemIds: [] })) })
     setDetail((value) => value ? { ...value, review: saved } : value); setRevision(saved.itemRevision); setItems(saved.items.map(toEdit)); setReason(''); setMessage('요청 항목을 저장했어요.')
   })
 
@@ -105,15 +109,16 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
             <section className="wv-ai-card">
               <h2>요청 항목 <span>{items.length}</span></h2>
               {items.length ? <ul className="wv-item-list wv-live-items">{items.map((item, index) => <li key={item.id || `new-${index}`} className={index === current ? 'current' : ''}><button type="button" onClick={() => setCurrent(index)}>
-                <small>R {index + 1}</small><strong>{item.content || '새 항목'}</strong><small>{judged[item.id || ''] || item.kind}</small>
+                <small>R {index + 1}</small><strong>{item.content || '새 항목'}</strong><small>{judged[item.id || ''] || itemTypeName(item.kind, item.changeKind)}</small>
               </button></li>)}</ul> : <p className="wv-live-empty">추출된 항목이 없어요. 직접 추가하거나 다시 분석해 보세요.</p>}
-              {editable && <button type="button" className="wv-text wv-center" onClick={() => { setItems((list) => [...list, { id: null, content: '', kind: 'function', sourceId: source?.requestSourceId || null, sourceStart: null, sourceEnd: null }]); setCurrent(items.length) }}>+ 항목 추가</button>}
+              {editable && <button type="button" className="wv-text wv-center" onClick={() => { setItems((list) => [...list, { id: null, content: '', kind: 'function', changeKind: 'feature_add', sourceId: source?.requestSourceId || null, sourceStart: null, sourceEnd: null }]); setCurrent(items.length) }}>+ 항목 추가</button>}
             </section>
 
             <section className="wv-ai-card">
               <h2>항목 상세</h2>
               {selected ? <fieldset className="wv-live-edit" disabled={busy || !editable}>
-                <label>유형<input required maxLength={30} value={selected.kind} onChange={(event) => update(current, { kind: event.target.value })} /></label>
+                <label>유형<select required value={selected.kind.trim().toLowerCase() in itemTypes ? selected.kind.trim().toLowerCase() : selected.kind} onChange={(event) => update(current, { kind: event.target.value })}>{!(selected.kind.trim().toLowerCase() in itemTypes) && <option value={selected.kind}>{selected.kind}</option>}{Object.entries(itemTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+                {isFunction(selected.kind) && <label>세부 유형<select value={selected.changeKind || ''} onChange={(event) => update(current, { changeKind: event.target.value || null })}><option value="">미분류</option>{Object.entries(changeKinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
                 <label>내용<textarea rows={4} required value={selected.content} onChange={(event) => update(current, { content: event.target.value })} /></label>
                 {selected.sourceStart != null && selected.sourceEnd != null && source && <><h3>원문 근거</h3><p className="wv-quote small">“ {[...source.originalText].slice(selected.sourceStart, selected.sourceEnd).join('')} ”</p></>}
                 <button type="button" className="wv-text wv-live-remove" onClick={() => { setItems((list) => list.filter((_, position) => position !== current)); setCurrent((value) => Math.max(0, value - 1)) }}>항목 삭제</button>

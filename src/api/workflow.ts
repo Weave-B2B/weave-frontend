@@ -16,7 +16,7 @@ type CurrentBaseline = { currentBaseline: (BaselineDto & { documents: { document
 export type RequestDto = { changeRequestId: string; projectId: string; title: string; crNumber: string; progressStatus: string; createdAt: string; reviewVersionId: string | null }
 export type SourceDto = { requestSourceId: string; originalText: string; requester: string; channel: string; receivedAt: string }
 export type RequestDetailDto = RequestDto & { sources: SourceDto[] }
-export type ReviewDto = { reviewVersionId: string; reviewStatus: string; itemRevision: number; items: { requestItemId: string; itemType: string; content: string; requestSourceId: string | null; sourceStart: number | null; sourceEnd: number | null }[] }
+export type ReviewDto = { reviewVersionId: string; reviewStatus: string; itemRevision: number; items: { requestItemId: string; itemType: string; content: string; requestSourceId: string | null; sourceStart: number | null; sourceEnd: number | null; changeKind?: string | null }[] }
 export const documentTypes: Record<string, string> = { CHANGE_ORDER: '변경 합의서', CONTRACT: '계약서', SOW: 'SOW', FUNCTIONAL_SPEC: '명세서', QUOTATION: '견적서', OTHER: '기타' }
 const version = (value: number) => `v${String(value).padStart(2, '0')}`
 const date = (value: string | null) => value ? value.slice(0, 10).replace(/-/g, '.') : '미지정'
