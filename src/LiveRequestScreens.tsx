@@ -28,7 +28,7 @@ export function LiveRequestList({ projectName, requests, onOpen, onCreate }: { p
         <div className="wv-live-heading"><h2>변경 요청 <span>{requests.length}</span></h2><button type="button" className="wv-black wv-live-small" onClick={onCreate}><Plus size={14} />요청 등록</button></div>
         {requests.length ? <ul className="wv-item-list wv-live-requests">{requests.map((request) => <li key={request.id}><button type="button" onClick={() => onOpen(request.id)}>
           <small>{request.number}</small><strong>{request.title}</strong><small>{request.status} · {request.received}</small>
-        </button></li>)}</ul> : <p className="wv-live-empty">등록된 변경 요청이 없어요. 요청을 등록하면 AI가 항목을 나눠 드려요.</p>}
+        </button></li>)}</ul> : <p className="wv-live-empty">등록된 변경 요청이 없습니다.</p>}
       </section>
     </main>
   </div>
@@ -54,8 +54,10 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
   const [estimate, setEstimate] = useState<workflow.EstimateSummaryDto | null>(null)
   const [impactReload, setImpactReload] = useState(0)
   const [stage, setStage] = useState<'items' | 'scope' | 'impact' | null>(null)
+  const [confirmItems, setConfirmItems] = useState(false)
   const alive = useRef(true)
-  useEffect(() => () => { alive.current = false }, [])
+  // StrictMode(개발)는 마운트→해제→재마운트를 하므로 마운트 때마다 다시 켠다
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   const lock = useRef(false)
 
   useEffect(() => {
@@ -106,37 +108,46 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
   const waitUntilDone = async <T,>(load: () => Promise<T>, status: (value: T) => string | null | undefined, onValue: (value: T) => void) => {
     for (;;) {
       const value = await load()
-      if (!alive.current) throw new Error('화면을 나가 분석 진행 표시를 멈췄어요. 분석은 서버에서 계속돼요.')
+      if (!alive.current) throw new Error('화면을 벗어나 진행 상태 확인을 중단했습니다. 분석은 서버에서 계속 진행됩니다.')
       onValue(value)
       if (!scopeRunning(status(value))) return value
       await new Promise((resolve) => window.setTimeout(resolve, 3000))
     }
   }
-  const analyzeAll = (extractItems: boolean) => void run(async () => {
-    try {
-      if (extractItems) {
-        setStage('items')
-        const reviewVersionId = detail?.review?.reviewVersionId || (await workflow.createReview(projectId, requestId)).reviewVersionId
-        await workflow.decomposeReview(projectId, requestId, reviewVersionId)
-        const value = await workflow.getRequest(projectId, requestId)
-        setDetail(value); setRevision(value.review?.itemRevision || 0); setItems(value.review?.items.map(toEdit) || [])
-        if (!value.review?.items.some((item) => isFunction(item.itemType))) { setMessage('기능 항목이 없어 범위 분석과 영향 산정은 하지 않았어요.'); return }
-      }
-      setStage('scope'); setSelectedId(null)
-      await workflow.requestScopeAnalysis(projectId, requestId)
-      const scoped = await waitUntilDone(() => workflow.getScopeAnalysis(projectId, requestId), (value) => value.latestStatus, setScope)
-      if (scoped.latestStatus === 'FAILED') throw new Error('범위 분석에 실패했어요. 다시 시도해 주세요.')
-      setStage('impact')
-      await requestImpact()
-    } finally { if (alive.current) setStage(null) }
-  })
-  const requestImpact = async () => {
+  // 단계별 실행. 카드 버튼은 해당 단계만, 패널의 분석 버튼은 필요한 단계만 차례로 실행한다
+  const stepItems = async () => {
+    const reviewVersionId = detail?.review?.reviewVersionId || (await workflow.createReview(projectId, requestId)).reviewVersionId
+    await workflow.decomposeReview(projectId, requestId, reviewVersionId)
+    const value = await workflow.getRequest(projectId, requestId)
+    setDetail(value); setRevision(value.review?.itemRevision || 0); setItems(value.review?.items.map(toEdit) || []); setEditing(null); setOpened([])
+    return value.review?.items.some((item) => isFunction(item.itemType)) ?? false
+  }
+  const stepScope = async () => {
+    setSelectedId(null)
+    await workflow.requestScopeAnalysis(projectId, requestId)
+    const scoped = await waitUntilDone(() => workflow.getScopeAnalysis(projectId, requestId), (value) => value.latestStatus, setScope)
+    if (scoped.latestStatus === 'FAILED') throw new Error('근거 검색 및 판단에 실패했습니다. 다시 시도해 주십시오.')
+  }
+  const stepImpact = async () => {
     await workflow.requestImpactAnalysis(projectId, requestId)
     const done = await waitUntilDone(() => workflow.getImpactAnalysis(projectId, requestId), (value) => value.analysisStatus, setImpact)
     setImpactReload((count) => count + 1)
-    if (done.analysisStatus === 'FAILED') throw new Error(`영향 산정에 실패했어요 (${done.errorCode || '원인 미상'}).`)
+    if (done.analysisStatus === 'FAILED') throw new Error('영향 산정에 실패했습니다. 다시 시도해 주십시오.')
   }
-  const reestimate = () => void run(async () => { setStage('impact'); try { await requestImpact() } finally { if (alive.current) setStage(null) } })
+  const runStep = (name: 'items' | 'scope' | 'impact', step: () => Promise<unknown>) => void run(async () => {
+    setStage(name)
+    try { await step() } finally { if (alive.current) setStage(null) }
+  })
+  const analyzeAll = () => void run(async () => {
+    try {
+      if (needItems) {
+        setStage('items')
+        if (!(await stepItems())) { setMessage('기능 항목이 없어 근거 검색 및 판단, 영향 산정을 생략했습니다.'); return }
+      }
+      if (needItems || needScope) { setStage('scope'); await stepScope() }
+      setStage('impact'); await stepImpact()
+    } finally { if (alive.current) setStage(null) }
+  })
   const update = (index: number, patch: Partial<EditItem>) => setItems((list) => list.map((value, position) => position === index ? { ...value, ...patch } : value))
   // 편집은 한 번에 한 행만 한다. 저장·삭제는 바로 서버에 반영한다 (서버는 변경 사유가 필수)
   const cancelEdit = () => { setItems((detail?.review?.items || []).map(toEdit)); setEditing(null); setReason('') }
@@ -164,19 +175,43 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
   const impactDone = impact?.analysisStatus === 'COMPLETED'
   const working = stage !== null
   const stepClass = (done: boolean, active: boolean) => done ? 'done' : active ? 'active' : ''
+  // 앞 단계가 바뀌면 뒤 단계 결과는 이전 결과다
+  const functionIds = savedItems.filter((item) => isFunction(item.itemType)).map((item) => item.requestItemId)
+  const scopeStale = hasResults && (functionIds.some((id) => !results.has(id)) || results.size !== functionIds.length)
+  const scopeCompletedAt = scope?.analysis?.completedAt ? Date.parse(scope.analysis.completedAt) : 0
+  const impactStale = impactDone && (scopeStale || (impact?.requestedAt ? Date.parse(impact.requestedAt) < scopeCompletedAt : false))
+  const needItems = !review || savedItems.length === 0
+  const needScope = !hasResults || scopeStale || scopeStatus === 'FAILED'
+  const upToDate = !needItems && !needScope && impactDone && !impactStale
+  const canRunStep = editable && !busy && !dirty && !scopeBusy && !impactBusy
+  // 요청 분석 패널 안내 — 진행 중 단계, 편집 상태, DB의 단계별 분석 상태 순으로 판단한다
+  const panelText: [string, string] =
+    stage === 'items' ? ['요청 원문을 항목별로 분류하고 있습니다', '화면을 벗어나도 분석은 계속 진행됩니다.']
+    : stage === 'scope' || scopeBusy ? ['기준선 문서에서 근거를 검색하고 판단하고 있습니다', '화면을 벗어나도 분석은 계속 진행됩니다.']
+    : stage === 'impact' || impactBusy ? ['영향 산정을 진행하고 있습니다', '화면을 벗어나도 분석은 계속 진행됩니다.']
+    : dirty ? ['항목을 편집하고 있습니다', '편집 중인 항목을 저장하거나 취소한 후 분석해 주십시오.']
+    : needItems ? ['요청 분석을 시작하시겠습니까?', '요청 항목 분류, 근거 검색 및 판단, 영향 산정을 순서대로 진행합니다.']
+    : !functionIds.length ? ['요청 항목 분류가 완료되었습니다', '기능 항목이 없어 근거 검색 및 판단, 영향 산정 대상이 없습니다.']
+    : scopeStatus === 'FAILED' ? ['근거 검색 및 판단에 실패했습니다', '분석을 다시 진행해 주십시오.']
+    : scopeStale ? ['요청 항목이 변경되었습니다', '근거 검색 및 판단부터 다시 진행합니다.']
+    : !hasResults ? ['요청 항목 분류가 완료되었습니다', '근거 검색 및 판단, 영향 산정을 진행하시겠습니까?']
+    : impact?.analysisStatus === 'FAILED' ? ['영향 산정에 실패했습니다', '분석을 다시 진행해 주십시오.']
+    : impactStale ? ['근거 검색 및 판단 결과가 변경되었습니다', '영향 산정을 다시 진행합니다.']
+    : !impactDone ? ['근거 검색 및 판단이 완료되었습니다', '영향 산정을 진행하시겠습니까?']
+    : ['분석이 완료되었습니다', '단계별 재실행은 각 영역의 버튼을 사용해 주십시오.']
 
   return <div className="wv-app wv-live">
     <main className="wv-ai-page wv-live-page">
       <button type="button" className="wv-text wv-live-back" onClick={onBack}><ArrowLeft size={14} />변경 요청 목록</button>
       <div className="wv-ai-crumb"><strong>{projectName}</strong><span>{detail ? `${detail.model.number} · ${detail.model.status}` : '변경 요청'}</span></div>
-      {loading && <p className="wv-live-state" role="status">변경 요청을 불러오는 중이에요.</p>}
+      {loading && <p className="wv-live-state" role="status">변경 요청을 불러오는 중입니다.</p>}
       {error && <div className="wv-live-error" role="alert"><span>{error}</span><button type="button" className="wv-outline wv-live-small" disabled={busy} onClick={() => setReload((value) => value + 1)}>다시 조회</button></div>}
       {message && <p className="wv-live-state" role="status">{message}</p>}
       {detail && <div className="wv-ai-layout">
         <div className="wv-ai-content">
           <section className="wv-ai-card wv-request-detail">
             <h2>{detail.model.title}</h2>
-            <p className="wv-quote">{source?.originalText || '요청 원문이 없어요.'}</p>
+            <p className="wv-quote">{source?.originalText || '요청 원문이 없습니다.'}</p>
             <dl>
               <div><dt>채널</dt><dd>{source?.channel || '-'}</dd></div>
               <div><dt>요청자</dt><dd>{source?.requester || '요청자 미지정'}</dd></div>
@@ -186,7 +221,13 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
 
           {review && <div className="wv-live-stack">
           <section className="wv-ai-card">
-            <h2>요청 항목 <span>{items.length}</span></h2>
+            <div className="wv-live-heading"><h2>요청 항목 <span>{items.length}</span></h2>
+              {editable && <button type="button" className="wv-outline wv-live-small" disabled={!canRunStep || confirmItems} onClick={() => setConfirmItems(true)}>{stage === 'items' ? '분류 중…' : '재분류'}</button>}</div>
+            {confirmItems && <div className="wv-live-confirm" role="alertdialog" aria-label="재분류 확인">
+              <span>요청 원문을 다시 분류합니다. 직접 수정하거나 추가한 항목은 새 분류 결과로 대체되며, 근거 검색 및 판단과 영향 산정은 다시 실행해야 합니다.</span>
+              <button type="button" className="wv-outline wv-live-small" onClick={() => setConfirmItems(false)}>취소</button>
+              <button type="button" className="wv-black wv-live-small" onClick={() => { setConfirmItems(false); runStep('items', stepItems) }}>재분류</button>
+            </div>}
             {items.length ? <ul className="wv-live-rows">{items.map((item, index) => {
               const isEditing = editing === index
               const isOpen = opened.includes(index)
@@ -208,46 +249,45 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
                     {editable && !isEditing && <button type="button" className="wv-text" disabled={busy || editing !== null} onClick={() => startEdit(index)}>편집</button>}
                   </span>
                 </div>
-                {isEditing && <form className="wv-live-row-save" onSubmit={(event) => { event.preventDefault(); if (item.content.trim()) save(items, `R ${index + 1} 항목을 저장했어요.`) }}>
+                {isEditing && <form className="wv-live-row-save" onSubmit={(event) => { event.preventDefault(); if (item.content.trim()) save(items, `R ${index + 1} 항목을 저장했습니다.`) }}>
                   <input aria-label="변경 사유" placeholder="변경 사유 (필수)" required value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} />
                   <button type="button" className="wv-outline wv-live-small" disabled={busy} onClick={cancelEdit}>취소</button>
-                  {item.id && <button type="button" className="wv-outline wv-live-small wv-live-remove" disabled={busy || !reason.trim()} onClick={() => save(items.filter((_, position) => position !== index), `R ${index + 1} 항목을 삭제했어요.`)}>삭제</button>}
+                  {item.id && <button type="button" className="wv-outline wv-live-small wv-live-remove" disabled={busy || !reason.trim()} onClick={() => save(items.filter((_, position) => position !== index), `R ${index + 1} 항목을 삭제했습니다.`)}>삭제</button>}
                   <button type="submit" className="wv-black wv-live-small" disabled={busy || !reason.trim() || !item.content.trim()}>저장</button>
                 </form>}
                 {isOpen && !isEditing && <div className="wv-live-row-detail">
-                  <p className="wv-quote small">{quote ? `“ ${quote} ”` : '원문에서 연결된 위치가 없는 항목이에요.'}</p>
+                  <p className="wv-quote small">{quote ? `“ ${quote} ”` : '원문과 연결된 위치가 없는 항목입니다.'}</p>
                 </div>}
               </li>
-            })}</ul> : <p className="wv-live-empty">추출된 항목이 없어요. 직접 추가하거나 다시 분석해 보세요.</p>}
+            })}</ul> : <p className="wv-live-empty">추출된 항목이 없습니다. 항목을 직접 추가하거나 다시 분석해 주십시오.</p>}
             {editable && <button type="button" className="wv-text wv-center" disabled={busy || editing !== null} onClick={() => { const list = (detail?.review?.items || []).map(toEdit); setItems([...list, { id: null, content: '', kind: 'function', changeKind: 'feature_add', sourceId: source?.requestSourceId || null, sourceStart: null, sourceEnd: null }]); setEditing(list.length); setReason('') }}>+ 항목 추가</button>}
           </section>
-          {hasResults && (shown && shown.id ? <ScopeEvidenceCard key={shown.id} projectId={projectId} itemNo={shownIndex + 1} itemText={shown.content} result={results.get(shown.id)!} onSaved={setMessage} />
-            : <section className="wv-ai-card"><h2>계약 근거</h2><p className="wv-live-empty">분석 결과가 있는 항목을 선택하세요.</p></section>)}
-          {(hasResults || impact?.analysisStatus) && <ImpactCard status={impact} estimate={estimate} running={stage === 'impact' || impactBusy} canRun={editable && !busy && !dirty && hasResults} onRun={reestimate} itemNumbers={new Map(savedItems.map((value, position) => [value.requestItemId, position + 1]))} />}
+          {hasResults && (shown && shown.id ? <ScopeEvidenceCard key={shown.id} projectId={projectId} itemNo={shownIndex + 1} itemText={shown.content} result={results.get(shown.id)!} onSaved={setMessage}
+              stale={scopeStale} running={stage === 'scope' || scopeBusy} canRun={canRunStep} onRun={() => runStep('scope', stepScope)} />
+            : <section className="wv-ai-card"><div className="wv-live-heading"><h2>근거 검색 및 판단</h2>
+                {editable && <button type="button" className="wv-outline wv-live-small" disabled={!canRunStep} onClick={() => runStep('scope', stepScope)}>{stage === 'scope' || scopeBusy ? '검색 중…' : '재검색'}</button>}</div>
+              {scopeStale && <p className="wv-live-stale">항목이 변경되어 이전 결과입니다. 재검색이 필요합니다.</p>}
+              <p className="wv-live-empty">분석 결과가 있는 항목을 선택해 주십시오.</p></section>)}
+          {(hasResults || impact?.analysisStatus) && <ImpactCard status={impact} estimate={estimate} stale={impactStale} running={stage === 'impact' || impactBusy} canRun={canRunStep && hasResults && !scopeStale} onRun={() => runStep('impact', stepImpact)} itemNumbers={new Map(savedItems.map((value, position) => [value.requestItemId, position + 1]))} />}
           </div>}
 
-          {review && !editable && <p className="wv-live-state">이 검토 버전은 {review.reviewStatus} 상태라 수정할 수 없어요.</p>}
+          {review && !editable && <p className="wv-live-state">이 검토 버전은 {review.reviewStatus} 상태이므로 수정할 수 없습니다.</p>}
         </div>
 
         <aside className="wv-ai-panel" aria-label="AI 도우미">
           <div className="wv-ai-panel-main">
-            <div className="wv-greeting"><h2>요청 분석</h2><small>Agent 1 → 2 → 3</small></div>
+            <div className="wv-greeting"><h2>요청 분석</h2></div>
             <div className="wv-ai-center">
               <span className={`wv-orb${working || scopeBusy || impactBusy ? ' wv-live-pulse' : ''}`} aria-hidden="true" />
-              <strong>{stage === 'items' ? '원문에서 요청 항목을 나누고 있어요' : stage === 'scope' || scopeBusy ? '기준선 문서에서 근거를 찾고 있어요'
-                : stage === 'impact' || impactBusy ? '추가 작업 공수와 비용을 산정하고 있어요' : !review ? '요청을 분석할까요?' : impactDone ? '분석이 끝났어요' : '분석을 이어서 진행할까요?'}</strong>
-              <small>{working || scopeBusy || impactBusy ? '이 화면을 나가도 분석은 서버에서 계속돼요.' : dirty ? '편집 중인 항목을 저장하거나 취소한 뒤 분석하세요.'
-                : !review ? '항목 추출 → 범위 분석 → 영향 산정을 차례로 실행해요.' : '항목을 고친 뒤 분석하면 범위 분석과 영향 산정을 다시 해요.'}</small>
+              <strong>{panelText[0]}</strong>
+              <small>{panelText[1]}</small>
               <ol className="wv-ai-progress" aria-live="polite">
-                <li className={stepClass(savedItems.length > 0 && stage !== 'items', stage === 'items')}>① 요청 항목 추출 {savedItems.length > 0 && <b>{savedItems.length}개</b>}</li>
-                <li className={stepClass(hasResults && stage !== 'scope', stage === 'scope' || scopeBusy)}>② 범위 분석 {scopeStatus === 'FAILED' ? '실패' : hasResults && <b>{results.size}개</b>}</li>
-                <li className={stepClass(impactDone && stage !== 'impact', stage === 'impact' || impactBusy)}>③ 영향 산정 {impact?.analysisStatus === 'FAILED' ? '실패' : impactDone && <b>{estimate?.lines.length || 0}건</b>}</li>
+                <li className={stepClass(savedItems.length > 0 && stage !== 'items', stage === 'items')}> 요청 항목 분류 {savedItems.length > 0 && <b>{savedItems.length}개</b>}</li>
+                <li className={stepClass(hasResults && !scopeStale && stage !== 'scope', stage === 'scope' || scopeBusy)}> 근거 검색 및 판단 {scopeStatus === 'FAILED' ? '실패' : scopeStale ? '(이전 결과)' : hasResults && <b>{results.size}개</b>}</li>
+                <li className={stepClass(impactDone && !impactStale && stage !== 'impact', stage === 'impact' || impactBusy)}> 영향 산정 {impact?.analysisStatus === 'FAILED' ? '실패' : impactStale ? '(이전 결과)' : impactDone && <b>{estimate?.lines.length || 0}건</b>}</li>
               </ol>
               <div className="wv-ai-buttons">
-                {!review ? <button type="button" className="wv-black" disabled={busy} onClick={() => analyzeAll(true)}>분석</button> : editable && <>
-                  <button type="button" className="wv-gray" disabled={busy || dirty} onClick={() => analyzeAll(true)}>처음부터 다시</button>
-                  <button type="button" className="wv-black" disabled={busy || dirty || !savedItems.length || scopeBusy || impactBusy} onClick={() => analyzeAll(false)}>{hasResults ? '범위·산정 다시 분석' : '분석'}</button>
-                </>}
+                {(!review || editable) && <button type="button" className="wv-black" disabled={busy || dirty || scopeBusy || impactBusy || upToDate || (!needItems && !functionIds.length)} onClick={analyzeAll}>{upToDate ? '최신 상태' : '분석'}</button>}
               </div>
             </div>
           </div>

@@ -13,11 +13,11 @@ export function ScopeTag({ label }: { label: workflow.ScopeLabel | null | undefi
 }
 
 function sourceText(source: workflow.EvidenceSourceDto | null) {
-  if (!source) return '출처 위치를 찾지 못했어요'
+  if (!source) return '출처 위치를 확인할 수 없습니다'
   return [source.documentTitle, `v${source.documentVersionNo}`, source.pageNumber != null ? `${source.pageNumber}p` : null, source.paragraphRef].filter(Boolean).join(' · ')
 }
 
-export function ScopeEvidenceCard({ projectId, itemNo, itemText, result, onSaved }: { projectId: string; itemNo: number; itemText: string; result: workflow.ScopeItemDto; onSaved: (message: string) => void }) {
+export function ScopeEvidenceCard({ projectId, itemNo, itemText, result, onSaved, stale, running, canRun, onRun }: { projectId: string; itemNo: number; itemText: string; result: workflow.ScopeItemDto; onSaved: (message: string) => void; stale: boolean; running: boolean; canRun: boolean; onRun: () => void }) {
   const [history, setHistory] = useState<workflow.JudgmentHistoryDto | null>(null)
   const [scope, setScope] = useState<string>('')
   const [reason, setReason] = useState('')
@@ -41,12 +41,14 @@ export function ScopeEvidenceCard({ projectId, itemNo, itemText, result, onSaved
     try {
       await workflow.saveJudgment(projectId, result.requestItemId, scope, reason.trim() || null, evidences.map((evidence) => evidence.itemEvidenceId))
       setScope(''); setReason(''); setReload((value) => value + 1)
-      onSaved(`R ${itemNo} 범위 판단을 확정했어요.`)
+      onSaved(`R ${itemNo} 범위 판단을 확정했습니다.`)
     } catch (reason) { setError(errorMessage(reason)) } finally { setBusy(false) }
   }
 
   return <section className="wv-ai-card wv-live-evidence">
-    <div className="wv-live-heading"><h2>계약 근거 <span>R {itemNo}</span></h2><ScopeTag label={result.label} /></div>
+    <div className="wv-live-heading"><h2>근거 검색 및 판단 <span>R {itemNo}</span> <ScopeTag label={result.label} /></h2>
+      <button type="button" className="wv-outline wv-live-small" disabled={!canRun || running} onClick={onRun}>{running ? '검색 중…' : '재검색'}</button></div>
+    {stale && <p className="wv-live-stale">항목이 변경되어 이전 결과입니다. 재검색이 필요합니다.</p>}
     <p className="wv-live-evidence-item">{itemText}</p>
     {result.rationale && <><h3>AI 판단 이유</h3><p>{result.rationale}</p></>}
     {result.evidenceLevel && <small className="wv-muted">{evidenceLevels[result.evidenceLevel] || result.evidenceLevel}</small>}
@@ -55,7 +57,7 @@ export function ScopeEvidenceCard({ projectId, itemNo, itemText, result, onSaved
     {evidences.length ? evidences.map((evidence) => <div className="wv-evidence" key={evidence.itemEvidenceId}>
       <small>{sourceText(evidence.source)}{evidence.locationVerified === false && ' · 위치 확인 필요'}</small>
       <strong>{evidence.quote}</strong>
-    </div>) : <p className="wv-live-empty">연결된 계약 근거가 없어요.</p>}
+    </div>) : <p className="wv-live-empty">연결된 계약 근거가 없습니다.</p>}
     {result.approvedChangeRef && <p className="wv-muted">변경 합의서: {result.approvedChangeRef}</p>}
     {notes.length > 0 && <><h3>확인이 필요한 점</h3><ul className="wv-live-notes">{notes.map((note) => <li key={note}>{note}</li>)}</ul></>}
 
