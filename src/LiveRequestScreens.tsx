@@ -4,6 +4,7 @@ import { ArrowLeft, Plus } from 'lucide-react'
 import { type ChangeRequest } from './WorkflowApp'
 import { errorMessage } from './api/client'
 import * as workflow from './api/workflow'
+import { ScopeEvidenceCard, ScopeTag } from './ScopeEvidenceCard'
 import './design/design.css'
 import './live-request.css'
 
@@ -14,6 +15,7 @@ const itemTypes: Record<string, string> = { function: '기능', constraint: '제
 const changeKinds: Record<string, string> = { feature_add: '기능 추가', feature_change: '기능 변경', ui_content: '화면·콘텐츠', non_functional: '비기능' }
 const isFunction = (kind: string) => kind.trim().toLowerCase() === 'function'
 const itemTypeName = (kind: string, changeKind?: string | null) => (isFunction(kind) && changeKind && changeKinds[changeKind]) || itemTypes[kind.trim().toLowerCase()] || kind
+const scopeRunning = (status: string | null | undefined) => status != null && status !== 'COMPLETED' && status !== 'FAILED'
 const formatDate = (value: string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? value : date.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) }
 
 /* ───────── 목록 ───────── */
@@ -45,6 +47,9 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
   const [reason, setReason] = useState('')
   const [message, setMessage] = useState('')
   const [reload, setReload] = useState(0)
+  const [scope, setScope] = useState<workflow.ScopeAnalysisDto | null>(null)
+  const [scopeReload, setScopeReload] = useState(0)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const lock = useRef(false)
 
   useEffect(() => {
@@ -57,6 +62,20 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
     }).catch((reason) => { if (!controller.signal.aborted) { setError(errorMessage(reason)); setLoading(false) } })
     return () => controller.abort()
   }, [projectId, requestId, reload])
+
+  // 범위 분석 결과 조회. 진행 중이면 3초마다 다시 조회한다
+  const hasReview = Boolean(detail?.review)
+  useEffect(() => {
+    if (!hasReview) { setScope(null); return }
+    const controller = new AbortController()
+    let timer = 0
+    workflow.getScopeAnalysis(projectId, requestId, controller.signal).then((value) => {
+      if (controller.signal.aborted) return
+      setScope(value)
+      if (scopeRunning(value.latestStatus)) timer = window.setTimeout(() => setScopeReload((count) => count + 1), 3000)
+    }).catch((reason) => { if (!controller.signal.aborted) setError(errorMessage(reason)) })
+    return () => { controller.abort(); window.clearTimeout(timer) }
+  }, [projectId, requestId, hasReview, reload, scopeReload])
 
   const run = async (action: () => Promise<void>) => {
     if (lock.current) return
@@ -71,6 +90,10 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
       setReload((value) => value + 1)
     } finally { setAnalyzing(false) }
   })
+  const analyzeScope = () => void run(async () => {
+    await workflow.requestScopeAnalysis(projectId, requestId)
+    setSelectedId(null); setScopeReload((count) => count + 1)
+  })
   const update = (index: number, patch: Partial<EditItem>) => setItems((list) => list.map((value, position) => position === index ? { ...value, ...patch } : value))
   const save = () => void run(async () => {
     const review = detail!.review!
@@ -82,6 +105,15 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
   const editable = review?.reviewStatus === 'DRAFT'
   const source = detail?.value.sources[detail.value.sources.length - 1]
   const savedItems = review?.items || []
+  const results = new Map((scope?.items || []).map((value) => [value.requestItemId, value]))
+  const hasResults = results.size > 0
+  const scopeStatus = scope?.latestStatus
+  const scopeBusy = scopeRunning(scopeStatus)
+  const selectedIndex = items.findIndex((item) => item.id != null && item.id === selectedId && results.has(item.id))
+  const fallbackIndex = items.findIndex((item) => item.id != null && results.has(item.id))
+  const shownIndex = selectedIndex >= 0 ? selectedIndex : fallbackIndex
+  const shown = shownIndex >= 0 ? items[shownIndex] : null
+  const dirty = JSON.stringify(items.map((item) => [item.id, item.kind, item.changeKind, item.content])) !== JSON.stringify(savedItems.map((item) => [item.requestItemId, item.itemType, item.changeKind ?? null, item.content]))
 
   return <div className="wv-app wv-live">
     <main className="wv-ai-page wv-live-page">
@@ -102,22 +134,25 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
             </dl>
           </section>
 
-          {review && <section className="wv-ai-card">
+          {review && <div className={hasResults ? 'wv-ai-split wv-live-split' : ''}>
+          <section className="wv-ai-card">
             <h2>요청 항목 <span>{items.length}</span></h2>
             {items.length ? <ul className="wv-live-rows">{items.map((item, index) => {
               const isEditing = editing === index
               const isOpen = opened.includes(index)
               const quote = item.sourceStart != null && item.sourceEnd != null && source ? [...source.originalText].slice(item.sourceStart, item.sourceEnd).join('') : ''
               const kind = item.kind.trim().toLowerCase()
-              return <li key={item.id || `new-${index}`} className={isEditing || isOpen ? 'current' : ''}>
+              const result = item.id ? results.get(item.id) : undefined
+              return <li key={item.id || `new-${index}`} className={isEditing || isOpen || (hasResults && index === shownIndex) ? 'current' : ''}>
                 <div className="wv-live-row">
                   <small>R {index + 1}</small>
                   {isEditing ? <textarea aria-label={`요청 항목 ${index + 1} 내용`} rows={2} required value={item.content} disabled={busy} onChange={(event) => update(index, { content: event.target.value })} />
-                    : <strong>{item.content || '새 항목'}</strong>}
+                    : hasResults && result ? <button type="button" className="wv-live-row-title" aria-pressed={index === shownIndex} onClick={() => setSelectedId(item.id)}>{item.content}</button>
+                      : <strong>{item.content || '새 항목'}</strong>}
                   {isEditing ? <span className="wv-live-row-selects">
                     <select aria-label="유형" value={kind in itemTypes ? kind : item.kind} disabled={busy} onChange={(event) => update(index, { kind: event.target.value })}>{!(kind in itemTypes) && <option value={item.kind}>{item.kind}</option>}{Object.entries(itemTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
                     {isFunction(item.kind) && <select aria-label="세부 유형" value={item.changeKind || ''} disabled={busy} onChange={(event) => update(index, { changeKind: event.target.value || null })}><option value="">미분류</option>{Object.entries(changeKinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>}
-                  </span> : <small className="wv-live-tag">{itemTypeName(item.kind, item.changeKind)}</small>}
+                  </span> : <span className="wv-live-tags"><small className="wv-live-tag">{itemTypeName(item.kind, item.changeKind)}</small>{hasResults && isFunction(item.kind) && <ScopeTag label={result?.label} />}</span>}
                   <span className="wv-live-row-actions">
                     {!isEditing && <button type="button" className="wv-text" aria-expanded={isOpen} onClick={() => setOpened((list) => isOpen ? list.filter((value) => value !== index) : [...list, index])}>{isOpen ? '접기' : '원문 보기'}</button>}
                     {isEditing && <button type="button" className="wv-text wv-live-remove" disabled={busy} onClick={() => { setItems((list) => list.filter((_, position) => position !== index)); setOpened([]); setEditing(null) }}>삭제</button>}
@@ -130,7 +165,10 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
               </li>
             })}</ul> : <p className="wv-live-empty">추출된 항목이 없어요. 직접 추가하거나 다시 분석해 보세요.</p>}
             {editable && <button type="button" className="wv-text wv-center" disabled={busy} onClick={() => { setItems((list) => [...list, { id: null, content: '', kind: 'function', changeKind: 'feature_add', sourceId: source?.requestSourceId || null, sourceStart: null, sourceEnd: null }]); setEditing(items.length) }}>+ 항목 추가</button>}
-          </section>}
+          </section>
+          {hasResults && (shown && shown.id ? <ScopeEvidenceCard key={shown.id} projectId={projectId} itemNo={shownIndex + 1} itemText={shown.content} result={results.get(shown.id)!} onSaved={setMessage} />
+            : <section className="wv-ai-card"><h2>계약 근거</h2><p className="wv-live-empty">분석 결과가 있는 항목을 선택하세요.</p></section>)}
+          </div>}
 
           {review && editable && <section className="wv-ai-card wv-proposal">
             <h2>변경 저장</h2>
@@ -145,14 +183,20 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
 
         <aside className="wv-ai-panel" aria-label="AI 도우미">
           <div className="wv-ai-panel-main">
-            <div className="wv-greeting"><h2>요청 분석</h2><small>Agent 1 · 요청 항목화</small></div>
+            <div className="wv-greeting"><h2>요청 분석</h2><small>{hasResults || scopeStatus ? 'Agent 2 · 범위 분석' : 'Agent 1 · 요청 항목화'}</small></div>
             <div className="wv-ai-center">
-              <span className={`wv-orb${analyzing ? ' wv-live-pulse' : ''}`} aria-hidden="true" />
+              <span className={`wv-orb${analyzing || scopeBusy ? ' wv-live-pulse' : ''}`} aria-hidden="true" />
               {analyzing ? <><strong>원문에서 요청 항목을 나누고 있어요</strong><small>잠시만 기다려 주세요.</small></>
                 : !review ? <><strong>요청 원문을 분석할까요?</strong><small>AI가 원문을 요청 단위 항목으로 나눠요.</small><div className="wv-ai-buttons"><button type="button" className="wv-black" disabled={busy} onClick={analyze}>분석</button></div></>
-                  : <><strong>{savedItems.length}개의 요청 항목을 찾았어요</strong><small>항목을 확인하고 필요하면 수정하세요.</small>
-                    <ol className="wv-ai-progress"><li className="done">요청 항목 추출 완료 <b>{savedItems.length}개</b></li><li className="active">항목 확인 후 범위 분석(Agent 2)으로 넘어가요</li></ol>
-                    {editable && <div className="wv-ai-buttons"><button type="button" className="wv-gray" disabled={busy} onClick={analyze}>다시 분석</button></div>}</>}
+                  : scopeBusy ? <><strong>기준선 문서에서 근거를 찾고 있어요</strong><small>이 화면을 나가도 분석은 계속 진행돼요.</small>
+                    <ol className="wv-ai-progress"><li className="done">요청 항목 추출 완료 <b>{savedItems.length}개</b></li><li className="active">범위 분석 중</li></ol></>
+                  : <><strong>{hasResults ? '범위 분석 결과를 확인하세요' : `${savedItems.length}개의 요청 항목을 찾았어요`}</strong>
+                    <small>{scopeStatus === 'FAILED' ? '범위 분석에 실패했어요. 다시 시도해 주세요.' : dirty ? '저장하지 않은 변경이 있어요. 항목을 저장한 뒤 범위 분석을 실행하세요.' : hasResults ? '항목을 고르면 판정 이유와 계약 근거를 볼 수 있어요.' : '항목을 확인한 뒤 기준선과 비교해 범위를 분석하세요.'}</small>
+                    <ol className="wv-ai-progress"><li className="done">요청 항목 추출 완료 <b>{savedItems.length}개</b></li><li className={hasResults ? 'done' : 'active'}>범위 분석 {hasResults ? <>완료 <b>{results.size}개</b></> : '전'}</li></ol>
+                    <div className="wv-ai-buttons">
+                      {editable && <button type="button" className="wv-gray" disabled={busy} onClick={analyze}>항목 다시 추출</button>}
+                      {editable && <button type="button" className="wv-black" disabled={busy || dirty || !savedItems.length} onClick={analyzeScope}>{hasResults || scopeStatus === 'FAILED' ? '범위 다시 분석' : '범위 분석'}</button>}
+                    </div></>}
             </div>
           </div>
         </aside>

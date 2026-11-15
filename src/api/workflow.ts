@@ -87,4 +87,14 @@ export const createRequest = (id: string, data: FormData) => api<{ changeRequest
 export const createReview = (id: string, requestId: string) => api<{ reviewVersionId: string }>(`${base(id)}/change-requests/${requestId}/review-versions`, jsonBody({ sourceReviewVersionId: null }))
 export const decomposeReview = (id: string, requestId: string, reviewId: string) => api<ReviewDto>(`${base(id)}/change-requests/${requestId}/review-versions/${reviewId}/decompose`, jsonBody({}))
 export const saveItems = (id: string, requestId: string, reviewId: string, payload: unknown) => api<ReviewDto>(`${base(id)}/change-requests/${requestId}/review-versions/${reviewId}/items`, { method: 'PUT', body: JSON.stringify(payload) })
-export const saveJudgment = (id: string, itemId: string, scopeStatus: string, judgmentReason: string) => api(`${base(id)}/request-items/${itemId}/judgments`, jsonBody({ scopeStatus, judgmentReason, evidenceIds: [] }))
+export const saveJudgment = (id: string, itemId: string, scopeStatus: string, judgmentReason: string | null, evidenceIds: string[] = []) => api(`${base(id)}/request-items/${itemId}/judgments`, jsonBody({ scopeStatus, judgmentReason, evidenceIds }))
+
+/* C-01·C-04 범위 분석(Agent 2) */
+export type ScopeLabel = 'IN_SCOPE' | 'OUT_OF_SCOPE' | 'UNCLEAR' | 'APPROVED_CHANGE'
+export type EvidenceSourceDto = { documentChunkId: string; documentId: string; documentTitle: string; documentType: string; documentVersionId: string; documentVersionNo: number; pageNumber: number | null; paragraphRef: string | null; startOffset: number | null; endOffset: number | null }
+export type ScopeItemDto = { requestItemId: string; label: ScopeLabel | null; rationale: string | null; evidenceLevel: string | null; missingInfo: string[] | null; uncertainties: string[] | null; approvedChangeRef: string | null; evidences: { itemEvidenceId: string; quote: string; locationVerified: boolean | null; excluded: boolean; source: EvidenceSourceDto | null }[] }
+export type ScopeAnalysisDto = { changeRequestId: string; reviewVersionId: string | null; latestStatus: string | null; analysis: { aiAnalysisId: string; analysisStatus: string; resultStatus: string | null; requestedAt: string; completedAt: string | null } | null; items: ScopeItemDto[] }
+export type JudgmentHistoryDto = { requestItemId: string; judgments: { pmJudgmentId: string; version: number; scopeStatus: 'IN_SCOPE' | 'OUT_OF_SCOPE' | 'UNCLEAR'; judgmentReason: string | null; judgedAt: string }[] }
+export const requestScopeAnalysis = (id: string, requestId: string) => api<{ aiAnalysisId: string; reviewVersionId: string; status: string }>(`${base(id)}/change-requests/${requestId}/scope-analysis`, jsonBody({}))
+export const getScopeAnalysis = (id: string, requestId: string, signal?: AbortSignal) => api<ScopeAnalysisDto>(`${base(id)}/change-requests/${requestId}/scope-analysis`, { signal })
+export const getJudgments = (id: string, itemId: string, signal?: AbortSignal) => api<JudgmentHistoryDto>(`${base(id)}/request-items/${itemId}/judgments`, { signal })
