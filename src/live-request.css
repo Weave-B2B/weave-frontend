@@ -38,9 +38,6 @@
 .wv-live-scope.unclear{background:#f8f1e3;color:#9c7139}
 .wv-live-row-title{padding:0;border:0;background:none;text-align:left;font-size:12px;font-weight:500;line-height:18px;color:var(--ink)}
 .wv-live-row-title:hover{text-decoration:underline}
-.wv-live-split{align-items:start}
-.wv-live-split .wv-live-row{grid-template-columns:28px minmax(0,1fr) auto}
-.wv-live-split .wv-live-row-actions{grid-column:2/-1;justify-content:flex-end}
 .wv-live-evidence-item{margin:0 0 6px;font-size:12px;font-weight:500;line-height:18px}
 .wv-live-evidence p{font-size:11px;line-height:18px;color:var(--sub)}
 .wv-live-evidence .wv-evidence{margin-bottom:8px}
@@ -51,3 +48,4 @@
 .wv-live-judge-form .wv-live-small{align-self:flex-end}
 .wv-live-scopes{grid-template-columns:repeat(3,1fr)}
 .wv-live-evidence .wv-live-error{margin-top:10px}
+.wv-live-stack{display:flex;flex-direction:column;gap:18px}

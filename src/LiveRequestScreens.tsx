@@ -134,7 +134,7 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
             </dl>
           </section>
 
-          {review && <div className={hasResults ? 'wv-ai-split wv-live-split' : ''}>
+          {review && <div className="wv-live-stack">
           <section className="wv-ai-card">
             <h2>요청 항목 <span>{items.length}</span></h2>
             {items.length ? <ul className="wv-live-rows">{items.map((item, index) => {
