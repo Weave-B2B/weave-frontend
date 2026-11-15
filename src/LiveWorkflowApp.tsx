@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowLeft, FileText, FolderKanban, ListChecks, Plus, RefreshCw, Settings2, X } from 'lucide-react'
+import { FileText, FolderKanban, ListChecks, RefreshCw, Settings2, X } from 'lucide-react'
 import { ProjectsScreen, ProjectScreen, DocumentsScreen, ProjectCreateDialog, BaselineDocumentPicker, BaselineHistoryDialog, Dialog, Field, type Project, type ProjectDocument, type BaselineVersion, type ChangeRequest } from './WorkflowApp'
 import { errorMessage, setDevelopmentContext, type DevelopmentContext } from './api/client'
 import * as workflow from './api/workflow'
 import './live-workflow.css'
+import { LiveRequestDetail, LiveRequestList } from './LiveRequestScreens'
 
 type Screen = 'projects' | 'project' | 'documents' | 'requests' | 'request'
 type Modal = 'project' | 'document' | 'baseline' | 'history' | 'request' | null
@@ -148,8 +149,8 @@ export default function LiveWorkflowApp() {
         {Object.entries(errors).map(([key, message]) => <div key={key} className="live-error" role="alert"><strong>{{ project: '프로젝트', documents: '문서', baselines: '기준선', requests: '변경 요청' }[key]} 조회 실패</strong><p>{message}</p>{key === 'requests' && <small>현재 백엔드의 변경 요청 API는 인증 구성원 request attribute 연결이 필요합니다.</small>}<button onClick={refresh} disabled={loading}>다시 시도</button></div>)}
         {!loading && screen === 'project' && !errors.project && <ProjectScreen baselineCount={baselines.length} unavailable={Object.keys(errors)} project={project} baseline={baselines.find((value) => value.version === project.baseline)} documents={documents} baselineIds={baselineIds} requests={requests} onDocuments={() => setScreen('documents')} onRequests={() => setScreen('requests')} onNewRequest={() => setModal('request')} onOpenRequest={(id) => { setRequestId(id); setScreen('request') }} onEditBaseline={() => setModal('baseline')} onNewBaseline={() => setModal('baseline')} />}
         {!loading && screen === 'documents' && !errors.documents && <DocumentsScreen appliedBaselineIds={baselineIds} project={project} baseline={baselines.find((value) => value.version === project.baseline)} documents={documents} baselineIds={selectedIds} setBaselineIds={setSelectedIds} onUpload={() => setModal('document')} onSetBaseline={() => setModal('baseline')} onHistory={() => setModal('history')} />}
-        {!loading && screen === 'requests' && <section className="page-wrap"><div className="live-section-heading"><h1>변경 요청</h1><button className="primary-button" onClick={() => setModal('request')}><Plus size={16} />요청 등록</button></div>{!errors.requests && (requests.length ? requests.map((request) => <button className="live-request-row" key={request.id} onClick={() => { setRequestId(request.id); setScreen('request') }}><span>{request.number}</span><strong>{request.title}</strong><span>{request.status}</span><small>{request.received}</small></button>) : <p className="live-state">등록된 변경 요청이 없습니다.</p>)}</section>}
-        {screen === 'request' && <LiveRequestDetail key={requestId} projectId={projectId} requestId={requestId} onBack={() => setScreen('requests')} />}
+        {!loading && screen === 'requests' && !errors.requests && <LiveRequestList projectName={project.name} requests={requests} onOpen={(id) => { setRequestId(id); setScreen('request') }} onCreate={() => setModal('request')} />}
+        {screen === 'request' && <LiveRequestDetail key={requestId} projectId={projectId} projectName={project.name} requestId={requestId} onBack={() => setScreen('requests')} />}
       </main>
     </>}
     {modal === 'project' && <ProjectCreateDialog backendMode onClose={closeModal} onSubmit={createProject} />}
@@ -177,42 +178,6 @@ export default function LiveWorkflowApp() {
     }}><Field label="요청 제목"><input name="title" required maxLength={500} /></Field><div className="form-two"><Field label="요청자"><input name="requester" maxLength={500} /></Field><Field label="우선순위"><select name="priority"><option value="NORMAL">보통</option><option value="HIGH">높음</option><option value="LOW">낮음</option></select></Field></div><div className="form-two"><Field label="접수 경로"><select name="channel"><option value="EMAIL">이메일</option><option value="MEETING">미팅</option><option value="MESSENGER">메신저</option><option value="OTHER">기타</option></select></Field><Field label="접수 일시"><input name="receivedAt" type="datetime-local" required defaultValue={new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16)} /></Field></div><Field label="요청 원문"><textarea name="originalText" rows={5} required /></Field></Dialog>}
     {busy && <div className="live-busy" role="status" aria-live="polite">서버에 저장 중입니다…</div>}
   </div>
-}
-
-function LiveRequestDetail({ projectId, requestId, onBack }: { projectId: string; requestId: string; onBack: () => void }) {
-  const [detail, setDetail] = useState<Awaited<ReturnType<typeof workflow.getRequest>> | null>(null)
-  const [items, setItems] = useState<{ id: string | null; content: string; kind: string; sourceId: string | null; sourceStart: number | null; sourceEnd: number | null }[]>([])
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [revision, setRevision] = useState(0)
-  const [reason, setReason] = useState('')
-  const lock = useRef(false)
-  const [judgment, setJudgment] = useState<{ itemId: string; scope: string } | null>(null)
-  const [message, setMessage] = useState('')
-  const [reload, setReload] = useState(0)
-  useEffect(() => {
-    const controller = new AbortController(); setLoading(true); setError(''); setDetail(null)
-    workflow.getRequest(projectId, requestId, controller.signal).then((value) => {
-      if (controller.signal.aborted) return
-      setDetail(value); setRevision(value.review?.itemRevision || 0)
-      setItems(value.review?.items.map((item) => ({ id: item.requestItemId, kind: item.itemType, content: item.content, sourceId: item.requestSourceId, sourceStart: item.sourceStart, sourceEnd: item.sourceEnd })) || [])
-      setLoading(false)
-    }).catch((error) => { if (!controller.signal.aborted) { setError(errorMessage(error)); setLoading(false) } })
-    return () => controller.abort()
-  }, [projectId, requestId, reload])
-  const run = async (action: () => Promise<void>) => {
-    if (lock.current) return
-    lock.current = true; setBusy(true); setError(''); setMessage('')
-    try { await action() } catch (error) { setError(errorMessage(error)) } finally { lock.current = false; setBusy(false) }
-  }
-  return <section className="page-wrap"><button className="back-link" onClick={onBack}><ArrowLeft size={15} />변경 요청 목록</button>{loading && <p role="status">변경 요청을 불러오는 중입니다.</p>}{error && <div className="live-error" role="alert">{error}<button disabled={busy} onClick={() => setReload((value) => value + 1)}>다시 조회</button></div>}{message && <p role="status">{message}</p>}{detail && <><h1>{detail.model.title}</h1><p>{detail.model.number} · {detail.model.status}</p><section className="content-section"><h2>요청 원문</h2>{detail.value.sources.map((source) => <article key={source.requestSourceId}><p>{source.requester || '요청자 미지정'} · {source.channel} · {source.receivedAt}</p><p className="live-original">{source.originalText}</p></article>)}</section><section className="content-section"><h2>요청 항목 검토</h2><p>Agent 1이 요청 원문을 분석하여 항목을 채웁니다. 항목을 직접 수정하거나 추가할 수 있습니다.</p>{!detail.review ? <button className="primary-button" disabled={busy} onClick={() => { void run(async () => { const review = await workflow.createReview(projectId, requestId); await workflow.decomposeReview(projectId, requestId, review.reviewVersionId); setReload((value) => value + 1) }) }}>검토 버전 생성</button> : <form onSubmit={(event) => {
-    event.preventDefault()
-    void run(async () => {
-      const saved = await workflow.saveItems(projectId, requestId, detail.review!.reviewVersionId, { expectedItemRevision: revision, reason: reason.trim(), items: items.map((item) => ({ requestItemId: item.id, itemType: item.kind, content: item.content.trim(), requestSourceId: item.sourceId, sourceStart: item.sourceStart, sourceEnd: item.sourceEnd, predecessorItemIds: [] })) })
-      setDetail((current) => current ? { ...current, review: saved } : current); setRevision(saved.itemRevision); setItems(saved.items.map((item) => ({ id: item.requestItemId, kind: item.itemType, content: item.content, sourceId: item.requestSourceId, sourceStart: item.sourceStart, sourceEnd: item.sourceEnd }))); setMessage('서버에 요청 항목을 저장했습니다.'); setReason('')
-    })
-  }}><fieldset disabled={busy || detail.review.reviewStatus !== 'DRAFT'} className="live-item-fieldset">{items.map((item, index) => <article className="live-edit-item" key={item.id || `new-${index}`}><div><label>항목 유형<input required maxLength={30} value={item.kind} onChange={(event) => setItems((current) => current.map((value, position) => position === index ? { ...value, kind: event.target.value } : value))} /></label><button type="button" onClick={() => setItems((current) => current.filter((_, position) => position !== index))}>삭제</button></div><textarea aria-label={`요청 항목 ${index + 1}`} required value={item.content} onChange={(event) => setItems((current) => current.map((value, position) => position === index ? { ...value, content: event.target.value } : value))} /></article>)}<button className="secondary-button" type="button" onClick={() => setItems((current) => [...current, { id: null, content: '', kind: 'CHANGE', sourceId: detail.value.sources[0]?.requestSourceId || null, sourceStart: null, sourceEnd: null }])}><Plus size={14} />항목 추가</button><Field label="변경 사유"><input required value={reason} onChange={(event) => setReason(event.target.value)} /></Field><button type="submit" className="primary-button">요청 항목 저장</button></fieldset>{detail.review.reviewStatus !== 'DRAFT' && <p>이 검토 버전은 {detail.review.reviewStatus} 상태로 수정할 수 없습니다.</p>}</form>}</section>{Boolean(detail.review?.items.length) && <section className="content-section"><h2>범위 판단</h2><p>서버에 저장된 항목에 대해 판단과 사유를 기록합니다.</p>{detail.review!.items.map((item) => <article className="live-judgment" key={item.requestItemId}><strong>{item.content}</strong><div>{[{ value: 'IN_SCOPE', label: '범위 내' }, { value: 'UNCLEAR', label: '추가 확인' }, { value: 'OUT_OF_SCOPE', label: '범위 외' }].map((scope) => <button key={scope.value} className="secondary-button" disabled={busy} onClick={() => setJudgment({ itemId: item.requestItemId, scope: scope.value })}>{scope.label}</button>)}</div></article>)}</section>}</>}{judgment && <Dialog title="범위 판단 저장" kicker={judgment.scope} onClose={() => !busy && setJudgment(null)} submitLabel="판단 저장" onSubmit={(event) => { event.preventDefault(); const data = new FormData(event.currentTarget); void run(async () => { await workflow.saveJudgment(projectId, judgment.itemId, judgment.scope, String(data.get('reason')).trim()); setJudgment(null); setMessage('범위 판단을 서버에 저장했습니다.') }) }}><Field label="판단 사유"><textarea name="reason" required rows={4} /></Field></Dialog>}{busy && <div className="live-busy" role="status">서버에 저장 중입니다…</div>}</section>
 }
 
 // Authentication is deliberately separate from the workflow. Google login can later
