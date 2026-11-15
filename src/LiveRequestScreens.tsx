@@ -1,7 +1,7 @@
 /* 변경 요청 탭 (실제 API 연동) — design/ai.tsx(#/ai-analysis)의 레이아웃·스타일을 따른다 */
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Plus } from 'lucide-react'
-import { Dialog, Field, type ChangeRequest } from './WorkflowApp'
+import { type ChangeRequest } from './WorkflowApp'
 import { errorMessage } from './api/client'
 import * as workflow from './api/workflow'
 import './design/design.css'
@@ -14,7 +14,6 @@ const itemTypes: Record<string, string> = { function: '기능', constraint: '제
 const changeKinds: Record<string, string> = { feature_add: '기능 추가', feature_change: '기능 변경', ui_content: '화면·콘텐츠', non_functional: '비기능' }
 const isFunction = (kind: string) => kind.trim().toLowerCase() === 'function'
 const itemTypeName = (kind: string, changeKind?: string | null) => (isFunction(kind) && changeKind && changeKinds[changeKind]) || itemTypes[kind.trim().toLowerCase()] || kind
-const scopes = [{ value: 'IN_SCOPE', label: '범위 안' }, { value: 'UNCLEAR', label: '판단 보류' }, { value: 'OUT_OF_SCOPE', label: '범위 밖' }]
 const formatDate = (value: string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? value : date.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) }
 
 /* ───────── 목록 ───────── */
@@ -36,15 +35,14 @@ export function LiveRequestList({ projectName, requests, onOpen, onCreate }: { p
 export function LiveRequestDetail({ projectId, projectName, requestId, onBack }: { projectId: string; projectName: string; requestId: string; onBack: () => void }) {
   const [detail, setDetail] = useState<Awaited<ReturnType<typeof workflow.getRequest>> | null>(null)
   const [items, setItems] = useState<EditItem[]>([])
-  const [current, setCurrent] = useState(0)
+  const [editing, setEditing] = useState<number | null>(null)
+  const [opened, setOpened] = useState<number[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [analyzing, setAnalyzing] = useState(false)
   const [loading, setLoading] = useState(true)
   const [revision, setRevision] = useState(0)
   const [reason, setReason] = useState('')
-  const [judgment, setJudgment] = useState<{ itemId: string; scope: string; label: string } | null>(null)
-  const [judged, setJudged] = useState<Record<string, string>>({})
   const [message, setMessage] = useState('')
   const [reload, setReload] = useState(0)
   const lock = useRef(false)
@@ -54,7 +52,7 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
     workflow.getRequest(projectId, requestId, controller.signal).then((value) => {
       if (controller.signal.aborted) return
       setDetail(value); setRevision(value.review?.itemRevision || 0)
-      setItems(value.review?.items.map(toEdit) || [])
+      setItems(value.review?.items.map(toEdit) || []); setEditing(null); setOpened([])
       setLoading(false)
     }).catch((reason) => { if (!controller.signal.aborted) { setError(errorMessage(reason)); setLoading(false) } })
     return () => controller.abort()
@@ -77,14 +75,13 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
   const save = () => void run(async () => {
     const review = detail!.review!
     const saved = await workflow.saveItems(projectId, requestId, review.reviewVersionId, { expectedItemRevision: revision, reason: reason.trim(), items: items.map((item) => ({ requestItemId: item.id, itemType: item.kind, changeKind: isFunction(item.kind) ? item.changeKind : null, content: item.content.trim(), requestSourceId: item.sourceId, sourceStart: item.sourceStart, sourceEnd: item.sourceEnd, predecessorItemIds: [] })) })
-    setDetail((value) => value ? { ...value, review: saved } : value); setRevision(saved.itemRevision); setItems(saved.items.map(toEdit)); setReason(''); setMessage('요청 항목을 저장했어요.')
+    setDetail((value) => value ? { ...value, review: saved } : value); setRevision(saved.itemRevision); setItems(saved.items.map(toEdit)); setEditing(null); setOpened([]); setReason(''); setMessage('요청 항목을 저장했어요.')
   })
 
   const review = detail?.review
   const editable = review?.reviewStatus === 'DRAFT'
   const source = detail?.value.sources[detail.value.sources.length - 1]
   const savedItems = review?.items || []
-  const selected = items[current]
 
   return <div className="wv-app wv-live">
     <main className="wv-ai-page wv-live-page">
@@ -105,27 +102,35 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
             </dl>
           </section>
 
-          {review && <div className="wv-ai-split">
-            <section className="wv-ai-card">
-              <h2>요청 항목 <span>{items.length}</span></h2>
-              {items.length ? <ul className="wv-item-list wv-live-items">{items.map((item, index) => <li key={item.id || `new-${index}`} className={index === current ? 'current' : ''}><button type="button" onClick={() => setCurrent(index)}>
-                <small>R {index + 1}</small><strong>{item.content || '새 항목'}</strong><small>{judged[item.id || ''] || itemTypeName(item.kind, item.changeKind)}</small>
-              </button></li>)}</ul> : <p className="wv-live-empty">추출된 항목이 없어요. 직접 추가하거나 다시 분석해 보세요.</p>}
-              {editable && <button type="button" className="wv-text wv-center" onClick={() => { setItems((list) => [...list, { id: null, content: '', kind: 'function', changeKind: 'feature_add', sourceId: source?.requestSourceId || null, sourceStart: null, sourceEnd: null }]); setCurrent(items.length) }}>+ 항목 추가</button>}
-            </section>
-
-            <section className="wv-ai-card">
-              <h2>항목 상세</h2>
-              {selected ? <fieldset className="wv-live-edit" disabled={busy || !editable}>
-                <label>유형<select required value={selected.kind.trim().toLowerCase() in itemTypes ? selected.kind.trim().toLowerCase() : selected.kind} onChange={(event) => update(current, { kind: event.target.value })}>{!(selected.kind.trim().toLowerCase() in itemTypes) && <option value={selected.kind}>{selected.kind}</option>}{Object.entries(itemTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-                {isFunction(selected.kind) && <label>세부 유형<select value={selected.changeKind || ''} onChange={(event) => update(current, { changeKind: event.target.value || null })}><option value="">미분류</option>{Object.entries(changeKinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
-                <label>내용<textarea rows={4} required value={selected.content} onChange={(event) => update(current, { content: event.target.value })} /></label>
-                {selected.sourceStart != null && selected.sourceEnd != null && source && <><h3>원문 근거</h3><p className="wv-quote small">“ {[...source.originalText].slice(selected.sourceStart, selected.sourceEnd).join('')} ”</p></>}
-                <button type="button" className="wv-text wv-live-remove" onClick={() => { setItems((list) => list.filter((_, position) => position !== current)); setCurrent((value) => Math.max(0, value - 1)) }}>항목 삭제</button>
-                {selected.id && savedItems.some((item) => item.requestItemId === selected.id) && <><h3>범위 판단</h3><div className="wv-proposal-actions wv-live-scopes">{scopes.map((scope) => <button key={scope.value} type="button" className={judged[selected.id!] === scope.label ? 'wv-black on' : 'wv-outline'} onClick={() => setJudgment({ itemId: selected.id!, scope: scope.value, label: scope.label })}>{scope.label}</button>)}</div></>}
-              </fieldset> : <p className="wv-live-empty">왼쪽에서 항목을 선택하세요.</p>}
-            </section>
-          </div>}
+          {review && <section className="wv-ai-card">
+            <h2>요청 항목 <span>{items.length}</span></h2>
+            {items.length ? <ul className="wv-live-rows">{items.map((item, index) => {
+              const isEditing = editing === index
+              const isOpen = opened.includes(index)
+              const quote = item.sourceStart != null && item.sourceEnd != null && source ? [...source.originalText].slice(item.sourceStart, item.sourceEnd).join('') : ''
+              const kind = item.kind.trim().toLowerCase()
+              return <li key={item.id || `new-${index}`} className={isEditing || isOpen ? 'current' : ''}>
+                <div className="wv-live-row">
+                  <small>R {index + 1}</small>
+                  {isEditing ? <textarea aria-label={`요청 항목 ${index + 1} 내용`} rows={2} required value={item.content} disabled={busy} onChange={(event) => update(index, { content: event.target.value })} />
+                    : <strong>{item.content || '새 항목'}</strong>}
+                  {isEditing ? <span className="wv-live-row-selects">
+                    <select aria-label="유형" value={kind in itemTypes ? kind : item.kind} disabled={busy} onChange={(event) => update(index, { kind: event.target.value })}>{!(kind in itemTypes) && <option value={item.kind}>{item.kind}</option>}{Object.entries(itemTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+                    {isFunction(item.kind) && <select aria-label="세부 유형" value={item.changeKind || ''} disabled={busy} onChange={(event) => update(index, { changeKind: event.target.value || null })}><option value="">미분류</option>{Object.entries(changeKinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>}
+                  </span> : <small className="wv-live-tag">{itemTypeName(item.kind, item.changeKind)}</small>}
+                  <span className="wv-live-row-actions">
+                    {!isEditing && <button type="button" className="wv-text" aria-expanded={isOpen} onClick={() => setOpened((list) => isOpen ? list.filter((value) => value !== index) : [...list, index])}>{isOpen ? '접기' : '원문 보기'}</button>}
+                    {isEditing && <button type="button" className="wv-text wv-live-remove" disabled={busy} onClick={() => { setItems((list) => list.filter((_, position) => position !== index)); setOpened([]); setEditing(null) }}>삭제</button>}
+                    {editable && <button type="button" className="wv-text" disabled={busy} onClick={() => setEditing(isEditing ? null : index)}>{isEditing ? '완료' : '편집'}</button>}
+                  </span>
+                </div>
+                {isOpen && !isEditing && <div className="wv-live-row-detail">
+                  <p className="wv-quote small">{quote ? `“ ${quote} ”` : '원문에서 연결된 위치가 없는 항목이에요.'}</p>
+                </div>}
+              </li>
+            })}</ul> : <p className="wv-live-empty">추출된 항목이 없어요. 직접 추가하거나 다시 분석해 보세요.</p>}
+            {editable && <button type="button" className="wv-text wv-center" disabled={busy} onClick={() => { setItems((list) => [...list, { id: null, content: '', kind: 'function', changeKind: 'feature_add', sourceId: source?.requestSourceId || null, sourceStart: null, sourceEnd: null }]); setEditing(items.length) }}>+ 항목 추가</button>}
+          </section>}
 
           {review && editable && <section className="wv-ai-card wv-proposal">
             <h2>변경 저장</h2>
@@ -146,17 +151,13 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
               {analyzing ? <><strong>원문에서 요청 항목을 나누고 있어요</strong><small>잠시만 기다려 주세요.</small></>
                 : !review ? <><strong>요청 원문을 분석할까요?</strong><small>AI가 원문을 요청 단위 항목으로 나눠요.</small><div className="wv-ai-buttons"><button type="button" className="wv-black" disabled={busy} onClick={analyze}>분석</button></div></>
                   : <><strong>{savedItems.length}개의 요청 항목을 찾았어요</strong><small>항목을 확인하고 필요하면 수정하세요.</small>
-                    <ol className="wv-ai-progress"><li className="done">요청 항목 추출 완료 <b>{savedItems.length}개</b></li><li className={Object.keys(judged).length ? 'done' : 'active'}>범위 판단 {Object.keys(judged).length}/{savedItems.length}</li></ol>
+                    <ol className="wv-ai-progress"><li className="done">요청 항목 추출 완료 <b>{savedItems.length}개</b></li><li className="active">항목 확인 후 범위 분석(Agent 2)으로 넘어가요</li></ol>
                     {editable && <div className="wv-ai-buttons"><button type="button" className="wv-gray" disabled={busy} onClick={analyze}>다시 분석</button></div>}</>}
             </div>
           </div>
         </aside>
       </div>}
     </main>
-    {judgment && <Dialog title="범위 판단 저장" kicker={judgment.label} onClose={() => !busy && setJudgment(null)} submitLabel="판단 저장" onSubmit={(event) => {
-      event.preventDefault(); const data = new FormData(event.currentTarget)
-      void run(async () => { await workflow.saveJudgment(projectId, judgment.itemId, judgment.scope, String(data.get('reason')).trim()); setJudged((value) => ({ ...value, [judgment.itemId]: judgment.label })); setJudgment(null); setMessage('범위 판단을 저장했어요.') })
-    }}><Field label="판단 사유"><textarea name="reason" required rows={4} /></Field></Dialog>}
     {busy && !analyzing && <div className="live-busy" role="status">서버에 저장 중입니다…</div>}
   </div>
 }
