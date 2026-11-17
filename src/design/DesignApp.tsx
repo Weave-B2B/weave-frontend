@@ -14,7 +14,16 @@ const screens: { group: string; items: [Screen, string][] }[] = [
   { group: '설정', items: [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정']] },
 ]
 const allScreens = screens.flatMap((group) => group.items.map(([id]) => id)).concat(['settings-integration', 'settings-security'])
-const readHash = (): Screen => { const value = window.location.hash.replace(/^#\/?/, '') as Screen; return allScreens.includes(value) ? value : 'login' }
+const readHash = (): Screen => {
+  const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0] as Screen
+  return allScreens.includes(raw) ? raw : 'login'
+}
+const readStep = (): AiStep => {
+  const query = window.location.hash.includes('?') ? window.location.hash.split('?')[1] : ''
+  const params = new URLSearchParams(query)
+  const step = params.get('step')
+  return (step === 'impact' || step === 'result' || step === 'analyzing') ? step : 'ready'
+}
 type Account = SocialAccount & { provider: 'google' | 'email'; onboarded: boolean }
 const local = { get: (key: string) => { try { return localStorage.getItem(key) } catch { return null } }, set: (key: string, value: string) => { try { localStorage.setItem(key, value) } catch { /* 저장 불가 시 메모리 상태만 사용 */ } } }
 const readAccounts = (): Record<string, Account> => { try { const value = JSON.parse(local.get('wv-accounts') || '{}'); return value && typeof value === 'object' ? value : {} } catch { return {} } }
@@ -25,7 +34,7 @@ export default function DesignApp() {
   const [projects, setProjects] = useState<Project[]>(initialProjects)
   const [projectId, setProjectId] = useState('p1')
   const [request, setRequest] = useState<ChangeRequest | null>(null)
-  const [aiStep, setAiStep] = useState<AiStep>('ready')
+  const [aiStep, setAiStep] = useState<AiStep>(readStep)
   const [drawer, setDrawer] = useState<DrawerMode | null>(null)
   // 가입한 계정(데모: 브라우저 localStorage). 이메일을 키로 Google·이메일 가입을 같은 계정으로 본다.
   const [accounts, setAccounts] = useState<Record<string, Account>>(readAccounts)
@@ -36,7 +45,14 @@ export default function DesignApp() {
   const userName = user?.name || '김민준'
 
   const go = useCallback((next: Screen) => { setScreen(next); setDrawer(null); if (window.location.hash !== `#/${next}`) window.location.hash = `/${next}`; window.scrollTo(0, 0) }, [])
-  useEffect(() => { const onHash = () => setScreen(readHash()); window.addEventListener('hashchange', onHash); return () => window.removeEventListener('hashchange', onHash) }, [])
+  useEffect(() => {
+    const onHash = () => {
+      setScreen(readHash())
+      setAiStep(readStep())
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
   useEffect(() => { document.title = `${screens.flatMap((group) => group.items).find(([id]) => id === screen)?.[1] || '설정'} | Weave 설계 데모` }, [screen])
 
   const saveAccounts = (next: Record<string, Account>) => { setAccounts(next); local.set('wv-accounts', JSON.stringify(next)) }
