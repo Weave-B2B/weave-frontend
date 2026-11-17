@@ -1,0 +1,179 @@
+# 프론트엔드 CI/CD
+#   CI : [시크릿 스캔] + [테스트·빌드] 동시 실행
+#   CD : dev에 머지되면 둘 다 통과한 빌드 결과를 dev 환경 S3에 올리고 CloudFront 캐시를 무효화
+#        (S3 weave-dev-frontend-… → CloudFront https://d1lrs3fw18miu9.cloudfront.net)
+#        main은 아직 운영 환경이 없어서 CI만 실행 (운영 환경이 생기면 main 배포를 추가)
+#   문서(docs/**, *.md)만 바뀐 경우: 실행하지 않음
+#   AWS 역할·변수 설정: weave-infra/github-actions/README.md
+name: Frontend CI/CD
+
+on:
+  pull_request:
+    branches: [dev, main]    # PR: 검사 + 빌드 확인까지만 (배포 안 함)
+    paths-ignore: ['docs/**', '**/*.md']
+  push:
+    branches: [dev, main]    # 머지: 검사 실행. dev는 통과 시 배포
+    paths-ignore: ['docs/**', '**/*.md']
+  workflow_dispatch:         # Actions 탭에서 수동 실행 (dev에서 실행하면 다시 배포)
+
+# PR에 새 커밋이 오면 이전 실행 취소. dev/main 푸시는 중간에 끊기지 않도록 취소하지 않음
+concurrency:
+  group: ci-cd-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # ── CI 1) 시크릿 스캔 (테스트·빌드와 동시 실행) ─────────────────────────────
+  # 비밀번호·API 키·토큰이 커밋에 들어갔는지 전체 기록 검사
+  secret-scan:
+    name: 시크릿 스캔
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.28.0
+    steps:
+      - name: 코드 받기 (전체 커밋 기록 포함)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: gitleaks 설치
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP" gitleaks
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      # 발견되면 실패(exit 1). --redact: 로그에 비밀값을 그대로 찍지 않음
+      - name: 시크릿 검사
+        run: |
+          gitleaks version
+          gitleaks git --redact --verbose .
+
+  # ── CI 2) 테스트 + 빌드 (시크릿 스캔과 동시 실행) ───────────────────────────
+  # 빌드 결과(dist/)를 아티팩트로 남겨 배포 작업이 다시 빌드하지 않고 그대로 올린다
+  build:
+    name: 테스트 / 빌드
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 코드 받기
+        uses: actions/checkout@v4
+
+      - name: Node.js 설정
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: 테스트
+        run: npm test
+
+      # tsc -b(타입 검사) → vite build
+      - name: 빌드
+        run: npm run build
+
+      - name: 빌드 결과 저장
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  # ── CD) dev 머지일 때만 dev 환경 S3 업로드 + CloudFront 캐시 무효화 ──────────
+  # 시크릿 스캔과 테스트·빌드가 모두 통과해야 실행된다
+  deploy:
+    name: S3 / CloudFront 배포
+    needs: [secret-scan, build]
+    if: >-
+      github.ref == 'refs/heads/dev' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      vars.AWS_ROLE_ARN != '' && vars.FRONTEND_BUCKET != '' && vars.CLOUDFRONT_DISTRIBUTION_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # 배포끼리는 겹치지 않게 한 번에 하나만 (뒤에 온 배포는 앞의 배포가 끝날 때까지 기다림)
+    concurrency:
+      group: frontend-deploy-dev
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write        # GitHub OIDC로 AWS 임시 권한을 받기 위해 필요
+    env:
+      AWS_REGION: ap-northeast-2
+      # 레포 변수(Settings > Secrets and variables > Actions > Variables)로 설정. 셋 다 있어야 배포함
+      #   AWS_ROLE_ARN               : 프론트 배포용 IAM 역할 ARN
+      #   FRONTEND_BUCKET            : 프론트 S3 버킷 이름
+      #   CLOUDFRONT_DISTRIBUTION_ID : CloudFront 배포 ID
+      BUCKET: ${{ vars.FRONTEND_BUCKET }}
+      DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+    steps:
+      - name: 빌드 결과 받기
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: AWS 인증 (OIDC, 액세스 키 저장 없음)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # 올리는 순서가 중요하다: 새 JS/CSS → 나머지 파일 → index.html
+      # index.html을 마지막에 올려서, 아직 올라가지 않은 JS를 가리키는 순간이 없게 한다
+      # 이전 빌드의 JS/CSS는 index.html을 바꾼 뒤 맨 마지막에 지운다 (열려 있던 화면이 깨지지 않게)
+
+      # 1) 해시가 붙은 JS/CSS (assets/index-*): 내용이 바뀌면 이름도 바뀌므로 1년 캐시
+      - name: 업로드 - 해시 붙은 파일
+        run: |
+          aws s3 sync dist/ "s3://${BUCKET}/" --no-progress \
+            --exclude "*" --include "assets/index-*" \
+            --cache-control "public,max-age=31536000,immutable"
+
+      # 2) 해시 없는 나머지 파일(svg 등): 1시간 캐시. 빌드에서 빠진 파일은 지운다
+      - name: 업로드 - 나머지 파일
+        run: |
+          aws s3 sync dist/ "s3://${BUCKET}/" --no-progress --delete \
+            --exclude "assets/index-*" --exclude "index.html" \
+            --cache-control "public,max-age=3600"
+
+      # 3) index.html: 브라우저가 항상 새로 확인하도록 no-cache
+      - name: 업로드 - index.html
+        run: |
+          aws s3 cp dist/index.html "s3://${BUCKET}/index.html" --no-progress \
+            --cache-control "no-cache"
+
+      # 해시 없는 파일만 무효화한다 (해시 붙은 파일은 이름이 바뀌므로 필요 없음)
+      # "/"는 기본 루트 객체(index.html)와 캐시가 따로라서 함께 무효화한다
+      - name: CloudFront 캐시 무효화
+        id: invalidate
+        run: |
+          mapfile -t PATHS < <(cd dist && find . -type f ! -path './assets/index-*' | sed 's|^\.||' | sort)
+          echo "무효화 경로:"; printf '%s\n' "/" "${PATHS[@]}"
+          ID=$(aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" \
+            --paths "/" "${PATHS[@]}" --query 'Invalidation.Id' --output text)
+          echo "id=${ID}" >> "$GITHUB_OUTPUT"
+          aws cloudfront wait invalidation-completed --distribution-id "$DISTRIBUTION_ID" --id "$ID"
+
+      # 4) 이전 빌드의 JS/CSS 정리 (이번 빌드에 없는 assets/index-* 삭제)
+      - name: 이전 빌드 파일 정리
+        run: |
+          aws s3 sync dist/ "s3://${BUCKET}/" --no-progress --delete \
+            --exclude "*" --include "assets/index-*" \
+            --cache-control "public,max-age=31536000,immutable"
+
+      - name: 결과 요약
+        env:
+          INVALIDATION_ID: ${{ steps.invalidate.outputs.id }}
+        run: |
+          {
+            echo "### 프론트 배포 완료"
+            echo "- 커밋: \`${GITHUB_SHA::7}\`"
+            echo "- S3: \`s3://${BUCKET}/\`"
+            echo "- CloudFront: \`${DISTRIBUTION_ID}\` (무효화 \`${INVALIDATION_ID}\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
