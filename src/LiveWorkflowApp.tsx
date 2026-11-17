@@ -5,6 +5,7 @@ import { errorMessage, setDevelopmentContext, type DevelopmentContext } from './
 import * as workflow from './api/workflow'
 import './live-workflow.css'
 import { LiveRequestDetail, LiveRequestList } from './LiveRequestScreens'
+import { LiveImpactProposalScreen } from './LiveImpactProposalScreen'
 
 type Screen = 'projects' | 'project' | 'documents' | 'requests' | 'request'
 type Modal = 'project' | 'document' | 'baseline' | 'history' | 'request' | null
@@ -26,31 +27,42 @@ function rememberProject(company: string, id: string) {
   try { localStorage.setItem(`weave.project-ids.${company}`, JSON.stringify([...new Set([...storedIds(company), id])])) } catch { /* storage is optional */ }
 }
 
+const queryParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams()
+const initialProjectId = queryParams.get('projectId') || ''
+const initialRequestId = queryParams.get('requestId') || ''
+const initialScreen: Screen = initialRequestId ? 'request' : queryParams.get('tab') === 'requests' ? 'requests' : initialProjectId ? 'project' : 'projects'
+
 export default function LiveWorkflowApp() {
   const [context, setContext] = useState<DevelopmentContext | null>(storedContext)
   const [settings, setSettings] = useState(!context)
-  const [screen, setScreen] = useState<Screen>('projects')
+  const [screen, setScreen] = useState<Screen>(initialScreen)
   const [projects, setProjects] = useState<Project[]>([])
-  const [projectId, setProjectId] = useState('')
+  const [projectId, setProjectId] = useState(initialProjectId)
   const [documents, setDocuments] = useState<LiveDocument[]>([])
   const [baselines, setBaselines] = useState<BaselineVersion[]>([])
   const [baselineIds, setBaselineIds] = useState<string[]>([])
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [requests, setRequests] = useState<ChangeRequest[]>([])
-  const [requestId, setRequestId] = useState('')
+  const [requestId, setRequestId] = useState(initialRequestId)
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState<Modal>(null)
   const [notice, setNotice] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [impactView, setImpactView] = useState(queryParams.get('view') === 'impact')
   const mutationLock = useRef(false)
   const [reload, setReload] = useState(0)
   const project = projects.find((item) => item.id === projectId)
 
   useEffect(() => {
     setDevelopmentContext(context)
-    setProjects([]); setProjectId(''); setScreen('projects'); setDocuments([]); setBaselines([]); setRequests([]); setErrors({}); setModal(null)
+    setProjects([])
+    if (!initialProjectId) {
+      setProjectId('')
+      setScreen('projects')
+    }
+    setDocuments([]); setBaselines([]); setRequests([]); setErrors({}); setModal(null)
     if (!context) { setLoading(false); return }
     const controller = new AbortController()
     setLoading(true)
@@ -150,7 +162,41 @@ export default function LiveWorkflowApp() {
         {!loading && screen === 'project' && !errors.project && <ProjectScreen baselineCount={baselines.length} unavailable={Object.keys(errors)} project={project} baseline={baselines.find((value) => value.version === project.baseline)} documents={documents} baselineIds={baselineIds} requests={requests} onDocuments={() => setScreen('documents')} onRequests={() => setScreen('requests')} onNewRequest={() => setModal('request')} onOpenRequest={(id) => { setRequestId(id); setScreen('request') }} onEditBaseline={() => setModal('baseline')} onNewBaseline={() => setModal('baseline')} />}
         {!loading && screen === 'documents' && !errors.documents && <DocumentsScreen appliedBaselineIds={baselineIds} project={project} baseline={baselines.find((value) => value.version === project.baseline)} documents={documents} baselineIds={selectedIds} setBaselineIds={setSelectedIds} onUpload={() => setModal('document')} onSetBaseline={() => setModal('baseline')} onHistory={() => setModal('history')} />}
         {!loading && screen === 'requests' && !errors.requests && <LiveRequestList projectName={project.name} requests={requests} onOpen={(id) => { setRequestId(id); setScreen('request') }} onCreate={() => setModal('request')} />}
-        {screen === 'request' && <LiveRequestDetail key={requestId} projectId={projectId} projectName={project.name} requestId={requestId} onBack={() => setScreen('requests')} />}
+        {screen === 'request' && (
+          impactView ? (
+            <LiveImpactProposalScreen
+              projectId={projectId}
+              requestId={requestId}
+              requestTitle={requests.find((r) => r.id === requestId)?.title || project.name}
+              onBack={() => setImpactView(false)}
+            />
+          ) : (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '10px 20px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                <button
+                  type="button"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '8px 14px',
+                    background: '#2563eb',
+                    color: '#fff',
+                    borderRadius: '6px',
+                    border: 'none',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                  onClick={() => setImpactView(true)}
+                >
+                  <span>피그마 옵션 1 데모 4 전용 뷰 (공수 인라인 편집) →</span>
+                </button>
+              </div>
+              <LiveRequestDetail key={requestId} projectId={projectId} projectName={project.name} requestId={requestId} onBack={() => setScreen('requests')} />
+            </div>
+          )
+        )}
       </main>
     </>}
     {modal === 'project' && <ProjectCreateDialog backendMode onClose={closeModal} onSubmit={createProject} />}

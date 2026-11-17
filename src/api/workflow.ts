@@ -105,6 +105,6 @@ export type EstimateSummaryDto = { totalMd: number | null; mdByRole: Record<stri
 export const getEstimate = (reviewVersionId: string, signal?: AbortSignal) => api<EstimateSummaryDto>(`/api/v1/estimates/reviews/${reviewVersionId}`, { signal })
 
 /* D 영향 산정(Agent 3) 단독 실행 — 현재 검토 버전의 DB 항목·범위 분석·PM 판단·현재 단가표로 산정한다 */
-export type ImpactStatusDto = { changeRequestId: string; reviewVersionId: string | null; aiAnalysisId: string | null; analysisStatus: string | null; resultStatus: string | null; errorCode: string | null; retryable: boolean; requestedAt: string | null; completedAt: string | null }
+export type ImpactStatusDto = { changeRequestId: string; reviewVersionId: string | null; aiAnalysisId: string | null; analysisStatus: string | null; resultStatus: string | null; errorCode: string | null; retryable: boolean; requestedAt: string | null; completedAt: string | null; estimateApplicationStatus?: 'APPLIED' | 'PRESERVED_PM_EDIT' | 'PRESERVED_CONFIRMED' | null }
 export const requestImpactAnalysis = (id: string, requestId: string) => api<{ aiAnalysisId: string; reviewVersionId: string; status: string }>(`${base(id)}/change-requests/${requestId}/impact-analysis`, jsonBody({}))
 export const getImpactAnalysis = (id: string, requestId: string, signal?: AbortSignal) => api<ImpactStatusDto>(`${base(id)}/change-requests/${requestId}/impact-analysis`, { signal })

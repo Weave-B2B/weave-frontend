@@ -91,10 +91,13 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
     if (!reviewId) { setImpact(null); setEstimate(null); return }
     const controller = new AbortController()
     let timer = 0
-    Promise.all([workflow.getImpactAnalysis(projectId, requestId, controller.signal), workflow.getEstimate(reviewId, controller.signal)]).then(([status, lines]) => {
+    Promise.all([
+      workflow.getImpactAnalysis(projectId, requestId, controller.signal).catch(() => null),
+      workflow.getEstimate(reviewId, controller.signal).catch(() => null),
+    ]).then(([status, lines]) => {
       if (controller.signal.aborted) return
       setImpact(status); setEstimate(lines)
-      if (scopeRunning(status.analysisStatus)) timer = window.setTimeout(() => setImpactReload((count) => count + 1), 3000)
+      if (scopeRunning(status?.analysisStatus)) timer = window.setTimeout(() => setImpactReload((count) => count + 1), 3000)
     }).catch((reason) => { if (!controller.signal.aborted) setError(errorMessage(reason)) })
     return () => { controller.abort(); window.clearTimeout(timer) }
   }, [projectId, requestId, reviewId, reload, impactReload])
