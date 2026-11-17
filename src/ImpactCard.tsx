@@ -9,9 +9,9 @@ const resultText: Record<string, string> = {
 }
 const won = (value: number | null | undefined) => value == null ? '-' : `₩${Math.round(Number(value)).toLocaleString('ko-KR')}`
 
-export function ImpactCard({ status, estimate, stale, running, canRun, onRun, itemNumbers }: {
+export function ImpactCard({ status, estimate, stale, running, canRun, onRun, onEdit, itemNumbers }: {
   status: workflow.ImpactStatusDto | null; estimate: workflow.EstimateSummaryDto | null; stale: boolean; running: boolean; canRun: boolean
-  onRun: () => void; itemNumbers: Map<string, number>
+  onRun: () => void; onEdit?: () => void; itemNumbers: Map<string, number>
 }) {
   const lines = estimate?.lines || []
   const roles = Object.entries(estimate?.mdByRole || {})
@@ -23,7 +23,10 @@ export function ImpactCard({ status, estimate, stale, running, canRun, onRun, it
 
   return <section className="wv-ai-card wv-live-impact">
     <div className="wv-live-heading"><h2>영향 산정</h2>
-      <button type="button" className="wv-outline wv-live-small" disabled={!canRun || running} onClick={onRun}>{running ? '산정 중…' : state ? '재산정' : '산정'}</button></div>
+      <div style={{ display: 'flex', gap: '8px' }}>
+        {onEdit && (lines.length > 0 || state === 'COMPLETED') && <button type="button" className="wv-outline wv-live-small" disabled={running} onClick={onEdit}>공수 편집</button>}
+        <button type="button" className="wv-outline wv-live-small" disabled={!canRun || running} onClick={onRun}>{running ? '산정 중…' : state ? '재산정' : '산정'}</button>
+      </div></div>
     {stale && !running && <p className="wv-live-stale">근거 검색 및 판단 결과가 변경되어 이전 결과입니다. 재산정이 필요합니다.</p>}
     <p className="wv-live-empty">{summary}</p>
 

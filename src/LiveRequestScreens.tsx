@@ -35,7 +35,7 @@ export function LiveRequestList({ projectName, requests, onOpen, onCreate }: { p
 }
 
 /* ───────── 상세 ───────── */
-export function LiveRequestDetail({ projectId, projectName, requestId, onBack }: { projectId: string; projectName: string; requestId: string; onBack: () => void }) {
+export function LiveRequestDetail({ projectId, projectName, requestId, onBack, onOpenImpact }: { projectId: string; projectName: string; requestId: string; onBack: () => void; onOpenImpact?: () => void }) {
   const [detail, setDetail] = useState<Awaited<ReturnType<typeof workflow.getRequest>> | null>(null)
   const [items, setItems] = useState<EditItem[]>([])
   const [editing, setEditing] = useState<number | null>(null)
@@ -136,6 +136,7 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
     const done = await waitUntilDone(() => workflow.getImpactAnalysis(projectId, requestId), (value) => value.analysisStatus, setImpact)
     setImpactReload((count) => count + 1)
     if (done.analysisStatus === 'FAILED') throw new Error('영향 산정에 실패했습니다. 다시 시도해 주십시오.')
+    if (done.analysisStatus === 'COMPLETED') onOpenImpact?.()
   }
   const runStep = (name: 'items' | 'scope' | 'impact', step: () => Promise<unknown>) => void run(async () => {
     setStage(name)
@@ -271,7 +272,7 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack }:
                 {editable && <button type="button" className="wv-outline wv-live-small" disabled={!canRunStep} onClick={() => runStep('scope', stepScope)}>{stage === 'scope' || scopeBusy ? '검색 중…' : '재검색'}</button>}</div>
               {scopeStale && <p className="wv-live-stale">항목이 변경되어 이전 결과입니다. 재검색이 필요합니다.</p>}
               <p className="wv-live-empty">분석 결과가 있는 항목을 선택해 주십시오.</p></section>)}
-          {(hasResults || impact?.analysisStatus) && <ImpactCard status={impact} estimate={estimate} stale={impactStale} running={stage === 'impact' || impactBusy} canRun={canRunStep && hasResults && !scopeStale} onRun={() => runStep('impact', stepImpact)} itemNumbers={new Map(savedItems.map((value, position) => [value.requestItemId, position + 1]))} />}
+          {(hasResults || impact?.analysisStatus) && <ImpactCard status={impact} estimate={estimate} stale={impactStale} running={stage === 'impact' || impactBusy} canRun={canRunStep && hasResults && !scopeStale} onRun={() => runStep('impact', stepImpact)} onEdit={onOpenImpact} itemNumbers={new Map(savedItems.map((value, position) => [value.requestItemId, position + 1]))} />}
           </div>}
 
           {review && !editable && <p className="wv-live-state">이 검토 버전은 {review.reviewStatus} 상태이므로 수정할 수 없습니다.</p>}

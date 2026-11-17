@@ -171,30 +171,7 @@ export default function LiveWorkflowApp() {
               onBack={() => setImpactView(false)}
             />
           ) : (
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '10px 20px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-                <button
-                  type="button"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '8px 14px',
-                    background: '#2563eb',
-                    color: '#fff',
-                    borderRadius: '6px',
-                    border: 'none',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                  onClick={() => setImpactView(true)}
-                >
-                  <span>피그마 옵션 1 데모 4 전용 뷰 (공수 인라인 편집) →</span>
-                </button>
-              </div>
-              <LiveRequestDetail key={requestId} projectId={projectId} projectName={project.name} requestId={requestId} onBack={() => setScreen('requests')} />
-            </div>
+            <LiveRequestDetail key={requestId} projectId={projectId} projectName={project.name} requestId={requestId} onBack={() => setScreen('requests')} onOpenImpact={() => setImpactView(true)} />
           )
         )}
       </main>
