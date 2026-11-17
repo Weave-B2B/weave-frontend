@@ -74,7 +74,11 @@ jobs:
         run: npm test
 
       # tsc -b(타입 검사) → vite build
+      # VITE_* 값은 빌드할 때 JS에 들어간다 (로컬은 .env.local, CI는 레포 변수)
+      # VITE_GOOGLE_CLIENT_ID: Google 로그인 클라이언트 ID. 공개 값이라 Secrets가 아닌 Variables에 둔다
       - name: 빌드
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
         run: npm run build
 
       - name: 빌드 결과 저장
