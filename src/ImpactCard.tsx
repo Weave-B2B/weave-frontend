@@ -8,6 +8,7 @@ const resultText: Record<string, string> = {
   NEEDS_INPUT: '산정에 필요한 정보가 부족합니다.',
 }
 const won = (value: number | null | undefined) => value == null ? '-' : `₩${Math.round(Number(value)).toLocaleString('ko-KR')}`
+const cleanAssumption = (value: string | null) => value?.replace(/\s*\[(?:테스트 공수 기준|작업 유형별 임시 기준)[^\]]*\]/g, '').trim() || null
 
 export function ImpactCard({ status, estimate, stale, running, canRun, onRun, onEdit, itemNumbers }: {
   status: workflow.ImpactStatusDto | null; estimate: workflow.EstimateSummaryDto | null; stale: boolean; running: boolean; canRun: boolean
@@ -40,13 +41,15 @@ export function ImpactCard({ status, estimate, stale, running, canRun, onRun, on
       {roles.length > 0 && <p className="wv-muted">{roles.map(([role, value]) => `${roleNames[role] || role} ${Number(value).toFixed(1)}`).join(' · ')} MD · VAT 별도</p>}
       <div className="wv-live-table"><table className="wv-effort-table">
         <thead><tr><th>작업</th><th>직군</th><th>공수 <small>MD</small></th><th>금액 <small>원</small></th><th>항목</th></tr></thead>
-        <tbody>{lines.map((line) => <tr key={line.estimateLineId}>
-          <td>{line.task}{line.assumptions && <small className="wv-live-assume">가정: {line.assumptions}</small>}</td>
+        <tbody>{lines.map((line) => {
+          const assumption = cleanAssumption(line.assumptions)
+          return <tr key={line.estimateLineId}>
+          <td>{line.task}{assumption && <small className="wv-live-assume">가정: {assumption}</small>}</td>
           <td>{roleNames[line.jobRoleCode] || line.jobRoleCode}</td>
           <td>{Number(line.estimatedMd).toFixed(1)}</td>
           <td>{Math.round(Number(line.sellingAmount)).toLocaleString('ko-KR')}</td>
           <td>{(line.itemIds?.length ? line.itemIds : [line.requestItemId]).map((id) => itemNumbers.has(id) ? `R ${itemNumbers.get(id)}` : '-').join(', ')}</td>
-        </tr>)}</tbody>
+        </tr>})}</tbody>
       </table></div>
       <p className="wv-muted">원가 및 마진은 내부 검토용이며 고객에게 공개되지 않습니다.</p>
     </>}
