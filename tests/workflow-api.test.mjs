@@ -112,3 +112,21 @@ test('workspace renders connection setup instead of fake authenticated sample da
   assert.match(markup, /구성원 UUID/)
   assert.doesNotMatch(markup, /Weave Crypto MSA|김도윤|만나서 반가워요/)
 })
+
+test('document options send only changed fields and map backend rule errors', async () => {
+  const dialog = await server.ssrLoadModule('/src/DocumentOptionsDialog.tsx')
+  assert.deepEqual(dialog.documentChanges({ approved: false, effectiveDate: '2026-11-01' }, 'APPROVED', '2026-11-01'), { documentApprovalStatus: 'APPROVED' })
+  assert.deepEqual(dialog.documentChanges({ approved: true, effectiveDate: null }, 'APPROVED', '2026-12-01'), { documentEffectiveDate: '2026-12-01' })
+  assert.deepEqual(dialog.documentChanges({ approved: true, effectiveDate: '2026-11-01' }, 'APPROVED', ''), {})
+  assert.match(dialog.documentOptionError(new client.ApiError(400, 'PROJECT_DOCUMENT_VERSION_IN_BASELINE', 'x')), /초안으로 되돌릴 수 없습니다/)
+  assert.match(dialog.documentOptionError(new client.ApiError(403, 'GLOBAL_FORBIDDEN', 'x')), /PM만/)
+
+  const calls = []
+  globalThis.fetch = async (path, init) => { calls.push([path, init.method, init.body]); return respond({}) }
+  await workflow.updateDocumentVersion('project', 'doc', 'ver', { documentApprovalStatus: 'APPROVED' })
+  await workflow.retryDocumentProcessing('project', 'doc', 'ver')
+  assert.deepEqual(calls, [
+    ['/api/v1/projects/project/documents/doc/versions/ver', 'PATCH', '{"documentApprovalStatus":"APPROVED"}'],
+    ['/api/v1/projects/project/documents/doc/versions/ver/processing/retry', 'POST', '{}'],
+  ])
+})

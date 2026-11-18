@@ -29,13 +29,15 @@ export function projectModel(value: ProjectDto): Project {
     startDate: value.startDate || undefined, endDate: value.endDate || undefined }
 }
 export const getProject = (id: string, signal?: AbortSignal) => api<ProjectDto>(base(id), { signal })
-export async function getDocuments(id: string, signal?: AbortSignal): Promise<(ProjectDocument & { versionId: string; approved: boolean; included: boolean })[]> {
+export type LiveDocumentFields = { versionId: string; approved: boolean; included: boolean; effectiveDate: string | null; processingStatus: string | null }
+export async function getDocuments(id: string, signal?: AbortSignal): Promise<(ProjectDocument & LiveDocumentFields)[]> {
   const values = await allPages<DocumentDto>(`${base(id)}/documents`, signal)
   return values.map((value) => ({ id: value.documentId, projectId: id, title: value.documentTitle,
     type: documentTypes[value.documentType] || value.documentType, version: value.latestVersion ? version(value.latestVersion.documentVersionNo) : '미등록',
     effective: date(value.latestVersion?.documentEffectiveDate || null), indexing: value.latestVersion?.processingStatus === 'READY' ? '완료' : value.latestVersion?.processingStatus === 'FAILED' ? '실패' : '처리 중',
     fileName: value.latestVersion ? `문서 버전 ${value.latestVersion.documentVersionNo}` : '버전 없음',
-    versionId: value.latestVersion?.documentVersionId || '', approved: value.latestVersion?.documentApprovalStatus === 'APPROVED', included: value.includedInCurrentBaseline }))
+    versionId: value.latestVersion?.documentVersionId || '', approved: value.latestVersion?.documentApprovalStatus === 'APPROVED', included: value.includedInCurrentBaseline,
+    effectiveDate: value.latestVersion?.documentEffectiveDate?.slice(0, 10) || null, processingStatus: value.latestVersion?.processingStatus || null }))
 }
 export async function getBaselines(id: string, signal?: AbortSignal) {
   const [history, active] = await Promise.all([
@@ -64,6 +66,14 @@ export async function uploadDocument(id: string, data: FormData) {
   await api(`${base(id)}/files/${signed.fileObjectId}/complete`, jsonBody({}))
   await api(`${base(id)}/documents`, jsonBody({ documentTitle: String(data.get('title')).trim(), documentType: data.get('type'), fileObjectId: signed.fileObjectId, documentApprovalStatus: data.get('approval'), documentEffectiveDate: data.get('effective') || null }))
 }
+export type DocumentVersionChanges = { documentApprovalStatus?: 'DRAFT' | 'APPROVED'; documentEffectiveDate?: string }
+const versionPath = (id: string, documentId: string, versionId: string) => `${base(id)}/documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}`
+/** A-34 승인 상태·적용일 변경. 바뀐 필드만 보낸다 (null·누락 필드는 백엔드가 그대로 둔다) */
+export const updateDocumentVersion = (id: string, documentId: string, versionId: string, changes: DocumentVersionChanges) =>
+  api(versionPath(id, documentId, versionId), { method: 'PATCH', body: JSON.stringify(changes) })
+/** A-21 색인 재시도 */
+export const retryDocumentProcessing = (id: string, documentId: string, versionId: string) =>
+  api(`${versionPath(id, documentId, versionId)}/processing/retry`, jsonBody({}))
 export const createBaseline = (id: string, documentVersionIds: string[], effectiveDate: string, reason: string) => api(`${base(id)}/baselines`, jsonBody({ documentVersionIds, baselineEffectiveDate: effectiveDate, changeReason: reason }))
 export async function getRequests(id: string, signal?: AbortSignal) {
   const values: RequestDto[] = []
