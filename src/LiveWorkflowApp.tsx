@@ -6,10 +6,11 @@ import * as workflow from './api/workflow'
 import './live-workflow.css'
 import { LiveRequestDetail, LiveRequestList } from './LiveRequestScreens'
 import { LiveImpactProposalScreen } from './LiveImpactProposalScreen'
+import { DocumentOptionsDialog } from './DocumentOptionsDialog'
 
 type Screen = 'projects' | 'project' | 'documents' | 'requests' | 'request'
-type Modal = 'project' | 'document' | 'baseline' | 'history' | 'request' | null
-type LiveDocument = ProjectDocument & { versionId: string; approved: boolean; included: boolean }
+type Modal = 'project' | 'document' | 'documentOptions' | 'baseline' | 'history' | 'request' | null
+type LiveDocument = ProjectDocument & workflow.LiveDocumentFields
 const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
 const contextKey = 'weave.development-context'
 function storedContext(): DevelopmentContext | null {
@@ -107,6 +108,15 @@ export default function LiveWorkflowApp() {
     try { await action() } catch (error) { setNotice(errorMessage(error)) }
     finally { mutationLock.current = false; setBusy(false) }
   }
+  const [editDocumentId, setEditDocumentId] = useState('')
+  const editDocument = documents.find((item) => item.id === editDocumentId)
+  // 다이얼로그가 에러를 직접 보여 주도록 실패는 다시 던진다. 잠금은 다른 저장 작업과 공유한다
+  const mutateDocument = async (action: () => Promise<void>, message: string) => {
+    if (mutationLock.current) return
+    mutationLock.current = true; setBusy(true); setNotice('')
+    try { await action(); setModal(null); setNotice(message); refresh() }
+    finally { mutationLock.current = false; setBusy(false) }
+  }
   const closeModal = useCallback(() => { if (!mutationLock.current) setModal(null) }, [])
   const refresh = () => setReload((value) => value + 1)
   const openProject = (id: string) => { setProjectId(id); setScreen('project'); setNotice('') }
@@ -160,7 +170,7 @@ export default function LiveWorkflowApp() {
         {loading && <p className="live-state" role="status">서버 데이터를 불러오는 중입니다.</p>}
         {Object.entries(errors).map(([key, message]) => <div key={key} className="live-error" role="alert"><strong>{{ project: '프로젝트', documents: '문서', baselines: '기준선', requests: '변경 요청' }[key]} 조회 실패</strong><p>{message}</p>{key === 'requests' && <small>현재 백엔드의 변경 요청 API는 인증 구성원 request attribute 연결이 필요합니다.</small>}<button onClick={refresh} disabled={loading}>다시 시도</button></div>)}
         {!loading && screen === 'project' && !errors.project && <ProjectScreen baselineCount={baselines.length} unavailable={Object.keys(errors)} project={project} baseline={baselines.find((value) => value.version === project.baseline)} documents={documents} baselineIds={baselineIds} requests={requests} onDocuments={() => setScreen('documents')} onRequests={() => setScreen('requests')} onNewRequest={() => setModal('request')} onOpenRequest={(id) => { setRequestId(id); setScreen('request') }} onEditBaseline={() => setModal('baseline')} onNewBaseline={() => setModal('baseline')} />}
-        {!loading && screen === 'documents' && !errors.documents && <DocumentsScreen appliedBaselineIds={baselineIds} project={project} baseline={baselines.find((value) => value.version === project.baseline)} documents={documents} baselineIds={selectedIds} setBaselineIds={setSelectedIds} onUpload={() => setModal('document')} onSetBaseline={() => setModal('baseline')} onHistory={() => setModal('history')} />}
+        {!loading && screen === 'documents' && !errors.documents && <DocumentsScreen appliedBaselineIds={baselineIds} project={project} baseline={baselines.find((value) => value.version === project.baseline)} documents={documents} baselineIds={selectedIds} setBaselineIds={setSelectedIds} onUpload={() => setModal('document')} onSetBaseline={() => setModal('baseline')} onHistory={() => setModal('history')} onEditDocument={(id) => { setEditDocumentId(id); setModal('documentOptions') }} canEditDocument={(id) => Boolean(documents.find((item) => item.id === id)?.versionId)} />}
         {!loading && screen === 'requests' && !errors.requests && <LiveRequestList projectName={project.name} requests={requests} onOpen={(id) => { setRequestId(id); setScreen('request') }} onCreate={() => setModal('request')} />}
         {screen === 'request' && (
           impactView ? (
@@ -181,6 +191,9 @@ export default function LiveWorkflowApp() {
       event.preventDefault(); const data = new FormData(event.currentTarget)
       void run(async () => { await workflow.uploadDocument(projectId, data); setModal(null); setNotice('문서를 등록했습니다. 색인 상태는 새로고침으로 확인할 수 있습니다.'); refresh() })
     }}><Field label="문서명"><input name="title" required maxLength={500} /></Field><div className="form-two"><Field label="문서 유형"><select name="type">{Object.entries(workflow.documentTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><Field label="승인 상태"><select name="approval"><option value="DRAFT">초안</option><option value="APPROVED">승인 완료</option></select></Field></div><Field label="적용일"><input name="effective" type="date" /></Field><Field label="PDF 파일 (최대 50MB)"><input name="file" type="file" accept="application/pdf,.pdf" required /></Field><p className="dialog-hint">파일 저장소 업로드와 문서 등록이 모두 완료된 뒤 목록에 반영합니다.</p></Dialog>}
+    {modal === 'documentOptions' && project && editDocument?.versionId && <DocumentOptionsDialog key={editDocument.versionId} projectName={project.name} document={editDocument} onClose={closeModal}
+      onSave={(changes) => mutateDocument(() => workflow.updateDocumentVersion(projectId, editDocument.id, editDocument.versionId, changes).then(() => undefined), '문서 옵션을 저장했습니다.')}
+      onRetry={() => mutateDocument(() => workflow.retryDocumentProcessing(projectId, editDocument.id, editDocument.versionId).then(() => undefined), '색인 재시도를 요청했습니다. 새로고침으로 상태를 확인할 수 있습니다.')} />}
     {modal === 'baseline' && project && <BaselineDocumentPicker project={project} documents={documents.filter((item) => item.approved && item.versionId)} initialIds={selectedIds.filter((id) => documents.some((item) => item.id === id && item.approved))} onClose={closeModal} onSave={(ids, effective, reason) => { void run(async () => {
       const versions = ids.map((id) => documents.find((item) => item.id === id)?.versionId)
       if (versions.some((id) => !id)) throw new Error('문서의 버전 정보를 다시 불러와 주세요.')
