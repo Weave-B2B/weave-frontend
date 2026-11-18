@@ -36,7 +36,7 @@ const providerStore = {
   get: (): Provider => { try { return localStorage.getItem('wv-login-provider') === 'email' ? 'email' : 'google' } catch { return 'google' } },
   set: (value: Provider) => { try { localStorage.setItem('wv-login-provider', value) } catch { /* 저장 불가 시 기본값 사용 */ } },
 }
-/** 백엔드 프로젝트 목록 항목 → 화면 모델. 기준 문서·변경 요청은 아직 연동 전이라 비워 둔다 (4단계 이후) */
+/** 백엔드 프로젝트 목록 항목 → 화면 모델. 기준 문서·변경 요청은 상세 화면에서 불러온다 */
 const toProject = (item: ProjectListItem): Project => {
   const impact = item.cumulativeImpact
   return {
@@ -46,6 +46,8 @@ const toProject = (item: ProjectListItem): Project => {
     impactMd: `+${Number(impact?.additionalMd || 0)}MD`, impactAmount: Number(impact?.additionalAmount || 0).toLocaleString('ko-KR'),
     status: item.projectStatus === 'COMPLETED' ? '완료' : '진행 중', mine: item.myProjectRole !== null,
     baselineNo: 1, docs: [], requests: [],
+    stats: { requestCount: item.changeRequestCount, needsReview: item.needsReviewCount, additionalMd: impact?.additionalMd ?? null,
+      additionalAmount: impact?.additionalAmount ?? null, scheduleDays: impact?.scheduleImpactDays ?? null },
   }
 }
 /** 로그인 없이 볼 수 있는 화면. 나머지는 새로고침 시 로그인 상태를 확인한다 */
@@ -205,7 +207,7 @@ export default function DesignApp() {
     {screen === 'onboarding-projects' && <OnboardingProjectsScreen onCreate={async (values) => { const message = await addProject(values); if (!message) finishOnboarding(); return message }} />}
     {screen === 'onboarding-invitation' && <OnboardingInvitationScreen load={loadInvitations} onJoin={joinInvitation} />}
     {screen === 'home' && <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={(id) => { setProjectId(id); go('project') }} managers={managers} loadSummary={companyId ? getProjectSummary : undefined} onCreate={(created, pm) => user ? addProject(created, pm) : setProjects((current) => [created, ...current])} />}
-    {screen === 'project' && <ProjectDetail key={project.id} project={project} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')} />}
+    {screen === 'project' && <ProjectDetail key={project.id} project={project} live={!!companyId && projects.some((item) => item.id === project.id)} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')} />}
     {screen === 'ai-analysis' && <AiAnalysis key={`${activeRequest.id}-${aiStep}`} project={project} request={activeRequest} userName={userName.slice(1)} initialStep={aiStep} onChangeBaseline={() => go('project')} />}
     {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} onHome={() => go('home')} />}
     </>}

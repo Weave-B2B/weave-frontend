@@ -9,13 +9,23 @@ export type Screen =
   | 'settings-profile' | 'settings-company' | 'settings-team' | 'settings-permission' | 'settings-integration' | 'settings-security'
 
 export type DocRole = '기준 적용' | '검토 중' | '참고'
-export type ProjectDoc = { id: string; title: string; type: string; version: string; role: DocRole; registered: string; pending?: boolean }
+export type ProjectDoc = {
+  id: string; title: string; type: string; version: string; role: DocRole; registered: string; pending?: boolean
+  /** 실제 연동(로그인 상태)일 때만 채워진다. id는 문서 버전 ID */
+  documentId?: string; effective?: string | null; processing?: string
+}
 export type RequestItem = { title: string; scope: '범위 외' | '범위 내' | '판단 보류'; status: '검토 필요' | '내부 검토 중' | '고객 협의' }
-export type ChangeRequest = { id: string; title: string; channel: string; owner: string; date: string; items: RequestItem[]; reviewCount: number }
+export type ChangeRequest = {
+  id: string; title: string; channel: string; owner: string; date: string; items: RequestItem[]; reviewCount: number
+  /** 실제 연동일 때만: 요청 번호·진행 상태·AI가 뽑은 항목 수 (항목 내용은 AI 단계에서 연결) */
+  number?: string; status?: string; itemCount?: number
+}
 export type Project = {
   id: string; name: string; client: string; role: string; manager: string; start: string; end: string; amount: number
   delay?: string; impactMd: string; impactAmount: string; status: '진행 중' | '완료'; mine: boolean
   baselineNo: number; docs: ProjectDoc[]; requests: ChangeRequest[]
+  /** 실제 연동일 때만: 프로젝트 목록 API의 집계 (null = 아직 집계되지 않음) */
+  stats?: { requestCount: number; needsReview: number | null; additionalMd: number | null; additionalAmount: number | null; scheduleDays: number | null }
 }
 
 type Nav = { screen: Screen; go: (screen: Screen) => void }
