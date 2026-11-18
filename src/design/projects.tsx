@@ -1,9 +1,24 @@
 /* Figma "⭐ Projects (확인용)" — 프로젝트 홈·상세·문서 기준·요청 목록과 모달 */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Field, Modal, MoreMenu, Slot, shortDate, today, won, type ChangeRequest, type DocRole, type Project, type ProjectDoc } from './core'
+import type { ProjectSummary } from '../api/projects'
 
 /* ───────── 프로젝트 홈 ───────── */
-export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCreate }: { user: { name: string; email: string; provider: 'google' | 'email' } | null; onProfile: () => void; onLogout: () => void; projects: Project[]; onOpen: (id: string) => void; onCreate: (project: Project) => void }) {
+const demoSummary = [['확인 필요', 'N건', 'AI 검토: 3건 · 승인: N'], ['처리 중', 'N건', '4개 프로젝트에서 진행 중'], ['고객 협의 중', 'N건', '답변 대기 3건'], ['미청구', 'N만원', '청구 가능 4건']]
+/** 서버 요약 → 카드 문구. 아직 연결되지 않은 값(null)은 숫자 대신 '-'로 보여 준다 */
+function summaryCards(summary: ProjectSummary | null): string[][] {
+  const pending = '집계 준비 중'
+  const count = (value: number | null | undefined) => value === null || value === undefined ? '-' : `${value.toLocaleString('ko-KR')}건`
+  const needs = summary?.needsReview, progress = summary?.inProgress, nego = summary?.negotiating
+  const krw = summary?.unbilled.find((item) => item.currency === 'KRW')
+  return [
+    ['확인 필요', count(needs?.count), needs?.count === null || !needs ? pending : `AI 검토: ${needs.aiReviewCount ?? '-'}건 · 승인: ${needs.approvalCount ?? '-'}건`],
+    ['처리 중', count(progress?.count), progress?.projectCount === null || !progress ? pending : `${progress.projectCount}개 프로젝트에서 진행 중`],
+    ['고객 협의 중', count(nego?.count), nego?.count === null || !nego ? pending : `답변 대기 ${nego.awaitingReplyCount ?? '-'}건`],
+    ['미청구', krw?.amount === null || !krw ? '-' : `${Math.round(krw.amount / 10000).toLocaleString('ko-KR')}만원`, !krw ? pending : `청구 가능 ${krw.billableCount ?? '-'}건`],
+  ]
+}
+export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCreate, managers, loadSummary }: { user: { name: string; email: string; provider: 'google' | 'email' } | null; onProfile: () => void; onLogout: () => void; projects: Project[]; onOpen: (id: string) => void; onCreate: (project: Project, pmCompanyMemberId?: string) => Promise<string | null> | void; managers?: { id: string; name: string }[]; loadSummary?: (mine: boolean) => Promise<ProjectSummary> }) {
   const [profileOpen, setProfileOpen] = useState(false)
   const [scope, setScope] = useState<'전체 프로젝트' | '내 프로젝트'>('전체 프로젝트')
   const [scopeOpen, setScopeOpen] = useState(false)
@@ -12,6 +27,14 @@ export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCre
   const [period, setPeriod] = useState('')
   const [search, setSearch] = useState('')
   const [creating, setCreating] = useState(false)
+  // 상단 요약: 조회 범위(전체/내 프로젝트)와 목록이 바뀌면 다시 집계한다
+  const [summary, setSummary] = useState<ProjectSummary | null>(null)
+  useEffect(() => {
+    if (!loadSummary) return
+    let alive = true
+    loadSummary(scope === '내 프로젝트').then((value) => { if (alive) setSummary(value) }).catch(() => { if (alive) setSummary(null) })
+    return () => { alive = false }
+  }, [loadSummary, scope, projects])
   const scoped = projects.filter((item) => scope === '전체 프로젝트' || item.mine)
   const list = scoped.filter((item) => (tab === '전체' || item.status === tab) && (!client || item.client === client)
     && (!period || (item.start <= `${period}-31` && item.end >= `${period}-01`))
@@ -31,7 +54,7 @@ export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCre
       </div>
     </header>
     <section className="wv-card wv-metrics" aria-label="요약">
-      {[['확인 필요', 'N건', 'AI 검토: 3건 · 승인: N'], ['처리 중', 'N건', '4개 프로젝트에서 진행 중'], ['고객 협의 중', 'N건', '답변 대기 3건'], ['미청구', 'N만원', '청구 가능 4건']].map(([label, value, sub]) => <div key={label}><span className="wv-tag">{label}</span><strong>{value}</strong><small>{sub}</small></div>)}
+      {(loadSummary ? summaryCards(summary) : demoSummary).map(([label, value, sub]) => <div key={label}><span className="wv-tag">{label}</span><strong>{value}</strong><small>{sub}</small></div>)}
     </section>
     <section className="wv-card wv-list">
       <div className="wv-list-toolbar">
@@ -56,7 +79,7 @@ export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCre
       </table></div>
       {!list.length && <p className="wv-empty">조건에 맞는 프로젝트가 없습니다.</p>}
     </section>
-    {creating && <CreateProjectModal onClose={() => setCreating(false)} onCreate={(project) => { onCreate(project); setCreating(false) }} />}
+    {creating && <CreateProjectModal managers={managers} onClose={() => setCreating(false)} onCreate={async (project, pm) => { const message = await onCreate(project, pm); if (!message) setCreating(false); return message || null }} />}
   </main>
 }
 
@@ -86,28 +109,38 @@ export function newProject(values: { name: string; client: string; role?: string
     amount: values.amount || 0, impactMd: '+0MD', impactAmount: '0', status: '진행 중', mine: true, baselineNo: 1, docs: [], requests: [] }
 }
 
-/* 새 프로젝트 생성 — 회사의 역할은 직접 입력(예: SI 업체) */
-function CreateProjectModal({ onClose, onCreate }: { onClose: () => void; onCreate: (project: Project) => void }) {
+/* 새 프로젝트 생성 — 회사의 역할은 직접 입력(예: SI 업체).
+ * managers가 있으면(로그인 후) 담당자는 회사 구성원 중에서 고르고, 그 구성원이 프로젝트 PM이 된다 */
+function CreateProjectModal({ managers, onClose, onCreate }: { managers?: { id: string; name: string }[]; onClose: () => void; onCreate: (project: Project, pmCompanyMemberId?: string) => Promise<string | null> }) {
   const [amount, setAmount] = useState('')
   const [start, setStart] = useState('')
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = event.currentTarget
-    if (!form.reportValidity()) return
+    if (!form.reportValidity() || busy) return
     const data = new FormData(form)
     const text = (key: string) => String(data.get(key) || '').trim()
     if (!text('name') || !text('client') || !text('role') || !text('manager')) return
-    onCreate(newProject({ name: text('name'), client: text('client'), role: text('role'), manager: text('manager'), start: text('start'), end: text('end'), amount: Number(amount) }))
+    const pm = managers?.find((item) => item.id === text('manager'))
+    setBusy(true); setError('')
+    try {
+      const message = await onCreate(newProject({ name: text('name'), client: text('client'), role: text('role'), manager: pm?.name || text('manager'), start: text('start'), end: text('end'), amount: Number(amount) }), pm?.id)
+      if (message) setError(message)
+    } catch (reason) { setError(reason instanceof Error ? reason.message : '프로젝트를 만들지 못했어요.') }
+    finally { setBusy(false) }
   }
   return <Modal label="새 프로젝트 생성" onClose={onClose} className="wv-create-modal">
     <h2 className="wv-modal-title">새 프로젝트 생성</h2>
     <form className="wv-modal-form" onSubmit={submit}>
       <Field label="프로젝트명"><input name="name" placeholder="모노마켓 커머스 구축" required maxLength={100} /></Field>
       <Field label="고객사 / 수행사 이름"><input name="client" placeholder="모노마켓" required maxLength={100} /></Field>
-      <fieldset className="wv-pair"><legend className="wv-field-label">회사의 역할</legend><div><input name="role" aria-label="회사의 역할" placeholder="SI 업체" required maxLength={50} className="strong" /><input name="manager" aria-label="담당자명" placeholder="담당자명" required maxLength={50} /></div></fieldset>
+      <fieldset className="wv-pair"><legend className="wv-field-label">회사의 역할</legend><div><input name="role" aria-label="회사의 역할" placeholder="SI 업체" required maxLength={50} className="strong" />{managers?.length ? <select name="manager" aria-label="담당자명" required defaultValue={managers[0].id} style={{ width: '100%', height: 46, padding: '0 20px', border: '1px solid var(--line-strong)', borderRadius: 6, background: '#fff', fontSize: 13 }}>{managers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select> : <input name="manager" aria-label="담당자명" placeholder="담당자명" required maxLength={50} />}</div></fieldset>
       <Field label="프로젝트 기간"><span className="wv-date-range"><input name="start" type="date" aria-label="프로젝트 시작일" required value={start} onChange={(event) => setStart(event.target.value)} /><span>-</span><input name="end" type="date" aria-label="프로젝트 종료일" min={start || undefined} required /></span></Field>
       <Field label="총 계약 금액"><input aria-label="총 계약 금액" inputMode="numeric" placeholder="000,000,000" required value={amount.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} onChange={(event) => setAmount(event.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 15))} /></Field>
-      <button className="wv-primary wv-block wv-tall" type="submit">프로젝트 생성</button>
+      {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
+      <button className="wv-primary wv-block wv-tall" type="submit" disabled={busy}>프로젝트 생성</button>
     </form>
   </Modal>
 }
