@@ -1,10 +1,13 @@
 /* Figma "Login & Sign up (v0.4)" setting-* — 설정(개인·시스템·팀 관리·권한) */
-import { useState, type ReactNode } from 'react'
-import { useNav, type Screen } from './core'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { ApiError, errorMessage } from '../api/client'
+import { inviteMember, listMembers, type CompanyMember } from '../api/auth'
+import { Field, Modal, useNav, type Screen } from './core'
 
 const tabs: [Screen, string][] = [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정'], ['settings-integration', '외부 연동'], ['settings-security', '보안']]
 
-export function Settings({ workspace, userName, email, provider, onHome }: { workspace: string; userName: string; email?: string; provider?: 'google' | 'email'; onHome: () => void }) {
+/** company: 로그인한 사용자의 현재 회사. 없으면(로그인 전 화면 목록) 데모 데이터를 보여 준다 */
+export function Settings({ workspace, userName, email, provider, company, onHome }: { workspace: string; userName: string; email?: string; provider?: 'google' | 'email'; company?: { companyId: string; memberRole: string } | null; onHome: () => void }) {
   const { screen, go } = useNav()
   return <main className="wv-page wv-settings">
     <button type="button" className="wv-back" onClick={onHome}>← 프로젝트 홈</button>
@@ -21,7 +24,7 @@ export function Settings({ workspace, userName, email, provider, onHome }: { wor
         <section className="wv-card wv-settings-card">
           {screen === 'settings-profile' && <ProfileTab userName={userName} email={email} provider={provider} />}
           {screen === 'settings-company' && <CompanyTab workspace={workspace} />}
-          {screen === 'settings-team' && <TeamTab userName={userName} />}
+          {screen === 'settings-team' && <TeamTab userName={userName} company={company} />}
           {screen === 'settings-permission' && <PermissionTab />}
           {(screen === 'settings-integration' || screen === 'settings-security') && <p className="wv-empty">Figma에 아직 설계되지 않은 탭이에요.</p>}
         </section>
@@ -65,16 +68,63 @@ function CompanyTab({ workspace }: { workspace: string }) {
   </>
 }
 
-function TeamTab({ userName }: { userName: string }) {
+const roleNames: Record<string, string> = { OWNER: '소유자', ADMIN: '관리자', COMPANY_ADMIN: '관리자', PM: '프로젝트 매니저', APPROVER: '승인자', MEMBER: '구성원' }
+const statusNames: Record<string, string> = { ACTIVE: '활성', INVITED: '초대 대기', INACTIVE: '비활성', SUSPENDED: '정지' }
+const canManage = (role?: string) => ['OWNER', 'ADMIN', 'COMPANY_ADMIN'].includes((role || '').toUpperCase())
+
+function TeamTab({ userName, company }: { userName: string; company?: { companyId: string; memberRole: string } | null }) {
   const [tab, setTab] = useState<'사용자' | '팀'>('사용자')
-  const active = [[userName, 'username@company.com', '전체', '관리자'], ['사용자2', 'username2@company.com', '실무자', '사용자'], ['사용자3', 'username3@company.com', '영업', '사용자']]
-  const waiting = [['사용자4', 'username4@company.com', '실무자', '사용자'], ['사용자5', 'username5@company.com', '실무자', '사용자'], ['사용자6', 'username6@company.com', 'HR', '사용자']]
-  const table = (title: string, rows: string[][]) => <><h3>{title}</h3><table className="wv-table wv-team-table"><thead><tr><th>사용자</th><th>이메일</th><th>권한</th><th>상태</th></tr></thead><tbody>{rows.map(([name, email, role, state]) => <tr key={email}><td><span className="wv-user"><span className="wv-avatar-ring" aria-hidden="true" />{name}</span></td><td>{email}</td><td>{role}</td><td className={state === '관리자' ? 'wv-red' : ''}>{state}</td></tr>)}</tbody></table></>
+  const [members, setMembers] = useState<CompanyMember[] | null>(null)
+  const [error, setError] = useState('')
+  const [inviting, setInviting] = useState(false)
+  const load = useCallback(() => {
+    if (!company) return
+    listMembers(company.companyId).then((items) => { setMembers(items); setError('') })
+      .catch((reason) => { setMembers([]); setError(reason instanceof ApiError ? reason.message : errorMessage(reason)) })
+  }, [company])
+  useEffect(load, [load])
+  // 로그인 전(화면 목록으로 설계 확인)에는 데모 데이터
+  const demoActive = [[userName, 'username@company.com', '전체', '관리자'], ['사용자2', 'username2@company.com', '실무자', '사용자'], ['사용자3', 'username3@company.com', '영업', '사용자']]
+  const demoWaiting = [['사용자4', 'username4@company.com', '실무자', '사용자'], ['사용자5', 'username5@company.com', '실무자', '사용자'], ['사용자6', 'username6@company.com', 'HR', '사용자']]
+  const toRows = (items: CompanyMember[]) => items.map((member) => [member.memberName, member.memberEmail, roleNames[member.memberRole.toUpperCase()] || member.memberRole, statusNames[member.memberStatus.toUpperCase()] || member.memberStatus])
+  const active = company ? toRows((members || []).filter((member) => member.memberStatus.toUpperCase() === 'ACTIVE')) : demoActive
+  const waiting = company ? toRows((members || []).filter((member) => member.memberStatus.toUpperCase() === 'INVITED')) : demoWaiting
+  const table = (title: string, rows: string[][]) => <><h3>{title}</h3>{rows.length ? <table className="wv-table wv-team-table"><thead><tr><th>사용자</th><th>이메일</th><th>권한</th><th>상태</th></tr></thead><tbody>{rows.map(([name, email, role, state]) => <tr key={email}><td><span className="wv-user"><span className="wv-avatar-ring" aria-hidden="true" />{name}</span></td><td>{email}</td><td>{role}</td><td className={state === '관리자' || role === '소유자' ? 'wv-red' : ''}>{state}</td></tr>)}</tbody></table> : <p className="wv-empty">{members === null && company ? '불러오는 중이에요…' : '해당하는 사용자가 없어요.'}</p>}</>
   return <>
-    <h2>사용자 그룹</h2>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+      <h2>사용자 그룹</h2>
+      {company && canManage(company.memberRole) && <button type="button" className="wv-outline" onClick={() => setInviting(true)}>팀원 초대</button>}
+    </div>
     <div className="wv-underline-tabs" role="tablist">{(['사용자', '팀'] as const).map((value) => <button type="button" role="tab" aria-selected={tab === value} key={value} className={tab === value ? 'active' : ''} onClick={() => setTab(value)}>{value}</button>)}</div>
+    {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
     {tab === '사용자' ? <>{table('활성화된 사용자', active)}{table('대기 중인 사용자', waiting)}</> : <p className="wv-empty">등록된 팀이 없습니다.</p>}
+    {inviting && company && <InviteDialog companyId={company.companyId} onClose={() => setInviting(false)} onInvited={() => { setInviting(false); load() }} />}
   </>
+}
+
+/** 팀원 초대: 초대 기록만 만든다 (메일 발송 없음). 초대받은 사람이 같은 이메일로 가입·로그인한 뒤 초대 확인 화면에서 수락한다 */
+function InviteDialog({ companyId, onClose, onInvited }: { companyId: string; onClose: () => void; onInvited: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  return <Modal label="팀원 초대" onClose={onClose} className="wv-doc-modal">
+    <form className="wv-modal-form" onSubmit={(event) => {
+      event.preventDefault()
+      if (!event.currentTarget.reportValidity() || busy) return
+      const data = new FormData(event.currentTarget)
+      setBusy(true); setError('')
+      inviteMember(companyId, String(data.get('email')).trim().toLowerCase(), data.get('role') === '관리자' ? 'ADMIN' : 'MEMBER')
+        .then(onInvited)
+        .catch((reason) => setError(reason instanceof ApiError ? reason.message : errorMessage(reason)))
+        .finally(() => setBusy(false))
+    }}>
+      <h2>팀원 초대</h2>
+      <p className="wv-auth-desc">초대한 이메일로 가입한 뒤 &apos;초대 확인하기&apos;에서 참여할 수 있어요.</p>
+      <Field label="이메일 주소"><input type="email" name="email" placeholder="username@company.com" required autoComplete="off" /></Field>
+      <Field label="워크스페이스 권한"><select name="role" defaultValue="구성원"><option>구성원</option><option>관리자</option></select></Field>
+      {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
+      <div className="wv-modal-actions"><button type="button" className="wv-secondary" onClick={onClose}>취소</button><button type="submit" className="wv-primary" disabled={busy}>초대하기</button></div>
+    </form>
+  </Modal>
 }
 
 function PermissionTab() {

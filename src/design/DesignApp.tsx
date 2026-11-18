@@ -1,8 +1,11 @@
-/* Figma 설계 데모 앱 — 백엔드 없이 화면과 화살표 흐름을 그대로 따라간다. 주소의 #/화면이름 으로 화면을 기억한다. */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+/* Figma 설계 앱 — 로그인·회원가입·비밀번호 재설정은 백엔드(JWT)와 연동, 그 외 화면은 아직 데모 데이터. 주소의 #/화면이름 으로 화면을 기억한다. */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ApiError } from '../api/client'
+import { type CompanyMembership, type Invitation, type LoginResponse, type MyProfile, acceptInvitation, activeCompanyOf, confirmEmailVerification, createWorkspace, inviteMember, listInvitations, listMembers, confirmPasswordReset, disableGoogleAutoSelect, loginWithGoogle, loginWithPassword, logout as apiLogout, registerWithPassword, requestEmailVerification, requestPasswordReset, restoreSession } from '../api/auth'
+import { createProject, getProjectSummary, listProjects, type ProjectListItem } from '../api/projects'
 import { NavContext, initialProjects, type ChangeRequest, type Project, type Screen } from './core'
-import { type SocialAccount, LoginScreen, OnboardingInvitationScreen, OnboardingInviteScreen, OnboardingProfileScreen, OnboardingProjectsScreen, OnboardingScreen, OnboardingWorkspaceScreen, PasswordNewScreen, PasswordResetScreen, PasswordResetSentScreen, SignupPasswordScreen, SignupProfileScreen, SignupVerifyScreen } from './auth'
-import { ProjectDetail, ProjectHome, newProject } from './projects'
+import { LoginScreen, OnboardingInvitationScreen, OnboardingInviteScreen, OnboardingProfileScreen, OnboardingProjectsScreen, OnboardingScreen, OnboardingWorkspaceScreen, PasswordNewScreen, PasswordResetScreen, PasswordResetSentScreen, SignupPasswordScreen, SignupProfileScreen, SignupVerifyScreen } from './auth'
+import { ProjectDetail, ProjectHome } from './projects'
 import { AiAnalysis, AiDrawer, type AiStep, type DrawerMode } from './ai'
 import { Settings } from './settings'
 import './design.css'
@@ -24,10 +27,29 @@ const readStep = (): AiStep => {
   const step = params.get('step')
   return (step === 'impact' || step === 'result' || step === 'analyzing') ? step : 'ready'
 }
-type Account = SocialAccount & { provider: 'google' | 'email'; onboarded: boolean }
-const local = { get: (key: string) => { try { return localStorage.getItem(key) } catch { return null } }, set: (key: string, value: string) => { try { localStorage.setItem(key, value) } catch { /* 저장 불가 시 메모리 상태만 사용 */ } } }
-const readAccounts = (): Record<string, Account> => { try { const value = JSON.parse(local.get('wv-accounts') || '{}'); return value && typeof value === 'object' ? value : {} } catch { return {} } }
-const store = { get: (key: string) => { try { return sessionStorage.getItem(key) } catch { return null } }, set: (key: string, value: string) => { try { sessionStorage.setItem(key, value) } catch { /* 저장 불가 시 메모리 상태만 사용 */ } } }
+/** 비밀번호 재설정 메일의 링크(#/password-new?token=...)에서 토큰을 읽는다 */
+const readResetToken = () => new URLSearchParams(window.location.hash.split('?')[1] || '').get('token') || ''
+type Provider = 'google' | 'email'
+type User = { name: string; email: string; provider: Provider }
+/** 로그인 방법은 서버 응답에 없어서 화면 표시용으로만 브라우저에 기억한다 (비밀값 아님) */
+const providerStore = {
+  get: (): Provider => { try { return localStorage.getItem('wv-login-provider') === 'email' ? 'email' : 'google' } catch { return 'google' } },
+  set: (value: Provider) => { try { localStorage.setItem('wv-login-provider', value) } catch { /* 저장 불가 시 기본값 사용 */ } },
+}
+/** 백엔드 프로젝트 목록 항목 → 화면 모델. 기준 문서·변경 요청은 아직 연동 전이라 비워 둔다 (4단계 이후) */
+const toProject = (item: ProjectListItem): Project => {
+  const impact = item.cumulativeImpact
+  return {
+    id: item.projectId, name: item.projectName, client: item.customerName, role: item.companyRoleName || '', manager: item.pmName || '',
+    start: item.startDate || '', end: item.endDate || '', amount: Number(item.contractAmount || 0),
+    delay: item.expectedDelayDays ? `+${item.expectedDelayDays}일` : undefined,
+    impactMd: `+${Number(impact?.additionalMd || 0)}MD`, impactAmount: Number(impact?.additionalAmount || 0).toLocaleString('ko-KR'),
+    status: item.projectStatus === 'COMPLETED' ? '완료' : '진행 중', mine: item.myProjectRole !== null,
+    baselineNo: 1, docs: [], requests: [],
+  }
+}
+/** 로그인 없이 볼 수 있는 화면. 나머지는 새로고침 시 로그인 상태를 확인한다 */
+const publicScreens: Screen[] = ['login', 'signup-profile', 'signup-verify', 'signup-password', 'password-reset', 'password-reset-sent', 'password-new']
 
 export default function DesignApp() {
   const [screen, setScreen] = useState<Screen>(readHash)
@@ -36,13 +58,20 @@ export default function DesignApp() {
   const [request, setRequest] = useState<ChangeRequest | null>(null)
   const [aiStep, setAiStep] = useState<AiStep>(readStep)
   const [drawer, setDrawer] = useState<DrawerMode | null>(null)
-  // 가입한 계정(데모: 브라우저 localStorage). 이메일을 키로 Google·이메일 가입을 같은 계정으로 본다.
-  const [accounts, setAccounts] = useState<Record<string, Account>>(readAccounts)
-  const [user, setUser] = useState<Account | null>(() => { const email = store.get('wv-user'); return email ? readAccounts()[email] || null : null })
+  // 로그인 사용자: access token은 api/auth 모듈 메모리에, refresh token은 HttpOnly 쿠키에. 여기에는 화면에 쓸 정보만 둔다
+  const [user, setUser] = useState<User | null>(null)
+  const [restoring, setRestoring] = useState(true)
+  // 이메일 가입 진행 중 정보. 인증 토큰은 화면에 그릴 필요가 없어 ref로 둔다
   const [pending, setPending] = useState<{ name: string; email: string } | null>(null)
-  const [workspace, setWorkspace] = useState('픽셀웍스')
+  const verificationToken = useRef('')
+  const [resetEmail, setResetEmail] = useState('')
+  // 소속 회사(워크스페이스). 로그인 응답·워크스페이스 생성·초대 수락으로 채운다. 프로젝트는 아직 데모 데이터 (3단계에서 연동)
+  const [companies, setCompanies] = useState<CompanyMembership[]>([])
+  const company = activeCompanyOf(companies)
   const [indexOpen, setIndexOpen] = useState(false)
-  const userName = user?.name || '김민준'
+  // 로그인 전 '화면 목록'으로 설계 화면을 볼 때는 데모 이름을 보여 준다
+  const workspace = company?.companyName || (user ? '' : '픽셀웍스')
+  const userName = company?.memberName || user?.name || '김민준'
 
   const go = useCallback((next: Screen) => { setScreen(next); setDrawer(null); if (window.location.hash !== `#/${next}`) window.location.hash = `/${next}`; window.scrollTo(0, 0) }, [])
   useEffect(() => {
@@ -55,42 +84,131 @@ export default function DesignApp() {
   }, [])
   useEffect(() => { document.title = `${screens.flatMap((group) => group.items).find(([id]) => id === screen)?.[1] || '설정'} | Weave 설계 데모` }, [screen])
 
-  const saveAccounts = (next: Record<string, Account>) => { setAccounts(next); local.set('wv-accounts', JSON.stringify(next)) }
-  const signIn = (account: Account) => { setUser(account); store.set('wv-user', account.email); go(account.onboarded ? 'home' : 'onboarding') }
-  const register = (account: SocialAccount, provider: Account['provider']) => { const created = { ...account, provider, onboarded: false }; saveAccounts({ ...accounts, [account.email]: created }); signIn(created) }
-  // 로그인: 가입된 계정이면 온보딩 여부에 따라 이동, 처음 보는 계정이면 가입을 안내
-  const login = (email: string) => accounts[email] ? (signIn(accounts[email]), null) : '가입되지 않은 계정이에요. 새 계정 만들기에서 먼저 가입해 주세요.'
-  const googleLogin = (account: SocialAccount) => accounts[account.email] ? (signIn(accounts[account.email]), null) : `${account.email}은 아직 가입되지 않았어요. 새 계정 만들기에서 Google로 가입해 주세요.`
-  const googleSignup = (account: SocialAccount) => accounts[account.email] ? `${account.email}은 이미 가입된 계정이에요. 로그인 화면에서 로그인해 주세요.` : (register(account, 'google'), null)
-  const logout = () => { setUser(null); store.set('wv-user', ''); go('login') }
-  const finishOnboarding = () => {
-    if (user) { const done = { ...user, onboarded: true }; saveAccounts({ ...accounts, [user.email]: done }); setUser(done) }
-    go('home')
+  /** 로그인 완료: 소속 회사가 없으면 온보딩, 있으면 프로젝트 홈 */
+  const enter = useCallback((profile: MyProfile | LoginResponse, provider: Provider, target?: Screen) => {
+    providerStore.set(provider)
+    setUser({ name: profile.user.name, email: profile.user.email, provider })
+    setCompanies(profile.companies)
+    const next = target || (activeCompanyOf(profile.companies) ? 'home' : 'onboarding')
+    // 이미 그 화면이면 주소를 다시 쓰지 않는다 (#/ai-analysis?step=…, #/password-new?token=… 의 값 유지)
+    if (next !== readHash()) go(next)
+  }, [go])
+
+  // 새로고침: refresh 쿠키로 로그인 상태를 복구한다. 로그인 전 화면은 그대로 두고, 그 밖의 화면은 로그인이 없으면 로그인 화면으로
+  useEffect(() => {
+    let alive = true
+    restoreSession().then((me) => {
+      if (!alive) return
+      const current = readHash()
+      // 로그인 상태로 로그인·가입 화면을 열면 홈으로. 단, 재설정 메일 링크로 연 새 비밀번호 화면은 그대로 둔다
+      if (me) enter(me, providerStore.get(), publicScreens.includes(current) && current !== 'password-new' ? undefined : current)
+      else if (!publicScreens.includes(current)) go('login')
+    }).catch(() => { if (alive && !publicScreens.includes(readHash())) go('login') })
+      .finally(() => { if (alive) setRestoring(false) })
+    return () => { alive = false }
+  }, [enter, go])
+
+  /** 서버가 거절한 요청(4xx)은 서버 문구를 그대로 보여 주고, 연결 오류 등은 화면 공통 처리로 넘긴다 */
+  const attempt = async (action: () => Promise<unknown>) => {
+    try { await action(); return null }
+    catch (error) { if (error instanceof ApiError && error.status >= 400 && error.status < 500) return error.message; throw error }
   }
-  const project = projects.find((item) => item.id === projectId) || projects[0]
+  // Google 로그인·가입은 같은 API: 처음 보는 계정이면 서버가 가입까지 처리한다
+  const googleAuth = (idToken: string) => attempt(async () => enter(await loginWithGoogle(idToken), 'google'))
+  const login = (email: string, password: string) => attempt(async () => enter(await loginWithPassword(email, password), 'email'))
+  // 이메일 가입: ① 인증번호 발송 → ② 인증번호 확인(가입용 토큰 발급) → ③ 비밀번호와 함께 가입
+  const startSignup = (name: string, email: string) => attempt(async () => { await requestEmailVerification(name, email); setPending({ name, email }); verificationToken.current = '' })
+  // 새로고침 등으로 가입 정보가 없으면 처음 단계부터 다시
+  const restartSignup = Promise.resolve('가입 정보가 없어요. 회원가입 첫 화면에서 이름과 이메일부터 다시 입력해 주세요.')
+  const resendCode = () => pending ? attempt(() => requestEmailVerification(pending.name, pending.email)) : restartSignup
+  const verifyCode = (code: string) => pending ? attempt(async () => { verificationToken.current = (await confirmEmailVerification(pending.email, code)).verificationToken }) : restartSignup
+  const register = (password: string) => {
+    if (!pending || !verificationToken.current) { go('signup-profile'); return Promise.resolve('이메일 인증부터 다시 진행해 주세요.') }
+    return attempt(async () => { enter(await registerWithPassword({ ...pending, password, verificationToken: verificationToken.current }), 'email'); setPending(null); verificationToken.current = '' })
+  }
+  // 비밀번호 재설정: 메일의 링크로 들어오면 주소의 token으로 새 비밀번호를 저장한다
+  const sendReset = (email: string) => attempt(async () => { await requestPasswordReset(email); setResetEmail(email) })
+  const resendReset = () => resetEmail ? attempt(() => requestPasswordReset(resetEmail)) : Promise.resolve('이메일을 다시 입력해 주세요.')
+  const resetPassword = (password: string) => {
+    const token = readResetToken()
+    return token ? attempt(() => confirmPasswordReset(token, password)) : Promise.resolve('재설정 링크가 올바르지 않아요. 메일의 링크로 다시 들어오거나 재설정 메일을 다시 받아 주세요.')
+  }
+  const logout = async () => {
+    try { await apiLogout() } catch { /* 서버 세션이 이미 없어도 화면은 로그아웃 */ }
+    disableGoogleAutoSelect()
+    setUser(null); setCompanies([]); go('login')
+  }
+  // 온보딩: 워크스페이스를 만들거나 초대를 수락하면 서버에 소속이 생겨, 다음 로그인부터 바로 프로젝트 홈으로 간다
+  const joinCompany = (membership: CompanyMembership) =>
+    setCompanies((current) => [membership, ...current.filter((item) => item.companyId !== membership.companyId)])
+  const createWorkspaceStep = (name: string, purpose: string) => attempt(async () => joinCompany(await createWorkspace(name, purpose)))
+  const inviteStep = async (rows: { email: string; role: string }[]) => {
+    if (!company) return '먼저 워크스페이스를 만들어야 팀원을 초대할 수 있어요. 건너뛰고 나중에 초대해도 돼요.'
+    const results = await Promise.allSettled(rows.map((row) => inviteMember(company.companyId, row.email.trim().toLowerCase(), row.role === '관리자' ? 'ADMIN' : 'MEMBER')))
+    const failed = results.flatMap((result, index) => result.status === 'rejected' ? [`${rows[index].email}: ${result.reason instanceof ApiError ? result.reason.message : '초대하지 못했어요.'}`] : [])
+    return failed.length ? `초대하지 못한 팀원이 있어요. ${failed.join(' / ')}` : null
+  }
+  const loadInvitations = useCallback(() => listInvitations(), [])
+
+  // 프로젝트: 회사가 정해지면 서버 목록을 불러온다. 로그인 전(화면 목록으로 설계 확인)에는 데모 데이터
+  const companyId = company?.companyId
+  const reloadProjects = useCallback(async () => {
+    if (!companyId) return
+    setProjects((await listProjects()).map(toProject))
+  }, [companyId])
+  useEffect(() => {
+    if (companyId) void reloadProjects().catch(() => setProjects([]))
+    else setProjects(user ? [] : initialProjects())
+  }, [companyId, reloadProjects, user])
+  // 새 프로젝트의 담당 PM 후보: 회사의 활성 구성원 (목록 권한이 없으면 나만)
+  const [managers, setManagers] = useState<{ id: string; name: string }[]>([])
+  useEffect(() => {
+    if (!company) { setManagers([]); return }
+    const me = { id: company.companyMemberId, name: company.memberName }
+    listMembers(company.companyId)
+      .then((members) => setManagers([me, ...members.filter((member) => member.memberStatus.toUpperCase() === 'ACTIVE' && member.companyMemberId !== me.id).map((member) => ({ id: member.companyMemberId, name: member.memberName }))]))
+      .catch(() => setManagers([me]))
+  }, [company])
+  const addProject = (values: { name: string; client: string; role?: string; start?: string; end?: string; amount?: number }, pmCompanyMemberId?: string) => attempt(async () => {
+    if (!companyId) throw new ApiError(400, 'NO_WORKSPACE', '먼저 워크스페이스를 만들어 주세요.')
+    try {
+      await createProject({ projectName: values.name, customerName: values.client, companyRoleName: values.role, startDate: values.start, endDate: values.end, contractAmount: values.amount, pmCompanyMemberId })
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 403) throw new ApiError(403, error.code, '프로젝트는 워크스페이스 소유자·관리자·PM만 만들 수 있어요.')
+      throw error
+    }
+    await reloadProjects()
+  })
+  const joinInvitation = (invitation: Invitation) => attempt(async () => { joinCompany(await acceptInvitation(invitation.companyMemberId)); go('home') })
+  // 첫 프로젝트 등록은 아직 데모 (3단계에서 프로젝트 생성 API 연동)
+  const finishOnboarding = () => go('home')
+  // 프로젝트가 0개일 수 있다 (워크스페이스가 없거나 막 만든 경우). 상세·AI 화면이 비어 있는 값을 읽지 않도록 데모 프로젝트로 대신한다
+  const project = projects.find((item) => item.id === projectId) || projects[0] || initialProjects()[0]
   const activeRequest = request || project.requests[0] || initialProjects()[0].requests[0]
   const openAnalysis = (target: ChangeRequest, step: AiStep = 'ready') => { setRequest(target); setAiStep(step); go('ai-analysis') }
   const nav = useMemo(() => ({ screen, go }), [screen, go])
   const appScreen = ['home', 'project', 'ai-analysis'].includes(screen)
 
   return <NavContext.Provider value={nav}><div className="wv-app">
-    {screen === 'login' && <LoginScreen onLogin={login} onGoogle={googleLogin} /* 최초 로그인 → 온보딩, 재로그인 → 프로젝트 홈 */ />}
-    {screen === 'signup-profile' && <SignupProfileScreen onGoogle={googleSignup} onEmail={(name, email) => accounts[email] ? '이미 가입된 이메일이에요. 로그인 화면에서 로그인해 주세요.' : (setPending({ name, email }), null)} />}
-    {screen === 'signup-verify' && <SignupVerifyScreen email={pending?.email || ''} />}
-    {screen === 'signup-password' && <SignupPasswordScreen onCreated={() => register(pending || { name: '김민준', email: 'username@company.com' }, 'email')} />}
-    {screen === 'password-reset' && <PasswordResetScreen />}
-    {screen === 'password-reset-sent' && <PasswordResetSentScreen />}
-    {screen === 'password-new' && <PasswordNewScreen />}
+    {restoring && !publicScreens.includes(screen) ? <main className="wv-auth-page"><p className="wv-notice" role="status">로그인 상태를 확인하고 있어요…</p></main> : <>
+    {screen === 'login' && <LoginScreen onLogin={login} onGoogle={googleAuth} /* 소속 회사 없음 → 온보딩, 있음 → 프로젝트 홈 */ />}
+    {screen === 'signup-profile' && <SignupProfileScreen onGoogle={googleAuth} onEmail={startSignup} />}
+    {screen === 'signup-verify' && <SignupVerifyScreen email={pending?.email || ''} onVerify={verifyCode} onResend={resendCode} />}
+    {screen === 'signup-password' && <SignupPasswordScreen onCreated={register} />}
+    {screen === 'password-reset' && <PasswordResetScreen onRequest={sendReset} />}
+    {screen === 'password-reset-sent' && <PasswordResetSentScreen onResend={resendReset} />}
+    {screen === 'password-new' && <PasswordNewScreen onReset={resetPassword} />}
     {screen === 'onboarding' && <OnboardingScreen />}
-    {screen === 'onboarding-workspace' && <OnboardingWorkspaceScreen onWorkspace={(name) => name && setWorkspace(name)} />}
+    {screen === 'onboarding-workspace' && <OnboardingWorkspaceScreen onWorkspace={createWorkspaceStep} />}
     {screen === 'onboarding-profile' && <OnboardingProfileScreen />}
-    {screen === 'onboarding-invite' && <OnboardingInviteScreen />}
-    {screen === 'onboarding-projects' && <OnboardingProjectsScreen onCreate={(values) => { const created = newProject(values); setProjects((current) => [created, ...current]); setProjectId(created.id); finishOnboarding() }} />}
-    {screen === 'onboarding-invitation' && <OnboardingInvitationScreen onJoin={finishOnboarding} />}
-    {screen === 'home' && <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={logout} projects={projects} onOpen={(id) => { setProjectId(id); go('project') }} onCreate={(created) => setProjects((current) => [created, ...current])} />}
+    {screen === 'onboarding-invite' && <OnboardingInviteScreen onInvite={inviteStep} />}
+    {screen === 'onboarding-projects' && <OnboardingProjectsScreen onCreate={async (values) => { const message = await addProject(values); if (!message) finishOnboarding(); return message }} />}
+    {screen === 'onboarding-invitation' && <OnboardingInvitationScreen load={loadInvitations} onJoin={joinInvitation} />}
+    {screen === 'home' && <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={(id) => { setProjectId(id); go('project') }} managers={managers} loadSummary={companyId ? getProjectSummary : undefined} onCreate={(created, pm) => user ? addProject(created, pm) : setProjects((current) => [created, ...current])} />}
     {screen === 'project' && <ProjectDetail key={project.id} project={project} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')} />}
     {screen === 'ai-analysis' && <AiAnalysis key={`${activeRequest.id}-${aiStep}`} project={project} request={activeRequest} userName={userName.slice(1)} initialStep={aiStep} onChangeBaseline={() => go('project')} />}
-    {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} onHome={() => go('home')} />}
+    {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} onHome={() => go('home')} />}
+    </>}
 
     {appScreen && <button type="button" className="wv-ai-fab" onClick={() => setDrawer(screen === 'ai-analysis' ? 'summary' : 'home')}>AI</button>}
     {drawer && <AiDrawer mode={drawer} userName={userName.slice(1)} onClose={() => setDrawer(null)} onAnalyze={(step) => openAnalysis(activeRequest, step)} />}
@@ -101,7 +219,7 @@ export default function DesignApp() {
       {indexOpen && <nav className="wv-index-panel" aria-label="화면 목록">
         {screens.map((group) => <section key={group.group}><h2>{group.group}</h2>{group.items.map(([id, label]) => <button type="button" key={id} aria-current={screen === id ? 'page' : undefined} className={screen === id ? 'current' : ''} onClick={() => { go(id); setIndexOpen(false) }}>{label}</button>)}</section>)}
         <section><h2>AI 패널</h2>{([['home', '첫 화면'], ['items', '요청 항목'], ['summary', '요약']] as [DrawerMode, string][]).map(([mode, label]) => <button type="button" key={mode} onClick={() => { if (!appScreen) go('project'); window.setTimeout(() => setDrawer(mode)); setIndexOpen(false) }}>{label}</button>)}</section>
-        <button type="button" className="wv-index-reset" onClick={() => { saveAccounts({}); setUser(null); store.set('wv-user', ''); setProjects(initialProjects()); go('login'); setIndexOpen(false) }}>가입 계정까지 처음 상태로 되돌리기</button>
+        <button type="button" className="wv-index-reset" onClick={() => { setIndexOpen(false); setProjects(initialProjects()); void logout() }}>로그아웃하고 처음으로</button>
       </nav>}
     </div>
   </div></NavContext.Provider>
