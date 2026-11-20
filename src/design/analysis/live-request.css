@@ -62,3 +62,8 @@
 .wv-live-confirm span{flex:1;min-width:200px}
 .wv-live-stale{margin:0 0 10px;padding:8px 12px;border-radius:4px;background:#faf6ed;color:#8a6a2f;font-size:11px}
 .wv-live-heading h2 .wv-live-tag{margin-left:6px;vertical-align:middle}
+/* 이전 ?live=1 화면(live-workflow.css)에서 옮긴 공통 알림·저장 중 표시 */
+.live-error{margin:20px 0;padding:16px 20px;background:#fff4f3;border:1px solid #edceca;border-radius:8px;color:#8b3831;font-size:13px;line-height:1.6}.live-error p{margin:6px 0}
+.live-notice{position:fixed;z-index:130;top:16px;right:16px;max-width:min(620px,calc(100vw - 32px));display:flex;align-items:flex-start;gap:12px;padding:16px 20px;background:#fff;border:1px solid #ccc;box-shadow:0 8px 30px #0002;border-radius:10px;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.live-busy{position:fixed;inset:0;z-index:150;display:flex;align-items:center;justify-content:center;background:#ffffffb8;color:#333;font-size:18px;cursor:wait}
+.wv-doc-options .wv-doc-options-note{margin:0 0 16px;color:var(--muted);font-size:12px;line-height:1.6}.wv-doc-options-status{display:flex;align-items:center;gap:12px;min-height:36px;font-size:13px}
