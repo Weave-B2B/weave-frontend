@@ -1,4 +1,6 @@
-/* Figma 설계 앱 — 로그인·회원가입·비밀번호 재설정은 백엔드(JWT)와 연동, 그 외 화면은 아직 데모 데이터. 주소의 #/화면이름 으로 화면을 기억한다. */
+/* Weave 웹 앱 — 로그인(JWT) 후 모든 화면이 백엔드와 연동된다. 주소의 #/화면이름 으로 화면을 기억한다.
+ * 로그인 전 왼쪽 아래 '화면 목록'으로 여는 화면은 Figma 확인용 데모 데이터를 보여 준다.
+ * AI 분석: #/ai-analysis?project=<프로젝트 ID>&request=<변경 요청 ID>[&view=impact] (새로고침해도 같은 요청을 연다) */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
 import { type CompanyMembership, type Invitation, type LoginResponse, type MyProfile, acceptInvitation, activeCompanyOf, confirmEmailVerification, createWorkspace, inviteMember, listInvitations, listMembers, confirmPasswordReset, disableGoogleAutoSelect, loginWithGoogle, loginWithPassword, logout as apiLogout, registerWithPassword, requestEmailVerification, requestPasswordReset, restoreSession } from '../api/auth'
@@ -7,6 +9,8 @@ import { NavContext, initialProjects, type ChangeRequest, type Project, type Scr
 import { LoginScreen, OnboardingInvitationScreen, OnboardingInviteScreen, OnboardingProfileScreen, OnboardingProjectsScreen, OnboardingScreen, OnboardingWorkspaceScreen, PasswordNewScreen, PasswordResetScreen, PasswordResetSentScreen, SignupPasswordScreen, SignupProfileScreen, SignupVerifyScreen } from './auth'
 import { ProjectDetail, ProjectHome } from './projects'
 import { AiAnalysis, AiDrawer, type AiStep, type DrawerMode } from './ai'
+import { LiveRequestDetail } from './analysis/LiveRequestScreens'
+import { LiveImpactProposalScreen } from './analysis/LiveImpactProposalScreen'
 import { Settings } from './settings'
 import './design.css'
 
@@ -21,10 +25,16 @@ const readHash = (): Screen => {
   const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0] as Screen
   return allScreens.includes(raw) ? raw : 'login'
 }
+const readQuery = () => new URLSearchParams(window.location.hash.split('?')[1] || '')
+/** 실제 AI 분석 대상 (로그인 상태). 주소에 없으면 null */
+type AnalysisTarget = { projectId: string; requestId: string; impact: boolean }
+const readTarget = (): AnalysisTarget | null => {
+  const params = readQuery()
+  const projectId = params.get('project'), requestId = params.get('request')
+  return projectId && requestId ? { projectId, requestId, impact: params.get('view') === 'impact' } : null
+}
 const readStep = (): AiStep => {
-  const query = window.location.hash.includes('?') ? window.location.hash.split('?')[1] : ''
-  const params = new URLSearchParams(query)
-  const step = params.get('step')
+  const step = readQuery().get('step')
   return (step === 'impact' || step === 'result' || step === 'analyzing') ? step : 'ready'
 }
 /** 비밀번호 재설정 메일의 링크(#/password-new?token=...)에서 토큰을 읽는다 */
@@ -59,6 +69,7 @@ export default function DesignApp() {
   const [projectId, setProjectId] = useState('p1')
   const [request, setRequest] = useState<ChangeRequest | null>(null)
   const [aiStep, setAiStep] = useState<AiStep>(readStep)
+  const [target, setTarget] = useState<AnalysisTarget | null>(readTarget)
   const [drawer, setDrawer] = useState<DrawerMode | null>(null)
   // 로그인 사용자: access token은 api/auth 모듈 메모리에, refresh token은 HttpOnly 쿠키에. 여기에는 화면에 쓸 정보만 둔다
   const [user, setUser] = useState<User | null>(null)
@@ -67,7 +78,7 @@ export default function DesignApp() {
   const [pending, setPending] = useState<{ name: string; email: string } | null>(null)
   const verificationToken = useRef('')
   const [resetEmail, setResetEmail] = useState('')
-  // 소속 회사(워크스페이스). 로그인 응답·워크스페이스 생성·초대 수락으로 채운다. 프로젝트는 아직 데모 데이터 (3단계에서 연동)
+  // 소속 회사(워크스페이스). 로그인 응답·워크스페이스 생성·초대 수락으로 채운다
   const [companies, setCompanies] = useState<CompanyMembership[]>([])
   const company = activeCompanyOf(companies)
   const [indexOpen, setIndexOpen] = useState(false)
@@ -80,11 +91,12 @@ export default function DesignApp() {
     const onHash = () => {
       setScreen(readHash())
       setAiStep(readStep())
+      setTarget(readTarget())
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
-  useEffect(() => { document.title = `${screens.flatMap((group) => group.items).find(([id]) => id === screen)?.[1] || '설정'} | Weave 설계 데모` }, [screen])
+  useEffect(() => { document.title = `${screens.flatMap((group) => group.items).find(([id]) => id === screen)?.[1] || '설정'} | Weave` }, [screen])
 
   /** 로그인 완료: 소속 회사가 없으면 온보딩, 있으면 프로젝트 홈 */
   const enter = useCallback((profile: MyProfile | LoginResponse, provider: Provider, target?: Screen) => {
@@ -182,12 +194,22 @@ export default function DesignApp() {
     await reloadProjects()
   })
   const joinInvitation = (invitation: Invitation) => attempt(async () => { joinCompany(await acceptInvitation(invitation.companyMemberId)); go('home') })
-  // 첫 프로젝트 등록은 아직 데모 (3단계에서 프로젝트 생성 API 연동)
   const finishOnboarding = () => go('home')
   // 프로젝트가 0개일 수 있다 (워크스페이스가 없거나 막 만든 경우). 상세·AI 화면이 비어 있는 값을 읽지 않도록 데모 프로젝트로 대신한다
   const project = projects.find((item) => item.id === projectId) || projects[0] || initialProjects()[0]
   const activeRequest = request || project.requests[0] || initialProjects()[0].requests[0]
-  const openAnalysis = (target: ChangeRequest, step: AiStep = 'ready') => { setRequest(target); setAiStep(step); go('ai-analysis') }
+  /** 실제 AI 분석 화면: 프로젝트·요청 ID를 주소에 넣어 새로고침해도 같은 요청을 연다 */
+  const goAnalysis = (next: AnalysisTarget) => {
+    setDrawer(null); setTarget(next); setScreen('ai-analysis')
+    window.location.hash = `/ai-analysis?project=${encodeURIComponent(next.projectId)}&request=${encodeURIComponent(next.requestId)}${next.impact ? '&view=impact' : ''}`
+    window.scrollTo(0, 0)
+  }
+  const openAnalysis = (target: ChangeRequest, step: AiStep = 'ready') => {
+    setRequest(target)
+    if (companyId && target.id && projects.some((item) => item.id === project.id)) { goAnalysis({ projectId: project.id, requestId: target.id, impact: false }); return }
+    setAiStep(step); go('ai-analysis')
+  }
+  const backToProject = (id: string) => { setProjectId(id); go('project') }
   const nav = useMemo(() => ({ screen, go }), [screen, go])
   const appScreen = ['home', 'project', 'ai-analysis'].includes(screen)
 
@@ -208,11 +230,17 @@ export default function DesignApp() {
     {screen === 'onboarding-invitation' && <OnboardingInvitationScreen load={loadInvitations} onJoin={joinInvitation} />}
     {screen === 'home' && <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={(id) => { setProjectId(id); go('project') }} managers={managers} loadSummary={companyId ? getProjectSummary : undefined} onCreate={(created, pm) => user ? addProject(created, pm) : setProjects((current) => [created, ...current])} />}
     {screen === 'project' && <ProjectDetail key={project.id} project={project} live={!!companyId && projects.some((item) => item.id === project.id)} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')} />}
-    {screen === 'ai-analysis' && <AiAnalysis key={`${activeRequest.id}-${aiStep}`} project={project} request={activeRequest} userName={userName.slice(1)} initialStep={aiStep} onChangeBaseline={() => go('project')} />}
+    {screen === 'ai-analysis' && (!user ? <AiAnalysis key={`${activeRequest.id}-${aiStep}`} project={project} request={activeRequest} userName={userName.slice(1)} initialStep={aiStep} onChangeBaseline={() => go('project')} />
+      : !target ? <main className="wv-page"><p className="wv-empty">분석할 변경 요청을 고르지 않았어요. 프로젝트 상세의 요청 목록에서 'AI 분석 화면에서 보기'를 눌러 주세요.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
+      : target.impact ? <LiveImpactProposalScreen key={`${target.requestId}-impact`} projectId={target.projectId} requestId={target.requestId}
+          requestTitle={(request?.id === target.requestId && request.title) || projects.find((item) => item.id === target.projectId)?.name || ''} onBack={() => goAnalysis({ ...target, impact: false })} />
+      : <LiveRequestDetail key={target.requestId} projectId={target.projectId} requestId={target.requestId} projectName={projects.find((item) => item.id === target.projectId)?.name || ''}
+          onBack={() => backToProject(target.projectId)} onOpenImpact={() => goAnalysis({ ...target, impact: true })} />)}
     {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} onHome={() => go('home')} />}
     </>}
 
-    {appScreen && <button type="button" className="wv-ai-fab" onClick={() => setDrawer(screen === 'ai-analysis' ? 'summary' : 'home')}>AI</button>}
+    {/* 오른쪽 아래 AI 도우미는 아직 데모라 로그인 전 화면 목록 미리보기에서만 보여 준다. 실제 분석은 AI 분석 화면에서 한다 */}
+    {appScreen && !user && <button type="button" className="wv-ai-fab" onClick={() => setDrawer(screen === 'ai-analysis' ? 'summary' : 'home')}>AI</button>}
     {drawer && <AiDrawer mode={drawer} userName={userName.slice(1)} onClose={() => setDrawer(null)} onAnalyze={(step) => openAnalysis(activeRequest, step)} />}
 
     {/* 개발용 화면 목록: Figma 화면을 바로 열어 보기 위한 도구 */}

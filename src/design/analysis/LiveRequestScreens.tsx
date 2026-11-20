@@ -1,12 +1,11 @@
-/* 변경 요청 탭 (실제 API 연동) — design/ai.tsx(#/ai-analysis)의 레이아웃·스타일을 따른다 */
+/* AI 분석 화면(#/ai-analysis, 로그인 상태) — 요청 항목 분류 → 근거 검색 및 판단 → 영향 산정. 데모 화면 design/ai.tsx의 레이아웃·스타일을 따른다 */
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Plus } from 'lucide-react'
-import { type ChangeRequest } from './WorkflowApp'
-import { errorMessage } from './api/client'
-import * as workflow from './api/workflow'
+import { ArrowLeft } from 'lucide-react'
+import { errorMessage } from '../../api/client'
+import * as workflow from '../../api/workflow'
 import { ScopeEvidenceCard, ScopeTag } from './ScopeEvidenceCard'
 import { ImpactCard } from './ImpactCard'
-import './design/design.css'
+import '../design.css'
 import './live-request.css'
 
 type EditItem = { id: string | null; content: string; kind: string; changeKind: string | null; sourceId: string | null; sourceStart: number | null; sourceEnd: number | null }
@@ -18,21 +17,6 @@ const isFunction = (kind: string) => kind.trim().toLowerCase() === 'function'
 const itemTypeName = (kind: string, changeKind?: string | null) => (isFunction(kind) && changeKind && changeKinds[changeKind]) || itemTypes[kind.trim().toLowerCase()] || kind
 const scopeRunning = (status: string | null | undefined) => status != null && status !== 'COMPLETED' && status !== 'FAILED'
 const formatDate = (value: string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? value : date.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) }
-
-/* ───────── 목록 ───────── */
-export function LiveRequestList({ projectName, requests, onOpen, onCreate }: { projectName: string; requests: ChangeRequest[]; onOpen: (id: string) => void; onCreate: () => void }) {
-  return <div className="wv-app wv-live">
-    <main className="wv-ai-page wv-live-page">
-      <div className="wv-ai-crumb"><strong>{projectName}</strong><span>변경 요청</span></div>
-      <section className="wv-ai-card">
-        <div className="wv-live-heading"><h2>변경 요청 <span>{requests.length}</span></h2><button type="button" className="wv-black wv-live-small" onClick={onCreate}><Plus size={14} />요청 등록</button></div>
-        {requests.length ? <ul className="wv-item-list wv-live-requests">{requests.map((request) => <li key={request.id}><button type="button" onClick={() => onOpen(request.id)}>
-          <small>{request.number}</small><strong>{request.title}</strong><small>{request.status} · {request.received}</small>
-        </button></li>)}</ul> : <p className="wv-live-empty">등록된 변경 요청이 없습니다.</p>}
-      </section>
-    </main>
-  </div>
-}
 
 /* ───────── 상세 ───────── */
 export function LiveRequestDetail({ projectId, projectName, requestId, onBack, onOpenImpact }: { projectId: string; projectName: string; requestId: string; onBack: () => void; onOpenImpact?: () => void }) {
@@ -206,7 +190,7 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack, o
 
   return <div className="wv-app wv-live">
     <main className="wv-ai-page wv-live-page">
-      <button type="button" className="wv-text wv-live-back" onClick={onBack}><ArrowLeft size={14} />변경 요청 목록</button>
+      <button type="button" className="wv-text wv-live-back" onClick={onBack}><ArrowLeft size={14} />프로젝트로 돌아가기</button>
       <div className="wv-ai-crumb"><strong>{projectName}</strong><span>{detail ? `${detail.model.number} · ${detail.model.status}` : '변경 요청'}</span></div>
       {loading && <p className="wv-live-state" role="status">변경 요청을 불러오는 중입니다.</p>}
       {error && <div className="wv-live-error" role="alert"><span>{error}</span><button type="button" className="wv-outline wv-live-small" disabled={busy} onClick={() => setReload((value) => value + 1)}>다시 조회</button></div>}

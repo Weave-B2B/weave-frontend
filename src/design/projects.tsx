@@ -8,6 +8,8 @@ import {
 } from '../api/documents'
 import { ApiError } from '../api/client'
 import { createChangeRequest, getChangeRequest, listChangeRequests, type ChangeRequestListItem, type ChannelCode } from '../api/changeRequests'
+import { retryDocumentProcessing, updateDocumentVersion } from '../api/workflow'
+import { DocumentOptionsDialog } from './analysis/DocumentOptionsDialog'
 
 /* ───────── 프로젝트 홈 ───────── */
 const demoSummary = [['확인 필요', 'N건', 'AI 검토: 3건 · 승인: N'], ['처리 중', 'N건', '4개 프로젝트에서 진행 중'], ['고객 협의 중', 'N건', '답변 대기 3건'], ['미청구', 'N만원', '청구 가능 4건']]
@@ -163,6 +165,7 @@ const monthDay = (value: string | null | undefined) => value ? value.slice(5, 10
 const toDoc = (doc: BaselineDocument): ProjectDoc => ({
   id: doc.documentVersionId, documentId: doc.documentId, title: doc.documentTitle, type: typeLabel[doc.documentType] || doc.documentType,
   version: `V${doc.documentVersionNo}`, role: roleLabel[doc.roleDisplay], registered: monthDay(doc.registeredAt), effective: doc.documentEffectiveDate, processing: doc.processingStatus,
+  approved: doc.documentApprovalStatus === 'APPROVED',
 })
 /** 화면 판단 역할 → 기준선 역할 (검토 중은 BASELINE + 초안) */
 const toInput = (doc: ProjectDoc): BaselineInput => ({ documentVersionId: doc.id, judgmentRole: doc.role === '참고' ? 'REFERENCE' : 'BASELINE' })
@@ -183,6 +186,8 @@ const signed = (value: number | null | undefined, unit: string) => value === nul
 export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAssistant, onHome }: { project: Project; live?: boolean; onChange: (project: Project) => void; onAnalyze: (request: ChangeRequest) => void; onAssistant: (request: ChangeRequest) => void; onHome: () => void }) {
   const [tab, setTab] = useState<'docs' | 'requests'>('docs')
   const [modal, setModal] = useState<null | 'doc' | 'picker' | 'request' | 'end'>(null)
+  // 문서 옵션 수정 창의 대상 문서 (실제 연동일 때만)
+  const [optionDoc, setOptionDoc] = useState<ProjectDoc | null>(null)
   const [menu, setMenu] = useState<string | null>(null)
   const [selectedDoc, setSelectedDoc] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<string | null>(null)
@@ -211,6 +216,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
       id: d.latestVersion!.documentVersionId, documentId: d.documentId, title: d.documentTitle, type: IMPACT_WORKBOOK_LABEL,
       version: `V${d.latestVersion!.documentVersionNo}`, role: d.latestVersion!.documentApprovalStatus === 'APPROVED' ? '기준 적용' : '검토 중',
       registered: monthDay(d.createdAt), effective: d.latestVersion!.documentEffectiveDate, processing: d.latestVersion!.processingStatus,
+      approved: d.latestVersion!.documentApprovalStatus === 'APPROVED',
     })))
     setBaselineId(currentBaseline?.baselineId || null)
     setBaselineDate(currentBaseline?.baselineEffectiveDate || null)
@@ -329,6 +335,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
               <td>{doc.title}{doc.processing && doc.processing !== 'READY' && <small className="wv-field-hint"> · {doc.processing === 'FAILED' ? '분석 실패' : '분석 대기'}</small>}</td><td>{doc.type}</td><td>{doc.version}</td><td>{doc.role}</td>
               <td><span className="wv-row-end">{doc.registered}{selectedDoc === doc.id && <MoreMenu label={`${doc.title} 메뉴`} open={menu === doc.id} onToggle={(open) => setMenu(open ? doc.id : null)} items={[
                 { label: '판단 역할 변경', onClick: () => live ? changeRole(doc) : update({ docs: project.docs.map((item) => item.id === doc.id ? { ...item, role: nextRole(item.role) } : item) }) },
+                ...(live && doc.documentId ? [{ label: '문서 옵션 수정', onClick: () => setOptionDoc(doc) }] : []),
                 { label: '문서 삭제', danger: true, onClick: () => { if (live && baselineId) void run(() => removeBaselineDocument(project.id, baselineId, doc.id), '기준에서 문서를 뺐어요.'); else update({ docs: project.docs.filter((item) => item.id !== doc.id) }); setSelectedDoc(null) } },
               ]} />}</span></td>
             </tr>)}
@@ -344,11 +351,11 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
 
       {tab === 'docs' && <section aria-label="영향 산정 자료">
         <h2>영향 산정 자료</h2><p className="wv-bullet">계약 기준선·임베딩 제외. 승인되고 적용일이 지난 최신 엑셀을 Agent 3에서 사용합니다.</p>
-        <table className="wv-table"><thead><tr><th>자료명</th><th>버전</th><th>상태</th><th>사용 승인</th></tr></thead><tbody>
-          {!impactDocs.length && <tr><td colSpan={4}>등록된 일정·공수 자료가 없어요.</td></tr>}
+        <table className="wv-table"><thead><tr><th>자료명</th><th>버전</th><th>상태</th><th>사용 승인</th>{live && <th>옵션</th>}</tr></thead><tbody>
+          {!impactDocs.length && <tr><td colSpan={live ? 5 : 4}>등록된 일정·공수 자료가 없어요.</td></tr>}
           {impactDocs.map((d) => <tr key={d.id}><td>{d.title}</td><td>{d.version}</td><td>저장 완료 · 임베딩 제외</td><td>{d.role === '검토 중'
             ? <button type="button" disabled={busy} onClick={() => live && d.documentId ? void run(() => setApprovalStatus(project.id, d.documentId!, d.id, 'APPROVED'), '산정 자료 사용을 승인했어요.') : setImpactDocs((rows) => rows.map((row) => row.id === d.id ? { ...row, role: '기준 적용' } : row))}>사용 승인</button>
-            : `승인 · 적용일 ${d.effective || '즉시'}`}</td></tr>)}
+            : `승인 · 적용일 ${d.effective || '즉시'}`}</td>{live && <td>{d.documentId && <button type="button" className="wv-text" disabled={busy} onClick={() => setOptionDoc(d)}>수정</button>}</td>}</tr>)}
         </tbody></table>
       </section>}
 
@@ -364,7 +371,8 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
               <td><span className="wv-row-title"><Slot size={12} />{request.title}</span></td><td>{request.channel}</td><td>{request.owner}</td><td>{request.date}</td><td>{request.itemCount ?? request.items.length}건</td><td>{request.reviewCount}건</td>
             </tr>,
             expanded === request.id && live && <tr key={`${request.id}-items`} className="wv-nested-row"><td colSpan={6}><div className="wv-nested">
-              <p className="wv-empty">진행 상태: {statusLabel(request.status)} — 요청 항목 추출과 범위 판단은 AI 분석 연동 후 표시돼요.</p>
+              <p className="wv-empty">진행 상태: {statusLabel(request.status)} — 요청 항목 분류·근거 검색 및 판단·영향 산정은 AI 분석 화면에서 진행해요.</p>
+              <button type="button" className="wv-text" onClick={() => onAnalyze(request)}>AI 분석 화면에서 보기 →</button>
             </div></td></tr>,
             expanded === request.id && !live && <tr key={`${request.id}-items`} className="wv-nested-row"><td colSpan={6}><div className="wv-nested">
               <table className="wv-table"><thead><tr><th>변경 요청</th><th>범위 판단</th><th>처리 상태</th></tr></thead>
@@ -383,9 +391,13 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
     {modal === 'picker' && <DocPickerModal projectId={live ? project.id : undefined} onClose={() => setModal(null)} onAdd={(docs) => { addDocs(docs); setModal(null) }} />}
     {modal === 'request' && <RequestCreateModal projectId={live ? project.id : undefined} onClose={() => setModal(null)} onSave={(request, analyze) => {
       setModal(null); setTab('requests')
-      if (live) { void loadRequests().catch(() => undefined); flash(analyze ? '변경 요청을 등록했어요. AI 분석은 연동 준비 중이에요.' : '변경 요청을 등록했어요.'); return }
+      if (live) { if (analyze && request.id) { onAnalyze(request); return } void loadRequests().catch(() => undefined); flash('변경 요청을 등록했어요.'); return }
       update({ requests: [request, ...project.requests] }); if (analyze) onAnalyze(request); else flash('임시 저장했어요.')
     }} />}
+    {optionDoc?.documentId && <DocumentOptionsDialog key={optionDoc.id} document={{ title: optionDoc.title, version: optionDoc.version, approved: optionDoc.approved ?? optionDoc.role !== '검토 중', effectiveDate: optionDoc.effective ?? null, processingStatus: optionDoc.processing ?? null }}
+      onClose={() => setOptionDoc(null)}
+      onSave={(changes) => updateDocumentVersion(project.id, optionDoc.documentId!, optionDoc.id, changes).then(() => { setOptionDoc(null); flash('문서 옵션을 저장했어요.'); void refresh().catch((e) => flash(failMessage(e))) })}
+      onRetry={() => retryDocumentProcessing(project.id, optionDoc.documentId!, optionDoc.id).then(() => { setOptionDoc(null); flash('색인 재시도를 요청했어요.'); void refresh().catch((e) => flash(failMessage(e))) })} />}
     {modal === 'end' && <Modal label="기준 종료/삭제" onClose={() => setModal(null)} className="wv-confirm-modal">
       <h2 className="wv-modal-title">기준 #{project.baselineNo}을 종료할까요?</h2>
       <p className="wv-confirm-text">기준 문서 목록이 비워지고, 새 문서를 추가하면 새 기준이 시작돼요.</p>
@@ -567,9 +579,9 @@ function RequestCreateModal({ projectId, onClose, onSave }: { projectId?: string
         const fileObjectIds: string[] = []
         for (const item of files) fileObjectIds.push(await uploadFile(projectId, item.file!, 'REQUEST_ATTACHMENT'))
         const who = [requester.trim(), team.trim() && `(${team.trim()})`].filter(Boolean).join(' ')
-        await createChangeRequest(projectId, { title, originalText: text.trim(), channel: channels.find(([label]) => label === channel)?.[1] || 'OTHER',
+        const created = await createChangeRequest(projectId, { title, originalText: text.trim(), channel: channels.find(([label]) => label === channel)?.[1] || 'OTHER',
           requester: who || null, receivedAt: new Date(`${date}T09:00:00+09:00`).toISOString(), fileObjectIds })
-        onSave({ id: '', title, channel, owner: who || '미지정', date: date.slice(5).replace('-', '.'), reviewCount: 0, items: [] }, analyze)
+        onSave({ id: created.changeRequestId, number: created.crNumber, status: created.progressStatus, title, channel, owner: who || '미지정', date: date.slice(5).replace('-', '.'), reviewCount: 0, items: [] }, analyze)
       } catch (reason) { setError(failMessage(reason)) } finally { setSaving(false) }
       return
     }

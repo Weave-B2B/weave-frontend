@@ -1,4 +1,4 @@
-/* Figma "Login & Sign up (v0.4)" · "⭐ Projects (확인용)" 화면을 백엔드 없이 재현하는 데모 공통 모듈 */
+/* Figma "Login & Sign up (v0.4)" · "⭐ Projects (확인용)" 화면 공통 모듈 — 타입·공통 UI, 로그인 전 '화면 목록' 미리보기용 데모 데이터 */
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react'
 
 export type Screen =
@@ -12,12 +12,12 @@ export type DocRole = '기준 적용' | '검토 중' | '참고'
 export type ProjectDoc = {
   id: string; title: string; type: string; version: string; role: DocRole; registered: string; pending?: boolean
   /** 실제 연동(로그인 상태)일 때만 채워진다. id는 문서 버전 ID */
-  documentId?: string; effective?: string | null; processing?: string
+  documentId?: string; effective?: string | null; processing?: string; approved?: boolean
 }
 export type RequestItem = { title: string; scope: '범위 외' | '범위 내' | '판단 보류'; status: '검토 필요' | '내부 검토 중' | '고객 협의' }
 export type ChangeRequest = {
   id: string; title: string; channel: string; owner: string; date: string; items: RequestItem[]; reviewCount: number
-  /** 실제 연동일 때만: 요청 번호·진행 상태·AI가 뽑은 항목 수 (항목 내용은 AI 단계에서 연결) */
+  /** 실제 연동일 때만: 요청 번호·진행 상태·AI가 뽑은 항목 수 (항목 내용은 AI 분석 화면에서 본다) */
   number?: string; status?: string; itemCount?: number
 }
 export type Project = {
