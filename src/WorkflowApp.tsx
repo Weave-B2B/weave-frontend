@@ -59,7 +59,7 @@ export type ProjectDocument = {
   type: string
   version: string
   effective: string
-  indexing: '완료' | '처리 중' | '실패'
+  indexing: '완료' | '처리 중' | '실패' | '저장 완료 · 임베딩 제외'
   fileName: string
 }
 

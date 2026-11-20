@@ -1,4 +1,5 @@
 import { api, allPages, jsonBody } from './client'
+import { uploadFile, IMPACT_WORKBOOK_LABEL } from './documents'
 import type { Project, ProjectDocument, BaselineVersion, ChangeRequest, RequestItem } from '../WorkflowApp'
 
 export type ProjectDto = {
@@ -17,7 +18,7 @@ export type RequestDto = { changeRequestId: string; projectId: string; title: st
 export type SourceDto = { requestSourceId: string; originalText: string; requester: string; channel: string; receivedAt: string }
 export type RequestDetailDto = RequestDto & { sources: SourceDto[] }
 export type ReviewDto = { reviewVersionId: string; reviewStatus: string; itemRevision: number; items: { requestItemId: string; itemType: string; content: string; requestSourceId: string | null; sourceStart: number | null; sourceEnd: number | null; changeKind?: string | null }[] }
-export const documentTypes: Record<string, string> = { CHANGE_ORDER: '변경 합의서', CONTRACT: '계약서', SOW: 'SOW', FUNCTIONAL_SPEC: '명세서', QUOTATION: '견적서', OTHER: '기타' }
+export const documentTypes: Record<string, string> = { CHANGE_ORDER: '변경 합의서', CONTRACT: '계약서', SOW: 'SOW', FUNCTIONAL_SPEC: '명세서', QUOTATION: '견적서', IMPACT_WORKBOOK: IMPACT_WORKBOOK_LABEL, OTHER: '기타' }
 const version = (value: number) => `v${String(value).padStart(2, '0')}`
 const date = (value: string | null) => value ? value.slice(0, 10).replace(/-/g, '.') : '미지정'
 const base = (id: string) => `/api/v1/projects/${encodeURIComponent(id)}`
@@ -34,7 +35,7 @@ export async function getDocuments(id: string, signal?: AbortSignal): Promise<(P
   const values = await allPages<DocumentDto>(`${base(id)}/documents`, signal)
   return values.map((value) => ({ id: value.documentId, projectId: id, title: value.documentTitle,
     type: documentTypes[value.documentType] || value.documentType, version: value.latestVersion ? version(value.latestVersion.documentVersionNo) : '미등록',
-    effective: date(value.latestVersion?.documentEffectiveDate || null), indexing: value.latestVersion?.processingStatus === 'READY' ? '완료' : value.latestVersion?.processingStatus === 'FAILED' ? '실패' : '처리 중',
+    effective: date(value.latestVersion?.documentEffectiveDate || null), indexing: value.latestVersion?.processingStatus === 'STORED' ? '저장 완료 · 임베딩 제외' : value.latestVersion?.processingStatus === 'READY' ? '완료' : value.latestVersion?.processingStatus === 'FAILED' ? '실패' : '처리 중',
     fileName: value.latestVersion ? `문서 버전 ${value.latestVersion.documentVersionNo}` : '버전 없음',
     versionId: value.latestVersion?.documentVersionId || '', approved: value.latestVersion?.documentApprovalStatus === 'APPROVED', included: value.includedInCurrentBaseline,
     effectiveDate: value.latestVersion?.documentEffectiveDate?.slice(0, 10) || null, processingStatus: value.latestVersion?.processingStatus || null }))
@@ -56,15 +57,9 @@ export async function createProject(data: FormData) {
 }
 export async function uploadDocument(id: string, data: FormData) {
   const file = data.get('file') as File
-  if (!file?.size || file.size > 52_428_800 || (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf'))) throw new Error('50MB 이하의 PDF 파일을 선택해 주세요.')
-  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
-  const sha256 = Array.from(new Uint8Array(digest)).map((value) => value.toString(16).padStart(2, '0')).join('')
-  const signed = await api<{ fileObjectId: string; uploadUrl: string; method: string; requiredHeaders: Record<string, string> }>(`${base(id)}/files/upload-url`, jsonBody({ originalFilename: file.name, mimeType: 'application/pdf', sizeBytes: file.size, sha256, filePurpose: 'CONTRACT_DOCUMENT' }))
-  // Presigned URL의 서명 헤더만 전달한다. API 인증 헤더는 저장소로 보내지 않는다.
-  const response = await fetch(signed.uploadUrl, { method: signed.method, headers: signed.requiredHeaders, body: file, credentials: 'omit', signal: AbortSignal.timeout(120_000) })
-  if (!response.ok) throw new Error(`파일 저장소 업로드에 실패했습니다. (${response.status})`)
-  await api(`${base(id)}/files/${signed.fileObjectId}/complete`, jsonBody({}))
-  await api(`${base(id)}/documents`, jsonBody({ documentTitle: String(data.get('title')).trim(), documentType: data.get('type'), fileObjectId: signed.fileObjectId, documentApprovalStatus: data.get('approval'), documentEffectiveDate: data.get('effective') || null }))
+  const impact = data.get('type') === 'IMPACT_WORKBOOK'
+  const fileObjectId = await uploadFile(id, file, impact ? 'IMPACT_WORKBOOK' : 'CONTRACT_DOCUMENT')
+  await api(`${base(id)}/documents`, jsonBody({ documentTitle: String(data.get('title')).trim(), documentType: data.get('type'), fileObjectId, documentApprovalStatus: data.get('approval'), documentEffectiveDate: data.get('effective') || null }))
 }
 export type DocumentVersionChanges = { documentApprovalStatus?: 'DRAFT' | 'APPROVED'; documentEffectiveDate?: string }
 const versionPath = (id: string, documentId: string, versionId: string) => `${base(id)}/documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}`

@@ -3,7 +3,7 @@
  * 기준선은 바뀔 때마다 새 번호(#N+1)로 기록된다. AI 분석 화면(Live*)은 api/workflow.ts를 따로 쓴다. */
 import { api, allPages, jsonBody } from './client'
 
-export type DocumentType = 'CHANGE_ORDER' | 'CONTRACT' | 'SOW' | 'FUNCTIONAL_SPEC' | 'QUOTATION' | 'APPROVAL_EVIDENCE' | 'OTHER'
+export type DocumentType = 'CHANGE_ORDER' | 'CONTRACT' | 'SOW' | 'FUNCTIONAL_SPEC' | 'QUOTATION' | 'APPROVAL_EVIDENCE' | 'IMPACT_WORKBOOK' | 'OTHER'
 export type DocumentCategory = 'CONTRACT_SCOPE' | 'PLANNING_SPEC' | 'ESTIMATE_COST' | 'AGREEMENT_APPROVAL' | 'OTHER'
 export type ApprovalStatus = 'DRAFT' | 'APPROVED'
 export type JudgmentRole = 'BASELINE' | 'REFERENCE'
@@ -32,10 +32,13 @@ type BaselineCreated = { baselineId: string; baselineVersionNo: number }
 const base = (projectId: string) => `/api/v1/projects/${encodeURIComponent(projectId)}`
 const id = encodeURIComponent
 
-/** 지금 BE가 받는 형식은 PDF뿐이다 (FileObjectService.ALLOWED_MIME_TYPES) */
+/** 계약·요청 첨부는 PDF. 일정·공수 전용 XLSX는 별도 용도로만 업로드한다. */
 export const MAX_FILE_BYTES = 52_428_800
-export const isAcceptedFile = (file: File) => file.size > 0 && file.size <= MAX_FILE_BYTES
-  && (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf'))
+export const isAcceptedFile = (file: File) => !!file && file.size > 0 && file.size <= MAX_FILE_BYTES
+  && ((file.type === 'application/pdf' && !/\.xlsx$/i.test(file.name)) || file.name.toLowerCase().endsWith('.pdf'))
+export const IMPACT_WORKBOOK_LABEL = '일정·공수 자료'
+export const MAX_WORKBOOK_BYTES = 10_485_760
+export const isAcceptedWorkbookFile = (file: File) => !!file && file.size > 0 && file.size <= MAX_WORKBOOK_BYTES && /\.xlsx$/i.test(file.name)
 
 async function sha256Hex(file: File) {
   const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
@@ -43,10 +46,13 @@ async function sha256Hex(file: File) {
 }
 
 /** 파일을 저장소에 올리고 fileObjectId를 돌려준다. 문서 등록은 따로 한다 */
-export async function uploadFile(projectId: string, file: File, filePurpose: 'CONTRACT_DOCUMENT' | 'REQUEST_ATTACHMENT' = 'CONTRACT_DOCUMENT'): Promise<string> {
+export async function uploadFile(projectId: string, file: File, filePurpose: 'CONTRACT_DOCUMENT' | 'REQUEST_ATTACHMENT' | 'IMPACT_WORKBOOK' = 'CONTRACT_DOCUMENT'): Promise<string> {
+  const impact = filePurpose === 'IMPACT_WORKBOOK'
+  if (impact ? !isAcceptedWorkbookFile(file) : !isAcceptedFile(file)) throw new Error(impact ? '일정·공수 자료는 10MB 이하 XLSX 파일을 선택해 주세요.' : '50MB 이하 PDF 파일을 선택해 주세요.')
+  const mimeType = impact ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf'
   const signed = await api<{ fileObjectId: string; uploadUrl: string; method: string; requiredHeaders: Record<string, string> }>(
     `${base(projectId)}/files/upload-url`,
-    jsonBody({ originalFilename: file.name, mimeType: 'application/pdf', sizeBytes: file.size, sha256: await sha256Hex(file), filePurpose }))
+    jsonBody({ originalFilename: file.name, mimeType, sizeBytes: file.size, sha256: await sha256Hex(file), filePurpose }))
   // Presigned URL에는 서명 헤더만 보낸다. API 인증 헤더·쿠키는 저장소로 보내지 않는다
   let response: Response
   try {
