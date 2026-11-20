@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Field, Modal, MoreMenu, Slot, shortDate, today, won, type ChangeRequest, type DocRole, type Project, type ProjectDoc } from './core'
 import type { ProjectSummary } from '../api/projects'
 import {
-  addBaselineDocuments, changeBaselineDocumentRole, createBaseline, createDocument, endBaseline, getCurrentBaseline, isAcceptedFile, listDocuments,
+  addBaselineDocuments, changeBaselineDocumentRole, createBaseline, createDocument, endBaseline, getCurrentBaseline, isAcceptedFile, isAcceptedWorkbookFile, IMPACT_WORKBOOK_LABEL, listDocuments,
   removeBaselineDocument, setApprovalStatus, uploadFile, type BaselineDocument, type BaselineInput, type DocumentCategory, type DocumentType,
 } from '../api/documents'
 import { ApiError } from '../api/client'
@@ -152,11 +152,11 @@ function CreateProjectModal({ managers, onClose, onCreate }: { managers?: { id: 
 }
 
 /* ───────── 프로젝트 상세 ───────── */
-const docTypes = ['기능명세서', '과업범위기술서', '계약서', '견적서', '변경합의서', '승인 증빙', '기타']
+const docTypes = ['기능명세서', '과업범위기술서', '계약서', '견적서', '변경합의서', '승인 증빙', IMPACT_WORKBOOK_LABEL, '기타']
 const shortType: Record<string, string> = { 기능명세서: '기능명세', 과업범위기술서: '과업범위', 계약서: '계약', 견적서: '견적서', 변경합의서: '변경합의', '승인 증빙': '승인 증빙', 기타: '기타' }
 /* 실제 연동용 매핑 — 화면 문서 유형 ↔ BE DocumentType */
-const typeCode: Record<string, DocumentType> = { 기능명세서: 'FUNCTIONAL_SPEC', 과업범위기술서: 'SOW', 계약서: 'CONTRACT', 견적서: 'QUOTATION', 변경합의서: 'CHANGE_ORDER', '승인 증빙': 'APPROVAL_EVIDENCE', 기타: 'OTHER' }
-const typeLabel: Record<DocumentType, string> = { FUNCTIONAL_SPEC: '기능명세', SOW: '과업범위', CONTRACT: '계약', QUOTATION: '견적서', CHANGE_ORDER: '변경합의', APPROVAL_EVIDENCE: '승인 증빙', OTHER: '기타' }
+const typeCode: Record<string, DocumentType> = { 기능명세서: 'FUNCTIONAL_SPEC', 과업범위기술서: 'SOW', 계약서: 'CONTRACT', 견적서: 'QUOTATION', 변경합의서: 'CHANGE_ORDER', '승인 증빙': 'APPROVAL_EVIDENCE', [IMPACT_WORKBOOK_LABEL]: 'IMPACT_WORKBOOK', 기타: 'OTHER' }
+const typeLabel: Record<DocumentType, string> = { FUNCTIONAL_SPEC: '기능명세', SOW: '과업범위', CONTRACT: '계약', QUOTATION: '견적서', CHANGE_ORDER: '변경합의', APPROVAL_EVIDENCE: '승인 증빙', IMPACT_WORKBOOK: IMPACT_WORKBOOK_LABEL, OTHER: '기타' }
 const categoryLabel: Record<DocumentCategory, string> = { CONTRACT_SCOPE: '계약 · 범위', PLANNING_SPEC: '기획 · 명세', ESTIMATE_COST: '견적 · 비용', AGREEMENT_APPROVAL: '합의 · 승인', OTHER: '기타' }
 const roleLabel: Record<BaselineDocument['roleDisplay'], DocRole> = { APPLIED: '기준 적용', UNDER_REVIEW: '검토 중', REFERENCE: '참고' }
 const monthDay = (value: string | null | undefined) => value ? value.slice(5, 10).replace('-', '.') : '-'
@@ -195,6 +195,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
   const update = (patch: Partial<Project>) => onChange({ ...project, ...patch })
 
   /* 실제 연동: 현재 기준선을 다시 불러와 표를 채운다. 기준선이 바뀔 때마다 BE가 새 번호(#N+1)를 만든다 */
+  const [impactDocs, setImpactDocs] = useState<ProjectDoc[]>([])
   const [baselineId, setBaselineId] = useState<string | null>(null)
   const [baselineDate, setBaselineDate] = useState<string | null>(null)
   const [liveRequests, setLiveRequests] = useState<ChangeRequest[] | null>(null)
@@ -205,7 +206,12 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
   const latest = useRef(project)
   latest.current = project
   const refresh = async () => {
-    const { currentBaseline } = await getCurrentBaseline(project.id)
+    const [{ currentBaseline }, documents] = await Promise.all([getCurrentBaseline(project.id), listDocuments(project.id)])
+    setImpactDocs(documents.filter((d) => d.documentType === 'IMPACT_WORKBOOK' && d.latestVersion).map((d) => ({
+      id: d.latestVersion!.documentVersionId, documentId: d.documentId, title: d.documentTitle, type: IMPACT_WORKBOOK_LABEL,
+      version: `V${d.latestVersion!.documentVersionNo}`, role: d.latestVersion!.documentApprovalStatus === 'APPROVED' ? '기준 적용' : '검토 중',
+      registered: monthDay(d.createdAt), effective: d.latestVersion!.documentEffectiveDate, processing: d.latestVersion!.processingStatus,
+    })))
     setBaselineId(currentBaseline?.baselineId || null)
     setBaselineDate(currentBaseline?.baselineEffectiveDate || null)
     onChange({ ...latest.current, docs: currentBaseline?.documents.map(toDoc) || [], baselineNo: currentBaseline?.baselineVersionNo || latest.current.baselineNo })
@@ -231,7 +237,14 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
   }
 
   // 문서 추가: 기준선이 비어 있으면 바로 반영, 이미 기준 문서가 있으면 "새로운 기준 생성 / 현재 버전에 적용" 선택 대기
-  const addDocs = (docs: ProjectDoc[]) => {
+  const addDocs = (added: ProjectDoc[]) => {
+    const workbooks = added.filter((d) => d.type === IMPACT_WORKBOOK_LABEL)
+    const docs = added.filter((d) => d.type !== IMPACT_WORKBOOK_LABEL)
+    if (workbooks.length) {
+      setImpactDocs((current) => [...current, ...workbooks])
+      if (live && !docs.length) void refresh().catch((e) => flash(failMessage(e)))
+    }
+    if (!docs.length) { flash('영향 산정 자료를 저장했어요. 계약 기준선·임베딩에는 포함되지 않아요.'); return }
     if (live && !baselineId) { void run(() => createBaseline(project.id, docs.map(toInput), docs[0]?.effective || null), '문서를 등록했어요.'); return }
     if (!hasDocs) { update({ docs }); flash('문서를 등록했어요.') }
     else update({ docs: [...project.docs, ...docs.map((doc) => ({ ...doc, pending: true }))] })
@@ -329,6 +342,16 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
         </div>}
       </>}
 
+      {tab === 'docs' && <section aria-label="영향 산정 자료">
+        <h2>영향 산정 자료</h2><p className="wv-bullet">계약 기준선·임베딩 제외. 승인되고 적용일이 지난 최신 엑셀을 Agent 3에서 사용합니다.</p>
+        <table className="wv-table"><thead><tr><th>자료명</th><th>버전</th><th>상태</th><th>사용 승인</th></tr></thead><tbody>
+          {!impactDocs.length && <tr><td colSpan={4}>등록된 일정·공수 자료가 없어요.</td></tr>}
+          {impactDocs.map((d) => <tr key={d.id}><td>{d.title}</td><td>{d.version}</td><td>저장 완료 · 임베딩 제외</td><td>{d.role === '검토 중'
+            ? <button type="button" disabled={busy} onClick={() => live && d.documentId ? void run(() => setApprovalStatus(project.id, d.documentId!, d.id, 'APPROVED'), '산정 자료 사용을 승인했어요.') : setImpactDocs((rows) => rows.map((row) => row.id === d.id ? { ...row, role: '기준 적용' } : row))}>사용 승인</button>
+            : `승인 · 적용일 ${d.effective || '즉시'}`}</td></tr>)}
+        </tbody></table>
+      </section>}
+
       {tab === 'requests' && <>
         <div className="wv-section-head wv-request-head">
           <div className="wv-current-baseline">{live ? <><h2>{baselineId ? `현재 기준 #${project.baselineNo}` : '기준 없음'}</h2><Slot size={16} /><span>{baselineDate ? `${shortDate(baselineDate)}부터 적용` : '문서 기준 탭에서 문서를 등록해 주세요'}</span></> : <><h2>현재 기준 V1.2</h2><Slot size={16} /><span>26.09.02부터 적용</span></>}</div>
@@ -391,28 +414,30 @@ function DocAddModal({ projectId, hasBaseline, onClose, onAdd }: { projectId?: s
   const [error, setError] = useState('')
   const accept = (list: FileList | null) => {
     if (!list) return
-    // 실제 연동은 BE가 PDF만 받는다 (데모는 디자인 그대로 PDF·DOCX·XLSX)
-    const valid = Array.from(list).filter((file) => projectId ? isAcceptedFile(file) : /\.(pdf|docx|xlsx)$/i.test(file.name) && file.size <= 52_428_800)
-    if (valid.length < list.length) setError(projectId ? 'PDF 형식의 50MB 이하 파일만 올릴 수 있어요.' : 'PDF, DOCX, XLSX 형식의 50MB 이하 파일만 올릴 수 있어요.'); else setError('')
+    // 계약 PDF와 영향 산정 전용 XLSX를 파일 용도부터 분리한다.
+    const valid = Array.from(list).filter((file) => projectId ? isAcceptedFile(file) || isAcceptedWorkbookFile(file) : /\.(pdf|docx|xlsx)$/i.test(file.name) && file.size <= 52_428_800)
+    if (valid.length < list.length) setError(projectId ? 'PDF는 50MB, 일정·공수 XLSX는 10MB 이하로 올려 주세요.' : 'PDF, DOCX, XLSX 형식의 50MB 이하 파일만 올릴 수 있어요.'); else setError('')
     const added = valid.map((file) => ({ id: `${file.name}-${Math.random()}`, name: file.name, size: `${Math.max(1, Math.round(file.size / 1_048_576))}MB`, state: '업로드 중' as const }))
     setFiles((current) => [...current, ...added])
     setMeta((current) => [...current, ...added.map((file) => ({ type: guessType(file.name), version: projectId ? 'V1' : 'V1.0' }))])
     const patch = (id: string, value: Partial<UploadFile>) => setFiles((current) => current.map((item) => item.id === id ? { ...item, ...value } : item))
-    if (!projectId) { added.forEach((file) => window.setTimeout(() => patch(file.id, { state: '추출 완료' }), 1200)); return }
+    if (!projectId) { added.forEach((file) => window.setTimeout(() => patch(file.id, { state: /\.xlsx$/i.test(file.name) ? '업로드 완료' : '추출 완료' }), 1200)); return }
     // 고른 즉시 저장소에 올린다. 문서 등록은 '등록' 버튼에서
     added.forEach((file, index) => {
-      uploadFile(projectId, valid[index])
+      uploadFile(projectId, valid[index], /\.xlsx$/i.test(file.name) ? 'IMPACT_WORKBOOK' : 'CONTRACT_DOCUMENT')
         .then((fileObjectId) => patch(file.id, { state: '업로드 완료', fileObjectId }))
         .catch((reason) => patch(file.id, { state: '업로드 실패', reason: failMessage(reason) }))
     })
   }
   const remove = (index: number) => { setFiles((current) => current.filter((_, position) => position !== index)); setMeta((current) => current.filter((_, position) => position !== index)); setActive(0) }
   const current = meta[active]
+  const impact = current?.type === IMPACT_WORKBOOK_LABEL
   const role: DocRole = useAsBaseline ? '기준 적용' : reference ? '참고' : '검토 중'
   const submit = async () => {
     if (!files.length) { setError('등록할 파일을 올려 주세요.'); return }
     if (files.some((file) => file.state === '업로드 실패')) { setError('업로드에 실패한 파일을 지운 뒤 등록해 주세요.'); return }
     if (files.some((file) => file.state === '업로드 중')) { setError('업로드가 끝난 뒤 등록할 수 있어요.'); return }
+    if (files.some((f, i) => /\.xlsx$/i.test(f.name) !== (meta[i].type === IMPACT_WORKBOOK_LABEL))) { setError('XLSX는 일정·공수 자료 유형으로만 등록할 수 있어요.'); return }
     if (projectId) {
       // 문서를 모두 등록한 뒤 기준선 반영은 상위(ProjectDetail)에서 한 번에 한다
       setSaving(true); setError('')
@@ -437,29 +462,29 @@ function DocAddModal({ projectId, hasBaseline, onClose, onAdd }: { projectId?: s
     <div className="wv-modal-form">
       <div className="wv-field"><span className="wv-field-label">파일 업로드</span>
         <label className={`wv-dropzone${dragging ? ' dragging' : ''}`} onDragOver={(event) => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={(event) => { event.preventDefault(); setDragging(false); accept(event.dataTransfer.files) }}>
-          <Slot size={22} dark /><strong>파일을 이곳으로 드래그하거나 클릭하여 업로드하세요.</strong><small>{projectId ? 'PDF' : 'PDF, DOCX, XLSX'} · 최대 50MB</small>
-          <input type="file" multiple accept={projectId ? '.pdf,application/pdf' : '.pdf,.docx,.xlsx'} onChange={(event) => { accept(event.target.files); event.target.value = '' }} />
+          <Slot size={22} dark /><strong>파일을 이곳으로 드래그하거나 클릭하여 업로드하세요.</strong><small>PDF 최대 50MB · 일정·공수 XLSX 최대 10MB</small>
+          <input type="file" multiple accept={projectId ? '.pdf,.xlsx' : '.pdf,.docx,.xlsx'} onChange={(event) => { accept(event.target.files); event.target.value = '' }} />
         </label>
       </div>
       {files.map((file, index) => <div className="wv-file" key={file.id}><Slot size={22} dark /><span><strong>{file.name}</strong><small>{file.size} · {file.state}{file.reason ? ` · ${file.reason}` : ''}</small></span><button type="button" className="wv-file-remove" aria-label={`${file.name} 삭제`} onClick={() => remove(index)}>×</button></div>)}
       {current && <div className="wv-two">
-        <Field label="문서 유형"><select value={current.type} onChange={(event) => setMeta((list) => list.map((item, position) => position === active ? { ...item, type: event.target.value } : item))}>{docTypes.map((type) => <option key={type}>{type}</option>)}</select></Field>
+        <Field label="문서 유형"><select value={current.type} onChange={(event) => setMeta((list) => list.map((item, position) => position === active ? { ...item, type: event.target.value } : item))}>{docTypes.map((type) => <option key={type} disabled={/\.xlsx$/i.test(files[active]?.name || '') !== (type === IMPACT_WORKBOOK_LABEL)}>{type}</option>)}</select></Field>
         <Field label="버전"><span className="wv-input-with-hint"><input value={current.version} readOnly={!!projectId} onChange={(event) => setMeta((list) => list.map((item, position) => position === active ? { ...item, version: event.target.value } : item))} maxLength={10} /><small>{!projectId && hasBaseline ? '동일한 이름이 있어요' : ''}</small></span></Field>
         {files.length > 1 && <div className="wv-file-tabs" role="tablist" aria-label="파일 선택">{files.map((file, index) => <button type="button" role="tab" aria-selected={active === index} key={file.id} className={active === index ? 'active' : ''} onClick={() => setActive(index)}>파일 {index + 1}</button>)}</div>}
       </div>}
-      <Field label="기준 적용일" hint="이 날짜부터 변경 요청 판단에 적용됩니다."><input type="date" value={effective} onChange={(event) => setEffective(event.target.value)} required /></Field>
+      <Field label={impact ? "산정 자료 적용일" : "기준 적용일"} hint={impact ? "승인된 자료를 이 날짜부터 영향 산정에 사용합니다." : "이 날짜부터 변경 요청 판단에 적용됩니다."}><input type="date" value={effective} onChange={(event) => setEffective(event.target.value)} required /></Field>
       <div className="wv-toggle-row">
-        <span id="baseline-toggle">이 문서를 변경 요청 판단 기준으로 사용</span>
+        <span id="baseline-toggle">{impact ? "영향 산정 자료 사용 승인" : "이 문서를 변경 요청 판단 기준으로 사용"}</span>
         <button type="button" role="switch" aria-checked={useAsBaseline} aria-labelledby="baseline-toggle" className={`wv-switch${useAsBaseline ? ' on' : ''}`} onClick={() => { setUseAsBaseline((value) => !value); setReference(false) }}><i /></button>
       </div>
-      {useAsBaseline ? <small className="wv-field-hint">{current ? `${current.type} ${current.version} 적용일 이후 요청부터 새로운 기준으로 분석됩니다.` : '적용일 이후 요청부터 새로운 기준으로 분석됩니다.'}</small>
+      {impact ? <small className="wv-field-hint">계약 기준선·임베딩에는 포함되지 않습니다. 승인 전에는 산정에 사용하지 않습니다.</small> : useAsBaseline ? <small className="wv-field-hint">{current ? `${current.type} ${current.version} 적용일 이후 요청부터 새로운 기준으로 분석됩니다.` : '적용일 이후 요청부터 새로운 기준으로 분석됩니다.'}</small>
         : <label className="wv-check"><input type="checkbox" checked={reference} onChange={(event) => setReference(event.target.checked)} />참고용</label>}
       {error && <p className="wv-field-error" role="alert">{error}</p>}
-      <div className="wv-modal-actions"><button type="button" className="wv-gray" onClick={onClose}>취소</button><button type="button" className="wv-black" disabled={saving} onClick={() => void submit()}>{saving ? '등록 중…' : '등록 및 기준 변경'}</button></div>
+      <div className="wv-modal-actions"><button type="button" className="wv-gray" onClick={onClose}>취소</button><button type="button" className="wv-black" disabled={saving} onClick={() => void submit()}>{saving ? '등록 중…' : files.every((f) => /\.xlsx$/i.test(f.name)) ? '자료 등록' : '등록 및 기준 변경'}</button></div>
     </div>
   </Modal>
 }
-const guessType = (name: string) => /명세|spec/i.test(name) ? '기능명세서' : /sow|과업/i.test(name) ? '과업범위기술서' : /견적|quo/i.test(name) ? '견적서' : /계약|ctr/i.test(name) ? '계약서' : '기타'
+const guessType = (name: string) => /\.xlsx$/i.test(name) ? IMPACT_WORKBOOK_LABEL : /명세|spec/i.test(name) ? '기능명세서' : /sow|과업/i.test(name) ? '과업범위기술서' : /견적|quo/i.test(name) ? '견적서' : /계약|ctr/i.test(name) ? '계약서' : '기타'
 
 /* 등록된 문서 불러오기 */
 const library = [
@@ -482,7 +507,7 @@ function DocPickerModal({ projectId, onClose, onAdd }: { projectId?: string; onC
     let alive = true
     listDocuments(projectId).then((docs) => {
       if (!alive) return
-      const list = docs.filter((doc) => doc.latestVersion && !doc.includedInCurrentBaseline).map((doc): PickItem => {
+      const list = docs.filter((doc) => doc.documentType !== 'IMPACT_WORKBOOK' && doc.latestVersion && !doc.includedInCurrentBaseline).map((doc): PickItem => {
         const version = doc.latestVersion!
         const role: DocRole = version.documentApprovalStatus === 'APPROVED' ? '기준 적용' : '검토 중'
         return { id: version.documentVersionId, title: doc.documentTitle, code: `${doc.documentCode}-v${version.documentVersionNo}`, group: categoryLabel[doc.category] || '기타',

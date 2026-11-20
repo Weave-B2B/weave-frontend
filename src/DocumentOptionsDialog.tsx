@@ -12,7 +12,7 @@ type Props = {
   onRetry: () => Promise<void>
 }
 
-const processingLabel: Record<string, string> = { READY: '완료', FAILED: '실패', PENDING: '처리 중' }
+const processingLabel: Record<string, string> = { STORED: '저장 완료 · 임베딩 제외', READY: '완료', FAILED: '실패', PENDING: '처리 중' }
 
 /** 백엔드 에러 코드를 화면에서 이해할 수 있는 문장으로 바꾼다 */
 export function documentOptionError(error: unknown) {
@@ -56,8 +56,8 @@ export function DocumentOptionsDialog({ projectName, document, onClose, onSave, 
         <Field label="승인 상태"><select name="approval" defaultValue={document.approved ? 'APPROVED' : 'DRAFT'} disabled={saving}><option value="DRAFT">초안</option><option value="APPROVED">승인 완료</option></select></Field>
         <Field label="적용일"><input name="effective" type="date" defaultValue={document.effectiveDate || ''} disabled={saving} /></Field>
       </div>
-      <p className="dialog-note">승인 완료 문서만 기준선에 포함할 수 있습니다. 기준선에 들어간 승인 문서는 초안으로 되돌릴 수 없습니다.</p>
-      <div className="form-field"><span>색인 상태</span><div className="document-processing-row"><strong>{status}</strong>{document.processingStatus === 'FAILED' && <button type="button" className="secondary-button" disabled={saving} onClick={() => void act(onRetry)}><RefreshCw size={14} />색인 재시도</button>}</div></div>
+      <p className="dialog-note">{document.processingStatus === 'STORED' ? '승인된 일정·공수 자료만 영향 산정에 사용합니다. 계약 기준선과 임베딩에는 포함되지 않습니다.' : '승인 완료 문서만 기준선에 포함할 수 있습니다. 기준선에 들어간 승인 문서는 초안으로 되돌릴 수 없습니다.'}</p>
+      <div className="form-field"><span>처리 상태</span><div className="document-processing-row"><strong>{status}</strong>{document.processingStatus === 'FAILED' && <button type="button" className="secondary-button" disabled={saving} onClick={() => void act(onRetry)}><RefreshCw size={14} />색인 재시도</button>}</div></div>
       {error && <p className="live-error" role="alert">{error}</p>}
       <div className="dialog-actions"><button type="button" className="secondary-button" onClick={busyClose} disabled={saving}>취소</button><button type="submit" className="primary-button" disabled={saving}>{saving ? '저장 중…' : '저장'}</button></div>
     </form>
