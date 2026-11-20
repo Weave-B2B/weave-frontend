@@ -1,7 +1,7 @@
 /* AI 분석 화면(#/ai-analysis, 로그인 상태) — 요청 항목 분류 → 근거 검색 및 판단 → 영향 산정. 데모 화면 design/ai.tsx의 레이아웃·스타일을 따른다 */
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
-import { errorMessage } from '../../api/client'
+import { ApiError, errorMessage } from '../../api/client'
 import * as workflow from '../../api/workflow'
 import { ScopeEvidenceCard, ScopeTag } from './ScopeEvidenceCard'
 import { ImpactCard } from './ImpactCard'
@@ -104,7 +104,10 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack, o
   // 단계별 실행. 카드 버튼은 해당 단계만, 패널의 분석 버튼은 필요한 단계만 차례로 실행한다
   const stepItems = async () => {
     const reviewVersionId = detail?.review?.reviewVersionId || (await workflow.createReview(projectId, requestId)).reviewVersionId
-    await workflow.decomposeReview(projectId, requestId, reviewVersionId)
+    // 이미 진행 중이면(409) 새로 요청하지 않고 그 결과를 기다린다
+    await workflow.requestDecomposition(projectId, requestId, reviewVersionId).catch((reason) => { if (!(reason instanceof ApiError && reason.status === 409)) throw reason })
+    const done = await waitUntilDone(() => workflow.getDecomposition(projectId, requestId, reviewVersionId), (value) => value.status, () => undefined)
+    if (done.status === 'FAILED') throw new Error('요청 항목 추출에 실패했습니다. 다시 시도해 주십시오.')
     const value = await workflow.getRequest(projectId, requestId)
     setDetail(value); setRevision(value.review?.itemRevision || 0); setItems(value.review?.items.map(toEdit) || []); setEditing(null); setOpened([])
     return value.review?.items.some((item) => isFunction(item.itemType)) ?? false
