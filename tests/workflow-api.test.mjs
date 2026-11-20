@@ -130,3 +130,44 @@ test('document options send only changed fields and map backend rule errors', as
     ['/api/v1/projects/project/documents/doc/versions/ver/processing/retry', 'POST', '{}'],
   ])
 })
+
+test('impact workbook uses its own upload purpose and never requests a baseline or indexing', async () => {
+  const calls=[]
+  globalThis.fetch=async(path,init)=>{
+    calls.push(path)
+    if(path.endsWith('/upload-url')) {
+      const body=JSON.parse(init.body)
+      assert.equal(body.filePurpose,'IMPACT_WORKBOOK')
+      assert.equal(body.mimeType,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      return respond({fileObjectId:'excel',uploadUrl:'https://storage.test/workbook',method:'PUT',requiredHeaders:{'Content-Type':body.mimeType}})
+    }
+    if(path==='https://storage.test/workbook') { assert.equal(init.credentials,'omit'); return new Response(null,{status:200}) }
+    if(path.endsWith('/complete')) return respond({uploadStatus:'UPLOADED'})
+    const body=JSON.parse(init.body)
+    assert.equal(body.documentType,'IMPACT_WORKBOOK'); assert.equal(body.fileObjectId,'excel'); assert.equal(body.baselineApply,undefined)
+    return respond({processingStatus:'STORED'})
+  }
+  const data=new FormData(); data.set('title','일정'); data.set('type','IMPACT_WORKBOOK'); data.set('approval','APPROVED'); data.set('file',new File(['xlsx'],'schedule.xlsx'))
+  await workflow.uploadDocument('project',data)
+  assert.equal(calls.length,4)
+  assert.ok(calls.every(x=>!x.includes('/baselines')&&!x.includes('ingest')))
+})
+
+test('workbook type mismatch is rejected before any upload', async()=>{
+  globalThis.fetch=async()=>{throw Error('must not call')}
+  const data=new FormData(); data.set('type','CONTRACT'); data.set('file',new File(['xlsx'],'schedule.xlsx'))
+  await assert.rejects(workflow.uploadDocument('p',data),/PDF/)
+  data.set('type','IMPACT_WORKBOOK'); data.set('file',new File(['pdf'],'contract.pdf',{type:'application/pdf'}))
+  await assert.rejects(workflow.uploadDocument('p',data),/XLSX/)
+})
+
+test('stored workbook shows embedding exclusion and no contract-baseline guidance',async()=>{
+  globalThis.fetch=async()=>respond({content:[{documentId:'d',documentTitle:'일정',documentType:'IMPACT_WORKBOOK',includedInCurrentBaseline:false,latestVersion:{documentVersionId:'v',documentVersionNo:1,documentApprovalStatus:'APPROVED',processingStatus:'STORED'}}],totalPages:1})
+  const [document]=await workflow.getDocuments('p')
+  assert.equal(document.type,'일정·공수 자료'); assert.equal(document.indexing,'저장 완료 · 임베딩 제외')
+  const React=await import('react'); const {renderToStaticMarkup}=await import('react-dom/server')
+  const {DocumentOptionsDialog}=await server.ssrLoadModule('/src/DocumentOptionsDialog.tsx')
+  const markup=renderToStaticMarkup(React.createElement(DocumentOptionsDialog,{projectName:'모노마켓',document,onClose(){},onSave(){},onRetry(){}}))
+  assert.match(markup,/계약 기준선과 임베딩에는 포함되지 않습니다/)
+  assert.doesNotMatch(markup,/색인 재시도|승인 완료 문서만 기준선에/)
+})
