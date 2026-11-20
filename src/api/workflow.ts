@@ -29,7 +29,11 @@ export async function getRequest(id: string, requestId: string, signal?: AbortSi
   return { value, review, model: { ...requestModel(value), requester: value.sources[0]?.requester || '미지정', channel: value.sources[0]?.channel || '미지정', originalText: value.sources.map((source) => source.originalText).join('\n\n'), items } }
 }
 export const createReview = (id: string, requestId: string) => api<{ reviewVersionId: string }>(`${base(id)}/change-requests/${requestId}/review-versions`, jsonBody({ sourceReviewVersionId: null }))
-export const decomposeReview = (id: string, requestId: string, reviewId: string) => api<ReviewDto>(`${base(id)}/change-requests/${requestId}/review-versions/${reviewId}/decompose`, jsonBody({}))
+// Agent1 항목 분리는 비동기다. 요청(202) 후 latest로 진행 상태를 확인하고, 완료되면 서버가 항목을 저장해 둔다
+const reviewPath = (id: string, requestId: string, reviewId: string) => `${base(id)}/change-requests/${requestId}/review-versions/${reviewId}`
+export type DecompositionStatusDto = { reviewVersionId: string; aiAnalysisId: string | null; status: string | null; errorCode: string | null; retryable: boolean | null; requestedAt: string | null; completedAt: string | null }
+export const requestDecomposition = (id: string, requestId: string, reviewId: string) => api<{ aiAnalysisId: string }>(`${reviewPath(id, requestId, reviewId)}/decompositions`, jsonBody({}))
+export const getDecomposition = (id: string, requestId: string, reviewId: string) => api<DecompositionStatusDto>(`${reviewPath(id, requestId, reviewId)}/decompositions/latest`)
 export const saveItems = (id: string, requestId: string, reviewId: string, payload: unknown) => api<ReviewDto>(`${base(id)}/change-requests/${requestId}/review-versions/${reviewId}/items`, { method: 'PUT', body: JSON.stringify(payload) })
 export const saveJudgment = (id: string, itemId: string, scopeStatus: string, judgmentReason: string | null, evidenceIds: string[] = []) => api(`${base(id)}/request-items/${itemId}/judgments`, jsonBody({ scopeStatus, judgmentReason, evidenceIds }))
 
