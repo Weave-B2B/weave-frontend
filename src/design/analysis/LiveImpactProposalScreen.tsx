@@ -82,18 +82,9 @@ export function LiveImpactProposalScreen({
         </div>
         <button
           type="button"
+          className="wv-outline wv-live-small wv-live-pastel-btn"
           onClick={() => { void editor.run() }}
           disabled={editingDisabled || !reviewId || state.reviewStatus !== 'DRAFT'}
-          style={{
-            padding: '6px 12px',
-            borderRadius: '6px',
-            border: 'none',
-            background: running ? '#94a3b8' : '#2563eb',
-            color: '#fff',
-            fontSize: '12px',
-            fontWeight: 600,
-            cursor: running ? 'not-allowed' : 'pointer',
-          }}
         >
           {running ? '영향 산정 중…' : rows.length > 0 ? 'AI 재산정 실행' : 'AI 영향 산정 실행'}
         </button>

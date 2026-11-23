@@ -25,7 +25,7 @@ export function ImpactCard({ status, estimate, stale, running, canRun, onRun, on
   return <section className="wv-ai-card wv-live-impact">
     <div className="wv-live-heading"><h2>영향 산정</h2>
       <div style={{ display: 'flex', gap: '8px' }}>
-        {onEdit && (lines.length > 0 || state === 'COMPLETED') && <button type="button" className="wv-outline wv-live-small" disabled={running} onClick={onEdit}>공수 편집</button>}
+        {onEdit && (lines.length > 0 || state === 'COMPLETED') && <button type="button" className="wv-outline wv-live-small wv-live-pastel-btn" disabled={running} onClick={onEdit}>공수 편집</button>}
         <button type="button" className="wv-outline wv-live-small" disabled={!canRun || running} onClick={onRun}>{running ? '산정 중…' : state ? '재산정' : '산정'}</button>
       </div></div>
     {stale && !running && <p className="wv-live-stale">근거 검색 및 판단 결과가 변경되어 이전 결과입니다. 재산정이 필요합니다.</p>}

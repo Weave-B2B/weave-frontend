@@ -249,6 +249,12 @@ export default function DesignApp() {
       {indexOpen && <nav className="wv-index-panel" aria-label="화면 목록">
         {screens.map((group) => <section key={group.group}><h2>{group.group}</h2>{group.items.map(([id, label]) => <button type="button" key={id} aria-current={screen === id ? 'page' : undefined} className={screen === id ? 'current' : ''} onClick={() => { go(id); setIndexOpen(false) }}>{label}</button>)}</section>)}
         <section><h2>AI 패널</h2>{([['home', '첫 화면'], ['items', '요청 항목'], ['summary', '요약']] as [DrawerMode, string][]).map(([mode, label]) => <button type="button" key={mode} onClick={() => { if (!appScreen) go('project'); window.setTimeout(() => setDrawer(mode)); setIndexOpen(false) }}>{label}</button>)}</section>
+        <section><h2>AI 개발자 화면</h2>{([['신규 요청', '#/analysis'], ['문서 기준', '#/projects'], ['변경 요청', '#/requests']] as const).map(([label, hash]) => <button type="button" key={label} onClick={() => {
+          setIndexOpen(false)
+          const activeProjectId = companyId && projects.some((item) => item.id === project.id) ? project.id : (companyId && projects[0]?.id ? projects[0].id : '')
+          const query = activeProjectId ? `?projectId=${encodeURIComponent(activeProjectId)}` : ''
+          window.location.assign(`http://localhost:8000/prototype/${query}${hash}`)
+        }}>{label}</button>)}</section>
         <button type="button" className="wv-index-reset" onClick={() => { setIndexOpen(false); setProjects(initialProjects()); void logout() }}>로그아웃하고 처음으로</button>
       </nav>}
     </div>
