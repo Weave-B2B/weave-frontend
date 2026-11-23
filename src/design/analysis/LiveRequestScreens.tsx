@@ -123,7 +123,6 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack, o
     const done = await waitUntilDone(() => workflow.getImpactAnalysis(projectId, requestId), (value) => value.analysisStatus, setImpact)
     setImpactReload((count) => count + 1)
     if (done.analysisStatus === 'FAILED') throw new Error('영향 산정에 실패했습니다. 다시 시도해 주십시오.')
-    if (done.analysisStatus === 'COMPLETED') onOpenImpact?.()
   }
   const runStep = (name: 'items' | 'scope' | 'impact', step: () => Promise<unknown>) => void run(async () => {
     setStage(name)

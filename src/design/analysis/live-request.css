@@ -67,3 +67,6 @@
 .live-notice{position:fixed;z-index:130;top:16px;right:16px;max-width:min(620px,calc(100vw - 32px));display:flex;align-items:flex-start;gap:12px;padding:16px 20px;background:#fff;border:1px solid #ccc;box-shadow:0 8px 30px #0002;border-radius:10px;font-size:13px;line-height:1.6;overflow-wrap:anywhere}
 .live-busy{position:fixed;inset:0;z-index:150;display:flex;align-items:center;justify-content:center;background:#ffffffb8;color:#333;font-size:18px;cursor:wait}
 .wv-doc-options .wv-doc-options-note{margin:0 0 16px;color:var(--muted);font-size:12px;line-height:1.6}.wv-doc-options-status{display:flex;align-items:center;gap:12px;min-height:36px;font-size:13px}
+.wv-live-pastel-btn{height:32px;padding:0 12px;border:1px solid #cdd9eb;border-radius:4px;background:#edf2fa;color:#3b5b8c;font-size:12px;font-weight:500;transition:background .15s,border-color .15s}
+.wv-live-pastel-btn:hover:not(:disabled){background:#e2ebf7;border-color:#b8cae4}
+.wv-live-pastel-btn:disabled{background:#f3f5f8;border-color:#e2e6ed;color:#9aa5b4;cursor:not-allowed}
