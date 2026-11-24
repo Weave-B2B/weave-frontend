@@ -3,7 +3,7 @@
 import { api, jsonBody } from './client'
 
 export type RequestDto = { changeRequestId: string; projectId: string; title: string; crNumber: string; progressStatus: string; createdAt: string; reviewVersionId: string | null }
-export type SourceDto = { requestSourceId: string; originalText: string; requester: string; channel: string; receivedAt: string }
+export type SourceDto = { requestSourceId: string; originalText: string; summary?: string | null; requester: string; channel: string; receivedAt: string }
 export type RequestDetailDto = RequestDto & { sources: SourceDto[] }
 export type ReviewDto = { reviewVersionId: string; reviewStatus: string; itemRevision: number; items: { requestItemId: string; itemType: string; content: string; requestSourceId: string | null; sourceStart: number | null; sourceEnd: number | null; changeKind?: string | null }[] }
 export type RequestItem = { id: string; content: string; kind: string }

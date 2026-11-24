@@ -202,6 +202,7 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack, o
           <section className="wv-ai-card wv-request-detail">
             <h2>{detail.model.title}</h2>
             <p className="wv-quote">{source?.originalText || '요청 원문이 없습니다.'}</p>
+            {source?.summary && <div className="wv-request-summary"><h3>요약</h3><p>{source.summary}</p></div>}
             <dl>
               <div><dt>채널</dt><dd>{source?.channel || '-'}</dd></div>
               <div><dt>요청자</dt><dd>{source?.requester || '요청자 미지정'}</dd></div>
