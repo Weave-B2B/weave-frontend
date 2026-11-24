@@ -186,6 +186,7 @@
 .wv-ai-content{display:flex;flex-direction:column;gap:18px}
 .wv-ai-card{background:#fff;border-radius:6px;padding:26px 20px}.wv-ai-card h2{font-size:15px;font-weight:600;margin-bottom:16px}.wv-ai-card h2 span{color:var(--muted);font-weight:400}
 .wv-quote{padding:22px 20px;border-radius:4px;background:#f5f5f5;font-size:12px;line-height:20px;color:var(--sub);white-space:pre-line}.wv-quote.small{margin-top:10px;font-size:11px}
+.wv-request-summary{margin-top:12px;padding:16px 20px;border:1px solid #ececec;border-radius:4px}.wv-request-summary h3{margin:0 0 6px;font-size:11px;font-weight:600;color:var(--muted)}.wv-request-summary p{margin:0;font-size:12px;line-height:20px;color:var(--ink);white-space:pre-line}
 .wv-request-detail dl{margin:24px 18px 0;font-size:11px}.wv-request-detail dl>div{display:grid;grid-template-columns:42px 1fr;gap:16px;padding:9px 0;border-bottom:1px solid #f5f5f5}.wv-request-detail dl>div.gap{margin-top:16px;border:0}
 .wv-request-detail dt{color:var(--muted)}.wv-request-detail dd{margin:0;color:var(--ink)}.wv-request-detail small{color:var(--soft)}
 .wv-proposal p{font-size:12px;line-height:20px;color:var(--sub)}
