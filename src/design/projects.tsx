@@ -175,7 +175,7 @@ const failMessage = (error: unknown) => error instanceof ApiError && error.statu
 const channels: [string, ChannelCode][] = [['이메일', 'EMAIL'], ['회의 메모', 'MEETING'], ['전화', 'PHONE'], ['메신저', 'MESSENGER'], ['기타', 'OTHER']]
 const channelLabel = (code: string | undefined) => channels.find(([, value]) => value === code)?.[0] || code || '-'
 const toRequest = (item: ChangeRequestListItem, source?: { requester: string | null; channel: string; receivedAt: string }): ChangeRequest => ({
-  id: item.changeRequestId, number: item.crNumber, title: item.title, status: item.progressStatus, channel: channelLabel(source?.channel), owner: source?.requester || '미지정',
+  id: item.changeRequestId, number: item.crNumber, title: item.aiTitle || item.title, status: item.progressStatus, channel: channelLabel(source?.channel), owner: source?.requester || '미지정',
   date: monthDay(source?.receivedAt || item.createdAt), items: [], itemCount: item.scopeSummary?.totalItems ?? 0,
   reviewCount: item.scopeSummary?.pm ? item.scopeSummary.pm.unclear + item.scopeSummary.pm.unjudged : 0,
 })
@@ -365,7 +365,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
           <div className="wv-section-actions"><MoreMenu label="요청 목록 메뉴" open={menu === 'requests'} onToggle={(open) => setMenu(open ? 'requests' : null)} items={[{ label: '기준선 변경', onClick: () => setTab('docs') }]} /><button type="button" className="wv-dark-button" onClick={() => setModal('request')}>변경 요청 등록<Slot /></button></div>
         </div>
         <div className="wv-table-scroll"><table className="wv-table wv-request-table">
-          <thead><tr><th>원문</th><th>채널</th><th>담당자</th><th>요청일</th><th>추출 요청</th><th>검토 필요</th></tr></thead>
+          <thead><tr><th>제목</th><th>채널</th><th>담당자</th><th>요청일</th><th>추출 요청</th><th>검토 필요</th></tr></thead>
           <tbody>{requests.map((request) => [
             <tr key={request.id} className="strong" aria-expanded={expanded === request.id} tabIndex={0} onClick={() => setExpanded((current) => current === request.id ? null : request.id)} onKeyDown={(event) => { if (event.key === 'Enter') setExpanded((current) => current === request.id ? null : request.id) }}>
               <td><span className="wv-row-title"><Slot size={12} />{request.title}</span></td><td>{request.channel}</td><td>{request.owner}</td><td>{request.date}</td><td>{request.itemCount ?? request.items.length}건</td><td>{request.reviewCount}건</td>

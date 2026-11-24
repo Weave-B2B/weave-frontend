@@ -4,6 +4,8 @@ import { api, jsonBody } from './client'
 
 export type ChangeRequestListItem = {
   changeRequestId: string; projectId: string; crNumber: string; title: string; priority: string; progressStatus: string
+  /** Agent1이 만든 목록용 제목 (공백 포함 20자). 분석 전이면 null, 목록 응답에만 있다 */
+  aiTitle?: string | null
   needsReanalysis: boolean | null; createdAt: string; reviewVersionId: string | null
   scopeSummary: { totalItems: number; pm: { unclear: number; unjudged: number } | null; analysisStatus: string | null } | null
 }
