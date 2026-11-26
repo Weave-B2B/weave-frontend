@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import LiveProjectList from './LiveProjectList'
 import {
   ArrowLeft,
   ArrowRight,
@@ -484,6 +485,11 @@ function PageHeading({ eyebrow, title, description, children }: { eyebrow: strin
 }
 
 export function ProjectsScreen({ projects, requests, search, setSearch, onOpen, onCreate, live = false }: { projects: Project[]; requests: ChangeRequest[]; search: string; setSearch: (value: string) => void; onOpen: (id: string) => void; onCreate: () => void; live?: boolean }) {
+  // 실 API 모드에서는 목록 API로 직접 조회한다 (LiveProjectList). 데모 모드만 아래 로컬 상태 화면을 쓴다
+  return live ? <LiveProjectList search={search} setSearch={setSearch} onOpen={onOpen} onCreate={onCreate} /> : <ProjectListDemo projects={projects} requests={requests} search={search} setSearch={setSearch} onOpen={onOpen} onCreate={onCreate} />
+}
+
+function ProjectListDemo({ projects, requests, search, setSearch, onOpen, onCreate }: { projects: Project[]; requests: ChangeRequest[]; search: string; setSearch: (value: string) => void; onOpen: (id: string) => void; onCreate: () => void }) {
   const [status, setStatus] = useState('전체')
   const [client, setClient] = useState('')
   const [period, setPeriod] = useState('')
@@ -498,13 +504,13 @@ export function ProjectsScreen({ projects, requests, search, setSearch, onOpen, 
   })
   const reviewCount = requests.filter((item) => item.stage === 'review').length
   const metrics = [
-    { label: '확인 필요', value: live ? '—' : `${reviewCount}건`, detail: live ? '전체 집계 API 연동 예정' : `AI 검토: ${requests.filter((item) => item.stage === 'results').length}건 ∙ 승인: 0` },
-    { label: '처리 중', value: live ? '—' : `${requests.length}건`, detail: live ? '전체 집계 API 연동 예정' : `${new Set(requests.map((item) => item.projectId)).size}개 프로젝트에서 진행 중` },
-    { label: '고객 협의 중', value: live ? '—' : '0건', detail: live ? '집계 API 연동 예정' : '답변 대기 0건' },
-    { label: '미청구', value: live ? '—' : '0만원', detail: live ? '집계 API 연동 예정' : '청구 가능 0건' },
+    { label: '확인 필요', value: `${reviewCount}건`, detail: `AI 검토: ${requests.filter((item) => item.stage === 'results').length}건 ∙ 승인: 0` },
+    { label: '처리 중', value: `${requests.length}건`, detail: `${new Set(requests.map((item) => item.projectId)).size}개 프로젝트에서 진행 중` },
+    { label: '고객 협의 중', value: '0건', detail: '답변 대기 0건' },
+    { label: '미청구', value: '0만원', detail: '청구 가능 0건' },
   ]
   return <div className="project-overview" data-node-id="1011:17838">
-    <header className="overview-heading"><div><h1>Project Overview</h1><p>좋은 아침입니다. 업데이트 {today.replace(/-/g, '.')}</p></div><div className="overview-actions"><label className="overview-select"><span>조회 범위</span><select aria-label="조회 범위" value={scope} onChange={(event) => setScope(event.target.value)}><option>전체</option>{!live && <option>내 프로젝트</option>}</select></label><button className="overview-create" onClick={onCreate}>새프로젝트<span className="design-slot large" aria-hidden="true" /></button></div></header>
+    <header className="overview-heading"><div><h1>Project Overview</h1><p>좋은 아침입니다. 업데이트 {today.replace(/-/g, '.')}</p></div><div className="overview-actions"><label className="overview-select"><span>조회 범위</span><select aria-label="조회 범위" value={scope} onChange={(event) => setScope(event.target.value)}><option>전체</option><option>내 프로젝트</option></select></label><button className="overview-create" onClick={onCreate}>새프로젝트<span className="design-slot large" aria-hidden="true" /></button></div></header>
     <section className="overview-metrics" aria-label="프로젝트 현황">{metrics.map((metric) => <div key={metric.label}><span className="overview-metric-label">{metric.label}</span><strong>{metric.value}</strong><small>{metric.detail}</small></div>)}</section>
     <section className="overview-list"><div className="overview-toolbar"><div className="overview-list-title"><h2>프로젝트 목록</h2><div className="overview-tabs" aria-label="프로젝트 상태">{['진행 중', '완료', '전체'].map((item) => <button key={item} aria-pressed={status === item} className={status === item ? 'selected' : ''} onClick={() => setStatus(item)}>{item} {projects.filter((project) => item === '전체' || (item === '완료' ? project.status === '완료' : project.status !== '완료')).length}</button>)}</div></div><div className="overview-filters"><select aria-label="고객사" value={client} onChange={(event) => setClient(event.target.value)}><option value="">고객사</option>{[...new Set(projects.map((item) => item.client))].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="기간" value={period} onChange={(event) => setPeriod(event.target.value)}><option value="">기간</option><option value="active">진행 기간</option><option value="ended">종료된 기간</option></select><label className="overview-search"><input aria-label="프로젝트·고객사 검색" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="프로젝트 ∙ 고객사 검색" /><span className="design-slot large" aria-hidden="true" /></label></div></div>
     <div className="overview-table-scroll"><table className="overview-table"><thead><tr>{['프로젝트 명 ∙ 고객사', '담당PM', '계약금액', '기간', '변경 요청 / 확인필요', '누적 변경 영향', '상태'].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody><tr className="overview-divider"><td colSpan={7}><img src="/assets/project-table-divider.svg" alt="" /></td></tr>{filtered.map((item) => <tr key={item.id}><td><button className="overview-project-link" onClick={() => onOpen(item.id)}><strong>{item.name}</strong><small>{item.client}</small></button></td><td><span className="overview-pm" title={item.manager || '담당자 미지정'} aria-label={item.manager || '담당자 미지정'} /></td><td>{item.amount?.toLocaleString('ko-KR') ?? '미등록'}</td><td className="overview-period">{item.startDate && item.endDate ? `${item.startDate.slice(2).replace(/-/g, '.')}-${item.endDate.slice(2).replace(/-/g, '.')}` : '기간 미등록'}</td><td>{item.requests}건 / {requests.filter((request) => request.projectId === item.id && request.stage === 'review').length}건</td><td><span>—</span><small>—</small></td><td>{item.status}</td></tr>)}</tbody></table></div>{!filtered.length && <div className="overview-empty">조건에 맞는 프로젝트가 없습니다.<button onClick={() => { setSearch(''); setStatus('전체'); setClient(''); setPeriod(''); setScope('전체') }}>필터 초기화</button></div>}</section>

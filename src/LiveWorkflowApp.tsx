@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { FileText, FolderKanban, ListChecks, RefreshCw, Settings2, X } from 'lucide-react'
+import { FileText, FolderKanban, ListChecks, RefreshCw, X } from 'lucide-react'
 import { ProjectsScreen, ProjectScreen, DocumentsScreen, ProjectCreateDialog, BaselineDocumentPicker, BaselineHistoryDialog, Dialog, Field, type Project, type ProjectDocument, type BaselineVersion, type ChangeRequest } from './WorkflowApp'
 import { errorMessage, setDevelopmentContext, type DevelopmentContext } from './api/client'
 import * as workflow from './api/workflow'
@@ -48,25 +48,32 @@ export default function LiveWorkflowApp() {
   const [reload, setReload] = useState(0)
   const project = projects.find((item) => item.id === projectId)
 
+  // 개발 인증 헤더는 렌더 단계에서 설정한다. 이펙트에서 설정하면 자식 컴포넌트의 첫 요청이 헤더 없이 나가 401이 된다
+  setDevelopmentContext(context)
+
   useEffect(() => {
-    setDevelopmentContext(context)
     setProjects([]); setProjectId(''); setScreen('projects'); setDocuments([]); setBaselines([]); setRequests([]); setErrors({}); setModal(null)
     if (!context) { setLoading(false); return }
     const controller = new AbortController()
     setLoading(true)
-    // No GET /projects exists in the current backend. Restore IDs only; always fetch their data from the server.
-    const defaults = import.meta.env.DEV && context.companyId === import.meta.env.VITE_DEV_COMPANY_ID
-      ? String(import.meta.env.VITE_DEV_PROJECT_IDS || '').split(',').map((id) => id.trim()).filter(isUuid) : []
-    const ids = [...new Set([...storedIds(context.companyId), ...defaults])]
-    Promise.allSettled(ids.map((id) => workflow.getProject(id, controller.signal))).then((results) => {
-      if (controller.signal.aborted) return
-      setProjects(results.flatMap((result) => result.status === 'fulfilled' ? [workflow.projectModel(result.value)] : []))
-      const failed = results.filter((result) => result.status === 'rejected')
-      setErrors(failed.length ? { projects: `${failed.length}개 프로젝트 조회 실패: ${errorMessage((failed[0] as PromiseRejectedResult).reason)}` } : {})
-      setLoading(false)
-    })
-    return () => controller.abort()
-  }, [context])
+    // 목록은 GET /projects로 한 번에 받는다. 상세는 목록에서 프로젝트를 열 때만 조회한다
+    let pending = true
+    workflow.getProjectList({ scope: 'ALL', size: 100 }, controller.signal).then((value) => {
+      if (!pending) return
+      // 목록 API 항목은 담당자·계약금액이 있으므로 상세 없이도 목록에 바로 쓸 수 있다
+      setProjects(value.content.map((item) => ({ id: item.projectId, name: item.projectName, client: item.customerName,
+        status: workflow.projectStatusName(item.projectStatus), baseline: '—', documents: 0,
+        requests: item.changeRequestCount, updated: '', color: 'green',
+        startDate: item.startDate || undefined, endDate: item.endDate || undefined,
+        manager: item.pmName || undefined, amount: item.contractAmount ?? 0 })))
+      setErrors({})
+    }).catch((reason) => {
+      if (!pending) return
+      setProjects([])
+      setErrors({ projects: errorMessage(reason) })
+    }).finally(() => { if (pending) setLoading(false) })
+    return () => { pending = false; controller.abort() }
+  }, [context, reload])
 
   useEffect(() => {
     if (!projectId || !context) return
@@ -122,6 +129,7 @@ export default function LiveWorkflowApp() {
       } catch (error) { setNotice(`프로젝트가 생성되었습니다. ID: ${created.projectId}. 상세 조회 실패: ${errorMessage(error)}`) }
     })
   }
+  // UUID 직접 열기 — 목록에서 보이지 않는 프로젝트(권한·검색 범위 밖)를 확인할 때 쓴다. 목록 화면 하단의 "추가 작업"에서 호출
   const openById = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); const id = String(new FormData(event.currentTarget).get('projectId')).trim()
     if (!isUuid(id)) { setNotice('프로젝트 UUID를 입력해 주세요.'); return }
@@ -134,14 +142,13 @@ export default function LiveWorkflowApp() {
   }
 
   return <div className={`workspace-shell live-shell ${screen === 'projects' ? 'overview-shell' : ''}`}>
-    <div className="live-connection-bar"><span>{import.meta.env.DEV ? '로컬 API 연동 · 로그인 생략' : '백엔드 API'}{context ? ` · ${context.role}` : ''}</span><button onClick={() => setSettings((value) => !value)} disabled={busy}><Settings2 size={14} />연결 설정</button><a href="?demo=1">디자인 데모</a></div>
     {settings && <section className="live-connection-panel"><h2>로그인 없이 로컬 백엔드 연결</h2>{import.meta.env.DEV ? <><p>백엔드 local 프로필에 등록된 테스트 회사와 구성원의 ID를 입력하세요. 실제 Google 인증을 대신하는 개발 전용 설정입니다.</p><form onSubmit={configure}><Field label="회사 ID"><input name="companyId" defaultValue={context?.companyId} placeholder="회사 UUID" required /></Field><Field label="구성원 ID"><input name="memberId" defaultValue={context?.memberId} placeholder="회사 구성원 UUID" required /></Field><Field label="회사 역할"><select name="role" defaultValue={context?.role || 'PM'}><option>ADMIN</option><option>PM</option><option>MEMBER</option></select></Field><button className="primary-button" disabled={busy} type="submit">설정 적용</button></form><p>설정 적용은 인증 성공을 의미하지 않습니다. 실제 API 응답에서 권한을 확인합니다.</p></> : <p>운영 환경에서는 Google 로그인 후 사용자·회사 정보를 연결해야 합니다. 개발 인증 헤더는 전송하지 않습니다.</p>}</section>}
     {notice && <div className="live-notice" role="alert"><span>{notice}</span><button onClick={() => setNotice('')} aria-label="알림 닫기"><X size={16} /></button></div>}
     {screen === 'projects' ? <main className="workspace-main">
-      {context && <form className="live-open-project" onSubmit={openById}><label htmlFor="open-project-id">기존 프로젝트 열기</label><input id="open-project-id" name="projectId" placeholder="프로젝트 UUID" required /><button className="secondary-button" disabled={busy}>열기</button><small>현재 백엔드에 전체 목록 API가 없어 ID로 열거나 새로 생성합니다.</small></form>}
       {loading && <p className="live-state" role="status">프로젝트를 불러오는 중입니다.</p>}
       {errors.projects && <p className="live-error" role="alert">{errors.projects}</p>}
       <ProjectsScreen live projects={projects} requests={[]} search={search} setSearch={setSearch} onOpen={openProject} onCreate={() => context ? setModal('project') : setSettings(true)} />
+      {context && <form className="live-open-project" onSubmit={openById}><label htmlFor="open-project-id">기존 프로젝트 열기</label><input id="open-project-id" name="projectId" placeholder="프로젝트 UUID" required /><button className="secondary-button" disabled={busy}>열기</button><small>목록에 보이지 않는 프로젝트는 UUID로 열 수 있습니다.</small></form>}
     </main> : project && <>
       <aside className="app-sidebar"><button className="wordmark" onClick={() => { setScreen('projects'); setProjectId('') }}>Brand Message</button><p className="live-project-name">{project.name}</p>{([{ id: 'projects', label: '전체 프로젝트', icon: FolderKanban }, { id: 'project', label: '프로젝트 개요', icon: FolderKanban }, { id: 'documents', label: '문서 · 기준선', icon: FileText }, { id: 'requests', label: '변경 요청', icon: ListChecks }] as const).map((item) => <button key={item.id} className={`side-link ${screen === item.id ? 'active' : ''}`} onClick={() => { setScreen(item.id); if (item.id === 'projects') setProjectId('') }}><item.icon size={17} />{item.label}</button>)}</aside>
       <main className="workspace-main"><header className="workspace-topbar"><span>{project.name}</span><button className="secondary-button" disabled={loading || busy} onClick={refresh}><RefreshCw size={14} />새로고침</button></header>

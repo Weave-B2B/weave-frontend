@@ -107,7 +107,8 @@ test('workspace renders connection setup instead of fake authenticated sample da
   globalThis.sessionStorage = { getItem: () => 'null' }
   let markup
   try { markup = renderToStaticMarkup(React.createElement(LiveWorkflowApp)) } finally { globalThis.sessionStorage = previousStorage }
-  assert.match(markup, /Project Overview/)
+  // 목록·개요 화면 제목이 프로토타입("Project Overview")에서 백엔드 목록 화면("프로젝트")으로 바뀌었다
+  assert.match(markup, /프로젝트 목록/)
   assert.match(markup, /회사 UUID/)
   assert.match(markup, /구성원 UUID/)
   assert.doesNotMatch(markup, /Weave Crypto MSA|김도윤|만나서 반가워요/)
