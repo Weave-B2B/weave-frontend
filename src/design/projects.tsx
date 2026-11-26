@@ -1,7 +1,7 @@
 /* Figma "⭐ Projects (확인용)" — 프로젝트 홈·상세·문서 기준·요청 목록과 모달 */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Field, Modal, MoreMenu, Slot, shortDate, today, won, type ChangeRequest, type DocRole, type Project, type ProjectDoc } from './core'
-import type { ProjectSummary } from '../api/projects'
+import type { CustomerListResponse, ProjectListItem, ProjectListQuery, ProjectListResponse, ProjectScope, ProjectSummary } from '../api/projects'
 import {
   addBaselineDocuments, changeBaselineDocumentRole, createBaseline, createDocument, endBaseline, getCurrentBaseline, isAcceptedFile, isAcceptedWorkbookFile, IMPACT_WORKBOOK_LABEL, listDocuments,
   removeBaselineDocument, setApprovalStatus, uploadFile, type BaselineDocument, type BaselineInput, type DocumentCategory, type DocumentType,
@@ -26,7 +26,7 @@ function summaryCards(summary: ProjectSummary | null): string[][] {
     ['미청구', krw?.amount === null || !krw ? '-' : `${Math.round(krw.amount / 10000).toLocaleString('ko-KR')}만원`, !krw ? pending : `청구 가능 ${krw.billableCount ?? '-'}건`],
   ]
 }
-export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCreate, managers, loadSummary }: { user: { name: string; email: string; provider: 'google' | 'email' } | null; onProfile: () => void; onLogout: () => void; projects: Project[]; onOpen: (id: string) => void; onCreate: (project: Project, pmCompanyMemberId?: string) => Promise<string | null> | void; managers?: { id: string; name: string }[]; loadSummary?: (mine: boolean) => Promise<ProjectSummary> }) {
+export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCreate, managers, loadSummary, loadList, loadCustomers, toRow }: { user: { name: string; email: string; provider: 'google' | 'email' } | null; onProfile: () => void; onLogout: () => void; projects: Project[]; onOpen: (id: string) => void; onCreate: (project: Project, pmCompanyMemberId?: string) => Promise<string | null> | void; managers?: { id: string; name: string }[]; loadSummary?: (mine: boolean, signal?: AbortSignal) => Promise<ProjectSummary>; loadList?: (query: ProjectListQuery, signal?: AbortSignal) => Promise<ProjectListResponse>; loadCustomers?: (scope: ProjectScope, signal?: AbortSignal) => Promise<CustomerListResponse>; toRow?: (item: ProjectListItem) => Project }) {
   const [profileOpen, setProfileOpen] = useState(false)
   const [scope, setScope] = useState<'전체 프로젝트' | '내 프로젝트'>('전체 프로젝트')
   const [scopeOpen, setScopeOpen] = useState(false)
@@ -39,16 +39,65 @@ export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCre
   const [summary, setSummary] = useState<ProjectSummary | null>(null)
   useEffect(() => {
     if (!loadSummary) return
-    let alive = true
-    loadSummary(scope === '내 프로젝트').then((value) => { if (alive) setSummary(value) }).catch(() => { if (alive) setSummary(null) })
-    return () => { alive = false }
+    const controller = new AbortController()
+    loadSummary(scope === '내 프로젝트', controller.signal).then((value) => setSummary(value)).catch(() => { if (!controller.signal.aborted) setSummary(null) })
+    return () => controller.abort()
   }, [loadSummary, scope, projects])
   const scoped = projects.filter((item) => scope === '전체 프로젝트' || item.mine)
-  const list = scoped.filter((item) => (tab === '전체' || item.status === tab) && (!client || item.client === client)
+  const demoList = scoped.filter((item) => (tab === '전체' || item.status === tab) && (!client || item.client === client)
     && (!period || (item.start <= `${period}-31` && item.end >= `${period}-01`))
     && `${item.name} ${item.client}`.toLowerCase().includes(search.trim().toLowerCase()))
-  const count = (status: string) => scoped.filter((item) => item.status === status).length
-  const clients = [...new Set(projects.map((item) => item.client))]
+  const demoCount = (status: string) => scoped.filter((item) => item.status === status).length
+  const demoClients = [...new Set(projects.map((item) => item.client))]
+  /* ── 실제 연동: 조건을 서버에 넘기고 돌려받은 한 페이지를 그린다 ── */
+  const live = Boolean(loadList)
+  const [page, setPage] = useState(0)
+  const [rows, setRows] = useState<ProjectListItem[]>([])
+  const [tabCounts, setTabCounts] = useState<ProjectListResponse['tabCounts'] | null>(null)
+  const [totalPages, setTotalPages] = useState(0)
+  const [totalElements, setTotalElements] = useState(0)
+  const [listState, setListState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [listError, setListError] = useState('')
+  const [retry, setRetry] = useState(0)
+  const [liveClients, setLiveClients] = useState<string[]>([])
+  // 검색은 입력할 때마다 요청하지 않고 300ms 뒤에 반영한다
+  const [keyword, setKeyword] = useState('')
+  useEffect(() => {
+    const timer = window.setTimeout(() => setKeyword(search.trim()), 300)
+    return () => window.clearTimeout(timer)
+  }, [search])
+  useEffect(() => { setPage(0) }, [scope, tab, client, period, keyword])
+  useEffect(() => {
+    if (!loadList) return
+    const controller = new AbortController()
+    setListState('loading')
+    loadList({
+      scope: scope === '내 프로젝트' ? 'MINE' : 'ALL',
+      tab: tab === '진행 중' ? 'IN_PROGRESS' : tab === '완료' ? 'COMPLETED' : 'ALL',
+      customerName: client || undefined, period: period || undefined, keyword: keyword || undefined, page,
+    }, controller.signal).then((value) => {
+      if (controller.signal.aborted) return
+      setRows(value.content); setTabCounts(value.tabCounts); setTotalPages(value.totalPages); setTotalElements(value.totalElements)
+      setListError(''); setListState('ready')
+    }).catch((error) => {
+      if (controller.signal.aborted) return
+      setRows([]); setListError(error instanceof Error ? error.message : '프로젝트 목록을 불러오지 못했습니다.'); setListState('error')
+    })
+    return () => controller.abort()
+  }, [loadList, scope, tab, client, period, keyword, page, retry])
+  // 고객사 후보는 조회 범위만 따르고 탭·기간과 무관하다 (서버가 이름순 목록을 준다)
+  useEffect(() => {
+    if (!loadCustomers) return
+    const controller = new AbortController()
+    loadCustomers(scope === '내 프로젝트' ? 'MINE' : 'ALL', controller.signal)
+      .then((value) => setLiveClients(value.customers.map((item) => item.customerName)))
+      .catch(() => { if (!controller.signal.aborted) setLiveClients([]) })
+    return () => controller.abort()
+  }, [loadCustomers, scope])
+  const list = live && toRow ? rows.map(toRow) : demoList
+  const count = (status: string) => live ? (tabCounts ? (status === '진행 중' ? tabCounts.inProgress : status === '완료' ? tabCounts.completed : tabCounts.all) : 0) : demoCount(status)
+  const clients = live ? liveClients : demoClients
+  const resetFilters = () => { setSearch(''); setClient(''); setPeriod(''); setTab('전체') }
   return <main className="wv-page">
     <header className="wv-page-head">
       <div><h1>Project Overview</h1><p>좋은 아침입니다. 업데이트 날짜</p></div>
@@ -85,7 +134,15 @@ export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCre
           <td>{item.status}</td>
         </tr>)}</tbody>
       </table></div>
-      {!list.length && <p className="wv-empty">조건에 맞는 프로젝트가 없습니다.</p>}
+      {listError && <p className="wv-field-error wv-left" role="alert">프로젝트 목록을 불러오지 못했습니다. {listError} <button type="button" className="wv-text" onClick={() => setRetry((value) => value + 1)}>다시 시도</button></p>}
+      {!list.length && !listError && (live && listState === 'loading' ? <p className="wv-empty">프로젝트를 불러오는 중이에요…</p>
+        : <p className="wv-empty">{client || period || search.trim() ? '조건에 맞는 프로젝트가 없습니다.' : '아직 등록된 프로젝트가 없습니다.'}
+          {(client || period || search.trim()) && <button type="button" className="wv-text" onClick={resetFilters}>필터 초기화</button>}</p>)}
+      {live && !listError && totalPages > 1 && <div className="wv-pager">
+        <button type="button" className="wv-text" onClick={() => setPage((value) => Math.max(0, value - 1))} disabled={page === 0}>이전</button>
+        <span>{page + 1} / {totalPages} · 전체 {totalElements}건</span>
+        <button type="button" className="wv-text" onClick={() => setPage((value) => Math.min(totalPages - 1, value + 1))} disabled={page + 1 >= totalPages}>다음</button>
+      </div>}
     </section>
     {creating && <CreateProjectModal managers={managers} onClose={() => setCreating(false)} onCreate={async (project, pm) => { const message = await onCreate(project, pm); if (!message) setCreating(false); return message || null }} />}
   </main>
