@@ -1,10 +1,12 @@
 /* Figma 설계 데모 앱 — 백엔드 없이 화면과 화살표 흐름을 그대로 따라간다. 주소의 #/화면이름 으로 화면을 기억한다. */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { NavContext, initialProjects, type ChangeRequest, type Project, type Screen } from './core'
-import { type SocialAccount, LoginScreen, OnboardingInvitationScreen, OnboardingInviteScreen, OnboardingProfileScreen, OnboardingProjectsScreen, OnboardingScreen, OnboardingWorkspaceScreen, PasswordNewScreen, PasswordResetScreen, PasswordResetSentScreen, SignupPasswordScreen, SignupProfileScreen, SignupVerifyScreen } from './auth'
+import { LoginScreen, OnboardingInvitationScreen, OnboardingInviteScreen, OnboardingProfileScreen, OnboardingProjectsScreen, OnboardingScreen, OnboardingWorkspaceScreen, PasswordNewScreen, PasswordResetScreen, PasswordResetSentScreen, SignupPasswordScreen, SignupProfileScreen, SignupVerifyScreen } from './auth'
 import { ProjectDetail, ProjectHome, newProject } from './projects'
 import { AiAnalysis, AiDrawer, type AiStep, type DrawerMode } from './ai'
 import { Settings } from './settings'
+import { errorMessage, setApiSession } from '../api/client'
+import { loginWithGoogle, loginWithPassword, logout as logoutApi, registerWithPassword, type AuthResponse } from '../api/auth'
 import './design.css'
 
 const screens: { group: string; items: [Screen, string][] }[] = [
@@ -15,10 +17,7 @@ const screens: { group: string; items: [Screen, string][] }[] = [
 ]
 const allScreens = screens.flatMap((group) => group.items.map(([id]) => id)).concat(['settings-integration', 'settings-security'])
 const readHash = (): Screen => { const value = window.location.hash.replace(/^#\/?/, '') as Screen; return allScreens.includes(value) ? value : 'login' }
-type Account = SocialAccount & { provider: 'google' | 'email'; onboarded: boolean }
-const local = { get: (key: string) => { try { return localStorage.getItem(key) } catch { return null } }, set: (key: string, value: string) => { try { localStorage.setItem(key, value) } catch { /* 저장 불가 시 메모리 상태만 사용 */ } } }
-const readAccounts = (): Record<string, Account> => { try { const value = JSON.parse(local.get('wv-accounts') || '{}'); return value && typeof value === 'object' ? value : {} } catch { return {} } }
-const store = { get: (key: string) => { try { return sessionStorage.getItem(key) } catch { return null } }, set: (key: string, value: string) => { try { sessionStorage.setItem(key, value) } catch { /* 저장 불가 시 메모리 상태만 사용 */ } } }
+type Account = { name: string; email: string; provider: 'google' | 'email'; onboarded: boolean }
 
 export default function DesignApp() {
   const [screen, setScreen] = useState<Screen>(readHash)
@@ -27,9 +26,7 @@ export default function DesignApp() {
   const [request, setRequest] = useState<ChangeRequest | null>(null)
   const [aiStep, setAiStep] = useState<AiStep>('ready')
   const [drawer, setDrawer] = useState<DrawerMode | null>(null)
-  // 가입한 계정(데모: 브라우저 localStorage). 이메일을 키로 Google·이메일 가입을 같은 계정으로 본다.
-  const [accounts, setAccounts] = useState<Record<string, Account>>(readAccounts)
-  const [user, setUser] = useState<Account | null>(() => { const email = store.get('wv-user'); return email ? readAccounts()[email] || null : null })
+  const [user, setUser] = useState<Account | null>(null)
   const [pending, setPending] = useState<{ name: string; email: string } | null>(null)
   const [workspace, setWorkspace] = useState('픽셀웍스')
   const [indexOpen, setIndexOpen] = useState(false)
@@ -39,16 +36,32 @@ export default function DesignApp() {
   useEffect(() => { const onHash = () => setScreen(readHash()); window.addEventListener('hashchange', onHash); return () => window.removeEventListener('hashchange', onHash) }, [])
   useEffect(() => { document.title = `${screens.flatMap((group) => group.items).find(([id]) => id === screen)?.[1] || '설정'} | Weave 설계 데모` }, [screen])
 
-  const saveAccounts = (next: Record<string, Account>) => { setAccounts(next); local.set('wv-accounts', JSON.stringify(next)) }
-  const signIn = (account: Account) => { setUser(account); store.set('wv-user', account.email); go(account.onboarded ? 'home' : 'onboarding') }
-  const register = (account: SocialAccount, provider: Account['provider']) => { const created = { ...account, provider, onboarded: false }; saveAccounts({ ...accounts, [account.email]: created }); signIn(created) }
-  // 로그인: 가입된 계정이면 온보딩 여부에 따라 이동, 처음 보는 계정이면 가입을 안내
-  const login = (email: string) => accounts[email] ? (signIn(accounts[email]), null) : '가입되지 않은 계정이에요. 새 계정 만들기에서 먼저 가입해 주세요.'
-  const googleLogin = (account: SocialAccount) => accounts[account.email] ? (signIn(accounts[account.email]), null) : `${account.email}은 아직 가입되지 않았어요. 새 계정 만들기에서 Google로 가입해 주세요.`
-  const googleSignup = (account: SocialAccount) => accounts[account.email] ? `${account.email}은 이미 가입된 계정이에요. 로그인 화면에서 로그인해 주세요.` : (register(account, 'google'), null)
-  const logout = () => { setUser(null); store.set('wv-user', ''); go('login') }
+  const signIn = (account: Account) => { setUser(account); go(account.onboarded ? 'home' : 'onboarding') }
+  const signInWithApi = (response: AuthResponse, provider: Account['provider']) => {
+    const companyId = response.companies.find((company) => company.memberStatus?.toUpperCase() === 'ACTIVE')?.companyId || null
+    setApiSession(response.accessToken, companyId)
+    const account: Account = { name: response.user.name, email: response.user.email, provider, onboarded: response.companies.length > 0 }
+    signIn(account)
+  }
+  const login = async (email: string, password: string) => {
+    try { signInWithApi(await loginWithPassword(email, password), 'email'); return null }
+    catch (error) { return errorMessage(error) }
+  }
+  const registerEmailAccount = async (password: string) => {
+    if (!pending) return '가입 정보가 없습니다. 이름과 이메일을 다시 입력해 주세요.'
+    try { signInWithApi(await registerWithPassword(pending.name, pending.email, password), 'email'); return null }
+    catch (error) { return errorMessage(error) }
+  }
+  const googleLogin = async (credential: string) => {
+    try { signInWithApi(await loginWithGoogle(credential), 'google'); return null }
+    catch (error) { return errorMessage(error) }
+  }
+  const logout = () => {
+    // 서버 refresh session부터 폐기하고, 실패해도 로컬 세션은 반드시 정리한다.
+    void logoutApi().catch(() => undefined).finally(() => { setApiSession(null, null); setUser(null); go('login') })
+  }
   const finishOnboarding = () => {
-    if (user) { const done = { ...user, onboarded: true }; saveAccounts({ ...accounts, [user.email]: done }); setUser(done) }
+    if (user) setUser({ ...user, onboarded: true })
     go('home')
   }
   const project = projects.find((item) => item.id === projectId) || projects[0]
@@ -59,9 +72,9 @@ export default function DesignApp() {
 
   return <NavContext.Provider value={nav}><div className="wv-app">
     {screen === 'login' && <LoginScreen onLogin={login} onGoogle={googleLogin} /* 최초 로그인 → 온보딩, 재로그인 → 프로젝트 홈 */ />}
-    {screen === 'signup-profile' && <SignupProfileScreen onGoogle={googleSignup} onEmail={(name, email) => accounts[email] ? '이미 가입된 이메일이에요. 로그인 화면에서 로그인해 주세요.' : (setPending({ name, email }), null)} />}
+    {screen === 'signup-profile' && <SignupProfileScreen onGoogle={googleLogin} onEmail={(name, email) => { setPending({ name, email }); return null }} />}
     {screen === 'signup-verify' && <SignupVerifyScreen email={pending?.email || ''} />}
-    {screen === 'signup-password' && <SignupPasswordScreen onCreated={() => register(pending || { name: '김민준', email: 'username@company.com' }, 'email')} />}
+    {screen === 'signup-password' && <SignupPasswordScreen name={pending?.name} email={pending?.email} onCreated={registerEmailAccount} />}
     {screen === 'password-reset' && <PasswordResetScreen />}
     {screen === 'password-reset-sent' && <PasswordResetSentScreen />}
     {screen === 'password-new' && <PasswordNewScreen />}
@@ -85,7 +98,7 @@ export default function DesignApp() {
       {indexOpen && <nav className="wv-index-panel" aria-label="화면 목록">
         {screens.map((group) => <section key={group.group}><h2>{group.group}</h2>{group.items.map(([id, label]) => <button type="button" key={id} aria-current={screen === id ? 'page' : undefined} className={screen === id ? 'current' : ''} onClick={() => { go(id); setIndexOpen(false) }}>{label}</button>)}</section>)}
         <section><h2>AI 패널</h2>{([['home', '첫 화면'], ['items', '요청 항목'], ['summary', '요약']] as [DrawerMode, string][]).map(([mode, label]) => <button type="button" key={mode} onClick={() => { if (!appScreen) go('project'); window.setTimeout(() => setDrawer(mode)); setIndexOpen(false) }}>{label}</button>)}</section>
-        <button type="button" className="wv-index-reset" onClick={() => { saveAccounts({}); setUser(null); store.set('wv-user', ''); setProjects(initialProjects()); go('login'); setIndexOpen(false) }}>가입 계정까지 처음 상태로 되돌리기</button>
+        <button type="button" className="wv-index-reset" onClick={() => { setApiSession(null, null); setUser(null); setPending(null); setProjects(initialProjects()); go('login'); setIndexOpen(false) }}>화면 상태를 처음으로 되돌리기</button>
       </nav>}
     </div>
   </div></NavContext.Provider>

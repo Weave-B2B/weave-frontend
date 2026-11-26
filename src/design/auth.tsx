@@ -1,6 +1,6 @@
 /* Figma "Login & Sign up (v0.4)" — 로그인·회원가입·비밀번호 재설정·온보딩 */
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Field, Modal, useNav, type Screen } from './core'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Field, useNav, type Screen } from './core'
 
 function BrandPanel() {
   return <div className="wv-auth-brand">
@@ -19,73 +19,72 @@ function AuthCard({ title, description, children }: { title: string; description
 
 const submit = (action: () => void) => (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); if (event.currentTarget.reportValidity()) action() }
 
-export type SocialAccount = { name: string; email: string }
+function GoogleSignIn({ text, onCredential, onError }: { text: 'signin_with' | 'signup_with'; onCredential: (credential: string) => Promise<string | null>; onError: (message: string) => void }) {
+  const target = useRef<HTMLDivElement>(null)
+  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim()
+  const [ready, setReady] = useState(false)
 
-/** Google 브랜드 가이드의 "Google로 계속하기" 버튼 형태 */
-export function GoogleButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return <button type="button" className="wv-google" onClick={onClick}>
-    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
-    {label}
-  </button>
-}
+  useEffect(() => {
+    if (!clientId) return
+    const existing = document.querySelector<HTMLScriptElement>('script[data-google-identity-services]')
+    const script = existing || document.createElement('script')
+    const loaded = () => setReady(true)
+    const failed = () => onError('Google 로그인 화면을 불러오지 못했습니다. 네트워크를 확인해 주세요.')
+    script.addEventListener('load', loaded)
+    script.addEventListener('error', failed)
+    if (!existing) { script.src = 'https://accounts.google.com/gsi/client'; script.async = true; script.defer = true; script.dataset.googleIdentityServices = 'true'; document.head.appendChild(script) }
+    else if (window.google?.accounts.id) loaded()
+    return () => { script.removeEventListener('load', loaded); script.removeEventListener('error', failed) }
+  }, [clientId, onError])
 
-/** 데모용 Google 계정 선택. 실제 서비스에서는 Google OAuth 창이 열리고 백엔드가 계정을 확인한다. */
-function GoogleAccountDialog({ onClose, onSelect }: { onClose: () => void; onSelect: (account: SocialAccount) => void }) {
-  const [custom, setCustom] = useState(false)
-  const samples: SocialAccount[] = [{ name: '김민준', email: 'minjun.kim@pixelworks.co.kr' }, { name: '이서연', email: 'seoyeon.lee@pixelworks.co.kr' }]
-  return <Modal label="Google 계정 선택(데모)" onClose={onClose} className="wv-google-modal">
-    <p className="wv-demo-badge">데모 · 실제 Google 인증 대신 계정을 고릅니다</p>
-    <h2 className="wv-google-title">계정 선택</h2>
-    <p className="wv-auth-desc wv-center-text">Weave로 이동할 Google 계정을 선택하세요</p>
-    {!custom ? <ul className="wv-account-list">
-      {samples.map((account) => <li key={account.email}><button type="button" onClick={() => onSelect(account)}><span className="wv-account-avatar" aria-hidden="true">{account.name.slice(0, 1)}</span><span><strong>{account.name}</strong><small>{account.email}</small></span></button></li>)}
-      <li><button type="button" onClick={() => setCustom(true)}><span className="wv-account-avatar empty" aria-hidden="true">+</span><span><strong>다른 계정 사용</strong></span></button></li>
-    </ul> : <form className="wv-modal-form" onSubmit={(event) => { event.preventDefault(); if (!event.currentTarget.reportValidity()) return; const data = new FormData(event.currentTarget); onSelect({ name: String(data.get('name')).trim(), email: String(data.get('email')).trim().toLowerCase() }) }}>
-      <Field label="이름"><input name="name" required maxLength={50} autoComplete="name" /></Field>
-      <Field label="Google 계정 이메일"><input name="email" type="email" required autoComplete="email" /></Field>
-      <div className="wv-modal-actions"><button type="button" className="wv-secondary" onClick={() => setCustom(false)}>뒤로</button><button type="submit" className="wv-primary">계속</button></div>
-    </form>}
-  </Modal>
+  useEffect(() => {
+    if (!clientId || !ready || !target.current || !window.google?.accounts.id) return
+    window.google.accounts.id.initialize({ client_id: clientId, callback: ({ credential }) => { if (!credential) { onError('Google에서 로그인 토큰을 받지 못했습니다.'); return } void onCredential(credential).then((message) => { if (message) onError(message) }) }, auto_select: false, cancel_on_tap_outside: true })
+    target.current.replaceChildren()
+    window.google.accounts.id.renderButton(target.current, { theme: 'outline', size: 'large', shape: 'pill', text, width: 320, locale: 'ko' })
+  }, [clientId, ready, text, onCredential, onError])
+
+  if (!clientId) return <p className="wv-field-error wv-left">Google 로그인 설정이 필요합니다. `VITE_GOOGLE_CLIENT_ID`를 설정해 주세요.</p>
+  return <div className="wv-google" ref={target} aria-label="Google 로그인" />
 }
 
 function OrDivider() { return <div className="wv-or"><span>또는</span></div> }
 
-export function LoginScreen({ onLogin, onGoogle }: { onLogin: (email: string) => string | null; onGoogle: (account: SocialAccount) => string | null }) {
+export function LoginScreen({ onLogin, onGoogle }: { onLogin: (email: string, password: string) => Promise<string | null>; onGoogle: (credential: string) => Promise<string | null> }) {
   const { go } = useNav()
-  const [picking, setPicking] = useState(false)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
   return <AuthCard title="만나서 반가워요" description="업무용 이메일로 로그인하세요.">
-    <form className="wv-auth-fields wv-tight" onSubmit={(event) => { event.preventDefault(); if (!event.currentTarget.reportValidity()) return; setError(onLogin(String(new FormData(event.currentTarget).get('email')).trim().toLowerCase()) || '') }}>
-      <GoogleButton label="Google 계정으로 로그인" onClick={() => { setError(''); setPicking(true) }} />
+    <form className="wv-auth-fields wv-tight" onSubmit={(event) => { event.preventDefault(); if (!event.currentTarget.reportValidity() || busy) return; const data = new FormData(event.currentTarget); setBusy(true); setError(''); void onLogin(String(data.get('email')).trim().toLowerCase(), String(data.get('password'))).then((message) => { if (message) setError(message) }).finally(() => setBusy(false)) }}>
+      <GoogleSignIn text="signin_with" onError={setError} onCredential={onGoogle} />
       <OrDivider />
       <Field label="이메일"><input type="email" name="email" placeholder="username@company.com" autoComplete="username" required /></Field>
       <Field label="비밀번호"><input type="password" name="password" placeholder="••••••••••••" autoComplete="current-password" required /></Field>
       {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
-      <button className="wv-primary wv-block" type="submit">로그인</button>
+      <button className="wv-primary wv-block" type="submit" disabled={busy}>{busy ? '로그인 중…' : '로그인'}</button>
       <div className="wv-auth-links"><button type="button" className="wv-outline" onClick={() => go('signup-profile')}>새 계정 만들기</button><button type="button" className="wv-text" onClick={() => go('password-reset')}>비밀번호 찾기</button></div>
     </form>
-    {picking && <GoogleAccountDialog onClose={() => setPicking(false)} onSelect={(account) => { setPicking(false); setError(onGoogle(account) || '') }} />}
   </AuthCard>
 }
 
-export function SignupProfileScreen({ onEmail, onGoogle }: { onEmail: (name: string, email: string) => string | null; onGoogle: (account: SocialAccount) => string | null }) {
+export function SignupProfileScreen({ onEmail, onGoogle }: { onEmail: (name: string, email: string) => string | null; onGoogle: (credential: string) => Promise<string | null> }) {
   const { go } = useNav()
-  const [picking, setPicking] = useState(false)
   const [error, setError] = useState('')
   return <AuthCard title="함께 시작해요" description="계정을 만들고 프로젝트의 기준을 정리하세요">
-    <form className="wv-auth-fields wv-tight" onSubmit={(event) => { event.preventDefault(); if (!event.currentTarget.reportValidity()) return; const data = new FormData(event.currentTarget); const message = onEmail(String(data.get('name')).trim(), String(data.get('email')).trim().toLowerCase()); if (message) setError(message); else go('signup-verify') }}>
-      <GoogleButton label="Google 계정으로 가입하기" onClick={() => { setError(''); setPicking(true) }} />
+    <form className="wv-auth-fields wv-tight" onSubmit={(event) => { event.preventDefault(); if (!event.currentTarget.reportValidity()) return; const data = new FormData(event.currentTarget); const message = onEmail(String(data.get('name')).trim(), String(data.get('email')).trim().toLowerCase()); if (message) setError(message); else go('signup-password') }}>
+      <GoogleSignIn text="signup_with" onError={setError} onCredential={onGoogle} />
       <OrDivider />
       <Field label="이름"><input name="name" placeholder="사용자 이름" autoComplete="name" required maxLength={50} /></Field>
       <Field label="이메일"><input type="email" name="email" placeholder="username@company.com" autoComplete="email" required /></Field>
       {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
-      <button className="wv-primary wv-block" type="submit">이메일 인증하기</button>
+      <button className="wv-primary wv-block" type="submit">비밀번호 설정하기</button>
+      <p className="wv-auth-desc">이메일 인증 없이 바로 계정을 만들 수 있어요.</p>
       <button type="button" className="wv-text wv-center" onClick={() => go('login')}>로그인으로 돌아가기</button>
     </form>
-    {picking && <GoogleAccountDialog onClose={() => setPicking(false)} onSelect={(account) => { setPicking(false); setError(onGoogle(account) || '') }} />}
   </AuthCard>
 }
 
+/* 이메일 인증은 후속 범위라 실제 가입 흐름에서는 쓰지 않는다. 화면 확인용으로만 남겨둔다. */
 export function SignupVerifyScreen({ email }: { email: string }) {
   const { go } = useNav()
   const [code, setCode] = useState(['', '', '', '', '', ''])
@@ -101,7 +100,7 @@ export function SignupVerifyScreen({ email }: { email: string }) {
     if (digits && index < 5) refs.current[index + 1]?.focus()
   }
   return <AuthCard title="이메일을 확인해 주세요" description={`${email || 'username@company.com'}으로 보낸 인증번호를 입력하세요.`}>
-    <form className="wv-auth-fields" onSubmit={(event) => { event.preventDefault(); if (code.join('').length === 6) go('signup-password'); else setNotice('인증번호 6자리를 모두 입력해 주세요.') }}>
+    <form className="wv-auth-fields" onSubmit={(event) => { event.preventDefault(); if (code.join('').length !== 6) setNotice('인증번호 6자리를 모두 입력해 주세요.'); else go('signup-password') }}>
       <fieldset className="wv-code"><legend className="wv-field-label">인증번호 6자리</legend><div>{code.map((digit, index) => <input key={index} ref={(node) => { refs.current[index] = node }} aria-label={`인증번호 ${index + 1}번째 자리`} inputMode="numeric" autoComplete={index === 0 ? 'one-time-code' : 'off'} value={digit} onChange={(event) => setDigit(index, event.target.value)} onKeyDown={(event) => { if (event.key === 'Backspace' && !digit && index > 0) refs.current[index - 1]?.focus() }} />)}</div></fieldset>
       <p className="wv-notice" role="status">{notice}</p>
       <button className="wv-primary wv-block wv-push" type="submit">인증 완료</button>
@@ -112,17 +111,20 @@ export function SignupVerifyScreen({ email }: { email: string }) {
 
 const passwordRule = (value: string) => value.length >= 12 && /[A-Za-z]/.test(value) && /\d/.test(value) && /[^A-Za-z0-9]/.test(value)
 
-export function SignupPasswordScreen({ onCreated }: { onCreated: () => void }) {
+export function SignupPasswordScreen({ name, email, onCreated }: { name?: string; email?: string; onCreated: (password: string) => Promise<string | null> }) {
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [terms, setTerms] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
   const mismatch = confirm.length > 0 && password !== confirm
-  return <AuthCard title="정보를 입력해 주세요." description="계정을 만든 후 워크스페이스에 참여할 수 있어요.">
-    <form className="wv-auth-fields" onSubmit={(event) => { event.preventDefault(); if (passwordRule(password) && !mismatch && confirm && terms) onCreated() }}>
+  return <AuthCard title="정보를 입력해 주세요." description={email ? `${name || ''} ${email} 계정에 사용할 비밀번호를 설정하세요.` : '계정을 만든 후 워크스페이스에 참여할 수 있어요.'}>
+    <form className="wv-auth-fields" onSubmit={(event) => { event.preventDefault(); if (!passwordRule(password) || mismatch || !confirm || !terms || busy) return; setBusy(true); setError(''); void onCreated(password).then((message) => { if (message) setError(message) }).finally(() => setBusy(false)) }}>
       <Field label="비밀번호" hint="최소 12자 / 영문·숫자 / 특수문자 포함"><input type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} required aria-invalid={password.length > 0 && !passwordRule(password)} /></Field>
       <Field label="비밀번호 확인" error={mismatch ? '비밀번호가 일치하지 않습니다.' : undefined}><input type="password" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} required aria-invalid={mismatch} /></Field>
       <div className="wv-checks"><label><input type="checkbox" checked={terms} onChange={(event) => setTerms(event.target.checked)} required />[필수] 이용약관 및 개인정보 수집·이용에 동의</label><label><input type="checkbox" />[선택] 마케팅 정보 수신 동의</label></div>
-      <button className="wv-primary wv-block" type="submit" disabled={!passwordRule(password) || mismatch || !confirm || !terms}>동의하고 계정 만들기</button>
+      {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
+      <button className="wv-primary wv-block" type="submit" disabled={!passwordRule(password) || mismatch || !confirm || !terms || busy}>{busy ? '계정 생성 중…' : '동의하고 계정 만들기'}</button>
     </form>
   </AuthCard>
 }
