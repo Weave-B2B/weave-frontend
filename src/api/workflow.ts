@@ -108,3 +108,52 @@ export const getEstimate = (reviewVersionId: string, signal?: AbortSignal) => ap
 export type ImpactStatusDto = { changeRequestId: string; reviewVersionId: string | null; aiAnalysisId: string | null; analysisStatus: string | null; resultStatus: string | null; errorCode: string | null; retryable: boolean; requestedAt: string | null; completedAt: string | null }
 export const requestImpactAnalysis = (id: string, requestId: string) => api<{ aiAnalysisId: string; reviewVersionId: string; status: string }>(`${base(id)}/change-requests/${requestId}/impact-analysis`, jsonBody({}))
 export const getImpactAnalysis = (id: string, requestId: string, signal?: AbortSignal) => api<ImpactStatusDto>(`${base(id)}/change-requests/${requestId}/impact-analysis`, { signal })
+
+/* A-02·A-03 프로젝트 목록·개요 — 목록 API는 상세와 응답 형태가 다르다 */
+export type ProjectStatusDto = 'PREPARING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+export type ProjectScopeDto = 'ALL' | 'MINE'
+export type ProjectListTabDto = 'IN_PROGRESS' | 'COMPLETED' | 'ALL'
+export type ProjectListItemDto = {
+  projectId: string; projectName: string; customerName: string; companyRoleName: string | null
+  pmName: string | null; contractAmount: number | null; projectCurrency: string | null
+  startDate: string | null; endDate: string | null
+  expectedDelayDays: number | null
+  changeRequestCount: number; needsReviewCount: number | null
+  cumulativeImpact: { additionalMd: number | null; additionalAmount: number | null; scheduleImpactDays: number | null } | null
+  projectStatus: ProjectStatusDto; myProjectRole: string | null
+}
+export type ProjectListDto = { tabCounts: { inProgress: number; completed: number; all: number }; content: ProjectListItemDto[]; page: number; size: number; totalElements: number; totalPages: number }
+export type ProjectSummaryDto = {
+  needsReview: { count: number | null; aiReviewCount: number | null; approvalCount: number | null }
+  inProgress: { count: number | null; projectCount: number | null }
+  negotiating: { count: number | null; awaitingReplyCount: number | null }
+  unbilled: { currency: string; amount: number | null; billableCount: number | null }[]
+}
+export type CustomerListDto = { customers: { customerName: string; projectCount: number }[] }
+
+/** 목록 조회 조건. 화면 상태(탭·고객사·기간·검색)를 그대로 넘긴다 */
+export type ProjectListQueryDto = {
+  scope?: ProjectScopeDto; tab?: ProjectListTabDto; customerName?: string; period?: string; keyword?: string; page?: number; size?: number
+}
+const query = (values: Record<string, string | number | undefined>) => {
+  const params = new URLSearchParams()
+  Object.entries(values).forEach(([key, value]) => { if (value !== undefined && value !== '') params.set(key, String(value)) })
+  const text = params.toString()
+  return text ? `?${text}` : ''
+}
+export const getProjectList = (conditions: ProjectListQueryDto, signal?: AbortSignal) =>
+  api<ProjectListDto>(`/api/v1/projects${query({ ...conditions })}`, { signal })
+export const getProjectSummary = (scope: ProjectScopeDto = 'ALL', signal?: AbortSignal) =>
+  api<ProjectSummaryDto>(`/api/v1/projects/summary${query({ scope })}`, { signal })
+export const getCustomers = (scope: ProjectScopeDto = 'ALL', signal?: AbortSignal) =>
+  api<CustomerListDto>(`/api/v1/projects/customers${query({ scope })}`, { signal })
+
+/**
+ * 백엔드 상태를 화면 표기로 옮긴다.
+ * 프로토타입에는 "마진 주의"·"위험" 표시가 있지만 상태를 판단하는 값이 아직 없으므로
+ * 진행 중을 임의로 바꾸지 않는다 (마진·위험은 산정·청구 연결 뒤 별도 판단).
+ */
+export const projectStatusLabels: Record<string, string> = { PREPARING: '준비 중', IN_PROGRESS: '진행 중', COMPLETED: '완료', CANCELLED: '취소' }
+export const projectStatusName = (status: string) => projectStatusLabels[status] || status
+/** 계약 유형 표기 (백엔드 Project 엔티티의 ContractType) */
+export const contractTypeLabels: Record<string, string> = { FIXED_PRICE: '도급 계약', TIME_AND_MATERIAL: 'T&M 계약' }

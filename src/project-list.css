@@ -1,0 +1,28 @@
+/* A-02 프로젝트 목록 — 프로토타입(03. 프로젝트 홈·목록·개요)의 표 구성에 맞춘 스타일.
+   overview.css의 카드·요약·툴바 스타일을 그대로 쓰고, 표만 이 화면 기준으로 정의한다. */
+.pl-breadcrumb{margin:0 0 4px;color:#737373;font-size:13px;line-height:18px}
+.pl .overview-heading h1{font-size:24px;line-height:32px;font-weight:600;margin:0}
+.pl-table{width:100%;min-width:1040px;border-collapse:collapse;table-layout:fixed;font-size:14px;line-height:20px}
+.pl-table th{padding:0 12px 12px;border-bottom:1px solid #f1f1f1;text-align:left;color:#737373;font-size:13px;line-height:18px;font-weight:500;white-space:nowrap}
+.pl-table td{padding:16px 12px;border-bottom:1px solid #f5f5f5;vertical-align:middle;text-align:left}
+.pl-table th.pl-project{width:26%}
+.pl-table th:nth-child(2){width:9%}
+.pl-table th:nth-child(3){width:13%}
+.pl-table th:nth-child(4){width:17%}
+.pl-table th:nth-child(5){width:7%}
+.pl-table th.pl-actions{width:22%}
+.pl-table th.pl-star{width:6%;text-align:right;padding-right:0}
+.pl-table td.pl-star{text-align:right;padding-right:0}
+.pl-table tbody tr:hover{background:#fafafa}
+.pl-status{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;background:#f5f5f5;color:#525252;font-size:12px;line-height:18px;white-space:nowrap}
+.pl-value{display:block;color:#171717;font-size:14px;line-height:20px}
+.pl-sub{display:block;margin-top:2px;color:#a3a3a3;font-size:12px;line-height:18px}
+.pl-actions .pl-badge{display:inline-flex;margin:0 4px 4px 0;padding:2px 8px;border-radius:4px;background:#f5f5f5;color:#525252;font-size:12px;line-height:18px}
+.pl-favorite{border:0;background:transparent;color:#d4d4d4;font-size:18px;line-height:1;cursor:pointer;padding:4px}
+.pl-favorite.on{color:#f5b301}
+.pl-favorite:focus-visible{outline:2px solid #a3a3a3;outline-offset:2px;border-radius:4px}
+.pl-pager{display:flex;align-items:center;justify-content:center;gap:16px;padding-top:24px;color:#737373;font-size:13px}
+.pl-pager button{padding:6px 14px;border:1px solid #e5e5e5;border-radius:4px;background:#fff;color:#525252;font:inherit;cursor:pointer}
+.pl-pager button:disabled{color:#d4d4d4;cursor:default}
+.pl-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media(max-width:600px){.pl-table{min-width:860px}.pl .overview-filters select{max-width:120px}}
