@@ -14,6 +14,43 @@ export type ProjectListItem = {
 /** 회사의 전체 프로젝트 (내 프로젝트 여부는 myProjectRole로 구분). 목록 화면이 필터를 직접 하므로 모든 페이지를 받는다 */
 export const listProjects = () => allPages<ProjectListItem>('/api/v1/projects?scope=ALL')
 
+/** 조회 범위 — ALL: 회사 전체, MINE: 내가 프로젝트 멤버인 프로젝트 */
+export type ProjectScope = 'ALL' | 'MINE'
+/** 목록 탭 — IN_PROGRESS: 준비 중·진행 중, COMPLETED: 완료, ALL: 취소 포함 전체 */
+export type ProjectListTab = 'IN_PROGRESS' | 'COMPLETED' | 'ALL'
+/** A-02 목록 응답 — 탭별 건수와 페이지. 검색·필터와 무관한 전체 건수는 여기서 받는다 */
+export type ProjectListResponse = {
+  tabCounts: { inProgress: number; completed: number; all: number }
+  content: ProjectListItem[]
+  page: number; size: number; totalElements: number; totalPages: number
+}
+/** 홈 화면 조회 조건. 조건은 서버가 적용하고 화면은 결과만 그린다 */
+export type ProjectListQuery = {
+  scope?: ProjectScope
+  tab?: ProjectListTab
+  /** 고객사 (정확히 일치) */
+  customerName?: string
+  /** 기간 (yyyy-MM). 그 달과 프로젝트 기간이 겹치면 포함 */
+  period?: string
+  /** 프로젝트명·고객사 검색 (대소문자 무시) */
+  keyword?: string
+  page?: number
+  size?: number
+}
+const queryOf = (values: ProjectListQuery) => {
+  const params = new URLSearchParams()
+  Object.entries(values).forEach(([key, value]) => { if (value !== undefined && value !== null && value !== '') params.set(key, String(value)) })
+  const text = params.toString()
+  return text ? `?${text}` : ''
+}
+/** A-02 프로젝트 목록 — 탭·고객사·기간·검색을 서버에 넘겨 한 페이지씩 받는다 */
+export const getProjectList = (values: ProjectListQuery = {}, signal?: AbortSignal) =>
+  api<ProjectListResponse>(`/api/v1/projects${queryOf(values)}`, { signal })
+/** 고객사 필터 목록 — 조회 범위 안 프로젝트의 고객사 (이름순) */
+export type CustomerListResponse = { customers: { customerName: string; projectCount: number }[] }
+export const getCustomers = (scope: ProjectScope = 'ALL', signal?: AbortSignal) =>
+  api<CustomerListResponse>(`/api/v1/projects/customers${queryOf({ scope })}`, { signal })
+
 /** 프로젝트 생성. 담당 PM을 비우면 만든 사람이 PM이 된다 (OWNER·관리자·PM만 생성 가능) */
 export const createProject = (values: {
   projectName: string; customerName: string; companyRoleName?: string; startDate?: string; endDate?: string
@@ -32,5 +69,5 @@ export type ProjectSummary = {
   unbilled: { currency: string; amount: number | null; billableCount: number | null }[]
 }
 /** mine=true면 내가 구성원인 프로젝트만 집계 (scope=MINE). 기본은 회사 전체 */
-export const getProjectSummary = (mine: boolean) => api<ProjectSummary>(`/api/v1/projects/summary?scope=${mine ? 'MINE' : 'ALL'}`)
+export const getProjectSummary = (mine: boolean, signal?: AbortSignal) => api<ProjectSummary>(`/api/v1/projects/summary?scope=${mine ? 'MINE' : 'ALL'}`, { signal })
 
