@@ -3,7 +3,8 @@
 import { api, jsonBody } from './client'
 
 export type RequestDto = { changeRequestId: string; projectId: string; title: string; crNumber: string; progressStatus: string; createdAt: string; reviewVersionId: string | null }
-export type SourceDto = { requestSourceId: string; originalText: string; summary?: string | null; requester: string; channel: string; receivedAt: string }
+export type SourceDto = { requestSourceId: string; originalText: string; summary?: string | null; requester: string; channel: string; receivedAt: string
+  attachments?: { fileObjectId: string; fileName: string; fileSize: number | null; contentType: string | null }[] }
 export type RequestDetailDto = RequestDto & { sources: SourceDto[]; aiTitle?: string | null }
 export type ReviewQuestionDto = { questionAnswerId: string; requestItemId: string | null; question: string; answer: string | null; questionStatus: string; retired?: boolean }
 export type ReviewDto = { reviewVersionId: string; reviewStatus: string; itemRevision: number; reviewVersionNo?: number; questionRevision?: number; questions?: ReviewQuestionDto[]; items: { requestItemId: string; itemType: string; content: string; requestSourceId: string | null; sourceStart: number | null; sourceEnd: number | null; changeKind?: string | null }[] }
@@ -50,6 +51,9 @@ export type ScopeAnalysisDto = { changeRequestId: string; reviewVersionId: strin
 export type JudgmentHistoryDto = { requestItemId: string; judgments: { pmJudgmentId: string; version: number; scopeStatus: 'IN_SCOPE' | 'OUT_OF_SCOPE' | 'UNCLEAR'; judgmentReason: string | null; judgedAt: string }[] }
 export const requestScopeAnalysis = (id: string, requestId: string) => api<{ aiAnalysisId: string; reviewVersionId: string; status: string }>(`${base(id)}/change-requests/${requestId}/scope-analysis`, jsonBody({}))
 export const getScopeAnalysis = (id: string, requestId: string, signal?: AbortSignal) => api<ScopeAnalysisDto>(`${base(id)}/change-requests/${requestId}/scope-analysis`, { signal })
+/** 원문 첨부 다운로드 URL (A-10). 받은 URL을 새 창으로 연다 */
+export const getFileDownloadUrl = (id: string, fileObjectId: string) =>
+  api<{ downloadUrl: string; originalFilename: string; mimeType: string; expiresAt: string }>(`${base(id)}/files/${fileObjectId}/download-url`)
 export const getJudgments = (id: string, itemId: string, signal?: AbortSignal) => api<JudgmentHistoryDto>(`${base(id)}/request-items/${itemId}/judgments`, { signal })
 
 /* D 견적 라인 (EST-READ) */
