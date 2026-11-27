@@ -278,7 +278,8 @@ export default function DesignApp() {
   }
   const openAnalysis = (target: ChangeRequest, step: AiStep = 'ready') => {
     setRequest(target)
-    if (companyId && target.id && projects.some((item) => item.id === project.id)) { goAnalysis({ projectId: project.id, requestId: target.id, impact: false }); return }
+    // 실제 연동: [AI 상세 검토]는 AI 작업 및 판단(최종 디자인)으로. 로그인 전 데모는 예전 AI 분석 화면
+    if (companyId && target.id && projects.some((item) => item.id === project.id)) { goAiTaskJudgment(project.id, target.id); return }
     setAiStep(step); go('ai-analysis')
   }
   const backToProject = (id: string) => { setProjectId(id); go('project') }

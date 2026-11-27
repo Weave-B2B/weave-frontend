@@ -85,7 +85,7 @@ export function RequestReview({ request, live, projectId, projectName, client, p
 
   const openFile = () => {
     if (!attachment) return
-    void getFileDownloadUrl(projectId, attachment.fileObjectId).then((value) => window.open(value.downloadUrl, '_blank', 'noopener')).catch(() => undefined)
+    void getFileDownloadUrl(projectId, attachment.fileObjectId, 'attachment').then((value) => window.open(value.downloadUrl, '_blank', 'noopener')).catch(() => undefined)
   }
 
   return <section className="wv-rv" aria-label="원문 검토">
