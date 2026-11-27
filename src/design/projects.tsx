@@ -11,8 +11,9 @@ import { createChangeRequest, getChangeRequest, listChangeRequests, type ChangeR
 import { retryDocumentProcessing, updateDocumentVersion } from '../api/workflow'
 import { DocumentOptionsDialog } from './analysis/DocumentOptionsDialog'
 import { CircleAlert, Clock, Coins, Inbox } from 'lucide-react'
-import { AppGnb, AppSidebar, ProjectHeader, ProjectLnb, ProjectTabs, primaryTabLabel, type PrimaryTab } from './projectShell'
+import { AppGnb, AppSidebar, ProjectHeader, ProjectLnb, ProjectTabs, primaryTabLabel, type PrimaryTab, type SidebarTarget } from './projectShell'
 import { RequestDrawer, RequestInbox, RequestTable, isInbox } from './projectRequests'
+import { RequestReview } from './requestReview'
 import './project-detail.css'
 
 /* ───────── 프로젝트 홈 ───────── */
@@ -250,7 +251,7 @@ const failMessage = (error: unknown) => error instanceof ApiError && error.statu
 const channels: [string, ChannelCode][] = [['이메일', 'EMAIL'], ['회의 메모', 'MEETING'], ['전화', 'PHONE'], ['메신저', 'MESSENGER'], ['기타', 'OTHER']]
 const channelLabel = (code: string | undefined) => channels.find(([, value]) => value === code)?.[0] || code || '-'
 /** 목록 항목 → 화면 요청. sources: 상세 응답의 원문 출처(구 백엔드) — 없으면 목록의 출처 필드(#124)를 쓴다 */
-const toRequest = (item: ChangeRequestListItem, sources?: ChangeRequestSource[]): ChangeRequest => {
+export const toRequest = (item: ChangeRequestListItem, sources?: ChangeRequestSource[]): ChangeRequest => {
   const source = sources?.[0]
   const receivedAt = source?.receivedAt || item.receivedAt || null
   const list = sources ? sources.map((value) => ({ channel: value.channel, receivedAt: value.receivedAt })) : item.sources || []
@@ -264,13 +265,19 @@ const toRequest = (item: ChangeRequestListItem, sources?: ChangeRequestSource[])
   }
 }
 const statuses: Record<string, string> = { RECEIVED: '접수', IN_REVIEW: '검토 중', REVIEWING: '검토 중', NEGOTIATING: '고객 협의', APPROVED: '승인', CLOSED: '종료', CANCELLED: '취소' }
-const statusLabel = (code: string | undefined) => code ? statuses[code] || code : '-'
+export const statusLabel = (code: string | undefined) => code ? statuses[code] || code : '-'
 const signed = (value: number | null | undefined, unit: string) => value === null || value === undefined ? '-' : `${value > 0 ? '+' : ''}${value.toLocaleString('ko-KR')}${unit}`
 
-export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAssistant, onHome }: { project: Project; live?: boolean; onChange: (project: Project) => void; onAnalyze: (request: ChangeRequest) => void; onAssistant: (request: ChangeRequest) => void; onHome: () => void }) {
+export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAssistant, onHome, onNavigate, openRequestId }: {
+  project: Project; live?: boolean; onChange: (project: Project) => void; onAnalyze: (request: ChangeRequest) => void; onAssistant: (request: ChangeRequest) => void; onHome: () => void
+  /** 사이드바 이동(프로젝트·변경 요청 통합 수신함) */ onNavigate?: (target: SidebarTarget) => void
+  /** 통합 수신함에서 고른 요청: 불러오면 바로 원문 검토를 연다 */ openRequestId?: string
+}) {
   const [tab, setTab] = useState<PrimaryTab>('requests')
   const [sub, setSub] = useState<'inbox' | 'list'>('inbox')
   const [drawer, setDrawer] = useState<ChangeRequest | null>(null)
+  /** 원문 검토 화면: 연 목록(수신함·요청 목록) 순서대로 이전·다음 요청으로 옮겨 간다 */
+  const [review, setReview] = useState<{ ids: string[]; id: string } | null>(null)
   const [modal, setModal] = useState<null | 'doc' | 'picker' | 'request' | 'end'>(null)
   // 문서 옵션 수정 창의 대상 문서 (실제 연동일 때만)
   const [optionDoc, setOptionDoc] = useState<ProjectDoc | null>(null)
@@ -378,6 +385,16 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
   }
 
   const inbox = requests.filter(isInbox)
+  const openReview = (list: ChangeRequest[]) => (request: ChangeRequest) => {
+    setDrawer(null); setReview({ ids: list.map((item) => item.id), id: request.id }); window.scrollTo(0, 0)
+  }
+  const reviewing = review && requests.find((item) => item.id === review.id)
+  const opened = useRef<string | null>(null)
+  useEffect(() => {
+    if (!openRequestId || opened.current === openRequestId || !requests.some((item) => item.id === openRequestId)) return
+    opened.current = openRequestId
+    setReview({ ids: requests.map((item) => item.id), id: openRequestId })
+  }, [openRequestId, requests])
   const loadingRequests = live && !liveRequests
   const metrics = project.stats ? [
     { label: '확인 필요', value: project.stats.needsReview === null ? '-' : `${project.stats.needsReview}건`, icon: CircleAlert },
@@ -391,8 +408,22 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
     { label: '추가 비용', value: hasDocs ? '+320만원' : '0', icon: Coins },
   ]
 
+  if (review && reviewing) {
+    const index = review.ids.indexOf(review.id)
+    return <div className="wv-pd">
+      <AppSidebar favorite={project.name} active="변경 요청" onNavigate={onNavigate} />
+      <main className="wv-pd-main">
+        <AppGnb onBack={() => setReview(null)} />
+        <ProjectLnb path={[project.client, '프로젝트', '변경 요청']} />
+        <RequestReview request={reviewing} live={live} projectId={project.id} projectName={project.name} client={project.client} statusLabel={statusLabel}
+          position={{ index, total: review.ids.length }} onBack={() => setReview(null)} onAnalyze={() => onAnalyze(reviewing)}
+          onMove={(step) => { const id = review.ids[index + step]; if (id) { setReview({ ...review, id }); window.scrollTo(0, 0) } }} />
+      </main>
+    </div>
+  }
+
   return <div className="wv-pd">
-    <AppSidebar favorite={project.name} />
+    <AppSidebar favorite={project.name} onNavigate={onNavigate} />
     <main className="wv-pd-main">
       <AppGnb onBack={onHome} />
       <ProjectLnb path={[project.client, '프로젝트', primaryTabLabel(tab)]} />
@@ -447,12 +478,12 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
         </tbody></table>
       </section>}
 
-      {tab === 'requests' && sub === 'inbox' && <RequestInbox requests={inbox} loading={loadingRequests} activeId={drawer?.id ?? null} onOpen={openDrawer} />}
-      {tab === 'requests' && sub === 'list' && <RequestTable requests={requests} loading={loadingRequests} statusLabel={statusLabel} client={project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={onAnalyze} onCreate={() => setModal('request')} />}
+      {tab === 'requests' && sub === 'inbox' && <RequestInbox requests={inbox} loading={loadingRequests} activeId={drawer?.id ?? null} onOpen={openReview(inbox)} onAll={onNavigate && (() => onNavigate('변경 요청'))} />}
+      {tab === 'requests' && sub === 'list' && <RequestTable requests={requests} loading={loadingRequests} statusLabel={statusLabel} client={project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} />}
       <p className="wv-toast" role="status">{notice}</p>
       </section>
     </main>
-    {drawer && <RequestDrawer request={drawer} client={project.client} onClose={() => setDrawer(null)} onAnalyze={() => onAnalyze(drawer)} onReview={() => onAnalyze(drawer)} onAssistant={() => onAssistant(drawer)} />}
+    {drawer && <RequestDrawer request={drawer} client={project.client} onClose={() => setDrawer(null)} onAnalyze={() => onAnalyze(drawer)} onReview={() => openReview(requests)(drawer)} onAssistant={() => onAssistant(drawer)} />}
 
     {modal === 'doc' && <DocAddModal projectId={live ? project.id : undefined} hasBaseline={hasDocs} onClose={() => setModal(null)} onAdd={(docs) => { addDocs(docs); setModal(null) }} />}
     {modal === 'picker' && <DocPickerModal projectId={live ? project.id : undefined} onClose={() => setModal(null)} onAdd={(docs) => { addDocs(docs); setModal(null) }} />}

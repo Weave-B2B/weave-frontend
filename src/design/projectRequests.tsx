@@ -40,7 +40,7 @@ function Empty({ loading, text }: { loading: boolean; text: string }) {
   return <p className="wv-pd-state">{loading ? '불러오는 중…' : text}</p>
 }
 
-function InboxCard({ request, active, checked, onCheck, onOpen }: { request: ChangeRequest; active: boolean; checked: boolean; onCheck: () => void; onOpen: () => void }) {
+export function InboxCard({ request, active, checked, onCheck, onOpen }: { request: ChangeRequest; active: boolean; checked: boolean; onCheck: () => void; onOpen: () => void }) {
   const [open, setOpen] = useState(false)
   const rows = request.sources?.length ? request.sources.slice(0, 3) : [{ channel: request.channel, receivedAt: '' }]
   return <article className={`wv-pd-card${active ? ' active' : ''}`}>

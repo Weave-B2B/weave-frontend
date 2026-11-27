@@ -13,12 +13,13 @@ import { LiveRequestDetail } from './analysis/LiveRequestScreens'
 import { LiveImpactProposalScreen } from './analysis/LiveImpactProposalScreen'
 import { FinalImpactEstimateScreen } from './analysis/FinalImpactEstimateScreen'
 import { Settings } from './settings'
+import { WorkspaceRequests } from './workspaceRequests'
 import './design.css'
 
 const screens: { group: string; items: [Screen, string][] }[] = [
   { group: '로그인 · 회원가입', items: [['login', '로그인'], ['signup-profile', '회원가입 1 · 이름/이메일'], ['signup-verify', '회원가입 2 · 이메일 인증'], ['signup-password', '회원가입 3 · 비밀번호'], ['password-reset', '비밀번호 재설정'], ['password-reset-sent', '재설정 메일 발송'], ['password-new', '새 비밀번호 설정']] },
   { group: '온보딩', items: [['onboarding', '시작 방법 선택'], ['onboarding-workspace', '워크스페이스 생성'], ['onboarding-profile', '프로필 설정'], ['onboarding-invite', '팀원 초대'], ['onboarding-projects', '첫 프로젝트 등록'], ['onboarding-invitation', '초대 확인']] },
-  { group: '프로젝트', items: [['home', '프로젝트 홈'], ['project', '프로젝트 상세'], ['ai-analysis', 'AI 분석']] },
+  { group: '프로젝트', items: [['home', '프로젝트 홈'], ['project', '프로젝트 상세'], ['requests', '변경 요청 (통합 수신함)'], ['ai-analysis', 'AI 분석']] },
   { group: '최종 디자인', items: [['impact-estimate', '영향·견적 · 최종 디자인']] },
   { group: '설정', items: [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정']] },
 ]
@@ -73,6 +74,8 @@ export default function DesignApp() {
   const [projects, setProjects] = useState<Project[]>(initialProjects)
   const [projectId, setProjectId] = useState('p1')
   const [request, setRequest] = useState<ChangeRequest | null>(null)
+  // 통합 수신함에서 고른 요청 → 프로젝트 상세에서 원문 검토로 바로 연다
+  const [openRequestId, setOpenRequestId] = useState<string | undefined>()
   const [aiStep, setAiStep] = useState<AiStep>(readStep)
   const [target, setTarget] = useState<AnalysisTarget | null>(readTarget)
   const impactSelection = useRef<{ companyId: string; target: AnalysisTarget } | null>(null)
@@ -256,8 +259,11 @@ export default function DesignApp() {
     {screen === 'onboarding-invite' && <OnboardingInviteScreen onInvite={inviteStep} />}
     {screen === 'onboarding-projects' && <OnboardingProjectsScreen onCreate={async (values) => { const message = await addProject(values); if (!message) finishOnboarding(); return message }} />}
     {screen === 'onboarding-invitation' && <OnboardingInvitationScreen load={loadInvitations} onJoin={joinInvitation} />}
-    {screen === 'home' && <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={(id) => { setProjectId(id); go('project') }} managers={managers} loadSummary={companyId ? getProjectSummary : undefined} onCreate={(created, pm) => user ? addProject(created, pm) : setProjects((current) => [created, ...current])} /* 목록·고객사 필터는 서버가 조건대로 걸러 준다. 로그인 전(화면 목록 미리보기)에는 데모 데이터로 그린다 */ loadList={companyId ? getProjectList : undefined} loadCustomers={companyId ? getCustomers : undefined} toRow={toProject} onDownload={companyId ? downloadProjects : undefined} />}
-    {screen === 'project' && <ProjectDetail key={project.id} project={project} live={!!companyId && projects.some((item) => item.id === project.id)} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')} />}
+    {screen === 'home' && <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={(id) => { setProjectId(id); setOpenRequestId(undefined); go('project') }} managers={managers} loadSummary={companyId ? getProjectSummary : undefined} onCreate={(created, pm) => user ? addProject(created, pm) : setProjects((current) => [created, ...current])} /* 목록·고객사 필터는 서버가 조건대로 걸러 준다. 로그인 전(화면 목록 미리보기)에는 데모 데이터로 그린다 */ loadList={companyId ? getProjectList : undefined} loadCustomers={companyId ? getCustomers : undefined} toRow={toProject} onDownload={companyId ? downloadProjects : undefined} />}
+    {screen === 'project' && <ProjectDetail key={project.id} project={project} live={!!companyId && projects.some((item) => item.id === project.id)} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')}
+      onNavigate={(next) => go(next === '변경 요청' ? 'requests' : 'home')} openRequestId={openRequestId} />}
+    {screen === 'requests' && <WorkspaceRequests projects={projects} live={!!companyId} workspace={workspace} onHome={() => go('home')}
+      onNavigate={(next) => go(next === '변경 요청' ? 'requests' : 'home')} onOpen={(id, requestId) => { setProjectId(id); setOpenRequestId(requestId); go('project') }} />}
     {screen === 'ai-analysis' && (!user ? <AiAnalysis key={`${activeRequest.id}-${aiStep}`} project={project} request={activeRequest} userName={userName.slice(1)} initialStep={aiStep} onChangeBaseline={() => go('project')} />
       : !target ? <main className="wv-page"><p className="wv-empty">분석할 변경 요청을 고르지 않았어요. 프로젝트 상세의 요청 목록에서 'AI 분석 화면에서 보기'를 눌러 주세요.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
       : target.impact ? <LiveImpactProposalScreen key={`${target.requestId}-impact`} projectId={target.projectId} requestId={target.requestId}

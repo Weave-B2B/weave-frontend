@@ -5,7 +5,7 @@ export type Screen =
   | 'login' | 'signup-profile' | 'signup-verify' | 'signup-password'
   | 'password-reset' | 'password-reset-sent' | 'password-new'
   | 'onboarding' | 'onboarding-workspace' | 'onboarding-profile' | 'onboarding-invite' | 'onboarding-projects' | 'onboarding-invitation'
-  | 'home' | 'project' | 'ai-analysis' | 'impact-estimate'
+  | 'home' | 'project' | 'requests' | 'ai-analysis' | 'impact-estimate'
   | 'settings-profile' | 'settings-company' | 'settings-team' | 'settings-permission' | 'settings-integration' | 'settings-security'
 
 export type DocRole = '기준 적용' | '검토 중' | '참고'

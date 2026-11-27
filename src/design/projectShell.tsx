@@ -12,22 +12,24 @@ const contract: NavItem[] = [
   { label: '제안 합의', icon: Handshake }, { label: '청구', icon: Receipt },
 ]
 
-function NavButton({ item, active }: { item: NavItem; active?: boolean }) {
+function NavButton({ item, active, onClick }: { item: NavItem; active?: boolean; onClick?: () => void }) {
   const Icon = item.icon
-  return <button type="button" className={`wv-pd-nav-item${active ? ' active' : ''}`} disabled aria-current={active ? 'page' : undefined}>
+  return <button type="button" className={`wv-pd-nav-item${active ? ' active' : ''}`} disabled={!onClick} onClick={onClick} aria-current={active ? 'page' : undefined}>
     <span className="wv-pd-icon24"><Icon size={20} strokeWidth={1.5} /></span><span>{item.label}</span>
   </button>
 }
 
-/** 사이드바 — 디자인만 반영 (메뉴 이동 기능 없음). active: 선택된 메뉴 이름 */
-export function AppSidebar({ favorite, active = '프로젝트' }: { favorite: string; active?: string }) {
+/** 사이드바 — active: 선택된 메뉴 이름. onNavigate를 주면 프로젝트·변경 요청 메뉴만 이동하고 나머지는 디자인만 반영 */
+export type SidebarTarget = '프로젝트' | '변경 요청'
+export function AppSidebar({ favorite, active = '프로젝트', onNavigate }: { favorite: string; active?: string; onNavigate?: (target: SidebarTarget) => void }) {
   return <aside className="wv-pd-sidebar" aria-label="사이드바">
     <div className="wv-pd-brand">
       <span className="wv-pd-brand-name"><span className="wv-pd-logo" aria-hidden="true" />Weave</span>
       <button type="button" className="wv-pd-icon-button small" disabled aria-label="사이드바 접기"><PanelLeftClose size={20} strokeWidth={1.5} /></button>
     </div>
     <nav className="wv-pd-nav">
-      <div className="wv-pd-nav-group"><p>계약</p>{contract.map((item) => <NavButton key={item.label} item={item} active={item.label === active} />)}</div>
+      <div className="wv-pd-nav-group"><p>계약</p>{contract.map((item) => <NavButton key={item.label} item={item} active={item.label === active}
+        onClick={onNavigate && (item.label === '프로젝트' || item.label === '변경 요청') ? () => onNavigate(item.label as SidebarTarget) : undefined} />)}</div>
       <hr className="wv-pd-divider" />
       <div className="wv-pd-nav-group"><p><ChevronDown size={14} strokeWidth={1.5} className="wv-pd-fold" aria-hidden="true" />즐겨찾기</p><NavButton item={{ label: favorite, icon: Folder }} /></div>
     </nav>
@@ -64,7 +66,9 @@ export function AppGnb({ onBack }: { onBack: () => void }) {
   </header>
 }
 
-export function ProjectLnb({ path }: { path: string[] }) {
+/** plain: 워크스페이스 화면 — 썸네일·복사·공유 도구 없이 경로만 */
+export function ProjectLnb({ path, plain = false }: { path: string[]; plain?: boolean }) {
+  if (plain) return <div className="wv-pd-lnb"><span className="wv-pd-crumbs">{path.map((label, index) => <span key={`${label}-${index}`}>{index > 0 && <i aria-hidden="true" />}{label}</span>)}</span></div>
   return <div className="wv-pd-lnb">
     <div className="wv-pd-row">
       <span className="wv-pd-crumbs"><span className="wv-pd-thumb" aria-hidden="true" />{path.map((label, index) => <span key={`${label}-${index}`}>{index > 0 && <i aria-hidden="true" />}{label}</span>)}</span>
