@@ -221,16 +221,69 @@ export const getOrchestrationStatus = (id: string, requestId: string, signal?: A
   api<OrchestrationView>(`${orchestrationPath(id, requestId)}/status`, { signal })
 export const startOrchestration = (id: string, requestId: string) =>
   api<OrchestrationView>(`${orchestrationPath(id, requestId)}/start`, jsonBody({ autoExecute: true }))
+export const startOrchestrationStepMode = (id: string, requestId: string, rateCardId?: string | null, signal?: AbortSignal) =>
+  api<OrchestrationView>(`${orchestrationPath(id, requestId)}/start`, {
+    ...jsonBody({ autoExecute: false, ...(rateCardId !== undefined ? { rateCardId } : {}) }),
+    timeoutMs: ORCHESTRATION_STEP_TIMEOUT_MS,
+    signal,
+  })
 export const recalculateOrchestration = (id: string, requestId: string) =>
   api<OrchestrationView>(`${orchestrationPath(id, requestId)}/recalculate`, jsonBody({ autoExecute: true, reason: '영향·견적 산정 규칙 재계산' }))
+export const recalculateOrchestrationStepMode = (id: string, requestId: string, reason = 'AI 작업 산정 규칙 재계산', rateCardId?: string | null, signal?: AbortSignal) =>
+  api<OrchestrationView>(`${orchestrationPath(id, requestId)}/recalculate`, {
+    ...jsonBody({ autoExecute: false, reason, ...(rateCardId !== undefined ? { rateCardId } : {}) }),
+    timeoutMs: ORCHESTRATION_STEP_TIMEOUT_MS,
+    signal,
+  })
 export const stepOrchestration = (id: string, requestId: string, expectedStateRevision: number, signal?: AbortSignal) =>
   api<OrchestrationView>(`${orchestrationPath(id, requestId)}/step`, {
     ...jsonBody({ expectedStateRevision }),
     timeoutMs: ORCHESTRATION_STEP_TIMEOUT_MS,
     signal,
   })
+export const resumeOrchestration = (id: string, requestId: string, payload: {
+  expectedStateRevision: number; operationId: string
+}, signal?: AbortSignal) => api<OrchestrationView>(`${orchestrationPath(id, requestId)}/resume`, {
+  ...jsonBody(payload),
+  timeoutMs: ORCHESTRATION_STEP_TIMEOUT_MS,
+  signal,
+})
 export const reviewOrchestration = (id: string, requestId: string, payload: {
   expectedStateRevision: number; operationId: string; decision: 'approve' | 'hold' | 'reject'
 }) => api<OrchestrationView>(`${orchestrationPath(id, requestId)}/final-review`, jsonBody(payload))
 
 export const answerOrchestration = (id: string, requestId: string, payload: { expectedStateRevision: number; operationId: string; questionId: string; answer: string; disposition: 'provided' | 'unknown' }) => api<OrchestrationView>(`${orchestrationPath(id, requestId)}/answers`, jsonBody(payload))
+
+export type DocumentVersionSummaryDto = {
+  documentVersionId: string
+  documentVersionNo: number
+  fileObjectId: string | null
+  originalFilename: string | null
+  documentApprovalStatus: string
+  documentEffectiveDate: string | null
+  processingStatus: string
+}
+export type DocumentChunkDto = {
+  documentChunkId: string
+  chunkText: string
+  pageNumber: number | null
+  paragraphRef: string | null
+  startOffset: number | null
+  endOffset: number | null
+  chunkOrigin: string | null
+}
+export type FileDownloadUrlDto = {
+  downloadUrl: string
+  originalFilename: string
+  mimeType: string
+  expiresAt: string
+}
+export const listDocumentVersions = (projectId: string, documentId: string, signal?: AbortSignal) =>
+  api<{ content: DocumentVersionSummaryDto[]; totalPages: number }>(`${base(projectId)}/documents/${encodeURIComponent(documentId)}/versions?page=0&size=50`, { signal })
+export const listDocumentChunks = (projectId: string, documentId: string, documentVersionId: string, pageNumber?: number | null, signal?: AbortSignal) =>
+  api<{ content: DocumentChunkDto[]; totalPages: number }>(
+    `${base(projectId)}/documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(documentVersionId)}/chunks?page=0&size=50${pageNumber != null ? `&pageNumber=${encodeURIComponent(String(pageNumber))}` : ''}`,
+    { signal },
+  )
+export const getFileDownloadUrl = (projectId: string, fileObjectId: string, disposition: 'inline' | 'attachment' = 'inline', signal?: AbortSignal) =>
+  api<FileDownloadUrlDto>(`${base(projectId)}/files/${encodeURIComponent(fileObjectId)}/download-url?disposition=${disposition}`, { signal })
