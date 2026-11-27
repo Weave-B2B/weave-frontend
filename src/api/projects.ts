@@ -2,7 +2,7 @@
  * AI 분석 화면(Live*)은 api/workflow.ts를 따로 쓴다. */
 import { api, allPages, jsonBody } from './client'
 
-export type ProjectStatus = 'PREPARING' | 'IN_PROGRESS' | 'COMPLETED'
+export type ProjectStatus = 'PREPARING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
 export type ProjectListItem = {
   projectId: string; projectName: string; customerName: string; companyRoleName: string | null; pmName: string | null
   contractAmount: number | null; projectCurrency: string; startDate: string | null; endDate: string | null

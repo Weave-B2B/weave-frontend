@@ -54,7 +54,7 @@ const toProject = (item: ProjectListItem): Project => {
     start: item.startDate || '', end: item.endDate || '', amount: Number(item.contractAmount || 0),
     delay: item.expectedDelayDays ? `+${item.expectedDelayDays}일` : undefined,
     impactMd: `+${Number(impact?.additionalMd || 0)}MD`, impactAmount: Number(impact?.additionalAmount || 0).toLocaleString('ko-KR'),
-    status: item.projectStatus === 'COMPLETED' ? '완료' : '진행 중', mine: item.myProjectRole !== null,
+    status: item.projectStatus === 'COMPLETED' ? '완료' : item.projectStatus === 'CANCELLED' ? '취소' : item.projectStatus === 'PREPARING' ? '준비 중' : '진행 중', mine: item.myProjectRole !== null,
     baselineNo: 1, docs: [], requests: [],
     stats: { requestCount: item.changeRequestCount, needsReview: item.needsReviewCount, additionalMd: impact?.additionalMd ?? null,
       additionalAmount: impact?.additionalAmount ?? null, scheduleDays: impact?.scheduleImpactDays ?? null },
