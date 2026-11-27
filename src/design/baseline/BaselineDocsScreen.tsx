@@ -8,8 +8,8 @@ import {
   getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile,
   MAX_FILE_BYTES, MAX_WORKBOOK_BYTES, type ApprovalStatus, type DocumentType, type JudgmentRole,
 } from '../../api/documents'
-import { addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, createDocumentWithSubtype, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions, getDocumentReview, handleReviewFinding, listVersionChunks, parseItemKey, requestDocumentReview,
-  type DocumentReview, type DocumentSubtype, type DocumentSummaryExtra, type FindingHandling, type FindingType, type ReviewFinding } from '../../api/baselineDocs'
+import { addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, createDocumentWithSubtype, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions, getDocumentReview, handleReviewFinding, listDocumentReviews, listVersionAiJudgments, listVersionChunks, parseItemKey, requestDocumentReview,
+  type DocumentJudgmentRef, type DocumentReview, type DocumentReviewSummary, type DocumentSubtype, type DocumentSummaryExtra, type FindingHandling, type FindingType, type ReviewFinding } from '../../api/baselineDocs'
 import { errorMessage } from '../../api/client'
 import { Modal, MoreMenu } from '../core'
 import brandIcon from '../analysis/impact-assets/brand.svg'
@@ -97,6 +97,10 @@ type Source = {
     handle: (reviewId: string, findingId: string, status: FindingHandling) => Promise<ReviewFinding>
     /** 청크 ID → 쪽·원문 (항목 키의 원문 표시) */
     chunks: (documentId: string, documentVersionId: string) => Promise<Map<string, { page: number | null; text: string }>>
+    /** 최근 검토 기록 */
+    list: () => Promise<DocumentReviewSummary[]>
+    /** 이 문서 버전을 근거로 쓴 기존 AI 판정 */
+    judgments: (documentVersionId: string) => Promise<DocumentJudgmentRef[]>
   }
 }
 
@@ -156,6 +160,8 @@ function liveSource(projectId: string): Source {
       get: (id) => getDocumentReview(projectId, id),
       handle: (id, findingId, status) => handleReviewFinding(projectId, id, findingId, status, null),
       chunks: async (documentId, versionId) => new Map((await listVersionChunks(projectId, documentId, versionId)).map((c) => [c.documentChunkId, { page: c.pageNumber, text: c.chunkText }])),
+      list: () => listDocumentReviews(projectId),
+      judgments: async (versionId) => (await listVersionAiJudgments(projectId, versionId)).judgments,
     },
   }
 }
@@ -234,6 +240,9 @@ function demoReview(byId: (id: string) => Doc): Source['review'] {
     get: async (id) => { await new Promise((r) => setTimeout(r, 1200)); return store.get(id)! },
     handle: async (id, findingId, status) => { const r = store.get(id)!; const f = r.findings.find((x) => x.findingId === findingId)!; Object.assign(f, { handlingStatus: status, handledAt: today() }); return { ...f } },
     chunks: async () => new Map([['c1', { page: 1, text: '[예시 원문] 실제 서비스에서는 이 자리에 해당 항목의 문서 원문이 표시됩니다.' }]]),
+    list: async () => [...store.values()].reverse().map((r) => ({ documentReviewId: r.documentReviewId, status: r.status, needsReReview: false, targetCount: r.targets.length, findingCount: r.findings.length, requestedAt: r.requestedAt, completedAt: r.completedAt })),
+    judgments: async (versionId) => versionId.startsWith('d1-') ? [{ changeRequestId: 'cr1', crNumber: 'CR-2026-014', changeRequestTitle: '[예시] 결제 알림 추가 요청', requestItemId: 'i1', itemContent: '결제 완료 알림 발송',
+      label: 'out_of_scope', documentVersionId: versionId, documentChunkId: 'c1', heading: '제7조 결제', pageNumber: 4, quote: '[예시] 결제 알림은 본 계약 범위에 포함하지 않는다.' }] : [],
   }
 }
 
@@ -265,13 +274,13 @@ function Sidebar({ props }: { props: BaselineDocsProps }) {
   </aside>
 }
 
-function Header({ project, options, onSwitch, onHome }: { project: BaselineDocsProject; options: { id: string; name: string }[]; onSwitch: (id: string) => void; onHome: () => void }) {
+function Header({ project, options, onSwitch, onHome, onAiJobs }: { project: BaselineDocsProject; options: { id: string; name: string }[]; onSwitch: (id: string) => void; onHome: () => void; onAiJobs: () => void }) {
   const days = project.start && project.end ? Math.round((Date.parse(project.end) - Date.parse(project.start)) / 86_400_000) : null
   const short = (value: string) => value ? value.slice(5) : '--'
   return <>
     <header className="wv-bd__gnb">
       <div><button type="button" aria-label="뒤로" onClick={() => history.back()}><ChevronLeft size={22} /></button><button type="button" aria-label="앞으로" onClick={() => history.forward()}><ChevronRight size={22} /></button></div>
-      <div><span className="wv-bd__aijob"><AlarmClock size={16} />AI 작업</span><span className="wv-bd__ai">AI</span><button type="button" className="wv-bd__quick" disabled><Plus size={18} />빠른 생성</button>
+      <div><button type="button" className="wv-bd__aijob" title="문서 검토 기록" onClick={onAiJobs}><AlarmClock size={16} />AI 작업</button><span className="wv-bd__ai">AI</span><button type="button" className="wv-bd__quick" disabled><Plus size={18} />빠른 생성</button>
         <button type="button" aria-label="알림 예약" disabled><AlarmClock size={20} /></button><button type="button" aria-label="알림" disabled><Bell size={20} /></button><button type="button" aria-label="홈" onClick={onHome}><Search size={20} /></button></div>
     </header>
     <div className="wv-bd__lnb">
@@ -303,6 +312,8 @@ type Page =
   | { kind: 'detail'; documentId: string }
   | { kind: 'diff'; documentId: string; versions: Version[] }
   | { kind: 'ai'; step: 'confirm' | 'run' | 'result' }
+  | { kind: 'reviews' }
+  | { kind: 'review'; reviewId: string }
 type Panel = { tab: 'new' | 'load'; target: 'baseline' | 'draft'; versionOf?: string } | null
 type Draft = { from: number; items: BaseDoc[]; effective: string }
 type Preview = { title: string; label: string; fileObjectId: string } | null
@@ -340,6 +351,8 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
       onBack={() => go({ kind: 'archive' })} onNewVersion={() => setPanel({ tab: 'new', target: 'baseline', versionOf: page.documentId })}
       onPreview={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId })} onCompare={(versions) => go({ kind: 'diff', documentId: page.documentId, versions })} />
     else if (page.kind === 'diff') content = <DiffView doc={data.docs.find((x) => x.documentId === page.documentId)} versions={page.versions} source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'detail', documentId: page.documentId })} />
+    else if (page.kind === 'reviews') content = <ReviewHistory source={source} onOpen={(id) => go({ kind: 'review', reviewId: id })} onBack={() => go({ kind: 'baseline' })} />
+    else if (page.kind === 'review') content = <ReviewDetail key={page.reviewId} reviewId={page.reviewId} source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'reviews' })} />
     else if (page.kind === 'compare') content = <CompareView data={data} source={source} draft={draft} targetId={page.targetId} setTarget={(id) => setPage({ kind: 'compare', targetId: id })}
       onBack={() => go({ kind: 'baseline' })} onAi={() => go({ kind: 'ai', step: 'confirm' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
       onPreview={(x) => void openPreview(x.title, docLabel(data.docs, x.documentId, x.type)[1], x.documentId, x.documentVersionId)} />
@@ -359,7 +372,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
   return <div className="wv-bd">
     <Sidebar props={props} />
     <main className="wv-bd__main">
-      <Header project={props.project} options={props.projectOptions} onSwitch={props.onSwitch} onHome={props.onHome} />
+      <Header project={props.project} options={props.projectOptions} onSwitch={props.onSwitch} onHome={props.onHome} onAiJobs={() => go({ kind: 'reviews' })} />
       <div className="wv-bd__subtabs" role="tablist">
         <button type="button" role="tab" aria-selected={!docTab} className={!docTab ? 'is-selected' : ''} onClick={() => go(draft ? { kind: 'draft' } : { kind: 'baseline' })}>기준선</button>
         <button type="button" role="tab" aria-selected={docTab} className={docTab ? 'is-selected' : ''} onClick={() => go({ kind: 'archive' })}>문서</button>
@@ -900,6 +913,73 @@ function DiffView({ doc, versions, source, canJudge, onBack }: { doc?: Doc; vers
   </>
 }
 
+/** 기준선 구성 비교 — 현재 기준선에서 바뀌거나 빠지는 문서 버전을 근거로 쓴 기존 AI 판정 (BE #127) */
+function RelatedJudgments({ source, rows }: { source: Source; rows: CompareRow[] | null }) {
+  const changed = useMemo(() => (rows || []).filter((r) => r.a && r.result !== '동일' && r.result !== '추가'), [rows])
+  const key = changed.map((r) => r.a!.documentVersionId).join(',')
+  const [refs, setRefs] = useState<(DocumentJudgmentRef & { docTitle: string; result: string })[] | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (rows === null) return
+    if (!changed.length) { setRefs([]); return }
+    setRefs(null); setError('')
+    Promise.all(changed.map((r) => source.review.judgments(r.a!.documentVersionId).then((list) => list.map((j) => ({ ...j, docTitle: r.title, result: r.result })))))
+      .then((all) => setRefs(all.flat())).catch((e) => setError(errorMessage(e)))
+  }, [key, rows === null, source]) // 바뀐 문서 버전이 같으면 다시 조회하지 않는다 (불러오기 전→후는 다시 본다)
+  const byCr = new Map<string, NonNullable<typeof refs>>()
+  for (const j of refs || []) byCr.set(j.changeRequestId, [...(byCr.get(j.changeRequestId) || []), j])
+  return <section className="wv-bd__box"><h3>관련 AI 판단 확인 <small>현재 기준선에서 바뀌거나 빠지는 문서를 근거로 쓴 기존 AI 판정이에요. 영향 여부는 담당자가 판단합니다.</small></h3>
+    {error ? <p className="wv-bd__field-error">{error}</p> : rows === null || refs === null ? <p className="wv-bd__muted">확인하는 중…</p>
+      : !changed.length ? <p className="wv-bd__muted">바뀌거나 빠지는 문서가 없어요.</p>
+      : !byCr.size ? <p className="wv-bd__muted">바뀌는 문서 {changed.length}개를 근거로 쓴 기존 AI 판정이 없어요.</p>
+      : [...byCr.values()].map((list) => <div key={list[0].changeRequestId} className="wv-bd__line is-judgment">
+        <span><strong>{list[0].crNumber} · {list[0].changeRequestTitle}</strong>
+          {list.map((j) => <small key={j.documentChunkId + j.requestItemId}>{j.itemContent} — {judgmentLabel[j.label || ''] || '판정 없음'} · 근거 {j.docTitle}({j.result}){j.pageNumber ? ` ${j.pageNumber}쪽` : ''}{j.quote ? ` · "${j.quote.slice(0, 60)}"` : ''}</small>)}</span>
+        <Pill tone="warn">다시 확인 필요</Pill></div>)}
+    {!!byCr.size && <p className="wv-bd__muted">기준선을 바꾸면 백엔드가 재분석 대상 변경 요청을 알려 줘요.</p>}
+  </section>
+}
+const judgmentLabel: Record<string, string> = { in_scope: '범위 안', out_of_scope: '범위 밖', approved_change: '승인된 변경', unclear: '판단 보류' }
+
+/** 문서 검토 기록 — 상단 'AI 작업'에서 연다 */
+function ReviewHistory({ source, onOpen, onBack }: { source: Source; onOpen: (id: string) => void; onBack: () => void }) {
+  const [list, setList] = useState<DocumentReviewSummary[] | null>(null)
+  const [error, setError] = useState('')
+  const load = useCallback(() => { source.review.list().then(setList).catch((e) => setError(errorMessage(e))) }, [source])
+  useEffect(() => { load() }, [load])
+  const running = !!list?.some((r) => r.status === 'QUEUED')
+  useEffect(() => { if (!running) return; const t = setInterval(load, 5000); return () => clearInterval(t) }, [running, load])
+  const state = (r: DocumentReviewSummary): [string, string] => r.status === 'QUEUED' ? ['진행 중', 'info'] : r.status === 'FAILED' ? ['실패', 'danger'] : r.needsReReview ? ['재검토 필요', 'warn'] : ['완료', 'ok']
+  return <>
+    <Back label="기준선" onClick={onBack} />
+    <div className="wv-bd__detail-head"><div><h2>문서 검토 기록</h2><p>이 프로젝트에서 실행한 문서 버전 비교·AI 다중 문서 검토의 최근 20건이에요. 결과는 담당자가 확인할 후보예요.</p></div>
+      {!source.live && <Example />}</div>
+    {error ? <p className="wv-bd__field-error">{error}</p> : <table className="wv-bd__table is-flat">
+      <thead><tr><th>요청</th><th>문서</th><th>상태</th><th>후보</th><th>완료</th><th aria-label="동작" /></tr></thead>
+      <tbody>{list === null ? <tr><td colSpan={6} className="wv-bd__none">불러오는 중…</td></tr> : !list.length ? <tr><td colSpan={6} className="wv-bd__none">아직 실행한 문서 검토가 없어요.</td></tr>
+        : list.map((r) => { const [label, tone] = state(r); return <tr key={r.documentReviewId}>
+          <td>{dot(r.requestedAt)}</td><td>{r.targetCount}개</td><td><Pill tone={tone}>{label}</Pill></td><td>{r.status === 'COMPLETED' ? `${r.findingCount}건` : '—'}</td>
+          <td>{r.completedAt ? dot(r.completedAt) : '—'}</td><td className="wv-bd__actions"><button type="button" onClick={() => onOpen(r.documentReviewId)}>결과 보기</button></td></tr> })}</tbody></table>}
+  </>
+}
+
+function ReviewDetail({ reviewId, source, canJudge, onBack }: { reviewId: string; source: Source; canJudge: boolean; onBack: () => void }) {
+  const { review, setReview, error, start } = useDocumentReview(source)
+  const [loadError, setLoadError] = useState('')
+  useEffect(() => { source.review.get(reviewId).then(setReview).catch((e) => setLoadError(errorMessage(e))) }, [reviewId, source, setReview])
+  return <>
+    <Back label="문서 검토 기록" onClick={onBack} />
+    <div className="wv-bd__detail-head"><div><h2>문서 검토 결과</h2>
+      <p>{review ? `기준일 ${dot(review.asOf)} · ${review.targets.map((t) => `${t.documentTitle} V${t.documentVersionNo}`).join(' · ')}` : '불러오는 중…'}</p></div>
+      {!source.live && <Example />}</div>
+    {loadError ? <p className="wv-bd__field-error">{loadError}</p> : <>
+      <ReviewStatus review={review} error={error} onRetry={() => review && void start(review.targets.map((t) => t.documentVersionId), true)} />
+      {review?.status === 'COMPLETED' && <ReviewFindings review={review} source={source} canJudge={canJudge}
+        onChanged={(f) => setReview((r) => r && { ...r, findings: r.findings.map((x) => x.findingId === f.findingId ? f : x) })} />}
+    </>}
+  </>
+}
+
 /* 기준선 / 구성 비교 */
 type CompareRow = { documentId: string; title: string; type: DocumentType; a: BaseDoc | null; b: BaseDoc | null; result: '동일' | '추가' | '제외' | '버전 다름' | '역할 다름' }
 function CompareView({ data, source, draft, targetId, setTarget, onBack, onAi, onDetail, onPreview }: {
@@ -944,8 +1024,7 @@ function CompareView({ data, source, draft, targetId, setTarget, onBack, onAi, o
           <td className="wv-bd__actions"><button type="button" onClick={() => onPreview((r.b || r.a)!)}>미리보기</button><button type="button" onClick={() => onDetail(r.documentId)}>상세</button></td>
         </tr>)}</tbody>
     </table>
-    <section className="wv-bd__box"><h3>관련 AI 판단 확인 <small>변경된 문서를 근거로 쓴 기존 AI 분석이 있는지 확인합니다. 영향 여부는 담당자가 판단합니다.</small></h3>
-      <p className="wv-bd__muted">추가·제외된 문서를 근거로 사용한 기존 AI 분석 조회는 아직 연결되지 않았어요. 기준선을 바꾸면 백엔드가 재분석 대상 변경 요청을 알려 줘요.</p></section>
+    <RelatedJudgments source={source} rows={target === null ? null : rows} />
   </>
 }
 

@@ -103,3 +103,6 @@ export const listVersionChunks = (projectId: string, documentId: string, documen
     `/api/v1/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(documentVersionId)}/chunks`)
 /** "문서버전ID@v번호#청크ID" → 부분 */
 export const parseItemKey = (key: string) => { const m = /^([^@]+)@v(\d+)#(.+)$/.exec(key); return m ? { versionId: m[1], versionNo: Number(m[2]), chunkId: m[3] } : null }
+export type DocumentReviewSummary = { documentReviewId: string; status: DocumentReview['status']; needsReReview: boolean; targetCount: number; findingCount: number; requestedAt: string; completedAt: string | null }
+/** 프로젝트의 최근 문서 검토 20건 (최근 순) */
+export const listDocumentReviews = (projectId: string) => api<DocumentReviewSummary[]>(reviews(projectId))
