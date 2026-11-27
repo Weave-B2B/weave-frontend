@@ -5,10 +5,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { AlarmClock, ArrowLeft, ArrowLeftRight, ArrowRight, Bell, Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, CircleHelp, Copy, Eye, FileText, Globe, LayoutGrid, Link2, List, MoreHorizontal, Plus, Search, Star, X } from 'lucide-react'
 import {
-  createDocument, getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile,
+  getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile,
   MAX_FILE_BYTES, MAX_WORKBOOK_BYTES, type ApprovalStatus, type DocumentType, type JudgmentRole,
 } from '../../api/documents'
-import { addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions } from '../../api/baselineDocs'
+import { addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, createDocumentWithSubtype, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions, type DocumentSubtype, type DocumentSummaryExtra } from '../../api/baselineDocs'
 import { errorMessage } from '../../api/client'
 import { Modal, MoreMenu } from '../core'
 import brandIcon from '../analysis/impact-assets/brand.svg'
@@ -22,23 +22,32 @@ import sidebarIcon from '../analysis/impact-assets/sidebar.svg'
 import './baseline-docs.css'
 
 /* ───────── 분류 ─────────
- * 화면 분류(대분류·세부 유형)는 v1.2 디자인을 따르고, 저장은 백엔드 문서 유형(DocumentType)으로 한다.
- * 백엔드에 세부 유형 칸이 없어, 같은 백엔드 유형으로 묶이는 세부 유형(예: 회의록·참고자료 → OTHER)은 다시 열면 대표 이름으로 보인다. */
+ * 화면 분류(대분류·세부 유형)는 v1.2 디자인을 따른다. 세부 유형은 BE #126 documentSubtype으로 저장하고,
+ * 저장·검색·AI는 기존 문서 유형(DocumentType)을 그대로 쓴다. 세부 유형이 없는 데이터는 유형의 대표 이름으로 보인다. */
 type Group = '계약·합의' | '과업·명세' | '금액·견적' | '승인·검수' | '회의·보고' | '기타·참고'
-const groups: { group: Group; note?: string; items: [string, DocumentType][] }[] = [
-  { group: '계약·합의', items: [['계약서', 'CONTRACT'], ['변경계약서', 'CHANGE_ORDER'], ['부속합의서', 'CHANGE_ORDER']] },
-  { group: '과업·명세', items: [['과업지시서', 'SOW'], ['요구사항정의서', 'FUNCTIONAL_SPEC'], ['기능명세서', 'FUNCTIONAL_SPEC'], ['화면설계서', 'FUNCTIONAL_SPEC']] },
-  { group: '금액·견적', note: '문서 유형으로만 등록하며, 견적·예산·정산 기능과는 별개입니다.', items: [['견적서', 'QUOTATION'], ['산출내역서', 'QUOTATION'], ['계약금액 관련 문서', 'QUOTATION']] },
-  { group: '승인·검수', note: '분류만으로 승인·검수가 완료된 것으로 처리되지 않습니다.', items: [['변경승인서', 'APPROVAL_EVIDENCE'], ['승인 확인서', 'APPROVAL_EVIDENCE'], ['검수확인서', 'APPROVAL_EVIDENCE']] },
-  { group: '회의·보고', items: [['회의록', 'OTHER'], ['업무보고서', 'OTHER'], ['요구사항 검토 보고서', 'OTHER']] },
-  { group: '기타·참고', items: [['참고자료', 'OTHER'], ['고객 전달 자료', 'OTHER'], ['미분류 자료', 'OTHER']] },
+const groups: { group: Group; note?: string; items: [string, DocumentType, DocumentSubtype][] }[] = [
+  { group: '계약·합의', items: [['계약서', 'CONTRACT', 'CONTRACT'], ['변경계약서', 'CHANGE_ORDER', 'AMENDMENT'], ['부속합의서', 'CHANGE_ORDER', 'SUPPLEMENTARY_AGREEMENT']] },
+  { group: '과업·명세', items: [['과업지시서', 'SOW', 'STATEMENT_OF_WORK'], ['요구사항정의서', 'FUNCTIONAL_SPEC', 'REQUIREMENTS_DEFINITION'], ['기능명세서', 'FUNCTIONAL_SPEC', 'FUNCTIONAL_SPEC'], ['화면설계서', 'FUNCTIONAL_SPEC', 'SCREEN_DESIGN']] },
+  { group: '금액·견적', note: '문서 유형으로만 등록하며, 견적·예산·정산 기능과는 별개입니다.', items: [['견적서', 'QUOTATION', 'QUOTATION'], ['산출내역서', 'QUOTATION', 'COST_BREAKDOWN'], ['계약금액 관련 문서', 'QUOTATION', 'CONTRACT_AMOUNT']] },
+  { group: '승인·검수', note: '분류만으로 승인·검수가 완료된 것으로 처리되지 않습니다.', items: [['변경승인서', 'APPROVAL_EVIDENCE', 'CHANGE_APPROVAL'], ['승인 확인서', 'APPROVAL_EVIDENCE', 'APPROVAL_CONFIRMATION'], ['검수확인서', 'APPROVAL_EVIDENCE', 'ACCEPTANCE_CONFIRMATION']] },
+  { group: '회의·보고', items: [['회의록', 'OTHER', 'MEETING_MINUTES'], ['업무보고서', 'OTHER', 'WORK_REPORT'], ['요구사항 검토 보고서', 'OTHER', 'REQUIREMENTS_REVIEW_REPORT']] },
+  { group: '기타·참고', items: [['참고자료', 'OTHER', 'REFERENCE'], ['고객 전달 자료', 'OTHER', 'CUSTOMER_MATERIAL'], ['미분류 자료', 'OTHER', 'UNCLASSIFIED']] },
 ]
+const subtypeInfo = (code: DocumentSubtype | undefined): [Group, string] | null => {
+  if (code === 'IMPACT_WORKBOOK') return ['금액·견적', '일정·공수 자료']
+  for (const g of groups) { const hit = g.items.find((i) => i[2] === code); if (hit) return [g.group, hit[0]] }
+  return null
+}
 const typeName: Record<DocumentType, string> = {
   CONTRACT: '계약서', CHANGE_ORDER: '변경계약서', SOW: '과업지시서', FUNCTIONAL_SPEC: '기능명세서', QUOTATION: '견적서',
   APPROVAL_EVIDENCE: '승인 확인서', IMPACT_WORKBOOK: '일정·공수 자료', OTHER: '참고자료',
 }
 const groupOf = (type: DocumentType): Group => ({ CONTRACT: '계약·합의', CHANGE_ORDER: '계약·합의', SOW: '과업·명세', FUNCTIONAL_SPEC: '과업·명세',
   QUOTATION: '금액·견적', IMPACT_WORKBOOK: '금액·견적', APPROVAL_EVIDENCE: '승인·검수', OTHER: '기타·참고' } as Record<DocumentType, Group>)[type]
+/** 기준선 문서(BaseDoc)는 세부 유형이 없어 보관함 문서에서 찾는다 */
+const docLabel = (docs: { documentId: string; group: Group; subtype: string }[], documentId: string, type: DocumentType): [Group, string] => {
+  const d = docs.find((x) => x.documentId === documentId); return d ? [d.group, d.subtype] : [groupOf(type), typeName[type]]
+}
 const roleLabel = (role: JudgmentRole) => role === 'BASELINE' ? '판단 근거로 사용' : '참고용'
 /** 회의·보고·참고(OTHER)는 판단 근거가 될 수 없다 (정책 4, BE #125) */
 const judgeable = (type: DocumentType) => type !== 'OTHER' && type !== 'IMPACT_WORKBOOK'
@@ -56,12 +65,14 @@ export type BaselineDocsProject = { id: string; name: string; client: string; st
 type Doc = {
   documentId: string; code: string; title: string; type: DocumentType; latestVersionId: string | null; latestNo: number | null
   approval: ApprovalStatus | null; processing: string | null; createdAt: string; inBaseline: boolean
+  /** 대분류·세부 유형 이름 (BE #126, 없으면 유형의 대표 이름) */
+  group: Group; subtype: string; versionCount: number; createdByName: string | null
 }
 type BaseDoc = { documentId: string; documentVersionId: string; title: string; type: DocumentType; versionNo: number; role: JudgmentRole; processing: string }
 type Baseline = { id: string; no: number; effective: string; docs: BaseDoc[] }
 type BaselineOption = { id: string; no: number; effective: string; count: number; current: boolean }
-type Version = { id: string; no: number; fileObjectId: string; createdAt: string; baselineNos: number[]; effective: string | null; approval: ApprovalStatus }
-type NewFile = { key: string; file: File; title: string; label: string; type: DocumentType | ''; workbook: boolean }
+type Version = { id: string; no: number; fileObjectId: string; createdAt: string; baselineNos: number[]; effective: string | null; approval: ApprovalStatus; note: string | null; by: string | null; filename: string }
+type NewFile = { key: string; file: File; title: string; label: string; type: DocumentType | ''; subtype: DocumentSubtype | null; note: string; workbook: boolean }
 type Snapshot = { baseline: Baseline | null; docs: Doc[]; baselines: BaselineOption[] }
 type RegisterResult = { name: string; ok: boolean; message: string }
 
@@ -94,14 +105,17 @@ function liveSource(projectId: string): Source {
       current = b ? { id: b.baselineId, no: b.baselineVersionNo, effective: b.baselineEffectiveDate, docs: b.documents.map(toBase) } : null
       return {
         baseline: current,
-        docs: docs.map((d) => ({ documentId: d.documentId, code: d.documentCode, title: d.documentTitle, type: d.documentType, latestVersionId: d.latestVersion?.documentVersionId || null,
-          latestNo: d.latestVersion?.documentVersionNo ?? null, approval: d.latestVersion?.documentApprovalStatus || null, processing: d.latestVersion?.processingStatus || null,
-          createdAt: d.createdAt, inBaseline: d.includedInCurrentBaseline })),
+        docs: docs.map((raw) => { const d = raw as typeof raw & DocumentSummaryExtra; const info = subtypeInfo(d.documentSubtype)
+          return { documentId: d.documentId, code: d.documentCode, title: d.documentTitle, type: d.documentType, latestVersionId: d.latestVersion?.documentVersionId || null,
+            latestNo: d.latestVersion?.documentVersionNo ?? null, approval: d.latestVersion?.documentApprovalStatus || null, processing: d.latestVersion?.processingStatus || null,
+            createdAt: d.createdAt, inBaseline: d.includedInCurrentBaseline, group: info?.[0] || groupOf(d.documentType), subtype: info?.[1] || d.subtypeLabel || typeName[d.documentType],
+            versionCount: d.versionCount ?? d.latestVersion?.documentVersionNo ?? 0, createdByName: d.createdByName || null } }),
         baselines: history.map((h) => ({ id: h.baselineId, no: h.baselineVersionNo, effective: h.baselineEffectiveDate, count: h.documentCount, current: h.baselineId === b?.baselineId })).sort((x, y) => y.no - x.no),
       }
     },
     versions: async (documentId) => (await listDocumentVersions(projectId, documentId))
-      .map((v) => ({ id: v.documentVersionId, no: v.documentVersionNo, fileObjectId: v.fileObjectId, createdAt: v.createdAt, baselineNos: v.includedBaselineVersionNos || [], effective: v.documentEffectiveDate, approval: v.documentApprovalStatus }))
+      .map((v) => ({ id: v.documentVersionId, no: v.documentVersionNo, fileObjectId: v.fileObjectId, createdAt: v.createdAt, baselineNos: v.includedBaselineVersionNos || [], effective: v.documentEffectiveDate, approval: v.documentApprovalStatus,
+        note: v.versionNote || null, by: v.createdByName || null, filename: v.originalFilename }))
       .sort((x, y) => y.no - x.no),
     baselineDocs: async (baselineId) => baselineId === current?.id ? current.docs : (await getBaseline(projectId, baselineId)).documents.map(toBase),
     previewUrl: async (fileObjectId) => (await getPreviewUrl(projectId, fileObjectId)).downloadUrl,
@@ -110,9 +124,10 @@ function liveSource(projectId: string): Source {
       for (const item of files) {
         try {
           const fileObjectId = await uploadFile(projectId, item.file, item.workbook ? 'IMPACT_WORKBOOK' : 'CONTRACT_DOCUMENT')
-          const values = { fileObjectId, documentApprovalStatus: 'DRAFT' as ApprovalStatus, documentEffectiveDate: null }
+          const values = { fileObjectId, documentApprovalStatus: 'DRAFT' as ApprovalStatus, documentEffectiveDate: null, versionNote: item.note.trim() || null }
           const created = target.mode === 'version' ? await addDocumentVersion(projectId, target.documentId, values)
-            : await createDocument(projectId, { ...values, documentTitle: item.title.trim(), documentType: item.workbook ? 'IMPACT_WORKBOOK' : item.type as DocumentType })
+            : await createDocumentWithSubtype(projectId, { ...values, documentTitle: item.title.trim(), documentType: item.workbook ? 'IMPACT_WORKBOOK' : item.type as DocumentType,
+                documentSubtype: item.workbook ? 'IMPACT_WORKBOOK' : item.subtype })
           results.push({ name: item.file.name, ok: true, message: created.processingStatus === 'FAILED' ? failedNote
             : item.workbook ? '일정·공수 자료로 저장했어요. 계약 판단에는 쓰지 않아요.' : `보관함에 V${created.documentVersionNo}로 등록되었습니다. AI 분석 준비는 추출이 끝난 뒤입니다.` })
         } catch (error) { results.push({ name: item.file.name, ok: false, message: `오류 상세: ${errorMessage(error)} 다른 파일의 등록 결과는 유지됩니다.` }) }
@@ -132,18 +147,19 @@ function liveSource(projectId: string): Source {
 
 /** 로그인 전 미리보기 — Figma 예시(모노마켓) 데이터를 메모리에서만 바꾼다 */
 function demoSource(): Source {
-  const d = (n: number, title: string, type: DocumentType, no: number, processing: string, approval: ApprovalStatus, createdAt: string): Doc =>
-    ({ documentId: `d${n}`, code: `DOC-010${n}`, title, type, latestVersionId: `d${n}-v${no}`, latestNo: no, approval, processing, createdAt, inBaseline: false })
+  const d = (n: number, title: string, type: DocumentType, no: number, processing: string, approval: ApprovalStatus, createdAt: string, label?: [Group, string]): Doc =>
+    ({ documentId: `d${n}`, code: `DOC-010${n}`, title, type, latestVersionId: `d${n}-v${no}`, latestNo: no, approval, processing, createdAt, inBaseline: false,
+      group: label?.[0] || groupOf(type), subtype: label?.[1] || typeName[type], versionCount: no, createdByName: '김민준' })
   let docs: Doc[] = [
     d(1, '모노마켓 구축 계약서', 'CONTRACT', 3, 'READY', 'APPROVED', '2026-11-04'), d(7, '변경계약서 (1차)', 'CHANGE_ORDER', 1, 'PROCESSING', 'DRAFT', '2026-11-20'),
-    d(2, '기능 요구사항 명세서', 'FUNCTIONAL_SPEC', 2, 'READY', 'APPROVED', '2026-11-04'), d(4, '화면 설계서', 'FUNCTIONAL_SPEC', 1, 'READY', 'DRAFT', '2026-10-02'),
-    d(5, '견적서 (초기 제안)', 'QUOTATION', 1, 'STORED', 'DRAFT', '2026-09-08'), d(3, '킥오프 회의록', 'OTHER', 1, 'READY', 'APPROVED', '2026-09-12'),
+    d(2, '기능 요구사항 명세서', 'FUNCTIONAL_SPEC', 2, 'READY', 'APPROVED', '2026-11-04'), d(4, '화면 설계서', 'FUNCTIONAL_SPEC', 1, 'READY', 'DRAFT', '2026-10-02', ['과업·명세', '화면설계서']),
+    d(5, '견적서 (초기 제안)', 'QUOTATION', 1, 'STORED', 'DRAFT', '2026-09-08'), d(3, '킥오프 회의록', 'OTHER', 1, 'READY', 'APPROVED', '2026-09-12', ['회의·보고', '회의록']),
     d(6, '운영 정책 문서', 'OTHER', 1, 'FAILED', 'DRAFT', '2026-10-21'),
   ]
   const vers: Record<string, Version[]> = { d1: [
-    { id: 'd1-v3', no: 3, fileObjectId: 'f', createdAt: '2026-11-04', baselineNos: [2], effective: '2026-11-07', approval: 'APPROVED' },
-    { id: 'd1-v2', no: 2, fileObjectId: 'f', createdAt: '2026-10-15', baselineNos: [1], effective: '2026-10-15', approval: 'APPROVED' },
-    { id: 'd1-v1', no: 1, fileObjectId: 'f', createdAt: '2026-09-01', baselineNos: [], effective: null, approval: 'APPROVED' }] }
+    { id: 'd1-v3', no: 3, fileObjectId: 'f', createdAt: '2026-11-04', baselineNos: [2], effective: '2026-11-07', approval: 'APPROVED', note: '결제 알림 조항 개정', by: '김민준', filename: '계약서.pdf' },
+    { id: 'd1-v2', no: 2, fileObjectId: 'f', createdAt: '2026-10-15', baselineNos: [1], effective: '2026-10-15', approval: 'APPROVED', note: '일정 조항 수정', by: '김민준', filename: '계약서.pdf' },
+    { id: 'd1-v1', no: 1, fileObjectId: 'f', createdAt: '2026-09-01', baselineNos: [], effective: null, approval: 'APPROVED', note: '최초 등록', by: '김민준', filename: '계약서.pdf' }] }
   const toBase = (x: Doc, role: JudgmentRole, dv = x.latestVersionId!): BaseDoc => ({ documentId: x.documentId, documentVersionId: dv, title: x.title, type: x.type, versionNo: Number(dv.split('-v')[1]), role, processing: x.processing || '' })
   const byId = (id: string) => docs.find((x) => x.documentId === id)!
   let history: Baseline[] = [
@@ -159,15 +175,15 @@ function demoSource(): Source {
     live: false,
     load: async () => { await wait(); return { baseline: { ...history[0], docs: [...history[0].docs] }, docs: [...docs],
       baselines: history.map((h, i) => ({ id: h.id, no: h.no, effective: h.effective, count: h.docs.length, current: i === 0 })) } },
-    versions: async (id) => { await wait(); const x = byId(id); return vers[id] || Array.from({ length: x.latestNo! }, (_, i) => ({ id: `${id}-v${x.latestNo! - i}`, no: x.latestNo! - i, fileObjectId: 'f', createdAt: x.createdAt, baselineNos: i === 0 && x.inBaseline ? [history[0].no] : [], effective: null, approval: x.approval || 'DRAFT' })) },
+    versions: async (id) => { await wait(); const x = byId(id); return vers[id] || Array.from({ length: x.latestNo! }, (_, i) => ({ id: `${id}-v${x.latestNo! - i}`, no: x.latestNo! - i, fileObjectId: 'f', createdAt: x.createdAt, baselineNos: i === 0 && x.inBaseline ? [history[0].no] : [], effective: null, approval: x.approval || 'DRAFT', note: null, by: x.createdByName, filename: `${x.title}.pdf` })) },
     baselineDocs: async (id) => { await wait(); return [...(history.find((h) => h.id === id)?.docs || [])] },
     previewUrl: async () => null,
     register: async (files, target) => {
       await wait()
       return files.map((f, i) => {
-        if (target.mode === 'version') { const x = byId(target.documentId); docs = docs.map((y) => y === x ? { ...y, latestNo: y.latestNo! + 1, latestVersionId: `${y.documentId}-v${y.latestNo! + 1}`, createdAt: today() } : y); return { name: f.file.name, ok: true, message: `${x.title}의 새 버전으로 등록되었습니다.` } }
+        if (target.mode === 'version') { const x = byId(target.documentId); docs = docs.map((y) => y === x ? { ...y, latestNo: y.latestNo! + 1, versionCount: y.versionCount + 1, latestVersionId: `${y.documentId}-v${y.latestNo! + 1}`, createdAt: today() } : y); return { name: f.file.name, ok: true, message: `${x.title}의 새 버전으로 등록되었습니다.` } }
         const n = 20 + docs.length + i
-        docs = [d(n, f.title.trim(), f.workbook ? 'IMPACT_WORKBOOK' : f.type as DocumentType, 1, f.workbook ? 'STORED' : 'PENDING', 'DRAFT', today()), ...docs]
+        docs = [d(n, f.title.trim(), f.workbook ? 'IMPACT_WORKBOOK' : f.type as DocumentType, 1, f.workbook ? 'STORED' : 'PENDING', 'DRAFT', today(), f.workbook ? undefined : subtypeInfo(f.subtype ?? undefined) || undefined), ...docs]
         return { name: f.file.name, ok: true, message: '보관함에 등록되었습니다. AI 분석 준비는 추출이 끝난 뒤입니다.' }
       })
     },
@@ -216,7 +232,7 @@ function Header({ project, options, onSwitch, onHome }: { project: BaselineDocsP
         <button type="button" aria-label="알림 예약" disabled><AlarmClock size={20} /></button><button type="button" aria-label="알림" disabled><Bell size={20} /></button><button type="button" aria-label="홈" onClick={onHome}><Search size={20} /></button></div>
     </header>
     <div className="wv-bd__lnb">
-      <p><i aria-hidden="true" />{project.client || '고객사 미확인'}<b>·</b>P-01<b>·</b>도급 계약<Copy size={16} /></p>
+      <p><i aria-hidden="true" />{project.client || '고객사 미확인'}<Copy size={16} /></p>
       <div>{options.length > 1 && <select className="wv-bd__switch" aria-label="프로젝트 바꾸기" value={project.id} onChange={(e) => onSwitch(e.target.value)}>
         {options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>}<Globe size={18} /><span>공유</span><Link2 size={18} /><Star size={18} /><MoreHorizontal size={18} /></div>
     </div>
@@ -276,14 +292,14 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
   let content: ReactNode = <p className="wv-bd__loading">불러오는 중…</p>
   if (data) {
     if (page.kind === 'archive') content = <ArchiveView data={data} onRegister={() => setPanel({ tab: 'new', target: 'baseline' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
-      onPreview={(x) => void openPreview(x.title, typeName[x.type], x.documentId, x.latestVersionId)} />
+      onPreview={(x) => void openPreview(x.title, x.subtype, x.documentId, x.latestVersionId)} />
     else if (page.kind === 'detail') content = <DetailView key={page.documentId} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source}
       onBack={() => go({ kind: 'archive' })} onNewVersion={() => setPanel({ tab: 'new', target: 'baseline', versionOf: page.documentId })}
       onPreview={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId })} onCompare={(from, to) => go({ kind: 'diff', documentId: page.documentId, from, to })} />
     else if (page.kind === 'diff') content = <DiffView doc={data.docs.find((x) => x.documentId === page.documentId)} from={page.from} to={page.to} onBack={() => go({ kind: 'detail', documentId: page.documentId })} />
     else if (page.kind === 'compare') content = <CompareView data={data} source={source} draft={draft} targetId={page.targetId} setTarget={(id) => setPage({ kind: 'compare', targetId: id })}
       onBack={() => go({ kind: 'baseline' })} onAi={() => go({ kind: 'ai', step: 'confirm' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
-      onPreview={(x) => void openPreview(x.title, typeName[x.type], x.documentId, x.documentVersionId)} />
+      onPreview={(x) => void openPreview(x.title, docLabel(data.docs, x.documentId, x.type)[1], x.documentId, x.documentVersionId)} />
     else if (page.kind === 'ai') content = <AiReview step={page.step} data={data} draft={draft} setStep={(step) => setPage({ kind: 'ai', step })} onBack={() => go({ kind: 'compare', targetId: draft ? 'draft' : data.baselines[1]?.id || '' })} />
     else if (page.kind === 'draft' && draft) content = <DraftView draft={draft} setDraft={setDraft} panelOpen={!!panel} canJudge={props.canJudge}
       onLoad={() => setPanel({ tab: 'load', target: 'draft' })} onAdd={() => setPanel({ tab: 'new', target: 'draft' })} onCancel={() => { setDraft(null); go({ kind: 'baseline' }) }}
@@ -294,7 +310,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
       onNewVersion={() => draft ? go({ kind: 'draft' }) : setStarting(true)} onTogglePanel={() => setPanel(panel ? null : { tab: 'new', target: 'baseline' })}
       onRole={(x, role) => run(() => source.setRole(x.documentVersionId, role), `${x.title}을 ${roleLabel(role)}으로 바꿨어요. 새 기준선 버전으로 기록돼요.`)}
       onRemove={(x) => run(() => source.remove(x.documentVersionId), `${x.title}을 기준선에서 뺐어요. 새 기준선 버전으로 기록돼요.`)}
-      onPreview={(x) => void openPreview(x.title, typeName[x.type], x.documentId, x.documentVersionId)} onDetail={(id) => go({ kind: 'detail', documentId: id })} />
+      onPreview={(x) => void openPreview(x.title, docLabel(data.docs, x.documentId, x.type)[1], x.documentId, x.documentVersionId)} onDetail={(id) => go({ kind: 'detail', documentId: id })} />
   }
 
   return <div className="wv-bd">
@@ -362,7 +378,7 @@ function BaselineView({ data, source, viewId, panelOpen, canJudge, onCurrent, on
         </tr></thead>
         <tbody>{!docs ? <tr><td colSpan={5} className="wv-bd__none">불러오는 중…</td></tr> : docs.map((x) => <tr key={x.documentVersionId}>
           <td className="wv-bd__name">{x.title}{busy(x.processing) && <small>{aiState(x.processing)[0]}</small>}{x.processing === 'FAILED' && <small className="is-danger">추출 실패 · AI 근거로 쓰이지 않아요</small>}</td>
-          <td>{typeName[x.type] || x.type}</td><td>V{x.versionNo}</td><td><span className="wv-bd__chip">{roleLabel(x.role)}</span></td>
+          <td>{docLabel(data.docs, x.documentId, x.type)[1]}</td><td>V{x.versionNo}</td><td><span className="wv-bd__chip">{roleLabel(x.role)}</span></td>
           <td><MoreMenu open={menu === x.documentVersionId} onToggle={(open) => setMenu(open ? x.documentVersionId : null)} label={`${x.title} 더보기`} items={[
             { label: '미리보기', onClick: () => onPreview(x) }, { label: '문서 상세', onClick: () => onDetail(x.documentId) },
             ...(readonly || !canJudge ? [] : [
@@ -477,12 +493,12 @@ function RegisterPanel({ panel, setPanel, data, source, canJudge, excluded, onRe
   </aside>
 }
 
-function CategoryModal({ onPick, onClose }: { onPick: (label: string, type: DocumentType) => void; onClose: () => void }) {
+function CategoryModal({ onPick, onClose }: { onPick: (label: string, type: DocumentType, subtype: DocumentSubtype) => void; onClose: () => void }) {
   return <Modal label="문서 분류 선택" onClose={onClose} className="wv-bd-modal is-category">
     <div className="wv-bd-modal__head"><h2>문서 분류 선택</h2></div>
     <p className="wv-bd-modal__label">분류는 문서의 성격만 나타냅니다. 기준선 포함, 계약 효력, AI 근거 활용은 등록 후 따로 확인합니다.</p>
     {groups.map((g) => <section key={g.group} className="wv-bd-modal__group"><h3>{g.group}{g.note && <small>{g.note}</small>}</h3>
-      <div>{g.items.map(([label, type]) => <button type="button" key={label} onClick={() => onPick(label, type)}>{label}</button>)}</div></section>)}
+      <div>{g.items.map(([label, type, code]) => <button type="button" key={label} onClick={() => onPick(label, type, code)}>{label}</button>)}</div></section>)}
     <div className="wv-bd-modal__actions"><button type="button" onClick={onClose}>취소</button></div>
   </Modal>
 }
@@ -507,7 +523,7 @@ function NewFiles({ data, versionOf, onClose, onLoad, onRegister }: {
       const workbook = isWorkbook(file)
       if (!(workbook || isPdf(file))) { bad.push(`${file.name}: 지원하지 않는 파일이에요. PDF 또는 일정·공수 자료(XLSX)만 올릴 수 있어요.`); continue }
       if (file.size > (workbook ? MAX_WORKBOOK_BYTES : MAX_FILE_BYTES)) { bad.push(`${file.name}: ${workbook ? '10MB' : '50MB'}를 넘어요.`); continue }
-      ok.push({ key: `${file.name}-${file.size}-${file.lastModified}`, file, title: file.name.replace(/\.(pdf|xlsx)$/i, ''), label: workbook ? '일정·공수 자료' : '', type: workbook ? 'IMPACT_WORKBOOK' : '', workbook })
+      ok.push({ key: `${file.name}-${file.size}-${file.lastModified}`, file, title: file.name.replace(/\.(pdf|xlsx)$/i, ''), label: workbook ? '일정·공수 자료' : '', type: workbook ? 'IMPACT_WORKBOOK' : '', subtype: workbook ? 'IMPACT_WORKBOOK' : null, note: '', workbook })
     }
     setRejected(bad); setResults(null)
     setFiles((cur) => [...cur, ...ok.filter((n) => !cur.some((c) => c.key === n.key))])
@@ -536,9 +552,11 @@ function NewFiles({ data, versionOf, onClose, onLoad, onRegister }: {
     {files.map((f) => <div key={f.key} className="wv-bd__file">
       <FileText size={18} /><span><strong>{f.file.name}</strong><small>{f.workbook ? 'XLSX' : 'PDF'} · {size(f.file.size)} · 등록 대기</small></span>
       <button type="button" aria-label={`${f.file.name} 빼기`} onClick={() => setFiles((cur) => cur.filter((x) => x.key !== f.key))}><X size={14} /></button>
+      <input className="wv-bd__file-note" value={f.note} maxLength={1000} aria-label={`${f.file.name} 메모`} placeholder="등록·변경 메모 (선택)"
+        onChange={(e) => setFiles((cur) => cur.map((x) => x.key === f.key ? { ...x, note: e.target.value } : x))} />
       {mode === 'new' && <div className="wv-bd__file-meta">
         <input value={f.title} aria-label="문서명" placeholder="문서명" onChange={(e) => setFiles((cur) => cur.map((x) => x.key === f.key ? { ...x, title: e.target.value } : x))} />
-        <button type="button" className={f.type ? '' : 'is-empty'} disabled={f.workbook} onClick={() => setPicking(f.key)}>{f.workbook ? '금액·견적 · 일정·공수 자료' : f.type ? `${groupOf(f.type)} · ${f.label}` : '분류를 선택하세요'}<ChevronDown size={14} /></button>
+        <button type="button" className={f.type ? '' : 'is-empty'} disabled={f.workbook} onClick={() => setPicking(f.key)}>{f.workbook ? '금액·견적 · 일정·공수 자료' : f.type ? `${subtypeInfo(f.subtype ?? undefined)?.[0] || groupOf(f.type)} · ${f.label}` : '분류를 선택하세요'}<ChevronDown size={14} /></button>
       </div>}
     </div>)}
     <p className="wv-bd__label">등록 대상</p>
@@ -553,7 +571,7 @@ function NewFiles({ data, versionOf, onClose, onLoad, onRegister }: {
     {blocker && !results && <p className="wv-bd__muted">{blocker}</p>}
     <div className="wv-bd__panel-actions"><button type="button" onClick={results?.every((r) => r.ok) ? onLoad : onClose}>{results?.every((r) => r.ok) ? '기준선에 넣기' : '취소'}</button>
       <button type="button" className="is-primary" disabled={sending || !ready} onClick={() => void submit()}>{sending ? '등록 중…' : results?.some((r) => !r.ok) ? '다시 시도' : `${files.length > 1 ? `${files.length}개 ` : ''}문서 등록`}</button></div>
-    {picking && <CategoryModal onClose={() => setPicking(null)} onPick={(label, type) => { setFiles((cur) => cur.map((x) => x.key === picking ? { ...x, label, type } : x)); setPicking(null) }} />}
+    {picking && <CategoryModal onClose={() => setPicking(null)} onPick={(label, type, subtype) => { setFiles((cur) => cur.map((x) => x.key === picking ? { ...x, label, type, subtype } : x)); setPicking(null) }} />}
   </div>
 }
 
@@ -565,7 +583,7 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, onPick, onCanc
   const [picked, setPicked] = useState<Record<string, { versionId: string; versionNo: number; role: JudgmentRole }>>({})
   const [preview, setPreview] = useState<{ documentId: string; version: Version; url: string | null | 'loading' | 'error' } | null>(null)
   const [adding, setAdding] = useState(false)
-  const list = data.docs.filter((x) => x.type !== 'IMPACT_WORKBOOK' && (group === '전체' || groupOf(x.type) === group) && x.title.toLowerCase().includes(query.trim().toLowerCase()))
+  const list = data.docs.filter((x) => x.type !== 'IMPACT_WORKBOOK' && (group === '전체' || x.group === group) && x.title.toLowerCase().includes(query.trim().toLowerCase()))
   const loadVersions = async (doc: Doc) => {
     if (versions[doc.documentId]) return
     try { const vs = await source.versions(doc.documentId); setVersions((v) => ({ ...v, [doc.documentId]: vs })) } catch { setVersions((v) => ({ ...v, [doc.documentId]: 'error' })) }
@@ -591,7 +609,7 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, onPick, onCanc
         return <li key={doc.documentId} className={`${open === doc.documentId ? 'is-open' : ''}${sel ? ' is-checked' : ''}`}>
           <div className="wv-bd__saved-head">
             <input type="checkbox" aria-label={`${doc.title} 선택`} disabled={blocked || !doc.latestVersionId} checked={!!sel} onChange={(e) => check(doc, e.target.checked)} />
-            <span><strong>{doc.title}</strong><small>{sel ? `V${sel.versionNo} 선택` : `V${doc.latestNo ?? '-'}`} · {typeName[doc.type]}{blocked ? ' · 이미 포함됨' : ''}{busy(doc.processing) ? ' · 추출 중' : ''}</small></span>
+            <span><strong>{doc.title}</strong><small>{sel ? `V${sel.versionNo} 선택` : `V${doc.latestNo ?? '-'}`} · {doc.subtype}{blocked ? ' · 이미 포함됨' : ''}{busy(doc.processing) ? ' · 추출 중' : ''}</small></span>
             <button type="button" onClick={() => { setOpen(open === doc.documentId ? null : doc.documentId); void loadVersions(doc) }} aria-expanded={open === doc.documentId}>버전 보기{open === doc.documentId ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button>
           </div>
           {open === doc.documentId && <div className="wv-bd__versions">
@@ -599,7 +617,7 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, onPick, onCanc
               : vs.map((v, index) => <div key={v.id} className="wv-bd__version-row">
                 <label><input type="radio" name={`v-${doc.documentId}`} disabled={blocked} checked={sel?.versionId === v.id}
                   onChange={() => setPicked((p) => ({ ...p, [doc.documentId]: { versionId: v.id, versionNo: v.no, role: p[doc.documentId]?.role || (canJudge && judgeable(doc.type) ? 'BASELINE' : 'REFERENCE') } }))} />
-                  <span><strong>V{v.no}{index === 0 && <em>최신</em>}</strong><small>{dot(v.createdAt)} 등록{v.baselineNos.length ? ` · 기준선 V${v.baselineNos.join(', V')}` : ''}</small></span></label>
+                  <span><strong>V{v.no}{index === 0 && <em>최신</em>}</strong><small>{dot(v.createdAt)} 등록{v.by ? ` · ${v.by}` : ''}{v.baselineNos.length ? ` · 기준선 V${v.baselineNos.join(', V')}` : ''}{v.note ? ` · ${v.note}` : ''}</small></span></label>
                 <button type="button" className="wv-bd__preview-btn" onClick={() => void showPreview(doc, v)}><Eye size={14} />미리보기</button>
               </div>)}
           </div>}
@@ -608,7 +626,7 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, onPick, onCanc
               return <button type="button" key={role} className={sel.role === role ? 'is-selected' : ''} disabled={blocked} title={blocked ? (canJudge ? '회의·보고·참고 문서는 참고용으로만 넣을 수 있어요.' : judgeHint) : undefined}
                 onClick={() => setPicked((p) => ({ ...p, [doc.documentId]: { ...sel, role } }))}>{roleLabel(role)}</button> })}</div>}
           {preview?.documentId === doc.documentId && <div className="wv-bd__preview">
-            <div><strong>{typeName[doc.type]} V{preview.version.no} 미리보기</strong><button type="button" aria-label="미리보기 닫기" onClick={() => setPreview(null)}><X size={16} /></button></div>
+            <div><strong>{doc.subtype} V{preview.version.no} 미리보기</strong><button type="button" aria-label="미리보기 닫기" onClick={() => setPreview(null)}><X size={16} /></button></div>
             {preview.url === 'loading' ? <p>불러오는 중…</p> : preview.url === 'error' ? <p className="wv-bd__field-error">문서를 불러오지 못했어요. 권한이 없거나 파일을 찾을 수 없어요.</p>
               : preview.url ? <iframe title={`${doc.title} 미리보기`} src={preview.url} /> : <p>실제 서비스에서는 이 영역에 해당 버전의 PDF 원문을 표시합니다.</p>}
           </div>}
@@ -631,7 +649,7 @@ function ArchiveView({ data, onRegister, onDetail, onPreview }: { data: Snapshot
   const [scope, setScope] = useState<'all' | 'in'>('all')
   const [grid, setGrid] = useState(false)
   const [page, setPage] = useState(0)
-  const rows = data.docs.filter((x) => (group === '전체' || groupOf(x.type) === group) && (scope === 'all' || x.inBaseline) && `${x.title} ${x.code}`.toLowerCase().includes(query.trim().toLowerCase()))
+  const rows = data.docs.filter((x) => (group === '전체' || x.group === group) && (scope === 'all' || x.inBaseline) && `${x.title} ${x.code}`.toLowerCase().includes(query.trim().toLowerCase()))
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   const shown = rows.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE)
   useEffect(() => { if (page >= pages) setPage(0) }, [page, pages])
@@ -659,17 +677,17 @@ function ArchiveView({ data, onRegister, onDetail, onPreview }: { data: Snapshot
     </div>
     {!rows.length ? <div className="wv-bd__empty"><div aria-hidden="true" /><h3>{empty.title}</h3><p>{empty.body}</p><button type="button" className="is-primary" onClick={empty.run}>{empty.action}</button></div>
       : grid ? <div className="wv-bd__cards">{shown.map((x) => <article key={x.documentId}>
-          <Pill tone="dark">{groupOf(x.type)}</Pill><h3>{x.title}</h3><p>{x.code} · V{x.latestNo ?? '-'} · {dot(x.createdAt)}</p><p>{relation(x)}</p>
+          <Pill tone="dark">{x.group}</Pill><h3>{x.title}</h3><p>{x.code} · V{x.latestNo ?? '-'} · {dot(x.createdAt)}{x.createdByName ? ` · ${x.createdByName}` : ''}</p><p>{relation(x)}</p>
           <div><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill><Pill tone={aiState(x.processing)[1]}>{aiState(x.processing)[0]}</Pill></div>
           <div><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button></div></article>)}</div>
       : <table className="wv-bd__table is-archive">
           <thead><tr><th>문서</th><th>분류</th><th>버전</th><th>기준선 관계</th><th>승인·효력</th><th>AI 처리</th><th>등록</th><th aria-label="동작" /></tr></thead>
           <tbody>{shown.map((x) => <tr key={x.documentId}>
             <td className="wv-bd__name is-icon"><FileText size={16} /><span>{x.title}<small>{x.code}</small></span></td>
-            <td><Pill tone="dark">{groupOf(x.type)}</Pill><small className="wv-bd__sub">{typeName[x.type]}</small></td>
-            <td>V{x.latestNo ?? '-'}<small className="wv-bd__sub">버전 {x.latestNo ?? 0}개</small></td>
+            <td><Pill tone="dark">{x.group}</Pill><small className="wv-bd__sub">{x.subtype}</small></td>
+            <td>V{x.latestNo ?? '-'}<small className="wv-bd__sub">버전 {x.versionCount}개</small></td>
             <td>{relation(x)}</td><td><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill></td><td><Pill tone={aiState(x.processing)[1]}>{aiState(x.processing)[0]}</Pill></td>
-            <td>{dot(x.createdAt)}</td>
+            <td>{dot(x.createdAt)}{x.createdByName && <small className="wv-bd__sub">{x.createdByName}</small>}</td>
             <td className="wv-bd__actions"><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button></td>
           </tr>)}</tbody>
         </table>}
@@ -692,11 +710,11 @@ function DetailView({ doc, data, source, onBack, onNewVersion, onPreview, onComp
   const inBase = data.baseline?.docs.find((b) => b.documentId === doc.documentId)
   const toggle = (id: string) => setPicked((p) => p.includes(id) ? p.filter((x) => x !== id) : [...p.slice(-1), id])
   const pair = versions?.filter((v) => picked.includes(v.id)).sort((a, b) => a.no - b.no) || []
-  const related = data.docs.filter((x) => x.documentId !== doc.documentId && groupOf(x.type) === groupOf(doc.type)).slice(0, 3)
+  const related = data.docs.filter((x) => x.documentId !== doc.documentId && x.group === doc.group).slice(0, 3)
   return <>
     <Back label="문서 보관함" onClick={onBack} />
     <div className="wv-bd__detail-head">
-      <div><h2>{doc.title}<Pill tone="dark">{groupOf(doc.type)}</Pill></h2><p>{typeName[doc.type]} · {doc.code} · V{doc.latestNo ?? '-'} · 버전 {versions?.length ?? doc.latestNo ?? 0}개</p></div>
+      <div><h2>{doc.title}<Pill tone="dark">{doc.group}</Pill></h2><p>{doc.subtype} · {doc.code} · V{doc.latestNo ?? '-'} · 버전 {versions?.length ?? doc.versionCount}개</p></div>
       <button type="button" disabled={!versions?.length} onClick={() => versions?.[0] && onPreview(doc, versions[0])}>미리보기</button>
       <button type="button" className="is-primary" disabled={doc.type === 'IMPACT_WORKBOOK'} onClick={onNewVersion}>새 버전 등록</button>
     </div>
@@ -704,8 +722,8 @@ function DetailView({ doc, data, source, onBack, onNewVersion, onPreview, onComp
       <div>
         <section className="wv-bd__box"><h3>문서 정보</h3>
           <dl className="wv-bd__info">
-            <div><dt>대분류</dt><dd>{groupOf(doc.type)}</dd></div><div><dt>세부 유형</dt><dd>{typeName[doc.type]}</dd></div><div><dt>문서 ID</dt><dd>{doc.code}</dd></div>
-            <div><dt>최신 버전</dt><dd>V{doc.latestNo ?? '-'} · 버전 {versions?.length ?? '…'}개</dd></div><div><dt>등록</dt><dd>{dot(doc.createdAt)}</dd></div><div><dt>원본 출처</dt><dd>직접 업로드</dd></div>
+            <div><dt>대분류</dt><dd>{doc.group}</dd></div><div><dt>세부 유형</dt><dd>{doc.subtype}</dd></div><div><dt>문서 ID</dt><dd>{doc.code}</dd></div>
+            <div><dt>최신 버전</dt><dd>V{doc.latestNo ?? '-'} · 버전 {versions?.length ?? doc.versionCount}개</dd></div><div><dt>등록</dt><dd>{dot(doc.createdAt)}{doc.createdByName ? ` · ${doc.createdByName}` : ''}</dd></div><div><dt>원본 파일</dt><dd>{versions?.[0]?.filename || '—'}</dd></div>
             <div><dt>승인·효력 확인</dt><dd>{doc.approval === 'APPROVED' ? '확인됨' : '확인 필요'}</dd></div><div><dt>AI 근거 활용</dt><dd>{inBase ? roleLabel(inBase.role) : '기준선 미포함 · 사용 안 함'}</dd></div>
             <div><dt>추출·분석 상태</dt><dd>{aiState(doc.processing)[0]}</dd></div>
           </dl>
@@ -713,9 +731,9 @@ function DetailView({ doc, data, source, onBack, onNewVersion, onPreview, onComp
         </section>
         <section className="wv-bd__box"><div className="wv-bd__box-head"><h3>버전 기록</h3><small>문서 버전 ≠ 기준선 버전</small>
           <button type="button" disabled={pair.length !== 2} onClick={() => onCompare(pair[0], pair[1])}>선택한 두 버전 비교</button></div>
-          <table className="wv-bd__table is-flat is-versions"><thead><tr><th>버전</th><th>등록</th><th>포함된 기준선</th><th aria-label="동작" /></tr></thead>
+          <table className="wv-bd__table is-flat is-versions"><thead><tr><th>버전</th><th>등록·변경 메모</th><th>포함된 기준선</th><th aria-label="동작" /></tr></thead>
             <tbody>{!versions ? <tr><td colSpan={4} className="wv-bd__none">불러오는 중…</td></tr> : versions.map((v) => <tr key={v.id}>
-              <td>V{v.no}</td><td>{dot(v.createdAt)}{v.effective ? ` · ${dot(v.effective)} 적용` : ''}</td>
+              <td>V{v.no}</td><td>{dot(v.createdAt)}{v.by ? ` · ${v.by}` : ''}{v.note ? ` · ${v.note}` : ''}{v.effective ? ` · ${dot(v.effective)} 적용` : ''}</td>
               <td>{v.baselineNos.length ? v.baselineNos.map((n) => n === data.baseline?.no ? `현재 기준선 V${n} 포함` : `과거 기준선 V${n} 포함`).join(', ') : '포함된 기준선 없음'}</td>
               <td className="wv-bd__actions"><button type="button" className={picked.includes(v.id) ? 'is-picked' : 'is-soft'} onClick={() => toggle(v.id)} disabled={versions.length < 2}>{picked.includes(v.id) ? '비교 선택됨' : '비교 선택'}</button>
                 <button type="button" onClick={() => onPreview(doc, v)}>미리보기</button></td></tr>)}</tbody></table>
@@ -794,7 +812,7 @@ function CompareView({ data, source, draft, targetId, setTarget, onBack, onAi, o
       <tbody>{target === null ? <tr><td colSpan={6} className="wv-bd__none">불러오는 중…</td></tr> : !rows.length ? <tr><td colSpan={6} className="wv-bd__none">비교할 문서가 없어요.</td></tr>
         : rows.map((r) => <tr key={r.documentId}>
           <td className="wv-bd__name">{r.title}<small>{data.docs.find((x) => x.documentId === r.documentId)?.code}</small></td>
-          <td>{groupOf(r.type)} · {typeName[r.type]}</td>
+          <td>{docLabel(data.docs, r.documentId, r.type).join(' · ')}</td>
           <td>{r.a ? `문서 V${r.a.versionNo}` : <span className="wv-bd__muted">포함 안 됨</span>}</td><td>{r.b ? `문서 V${r.b.versionNo}${r.b.role === 'REFERENCE' ? ' · 참고용' : ''}` : <span className="wv-bd__muted">포함 안 됨</span>}</td>
           <td><Pill tone={tone[r.result]}>{r.result}</Pill></td>
           <td className="wv-bd__actions"><button type="button" onClick={() => onPreview((r.b || r.a)!)}>미리보기</button><button type="button" onClick={() => onDetail(r.documentId)}>상세</button></td>
@@ -833,7 +851,7 @@ function AiReview({ step, data, draft, setStep, onBack }: { step: 'confirm' | 'r
     <div className="wv-bd__detail">
       <section className="wv-bd__box"><h3>검토 대상 문서 <small>기준: 현재 기준선 V{data.baseline?.no ?? '-'}{draft ? ` · 변경안 V${draft.from + 1}` : ''} · 보관함 관련 문서</small></h3>
         {!targets.length ? <p className="wv-bd__muted">검토할 문서가 없어요.</p> : targets.map((t) => <div key={t.doc.documentId} className="wv-bd__line">
-          <span><strong>{t.doc.title}</strong><small>{groupOf(t.doc.type)} · {typeName[t.doc.type]}</small></span><span>{t.note}</span>
+          <span><strong>{t.doc.title}</strong><small>{t.doc.group} · {t.doc.subtype}</small></span><span>{t.note}</span>
           <button type="button" className={included.has(t.doc.documentId) ? 'is-picked' : 'is-soft'} onClick={() => setIncluded((s) => { const n = new Set(s); if (n.has(t.doc.documentId)) n.delete(t.doc.documentId); else n.add(t.doc.documentId); return n })}>
             {included.has(t.doc.documentId) ? <><Check size={12} />포함</> : '제외'}</button></div>)}</section>
       <aside><section className="wv-bd__box"><h3>검토 범위</h3>{scopes.map((s) => <div key={s} className="wv-bd__line is-small"><span>{s}</span><Pill tone="info"><Check size={12} />검토</Pill></div>)}
