@@ -62,3 +62,44 @@ export const addConfirmedBaselineDocuments = (projectId: string, baselineId: str
 export const changeConfirmedBaselineRole = (projectId: string, baselineId: string, documentVersionId: string, judgmentRole: JudgmentRole) =>
   api<BaselineCreated>(`${base(projectId)}/baselines/${id(baselineId)}/documents/${id(documentVersionId)}`,
     { method: 'PATCH', body: JSON.stringify({ judgmentRole, confirmBaselineDocuments: true }) })
+
+/* ───────── 문서 검토 (BE #127 · AI #93, 정책 5·6) ───────── */
+/** 문제 종류. UNCHECKED는 시스템이 표시한 미확인 */
+export type FindingType = 'CHANGE' | 'SCOPE_MISMATCH' | 'MISSING' | 'VALUE_MISMATCH' | 'EFFECT_APPROVAL' | 'PRIOR_JUDGMENT_IMPACT' | 'UNCHECKED'
+export type FindingHandling = 'UNREVIEWED' | 'CONFIRMED' | 'NO_ISSUE' | 'FOLLOW_UP'
+export type ReviewTarget = {
+  documentVersionId: string; documentId: string; documentTitle: string; documentType: DocumentType; documentSubtype: string | null
+  documentVersionNo: number; extractionStatus: string; pageCount: number | null
+}
+export type ReviewFinding = {
+  findingId: string; findingNo: number; type: FindingType; source: 'agent' | 'system'; change: 'added' | 'removed' | 'modified' | 'reverted' | null
+  title: string; explanation: string | null; confidence: 'high' | 'medium' | 'low' | null
+  /** "문서버전ID@v번호#청크ID" */
+  itemKeys: string[]; handlingStatus: FindingHandling; handlingNote: string | null; handledBy: string | null; handledAt: string | null
+}
+export type DocumentReview = {
+  documentReviewId: string; status: 'QUEUED' | 'COMPLETED' | 'FAILED'; reused: boolean; needsReReview: boolean; asOf: string; pageCount: number
+  targets: ReviewTarget[]; errorCode: string | null; retryable: boolean; requestedAt: string; completedAt: string | null
+  coverage: { items?: number; checked?: number; failed_documents?: number } | null
+  unchecked: { document_id?: string; document_version_id?: string | null; key?: string; code?: string | null; reason?: string }[] | null
+  findings: ReviewFinding[]
+}
+export type DocumentJudgmentRef = {
+  changeRequestId: string; crNumber: string; changeRequestTitle: string; requestItemId: string; itemContent: string
+  label: string | null; documentVersionId: string; documentChunkId: string; heading: string | null; pageNumber: number | null; quote: string | null
+}
+const reviews = (projectId: string) => `/api/v1/projects/${encodeURIComponent(projectId)}/document-reviews`
+export const requestDocumentReview = (projectId: string, documentVersionIds: string[], asOf: string | null, force = false) =>
+  api<DocumentReview>(reviews(projectId), jsonBody({ documentVersionIds, asOf, force }))
+export const getDocumentReview = (projectId: string, reviewId: string, signal?: AbortSignal) =>
+  api<DocumentReview>(`${reviews(projectId)}/${encodeURIComponent(reviewId)}`, { signal })
+export const handleReviewFinding = (projectId: string, reviewId: string, findingId: string, handlingStatus: FindingHandling, note: string | null) =>
+  api<ReviewFinding>(`${reviews(projectId)}/${encodeURIComponent(reviewId)}/findings/${encodeURIComponent(findingId)}`, { method: 'PATCH', body: JSON.stringify({ handlingStatus, note }) })
+export const listVersionAiJudgments = (projectId: string, documentVersionId: string) =>
+  api<{ judgments: DocumentJudgmentRef[] }>(`/api/v1/projects/${encodeURIComponent(projectId)}/document-versions/${encodeURIComponent(documentVersionId)}/ai-judgments`)
+/** 항목 키에서 원문을 찾을 때 쓴다 (청크 ID → 쪽·원문) */
+export const listVersionChunks = (projectId: string, documentId: string, documentVersionId: string) =>
+  allPages<{ documentChunkId: string; chunkText: string; pageNumber: number | null }>(
+    `/api/v1/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(documentVersionId)}/chunks`)
+/** "문서버전ID@v번호#청크ID" → 부분 */
+export const parseItemKey = (key: string) => { const m = /^([^@]+)@v(\d+)#(.+)$/.exec(key); return m ? { versionId: m[1], versionNo: Number(m[2]), chunkId: m[3] } : null }
