@@ -1,13 +1,28 @@
 /* 문서·기준선 최종 디자인 화면(design/baseline) 전용 조회 API.
  * 업로드·문서 등록·기준선 변경은 api/documents.ts를 그대로 쓰고, 여기에는 그 파일에 없는 조회만 둔다. */
 import { api, allPages, jsonBody } from './client'
-import type { ApprovalStatus, BaselineDetail, BaselineInput, JudgmentRole, ProcessingStatus } from './documents'
+import type { ApprovalStatus, BaselineDetail, BaselineInput, DocumentType, JudgmentRole, ProcessingStatus } from './documents'
 
 export type DocumentVersion = {
   documentVersionId: string; documentVersionNo: number; fileObjectId: string; originalFilename: string
   documentApprovalStatus: ApprovalStatus; documentEffectiveDate: string | null; processingStatus: ProcessingStatus
   extractionVersion: string | null; includedBaselineVersionNos: number[]; createdAt: string
+  /** BE #126 */
+  versionNote?: string | null; createdByName?: string | null
 }
+/** BE #126 세부 유형 코드 */
+export type DocumentSubtype = 'CONTRACT' | 'AMENDMENT' | 'SUPPLEMENTARY_AGREEMENT' | 'STATEMENT_OF_WORK' | 'REQUIREMENTS_DEFINITION' | 'FUNCTIONAL_SPEC'
+  | 'SCREEN_DESIGN' | 'QUOTATION' | 'COST_BREAKDOWN' | 'CONTRACT_AMOUNT' | 'CHANGE_APPROVAL' | 'APPROVAL_CONFIRMATION' | 'ACCEPTANCE_CONFIRMATION'
+  | 'MEETING_MINUTES' | 'WORK_REPORT' | 'REQUIREMENTS_REVIEW_REPORT' | 'REFERENCE' | 'CUSTOMER_MATERIAL' | 'UNCLASSIFIED' | 'IMPACT_WORKBOOK'
+/** A-11 문서 목록 항목의 BE #126 추가 필드 */
+export type DocumentSummaryExtra = { documentSubtype?: DocumentSubtype; subtypeGroup?: string; subtypeLabel?: string; versionCount?: number; createdByName?: string | null }
+
+/** A-12 문서 등록 — 세부 유형·메모 포함 (BE #126). 기준선에는 넣지 않는다 (정책 3) */
+export const createDocumentWithSubtype = (projectId: string, values: {
+  documentTitle: string; documentType: DocumentType; documentSubtype: DocumentSubtype | null; fileObjectId: string
+  documentApprovalStatus: ApprovalStatus; documentEffectiveDate: string | null; versionNote: string | null
+}) => api<{ documentId: string; documentVersionId: string; documentVersionNo: number; processingStatus: ProcessingStatus }>(
+  `/api/v1/projects/${encodeURIComponent(projectId)}/documents`, jsonBody(values))
 export type BaselineSummary = {
   baselineId: string; baselineVersionNo: number; baselineStatus: string; baselineEffectiveDate: string
   changeReason: string | null; documentCount: number; createdAt: string
@@ -27,7 +42,7 @@ export const getBaseline = (projectId: string, baselineId: string) =>
   api<BaselineDetail>(`${base(projectId)}/baselines/${id(baselineId)}`)
 
 /** A-13 기존 문서에 새 버전 등록 (기준선에는 넣지 않는다) */
-export const addDocumentVersion = (projectId: string, documentId: string, values: { fileObjectId: string; documentApprovalStatus: ApprovalStatus; documentEffectiveDate: string | null }) =>
+export const addDocumentVersion = (projectId: string, documentId: string, values: { fileObjectId: string; documentApprovalStatus: ApprovalStatus; documentEffectiveDate: string | null; versionNote?: string | null }) =>
   api<{ documentId: string; documentVersionId: string; documentVersionNo: number; processingStatus: ProcessingStatus }>(
     `${base(projectId)}/documents/${id(documentId)}/versions`, jsonBody(values))
 
