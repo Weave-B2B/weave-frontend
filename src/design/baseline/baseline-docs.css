@@ -428,3 +428,8 @@ body:has(.wv-bd) { margin: 0; }
 /* 문서 버전 비교 — 버전 2~5개 (FE #32) */
 .wv-bd__pair { flex-wrap: wrap; }
 .wv-bd__pair-step { display: inline-flex; align-items: center; gap: 12px; }
+
+/* 문서 검토 기록·관련 AI 판단 (FE #37) */
+button.wv-bd__aijob { background: none; cursor: pointer; font: inherit; font-size: 13px; white-space: nowrap; flex-shrink: 0; }
+button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
+.wv-bd__line.is-judgment > span { display: flex; flex-direction: column; gap: 4px; }
