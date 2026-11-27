@@ -51,6 +51,22 @@ export type CustomerListResponse = { customers: { customerName: string; projectC
 export const getCustomers = (scope: ProjectScope = 'ALL', signal?: AbortSignal) =>
   api<CustomerListResponse>(`/api/v1/projects/customers${queryOf({ scope })}`, { signal })
 
+export type ProjectDetailData = {
+  projectId: string; projectName: string; customerName: string; contractType: string | null
+  contractAmount: number | null; projectCurrency: string
+  startDate?: string | null; endDate?: string | null
+  currentBaseline: { baselineVersionNo: number } | null
+  currentRateCard: { rateCardVersionId: string; rateCardVersionNo: number } | null
+  summary: { agreedAmount: number | null; billedAmount: number | null; pendingBillingAmount: number | null } | null
+}
+export type EstimateRateCard = { rateCardVersionId: string; rateCardVersionNo: number; hoursPerMd: number | null
+  roleRates: { roleRateId: string; jobRoleId: string; jobRoleCode: string; jobRoleName: string }[]
+}
+const projectPath = (id: string) => `/api/v1/projects/${encodeURIComponent(id)}`
+export const getProjectDetail = (id: string, signal?: AbortSignal) => api<ProjectDetailData>(projectPath(id), { signal })
+export const getEstimateRateCard = (id: string, versionId: string, signal?: AbortSignal) =>
+  api<EstimateRateCard>(`${projectPath(id)}/rate-cards/${encodeURIComponent(versionId)}`, { signal })
+
 /** 프로젝트 생성. 담당 PM을 비우면 만든 사람이 PM이 된다 (OWNER·관리자·PM만 생성 가능) */
 export const createProject = (values: {
   projectName: string; customerName: string; companyRoleName?: string; startDate?: string; endDate?: string
