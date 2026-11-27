@@ -5,7 +5,7 @@ export type Screen =
   | 'login' | 'signup-profile' | 'signup-verify' | 'signup-password'
   | 'password-reset' | 'password-reset-sent' | 'password-new'
   | 'onboarding' | 'onboarding-workspace' | 'onboarding-profile' | 'onboarding-invite' | 'onboarding-projects' | 'onboarding-invitation'
-  | 'home' | 'project' | 'ai-analysis' | 'impact-estimate' | 'ai-task-judgment' | 'baseline-docs'
+  | 'home' | 'project' | 'requests' | 'ai-analysis' | 'impact-estimate' | 'ai-task-judgment' | 'baseline-docs'
   | 'settings-profile' | 'settings-company' | 'settings-team' | 'settings-permission' | 'settings-integration' | 'settings-security'
 
 export type DocRole = '기준 적용' | '검토 중' | '참고'
@@ -19,6 +19,8 @@ export type ChangeRequest = {
   id: string; title: string; channel: string; owner: string; date: string; items: RequestItem[]; reviewCount: number
   /** 실제 연동일 때만: 요청 번호·진행 상태·AI가 뽑은 항목 수 (항목 내용은 AI 분석 화면에서 본다) */
   number?: string; status?: string; itemCount?: number; createdAt?: string; originalText?: string
+  /** 원문 출처 목록(수신함 카드 속성 행)과 최근 AI 범위 분석 상태(null = 분석 전) */
+  sources?: { channel: string; receivedAt: string }[]; analysis?: string | null
 }
 export type Project = {
   id: string; name: string; client: string; role: string; manager: string; start: string; end: string; amount: number

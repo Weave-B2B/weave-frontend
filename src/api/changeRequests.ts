@@ -8,9 +8,12 @@ export type ChangeRequestListItem = {
   aiTitle?: string | null
   needsReanalysis: boolean | null; createdAt: string; reviewVersionId: string | null
   scopeSummary: { totalItems: number; pm: { unclear: number; unjudged: number } | null; analysisStatus: string | null } | null
+  /** 첫 원문 출처·요약과 출처 최대 3건 (#124 백엔드부터, 목록 응답에만 있다) */
+  requester?: string | null; channel?: string | null; receivedAt?: string | null; summary?: string | null
+  sources?: { channel: string; receivedAt: string }[]
 }
 export type ChangeRequestSource = { requestSourceId: string; originalText: string; requester: string | null; channel: string; receivedAt: string }
-export type ChangeRequestDetail = Omit<ChangeRequestListItem, 'scopeSummary'> & { sources: ChangeRequestSource[] }
+export type ChangeRequestDetail = Omit<ChangeRequestListItem, 'scopeSummary' | 'sources'> & { sources: ChangeRequestSource[] }
 
 const base = (projectId: string) => `/api/v1/projects/${encodeURIComponent(projectId)}/change-requests`
 
@@ -31,3 +34,20 @@ export type ChannelCode = 'EMAIL' | 'MEETING' | 'PHONE' | 'MESSENGER' | 'OTHER'
 export const createChangeRequest = (projectId: string, values: {
   title: string; originalText: string; channel: ChannelCode; requester: string | null; receivedAt: string; fileObjectIds: string[]
 }) => api<{ changeRequestId: string; crNumber: string; progressStatus: string }>(base(projectId), jsonBody({ ...values, priority: 'NORMAL', recipient: null, assigneeMemberId: null }))
+
+/** 워크스페이스 전체 변경 요청 (#124, 사이드바 "변경 요청" 통합 수신함). 참여 중인 프로젝트의 요청만 온다 */
+export type WorkspaceRequestQuery = { projectIds?: string[]; keyword?: string; progressStatus?: string; sort?: 'NEWEST' | 'OLDEST' }
+export type WorkspaceRequestItem = { request: ChangeRequestListItem; projectName: string | null; customerName: string | null }
+export async function listWorkspaceRequests(query: WorkspaceRequestQuery, signal?: AbortSignal) {
+  const values: WorkspaceRequestItem[] = []
+  for (let page = 0; page < 10; page++) {
+    const params = new URLSearchParams({ page: String(page), size: '100', sort: query.sort || 'NEWEST' })
+    query.projectIds?.forEach((id) => params.append('projectIds', id))
+    if (query.keyword?.trim()) params.set('keyword', query.keyword.trim())
+    if (query.progressStatus) params.set('progressStatus', query.progressStatus)
+    const response = await api<{ items: WorkspaceRequestItem[]; hasNext: boolean }>(`/api/v1/change-requests?${params}`, { signal })
+    values.push(...response.items)
+    if (!response.hasNext) break
+  }
+  return values
+}
