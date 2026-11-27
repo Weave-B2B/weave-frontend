@@ -87,3 +87,56 @@ export async function allPages<T>(path: string, signal?: AbortSignal): Promise<T
     if (page + 1 >= response.totalPages) return result
   }
 }
+/**
+ * 파일 다운로드(CSV 등) — JSON api()와 같은 인증·회사 헤더와 401 재발급 흐름을 쓴다.
+ * 성공하면 파일 본문과 서버가 준 파일 이름을 돌려주고, 실패는 api()와 같은 ApiError로 알린다.
+ */
+export async function apiDownload(path: string): Promise<{ blob: Blob; filename: string | null }> {
+  const run = async () => {
+    const headers = new Headers({ Accept: '*/*' })
+    if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+    if (companyId) headers.set('X-Company-Id', companyId)
+    if (import.meta.env.DEV && context) {
+      headers.set('X-Dev-Company-Id', context.companyId)
+      headers.set('X-Dev-Member-Id', context.memberId)
+      headers.set('X-Dev-Member-Role', context.role)
+    }
+    const response = await fetch(path, { headers, credentials: 'include' })
+    if (!response.ok) {
+      const text = await response.text().catch(() => '')
+      let error: { code?: string; message?: string; retryable?: boolean } | null = null
+      try { error = text ? JSON.parse(text) : null } catch { /* HTML 오류 페이지는 아래 기본 문구로 처리 */ }
+      throw new ApiError(response.status, error?.code || 'HTTP_ERROR', error?.message || `다운로드에 실패했습니다. (HTTP ${response.status})`, error?.retryable)
+    }
+    return { blob: await response.blob(), filename: filenameOf(response.headers.get('Content-Disposition')) }
+  }
+  try {
+    return await run()
+  } catch (error) {
+    // auth API 자체(로그인·재발급 등)는 재시도하지 않는다. 로그인 전(토큰 없음)이면 그대로 돌려준다
+    if (!(error instanceof ApiError) || error.status !== 401 || !accessToken || !refreshHandler || path.startsWith('/api/v1/auth/')) throw error
+    const token = await refreshHandler().catch(() => null)
+    if (!token) throw error
+    return run()
+  }
+}
+/** Content-Disposition의 filename* (RFC 5987) 또는 filename에서 파일 이름만 꺼낸다 */
+function filenameOf(header: string | null): string | null {
+  if (!header) return null
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header)?.[1]
+  if (encoded) { try { return decodeURIComponent(encoded.trim()) } catch { /* 깨진 값은 아래 filename으로 대체 */ } }
+  const plain = /filename="?([^";]+)"?/i.exec(header)?.[1]
+  return plain ? plain.trim() : null
+}
+/** 다운로드한 파일을 브라우저 기본 다운로드로 저장한다 */
+export function saveFile(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  // 클릭 직후에 바로 해지하면 일부 브라우저에서 다운로드가 시작되지 않아 다음 작업으로 미룬다
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}

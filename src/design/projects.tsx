@@ -26,7 +26,7 @@ function summaryCards(summary: ProjectSummary | null): string[][] {
     ['미청구', krw?.amount === null || !krw ? '-' : `${Math.round(krw.amount / 10000).toLocaleString('ko-KR')}만원`, !krw ? pending : `청구 가능 ${krw.billableCount ?? '-'}건`],
   ]
 }
-export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCreate, managers, loadSummary, loadList, loadCustomers, toRow }: { user: { name: string; email: string; provider: 'google' | 'email' } | null; onProfile: () => void; onLogout: () => void; projects: Project[]; onOpen: (id: string) => void; onCreate: (project: Project, pmCompanyMemberId?: string) => Promise<string | null> | void; managers?: { id: string; name: string }[]; loadSummary?: (mine: boolean, signal?: AbortSignal) => Promise<ProjectSummary>; loadList?: (query: ProjectListQuery, signal?: AbortSignal) => Promise<ProjectListResponse>; loadCustomers?: (scope: ProjectScope, signal?: AbortSignal) => Promise<CustomerListResponse>; toRow?: (item: ProjectListItem) => Project }) {
+export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCreate, managers, loadSummary, loadList, loadCustomers, toRow, onDownload }: { user: { name: string; email: string; provider: 'google' | 'email' } | null; onProfile: () => void; onLogout: () => void; projects: Project[]; onOpen: (id: string) => void; onCreate: (project: Project, pmCompanyMemberId?: string) => Promise<string | null> | void; managers?: { id: string; name: string }[]; loadSummary?: (mine: boolean, signal?: AbortSignal) => Promise<ProjectSummary>; loadList?: (query: ProjectListQuery, signal?: AbortSignal) => Promise<ProjectListResponse>; loadCustomers?: (scope: ProjectScope, signal?: AbortSignal) => Promise<CustomerListResponse>; toRow?: (item: ProjectListItem) => Project; onDownload?: (query: Omit<ProjectListQuery, 'page' | 'size'>) => Promise<void> }) {
   const [profileOpen, setProfileOpen] = useState(false)
   const [scope, setScope] = useState<'전체 프로젝트' | '내 프로젝트'>('전체 프로젝트')
   const [scopeOpen, setScopeOpen] = useState(false)
@@ -97,6 +97,18 @@ export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCre
   const list = live && toRow ? rows.map(toRow) : demoList
   const count = (status: string) => live ? (tabCounts ? (status === '진행 중' ? tabCounts.inProgress : status === '완료' ? tabCounts.completed : tabCounts.all) : 0) : demoCount(status)
   const clients = live ? liveClients : demoClients
+  /* CSV 내보내기 — 화면의 현재 조건(탭·고객사·기간·검색·범위) 그대로, 페이지는 전체 */
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState('')
+  const onExport = () => {
+    if (!onDownload) return
+    setExporting(true); setExportError('')
+    onDownload({
+      scope: scope === '내 프로젝트' ? 'MINE' : 'ALL',
+      tab: tab === '진행 중' ? 'IN_PROGRESS' : tab === '완료' ? 'COMPLETED' : 'ALL',
+      customerName: client || undefined, period: period || undefined, keyword: keyword || undefined,
+    }).catch((error) => setExportError(error instanceof Error ? error.message : '다시 시도해 주세요.')).finally(() => setExporting(false))
+  }
   const resetFilters = () => { setSearch(''); setClient(''); setPeriod(''); setTab('전체') }
   return <main className="wv-page">
     <header className="wv-page-head">
@@ -106,6 +118,7 @@ export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCre
           <button type="button" className="wv-chip-button" aria-haspopup="menu" aria-expanded={scopeOpen} onClick={() => setScopeOpen((open) => !open)}>조회 범위<Slot size={16} /></button>
           {scopeOpen && <div className="wv-dropdown-menu" role="menu">{(['전체 프로젝트', '내 프로젝트'] as const).map((value) => <button type="button" role="menuitemradio" aria-checked={scope === value} key={value} className={scope === value ? 'selected' : ''} onClick={() => { setScope(value); setScopeOpen(false) }}>{value}</button>)}</div>}
         </div>
+        <button type="button" className="wv-chip-button" onClick={onExport} disabled={exporting} aria-busy={exporting}>{exporting ? '내보내는 중…' : 'CSV 내보내기'}</button>
         <button type="button" className="wv-dark-button" onClick={() => setCreating(true)}>새 프로젝트 생성<Slot /></button>
         <ProfileMenu user={user} open={profileOpen} onToggle={setProfileOpen} onProfile={onProfile} onLogout={onLogout} />
       </div>
@@ -135,6 +148,7 @@ export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCre
         </tr>)}</tbody>
       </table></div>
       {listError && <p className="wv-field-error wv-left" role="alert">프로젝트 목록을 불러오지 못했습니다. {listError} <button type="button" className="wv-text" onClick={() => setRetry((value) => value + 1)}>다시 시도</button></p>}
+      {exportError && <p className="wv-field-error wv-left" role="alert">CSV 내보내기에 실패했습니다. {exportError}</p>}
       {!list.length && !listError && (live && listState === 'loading' ? <p className="wv-empty">프로젝트를 불러오는 중이에요…</p>
         : <p className="wv-empty">{client || period || search.trim() ? '조건에 맞는 프로젝트가 없습니다.' : '아직 등록된 프로젝트가 없습니다.'}
           {(client || period || search.trim()) && <button type="button" className="wv-text" onClick={resetFilters}>필터 초기화</button>}</p>)}

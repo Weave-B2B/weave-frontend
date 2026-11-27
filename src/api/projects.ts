@@ -1,8 +1,8 @@
 /* 프로젝트 (A파트) — 설계 앱(DesignApp)의 프로젝트 홈·생성용. 로그인 JWT + X-Company-Id로 호출한다.
  * AI 분석 화면(Live*)은 api/workflow.ts를 따로 쓴다. */
-import { api, allPages, jsonBody } from './client'
+import { api, allPages, apiDownload, jsonBody } from './client'
 
-export type ProjectStatus = 'PREPARING' | 'IN_PROGRESS' | 'COMPLETED'
+export type ProjectStatus = 'PREPARING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
 export type ProjectListItem = {
   projectId: string; projectName: string; customerName: string; companyRoleName: string | null; pmName: string | null
   contractAmount: number | null; projectCurrency: string; startDate: string | null; endDate: string | null
@@ -50,6 +50,9 @@ export const getProjectList = (values: ProjectListQuery = {}, signal?: AbortSign
 export type CustomerListResponse = { customers: { customerName: string; projectCount: number }[] }
 export const getCustomers = (scope: ProjectScope = 'ALL', signal?: AbortSignal) =>
   api<CustomerListResponse>(`/api/v1/projects/customers${queryOf({ scope })}`, { signal })
+/** A-05 목록 CSV 내보내기 — 목록과 같은 조건(페이지 제외)으로 전체를 받는다 */
+export const exportProjects = (values: Omit<ProjectListQuery, 'page' | 'size'> = {}) =>
+  apiDownload(`/api/v1/projects/export${queryOf({ ...values })}`)
 
 /** 프로젝트 생성. 담당 PM을 비우면 만든 사람이 PM이 된다 (OWNER·관리자·PM만 생성 가능) */
 export const createProject = (values: {
