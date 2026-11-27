@@ -249,13 +249,17 @@ const failMessage = (error: unknown) => error instanceof ApiError && error.statu
 /* 변경 요청 매핑 — 화면 접수 채널 ↔ BE channel */
 const channels: [string, ChannelCode][] = [['이메일', 'EMAIL'], ['회의 메모', 'MEETING'], ['전화', 'PHONE'], ['메신저', 'MESSENGER'], ['기타', 'OTHER']]
 const channelLabel = (code: string | undefined) => channels.find(([, value]) => value === code)?.[0] || code || '-'
-const toRequest = (item: ChangeRequestListItem, sources: ChangeRequestSource[] = []): ChangeRequest => {
-  const source = sources[0]
+/** 목록 항목 → 화면 요청. sources: 상세 응답의 원문 출처(구 백엔드) — 없으면 목록의 출처 필드(#124)를 쓴다 */
+const toRequest = (item: ChangeRequestListItem, sources?: ChangeRequestSource[]): ChangeRequest => {
+  const source = sources?.[0]
+  const receivedAt = source?.receivedAt || item.receivedAt || null
+  const list = sources ? sources.map((value) => ({ channel: value.channel, receivedAt: value.receivedAt })) : item.sources || []
   return {
-    id: item.changeRequestId, number: item.crNumber, title: item.aiTitle || item.title, status: item.progressStatus, channel: channelLabel(source?.channel), owner: source?.requester || '미지정',
+    id: item.changeRequestId, number: item.crNumber, title: item.aiTitle || item.title, status: item.progressStatus,
+    channel: channelLabel(source?.channel || item.channel || undefined), owner: source?.requester || item.requester || '미지정',
     createdAt: item.createdAt, originalText: source?.originalText, analysis: item.scopeSummary?.analysisStatus ?? null,
-    sources: sources.map((value) => ({ channel: channelLabel(value.channel), receivedAt: value.receivedAt })),
-    date: monthDay(source?.receivedAt || item.createdAt), items: [], itemCount: item.scopeSummary?.totalItems ?? 0,
+    sources: list.map((value) => ({ channel: channelLabel(value.channel), receivedAt: value.receivedAt })),
+    date: monthDay(receivedAt || item.createdAt), items: [], itemCount: item.scopeSummary?.totalItems ?? 0,
     reviewCount: item.scopeSummary?.pm ? item.scopeSummary.pm.unclear + item.scopeSummary.pm.unjudged : 0,
   }
 }
@@ -299,11 +303,22 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
     setBaselineId(currentBaseline?.baselineId || null)
     onChange({ ...latest.current, docs: currentBaseline?.documents.map(toDoc) || [], baselineNo: currentBaseline?.baselineVersionNo || latest.current.baselineNo })
   }
-  /** 목록에는 채널·요청자가 없어 요청별 상세(원문 출처)를 함께 불러온다 */
+  /** 목록 응답에 출처가 있으면(#124) 그대로 쓰고, 구 백엔드면 요청별 상세(원문 출처)를 함께 불러온다 */
   const loadRequests = async () => {
     const list = await listChangeRequests(project.id)
+    if (list.every((item) => item.sources)) { setLiveRequests(list.map((item) => toRequest(item))); return }
     const details = await Promise.all(list.map((item) => getChangeRequest(project.id, item.changeRequestId).catch(() => null)))
     setLiveRequests(list.map((item, index) => toRequest(item, details[index]?.sources)))
+  }
+  /** Drawer 원문: 목록에는 원문이 없어 열 때 상세를 불러온다 */
+  const openDrawer = (request: ChangeRequest) => {
+    setDrawer(request)
+    if (!live || request.originalText !== undefined) return
+    getChangeRequest(project.id, request.id).then((detail) => {
+      const originalText = detail.sources[0]?.originalText ?? ''
+      setLiveRequests((rows) => rows?.map((row) => row.id === request.id ? { ...row, originalText } : row) ?? rows)
+      setDrawer((current) => current?.id === request.id ? { ...current, originalText } : current)
+    }).catch(() => undefined)
   }
   useEffect(() => {
     if (!live) return
@@ -432,8 +447,8 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
         </tbody></table>
       </section>}
 
-      {tab === 'requests' && sub === 'inbox' && <RequestInbox requests={inbox} loading={loadingRequests} activeId={drawer?.id ?? null} onOpen={setDrawer} />}
-      {tab === 'requests' && sub === 'list' && <RequestTable requests={requests} loading={loadingRequests} statusLabel={statusLabel} client={project.client} activeId={drawer?.id ?? null} onOpen={setDrawer} onReview={onAnalyze} onCreate={() => setModal('request')} />}
+      {tab === 'requests' && sub === 'inbox' && <RequestInbox requests={inbox} loading={loadingRequests} activeId={drawer?.id ?? null} onOpen={openDrawer} />}
+      {tab === 'requests' && sub === 'list' && <RequestTable requests={requests} loading={loadingRequests} statusLabel={statusLabel} client={project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={onAnalyze} onCreate={() => setModal('request')} />}
       <p className="wv-toast" role="status">{notice}</p>
       </section>
     </main>
