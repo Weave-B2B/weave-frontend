@@ -140,7 +140,7 @@ test('a read started before saving cannot overwrite the saved response', async (
   assert.equal(f.editor.getSnapshot().lines[0].estimatedMd, 2)
 })
 
-test('non-half-day effort and confirmed lines do not issue writes', async (t) => {
+test('non-quarter-day effort and confirmed lines do not issue writes', async (t) => {
   let writes = 0
   const f = fixture({ save: async () => { writes++; return line('A') },
     getSummary: async () => ({ lines: [line('A'), { ...line('B'), estimateStatus: 'CONFIRMED' }] }) })
@@ -157,4 +157,12 @@ test('stopped editors ignore late responses and cancel their polling', async () 
   stop(); response.resolve({ lines: [line('A')] }); await settle()
   assert.equal(f.editor.getSnapshot().lines, null)
   assert.equal(f.timers.size, 0)
+})
+
+test('two-hour edits use quarter MD and retain the server result', async (t) => {
+  let payload
+  const f=fixture({save:async(id,value)=>{payload=value;return line(id,value.estimatedMd)}})
+  t.after(f.editor.start());await settle()
+  assert.equal(await f.editor.saveLine('A',0.25),true)
+  assert.equal(payload.estimatedMd,0.25)
 })

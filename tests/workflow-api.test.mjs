@@ -128,3 +128,36 @@ test('stored workbook shows embedding exclusion and no contract-baseline guidanc
   assert.match(markup,/계약 기준선과 임베딩에는 포함되지 않습니다/)
   assert.doesNotMatch(markup,/색인 재시도|승인 완료 문서만 기준선에/)
 })
+
+test('impact recalculation and question answers use the Supervisor route and version contract',async()=>{
+ const calls=[]
+ globalThis.fetch=async(path,init)=>{calls.push({path,body:JSON.parse(init.body)});return respond({status:'ready'})}
+ await workflow.recalculateOrchestration('project','request')
+ await workflow.answerOrchestration('project','request',{expectedStateRevision:7,operationId:'answer-op',questionId:'q1',answer:'가능합니다',disposition:'provided'})
+ assert.match(calls[0].path,/orchestrations\/recalculate$/)
+ assert.equal(calls[0].body.autoExecute,true)
+ assert.match(calls[1].path,/orchestrations\/answers$/)
+ assert.equal(calls[1].body.expectedStateRevision,7)
+ assert.equal(calls[1].body.questionId,'q1')
+})
+test('quote registration persists recipient and validity separately from customer delivery',async()=>{
+ const agreement=await server.ssrLoadModule('/src/api/estimateAgreement.ts')
+ const calls=[]
+ globalThis.fetch=async(path,init)=>{calls.push({path,body:JSON.parse(init.body)});return respond({})}
+ await agreement.updateProposalDraft('proposal',{proposalText:'조건',proposedAmount:100,currency:'KRW',calculationSnapshotHash:'a'.repeat(64),expectedContentHash:'b'.repeat(64),registrationDetails:{title:'견적',recipient:'고객 담당자',validUntil:'2026-12-09',deliveryImpact:'협의 필요'}})
+ await agreement.requestEstimateReview('proposal',{reviewerMemberId:'reviewer',expectedContentHash:'b'.repeat(64),memo:'확인 요청'})
+ assert.equal(calls[0].body.registrationDetails.recipient,'고객 담당자')
+ assert.equal(calls[0].body.expectedContentHash,'b'.repeat(64))
+ assert.match(calls[1].path,/review-requests$/)
+ assert.equal(calls.some(c=>c.path.endsWith('/deliveries')),false)
+})
+test('settlement plan saves explicit revision and source identity without issuing an invoice',async()=>{
+ const settlement=await server.ssrLoadModule('/src/api/settlement.ts')
+ const calls=[]
+ globalThis.fetch=async(path,init)=>{calls.push({path,method:init.method,body:JSON.parse(init.body)});return respond({})}
+ await settlement.saveSettlementPlan('project',{expectedRevision:3,expectedContextHash:'context',rows:[{id:'row',installment:'1차',name:'착수금',basis:'계약 30%',amount:100,billingDate:null,invoiceId:null}]})
+ assert.equal(calls[0].method,'PUT')
+ assert.equal(calls[0].body.expectedRevision,3)
+ assert.equal(calls[0].body.expectedContextHash,'context')
+ assert.equal(calls.some(c=>c.path.endsWith('/issues')),false)
+})

@@ -20,6 +20,8 @@ export interface EstimateLineResponse {
   confirmedAt: string | null
   confirmedBy: string | null
   itemIds: string[]
+  billable?: boolean
+  effortRule?: { kind: 'general_test' | 'matched_test'; id: string; version: string } | null
 }
 
 export interface EstimateLineUpdateRequest {
@@ -29,6 +31,15 @@ export interface EstimateLineUpdateRequest {
   estimatedMd: number
   assumptions?: string | null
   estimateEditReason: string
+  billable?: boolean
+}
+
+export interface EstimationBasis {
+  rateCards: { versionId: string; versionNo: number }[]
+  rateCardsComplete: boolean
+  baselineVersionNo: number | null
+  reviewVersionNo: number | null
+  appliedAt: string | null
 }
 
 export interface EstimateSummaryResponse {
@@ -47,6 +58,34 @@ export interface EstimateSummaryResponse {
   grandTotal: number | null
   scheduleDays: number | null
   estimatedCompletionDate: string | null
+  pricing?: EstimatePricing | null
+  estimationBasis?: EstimationBasis | null
+}
+
+export interface PricingAdjustments {
+  surcharge_ratio?: number | null
+  vat_mode?: 'EXCLUSIVE' | 'INCLUSIVE' | 'EXEMPT' | null
+  expenses_state?: string | null
+  expenses?: { name: string; internal_cost?: number; billable?: boolean; billable_amount?: number; markup_ratio?: number; markup_amount?: number }[] | null
+  separate_items?: { name: string; amount: number; cost: number }[] | null
+  discount?: { amount?: number | null; ratio?: number | null } | null
+}
+
+export interface EstimatePricing {
+  input_hash?: string | null
+  rate_card_id?: string | null
+  hours_per_md?: string | null
+  total_hours?: string | null
+  surcharge_amount?: number | null
+  vat_included?: boolean
+  vat_ratio?: string | null
+  direct_cost?: number | null
+  profit?: number | null
+  profit_ratio?: string | null
+  expenses_state?: string
+  provisional?: boolean
+  provisional_reasons?: string[]
+  inputs?: { project_id?: string | null; request?: { adjustments?: PricingAdjustments | null } }
 }
 
 export interface ApprovalRequest {
@@ -59,7 +98,7 @@ export interface InternalApprovalResponse {
   proposalVersionId: string
   companyMemberId: string
   requesterMemberId: string
-  internalApprovalStatus: 'APPROVED' | 'SUPERSEDED' | 'REJECTED'
+  internalApprovalStatus: 'APPROVED' | 'PENDING' | 'SUPERSEDED' | 'REJECTED'
   approvalReason: string
   approvedContentHash: string
   requestedAt: string
@@ -70,20 +109,28 @@ export type ProposalStatus = 'DRAFT' | 'DELIVERED'
 export type CustomerResponseStatus = 'APPROVED' | 'REJECTED' | 'RENEGOTIATION_REQUESTED'
 export type DeliveryChannel = 'EMAIL' | 'MESSENGER' | 'MEETING' | 'OTHER'
 
+export type RegistrationDetails = { title: string; recipient: string; validUntil: string; deliveryImpact: string }
+
 export interface ProposalCreateRequest {
+  registrationDetails?: RegistrationDetails
   reviewVersionId: string
   proposalText: string
   proposedAmount: number
   currency: string
+  calculationSnapshotHash?: string
 }
 
 export interface ProposalUpdateRequest {
+  registrationDetails?: RegistrationDetails
+  calculationSnapshotHash?: string
+  expectedContentHash?: string
   proposalText: string
   proposedAmount: number
   currency: string
 }
 
 export interface ProposalResponse {
+  registrationDetails?: RegistrationDetails | null
   proposalVersionId: string
   reviewVersionId: string
   versionNo: number
@@ -95,6 +142,7 @@ export interface ProposalResponse {
   frozenAt: string | null
   createdAt: string
   createdBy: string
+  calculationSnapshotHash?: string | null
 }
 
 export interface DeliveryCreateRequest {
@@ -155,6 +203,12 @@ export const updateEstimateLine = (estimateLineId: string, payload: EstimateLine
     method: 'PATCH',
   })
 
+export const updateEstimatePricing = (reviewVersionId: string, payload: { expectedInputHash: string; adjustments: PricingAdjustments; reason: string }) =>
+  api<EstimateSummaryResponse>(`/api/v1/estimates/reviews/${encodeURIComponent(reviewVersionId)}/pricing`, {
+    ...jsonBody(payload),
+    method: 'PATCH',
+  })
+
 export const getInternalApproval = (proposalVersionId: string, signal?: AbortSignal) =>
   api<InternalApprovalResponse>(`/api/v1/estimates/proposals/${encodeURIComponent(proposalVersionId)}/approval`, { signal })
 
@@ -184,3 +238,9 @@ export const getAgreementHistory = (reviewVersionId: string, signal?: AbortSigna
 
 export const recordCustomerResponse = (deliveryRecordId: string, payload: CustomerResponseCreateRequest) =>
   api<CustomerResponseView>(`/api/v1/agreements/deliveries/${encodeURIComponent(deliveryRecordId)}/responses`, jsonBody(payload))
+
+export const addEstimateLine = (reviewId: string, payload: { requestItemId: string; expectedInputHash: string | null; task: string; jobRoleId: string; estimatedMd: number; billable: boolean; reason: string }) =>
+  api<EstimateLineResponse>(`/api/v1/estimates/reviews/${encodeURIComponent(reviewId)}/lines`, jsonBody(payload))
+export const listEstimateReviewers = (reviewId: string, signal?: AbortSignal) => api<{ companyMemberId: string; memberName: string; memberEmail: string }[]>(`/api/v1/estimates/reviews/${encodeURIComponent(reviewId)}/reviewers`, { signal })
+export const requestEstimateReview = (proposalId: string, payload: { reviewerMemberId: string; expectedContentHash: string; memo: string }) =>
+  api<InternalApprovalResponse>(`/api/v1/estimates/proposals/${encodeURIComponent(proposalId)}/review-requests`, jsonBody(payload))

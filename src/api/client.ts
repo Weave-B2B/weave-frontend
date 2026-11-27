@@ -22,7 +22,9 @@ export function setDevelopmentContext(value: DevelopmentContext | null) {
 let refreshHandler: (() => Promise<string | null>) | null = null
 export function setRefreshHandler(handler: (() => Promise<string | null>) | null) { refreshHandler = handler }
 
-export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+export type RequestOptions = RequestInit & { timeoutMs?: number }
+
+export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
   try {
     return await request<T>(path, options)
   } catch (error) {
@@ -34,11 +36,12 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   }
 }
 
-async function request<T>(path: string, options: RequestInit): Promise<T> {
+async function request<T>(path: string, options: RequestOptions): Promise<T> {
   if (!path.startsWith('/api/v1/')) throw new Error('API 경로가 올바르지 않습니다.')
-  const headers = new Headers(options.headers)
+  const { timeoutMs = 30_000, ...fetchOptions } = options
+  const headers = new Headers(fetchOptions.headers)
   headers.set('Accept', 'application/json')
-  if (options.body) headers.set('Content-Type', 'application/json')
+  if (fetchOptions.body) headers.set('Content-Type', 'application/json')
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
   if (companyId) headers.set('X-Company-Id', companyId)
   if (import.meta.env.DEV && context) {
@@ -47,12 +50,12 @@ async function request<T>(path: string, options: RequestInit): Promise<T> {
     headers.set('X-Dev-Member-Role', context.role)
   }
   const controller = new AbortController()
-  const abort = () => controller.abort(options.signal?.reason)
-  options.signal?.addEventListener('abort', abort, { once: true })
-  if (options.signal?.aborted) abort()
-  const timer = setTimeout(() => controller.abort(), 30_000)
+  const abort = () => controller.abort(fetchOptions.signal?.reason)
+  fetchOptions.signal?.addEventListener('abort', abort, { once: true })
+  if (fetchOptions.signal?.aborted) abort()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const response = await fetch(path, { ...options, headers, credentials: 'include', signal: controller.signal })
+    const response = await fetch(path, { ...fetchOptions, headers, credentials: 'include', signal: controller.signal })
     const body = response.status === 204 ? null : await response.text()
     let value: unknown = null
     try { value = body ? JSON.parse(body) : null } catch { /* proxy/HTML errors are handled below */ }

@@ -11,6 +11,7 @@ import { ProjectDetail, ProjectHome } from './projects'
 import { AiAnalysis, AiDrawer, type AiStep, type DrawerMode } from './ai'
 import { LiveRequestDetail } from './analysis/LiveRequestScreens'
 import { LiveImpactProposalScreen } from './analysis/LiveImpactProposalScreen'
+import { FinalImpactEstimateScreen } from './analysis/FinalImpactEstimateScreen'
 import { Settings } from './settings'
 import './design.css'
 
@@ -18,6 +19,7 @@ const screens: { group: string; items: [Screen, string][] }[] = [
   { group: '로그인 · 회원가입', items: [['login', '로그인'], ['signup-profile', '회원가입 1 · 이름/이메일'], ['signup-verify', '회원가입 2 · 이메일 인증'], ['signup-password', '회원가입 3 · 비밀번호'], ['password-reset', '비밀번호 재설정'], ['password-reset-sent', '재설정 메일 발송'], ['password-new', '새 비밀번호 설정']] },
   { group: '온보딩', items: [['onboarding', '시작 방법 선택'], ['onboarding-workspace', '워크스페이스 생성'], ['onboarding-profile', '프로필 설정'], ['onboarding-invite', '팀원 초대'], ['onboarding-projects', '첫 프로젝트 등록'], ['onboarding-invitation', '초대 확인']] },
   { group: '프로젝트', items: [['home', '프로젝트 홈'], ['project', '프로젝트 상세'], ['ai-analysis', 'AI 분석']] },
+  { group: '최종 디자인', items: [['impact-estimate', '영향·견적 · 최종 디자인']] },
   { group: '설정', items: [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정']] },
 ]
 const allScreens = screens.flatMap((group) => group.items.map(([id]) => id)).concat(['settings-integration', 'settings-security'])
@@ -29,6 +31,8 @@ const readQuery = () => new URLSearchParams(window.location.hash.split('?')[1] |
 /** 실제 AI 분석 대상 (로그인 상태). 주소에 없으면 null */
 type AnalysisTarget = { projectId: string; requestId: string; impact: boolean }
 const readTarget = (): AnalysisTarget | null => {
+  const current = readHash()
+  if (current !== 'ai-analysis' && current !== 'impact-estimate') return null
   const params = readQuery()
   const projectId = params.get('project'), requestId = params.get('request')
   return projectId && requestId ? { projectId, requestId, impact: params.get('view') === 'impact' } : null
@@ -62,6 +66,7 @@ const toProject = (item: ProjectListItem): Project => {
 }
 /** 로그인 없이 볼 수 있는 화면. 나머지는 새로고침 시 로그인 상태를 확인한다 */
 const publicScreens: Screen[] = ['login', 'signup-profile', 'signup-verify', 'signup-password', 'password-reset', 'password-reset-sent', 'password-new']
+const redirectsWithoutSession = (screen: Screen) => !publicScreens.includes(screen) && screen !== 'impact-estimate'
 
 export default function DesignApp() {
   const [screen, setScreen] = useState<Screen>(readHash)
@@ -70,6 +75,7 @@ export default function DesignApp() {
   const [request, setRequest] = useState<ChangeRequest | null>(null)
   const [aiStep, setAiStep] = useState<AiStep>(readStep)
   const [target, setTarget] = useState<AnalysisTarget | null>(readTarget)
+  const impactSelection = useRef<{ companyId: string; target: AnalysisTarget } | null>(null)
   const [drawer, setDrawer] = useState<DrawerMode | null>(null)
   // 로그인 사용자: access token은 api/auth 모듈 메모리에, refresh token은 HttpOnly 쿠키에. 여기에는 화면에 쓸 정보만 둔다
   const [user, setUser] = useState<User | null>(null)
@@ -116,8 +122,8 @@ export default function DesignApp() {
       const current = readHash()
       // 로그인 상태로 로그인·가입 화면을 열면 홈으로. 단, 재설정 메일 링크로 연 새 비밀번호 화면은 그대로 둔다
       if (me) enter(me, providerStore.get(), publicScreens.includes(current) && current !== 'password-new' ? undefined : current)
-      else if (!publicScreens.includes(current)) go('login')
-    }).catch(() => { if (alive && !publicScreens.includes(readHash())) go('login') })
+      else if (redirectsWithoutSession(current)) go('login')
+    }).catch(() => { if (alive && redirectsWithoutSession(readHash())) go('login') })
       .finally(() => { if (alive) setRestoring(false) })
     return () => { alive = false }
   }, [enter, go])
@@ -150,6 +156,7 @@ export default function DesignApp() {
   const logout = async () => {
     try { await apiLogout() } catch { /* 서버 세션이 이미 없어도 화면은 로그아웃 */ }
     disableGoogleAutoSelect()
+    impactSelection.current = null
     setUser(null); setCompanies([]); go('login')
   }
   // 온보딩: 워크스페이스를 만들거나 초대를 수락하면 서버에 소속이 생겨, 다음 로그인부터 바로 프로젝트 홈으로 간다
@@ -166,6 +173,11 @@ export default function DesignApp() {
 
   // 프로젝트: 회사가 정해지면 서버 목록을 불러온다. 로그인 전(화면 목록으로 설계 확인)에는 데모 데이터
   const companyId = company?.companyId
+  useEffect(() => {
+    if (companyId && target && (screen === 'ai-analysis' || screen === 'impact-estimate')) {
+      impactSelection.current = { companyId, target }
+    }
+  }, [companyId, screen, target])
   const reloadProjects = useCallback(async () => {
     if (!companyId) return
     setProjects((await listProjects()).map(toProject))
@@ -205,8 +217,19 @@ export default function DesignApp() {
   const activeRequest = request || project.requests[0] || initialProjects()[0].requests[0]
   /** 실제 AI 분석 화면: 프로젝트·요청 ID를 주소에 넣어 새로고침해도 같은 요청을 연다 */
   const goAnalysis = (next: AnalysisTarget) => {
+    if (companyId) impactSelection.current = { companyId, target: next }
     setDrawer(null); setTarget(next); setScreen('ai-analysis')
     window.location.hash = `/ai-analysis?project=${encodeURIComponent(next.projectId)}&request=${encodeURIComponent(next.requestId)}${next.impact ? '&view=impact' : ''}`
+    window.scrollTo(0, 0)
+  }
+  const openFinalImpact = () => {
+    const saved = impactSelection.current
+    const selected = user && companyId
+      ? readTarget() || (saved?.companyId === companyId && saved.target.projectId === projectId ? saved.target : null)
+      : null
+    if (!selected) { go('impact-estimate'); return }
+    setDrawer(null); setTarget(selected); setScreen('impact-estimate')
+    window.location.hash = `/impact-estimate?project=${encodeURIComponent(selected.projectId)}&request=${encodeURIComponent(selected.requestId)}`
     window.scrollTo(0, 0)
   }
   const openAnalysis = (target: ChangeRequest, step: AiStep = 'ready') => {
@@ -241,6 +264,17 @@ export default function DesignApp() {
           requestTitle={(request?.id === target.requestId && request.title) || projects.find((item) => item.id === target.projectId)?.name || ''} onBack={() => goAnalysis({ ...target, impact: false })} />
       : <LiveRequestDetail key={target.requestId} projectId={target.projectId} requestId={target.requestId} projectName={projects.find((item) => item.id === target.projectId)?.name || ''}
           onBack={() => backToProject(target.projectId)} onOpenImpact={() => goAnalysis({ ...target, impact: true })} />)}
+    {screen === 'impact-estimate' && (user && company && target ? <FinalImpactEstimateScreen
+      key={`${company.companyId}:${target.projectId}:${target.requestId}`} projectId={target.projectId} requestId={target.requestId}
+      memberName={company.memberName} companyRole={company.memberRole}
+      projectRole={company.projects?.find((item) => item.projectId === target.projectId)?.projectRole ?? null}
+      canApprove={company.canApprove === true}
+      onHome={() => go('home')} onSettings={() => go('settings-profile')} onBack={() => backToProject(target.projectId)}
+      onRequestAnalysis={() => goAnalysis({ ...target, impact: false })} />
+      : <main className="wv-page"><h1>영향·견적</h1><p className="wv-empty">{user
+        ? "프로젝트와 변경 요청을 먼저 선택해 주세요. 프로젝트 상세의 요청 목록에서 'AI 분석 화면에서 보기'를 누른 뒤 화면 목록에서 다시 들어오세요."
+        : '영향·견적을 보려면 로그인한 후 프로젝트와 변경 요청을 선택해 주세요.'}</p>
+        <button type="button" className="wv-text" onClick={() => go(user ? 'home' : 'login')}>{user ? '프로젝트 홈으로' : '로그인하기'} →</button></main>)}
     {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} onHome={() => go('home')} />}
     </>}
 
@@ -252,7 +286,7 @@ export default function DesignApp() {
     <div className="wv-index">
       <button type="button" className="wv-index-toggle" aria-expanded={indexOpen} onClick={() => setIndexOpen((open) => !open)}>화면 목록</button>
       {indexOpen && <nav className="wv-index-panel" aria-label="화면 목록">
-        {screens.map((group) => <section key={group.group}><h2>{group.group}</h2>{group.items.map(([id, label]) => <button type="button" key={id} aria-current={screen === id ? 'page' : undefined} className={screen === id ? 'current' : ''} onClick={() => { go(id); setIndexOpen(false) }}>{label}</button>)}</section>)}
+        {screens.map((group) => <section key={group.group}><h2>{group.group}</h2>{group.items.map(([id, label]) => <button type="button" key={id} aria-current={screen === id ? 'page' : undefined} className={screen === id ? 'current' : ''} onClick={() => { if (id === 'impact-estimate') openFinalImpact(); else go(id); setIndexOpen(false) }}>{label}</button>)}</section>)}
         <section><h2>AI 패널</h2>{([['home', '첫 화면'], ['items', '요청 항목'], ['summary', '요약']] as [DrawerMode, string][]).map(([mode, label]) => <button type="button" key={mode} onClick={() => { if (!appScreen) go('project'); window.setTimeout(() => setDrawer(mode)); setIndexOpen(false) }}>{label}</button>)}</section>
         <section><h2>AI 개발자 화면</h2>{([['신규 요청', '#/analysis'], ['문서 기준', '#/projects'], ['변경 요청', '#/requests']] as const).map(([label, hash]) => <button type="button" key={label} onClick={() => {
           setIndexOpen(false)
