@@ -15,13 +15,14 @@ import { FinalImpactEstimateScreen } from './analysis/FinalImpactEstimateScreen'
 import { AiTaskJudgmentScreen, type AiTaskSubview } from './analysis/ai-task/AiTaskJudgmentScreen'
 import { listChangeRequests } from '../api/changeRequests'
 import { Settings } from './settings'
+import { BaselineDocsScreen } from './baseline/BaselineDocsScreen'
 import './design.css'
 
 const screens: { group: string; items: [Screen, string][] }[] = [
   { group: '로그인 · 회원가입', items: [['login', '로그인'], ['signup-profile', '회원가입 1 · 이름/이메일'], ['signup-verify', '회원가입 2 · 이메일 인증'], ['signup-password', '회원가입 3 · 비밀번호'], ['password-reset', '비밀번호 재설정'], ['password-reset-sent', '재설정 메일 발송'], ['password-new', '새 비밀번호 설정']] },
   { group: '온보딩', items: [['onboarding', '시작 방법 선택'], ['onboarding-workspace', '워크스페이스 생성'], ['onboarding-profile', '프로필 설정'], ['onboarding-invite', '팀원 초대'], ['onboarding-projects', '첫 프로젝트 등록'], ['onboarding-invitation', '초대 확인']] },
   { group: '프로젝트', items: [['home', '프로젝트 홈'], ['project', '프로젝트 상세'], ['ai-analysis', 'AI 분석']] },
-  { group: '최종 디자인', items: [['ai-task-judgment', 'AI 작업 및 판단'], ['impact-estimate', '영향·견적 · 최종 디자인']] },
+  { group: '최종 디자인', items: [['ai-task-judgment', 'AI 작업 및 판단'], ['impact-estimate', '영향·견적 · 최종 디자인'], ['baseline-docs', '문서·기준선 · 최종 디자인']] },
   { group: '설정', items: [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정']] },
 ]
 const allScreens = screens.flatMap((group) => group.items.map(([id]) => id)).concat(['settings-integration', 'settings-security'])
@@ -72,7 +73,7 @@ const toProject = (item: ProjectListItem): Project => {
 }
 /** 로그인 없이 볼 수 있는 화면. 나머지는 새로고침 시 로그인 상태를 확인한다 */
 const publicScreens: Screen[] = ['login', 'signup-profile', 'signup-verify', 'signup-password', 'password-reset', 'password-reset-sent', 'password-new']
-const redirectsWithoutSession = (screen: Screen) => !publicScreens.includes(screen) && screen !== 'impact-estimate' && screen !== 'ai-task-judgment'
+const redirectsWithoutSession = (screen: Screen) => !publicScreens.includes(screen) && screen !== 'impact-estimate' && screen !== 'ai-task-judgment' && screen !== 'baseline-docs'
 
 export default function DesignApp() {
   const [screen, setScreen] = useState<Screen>(readHash)
@@ -344,6 +345,18 @@ export default function DesignApp() {
           {projects.map((item) => <button type="button" key={item.id} className="wv-chip-button" onClick={() => void pickProjectForAiTask(item.id)}>{item.name} ({item.client}) 열기</button>)}
         </div>}
         <button type="button" className="wv-text" onClick={() => go(user ? 'home' : 'login')}>{user ? '프로젝트 홈으로' : '로그인하기'} →</button></main>)}
+    {screen === 'baseline-docs' && (() => {
+      // 문서·기준선 최종 디자인: #/baseline-docs?project=<ID>. 주소에 없으면 마지막으로 연 프로젝트
+      const wanted = readQuery().get('project')
+      const selected = projects.find((item) => item.id === wanted) || project
+      const live = !!companyId && projects.some((item) => item.id === selected.id)
+      return <BaselineDocsScreen key={`${companyId || 'demo'}:${selected.id}`} live={live}
+        project={{ id: selected.id, name: selected.name, client: selected.client, start: selected.start, end: selected.end, status: selected.status }}
+        projectOptions={live ? projects.map((item) => ({ id: item.id, name: item.name })) : []}
+        onSwitch={(id) => { setProjectId(id); window.location.hash = `/baseline-docs?project=${encodeURIComponent(id)}` }}
+        memberName={company?.memberName || userName} roleLabel={company && ['OWNER', 'ADMIN'].includes(company.memberRole) ? '관리자' : '멤버'}
+        onHome={() => go('home')} onSettings={() => go('settings-profile')} onProject={() => backToProject(selected.id)} onRequests={() => backToProject(selected.id)} />
+    })()}
     {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} onHome={() => go('home')} />}
     </>}
 
