@@ -276,10 +276,10 @@ export function AiWorkspaceView({
           ? '추가 공수 없음 (범위 내)'
           : '산정 전'
 
+  const orchGroupLines = orchGroups.flatMap((g) => (Array.isArray(g.lines) ? g.lines : [])).filter(Boolean)
   const groupLinesSummary =
-    orchGroups.flatMap((g) => g.lines).length > 0
-      ? orchGroups
-          .flatMap((g) => g.lines)
+    orchGroupLines.length > 0
+      ? orchGroupLines
           .slice(0, 4)
           .map((l) => `${l.role} · ${l.task}: ${l.md} MD`)
       : (estimateSummary?.lines ?? []).slice(0, 4).map((l) => `${l.jobRoleCode} · ${l.task}: ${l.estimatedMd} MD`)

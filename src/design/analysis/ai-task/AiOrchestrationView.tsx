@@ -444,7 +444,7 @@ export function AiOrchestrationView({
                 <dt>근거 문서</dt>
                 <dd>
                   {baseline && baseline.documents.length > 0
-                    ? baseline.documents.map((d) => `${d.documentTitle} v${d.documentVersionNo}.0`).join(', ')
+                    ? baseline.documents.map((d) => `${d.documentTitle}${d.documentVersionNo != null ? ` v${d.documentVersionNo}.0` : ''}`).join(', ')
                     : '연결된 기준선 문서 없음'}
                 </dd>
               </div>

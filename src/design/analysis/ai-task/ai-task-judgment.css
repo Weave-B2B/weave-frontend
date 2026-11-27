@@ -220,6 +220,11 @@ body:has(.wv-aitask) {
 /* ── 좌측 GNB 사이드바 (240px ↔ 64px) ── */
 .wv-aitask__sidebar {
   flex: 0 0 240px;
+  width: 240px;
+  min-width: 240px;
+  max-width: 240px;
+  box-sizing: border-box;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   padding: 8px;
@@ -327,6 +332,9 @@ body:has(.wv-aitask) {
 
 .wv-aitask__sidebar.is-collapsed {
   flex-basis: 64px;
+  width: 64px;
+  min-width: 64px;
+  max-width: 64px;
 }
 
 .wv-aitask__sidebar.is-collapsed :is(span, .wv-aitask__nav-group, strong, .wv-aitask__profile, .wv-aitask__brand > img) {
