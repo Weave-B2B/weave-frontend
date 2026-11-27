@@ -10,6 +10,10 @@ import { ApiError } from '../api/client'
 import { createChangeRequest, getChangeRequest, listChangeRequests, type ChangeRequestListItem, type ChannelCode } from '../api/changeRequests'
 import { retryDocumentProcessing, updateDocumentVersion } from '../api/workflow'
 import { DocumentOptionsDialog } from './analysis/DocumentOptionsDialog'
+import { CircleAlert, Clock, Coins, Inbox } from 'lucide-react'
+import { AppGnb, AppSidebar, ProjectHeader, ProjectLnb, ProjectTabs, primaryTabLabel, type PrimaryTab } from './projectShell'
+import { RequestDrawer, RequestInbox, RequestTable, isInbox } from './projectRequests'
+import './project-detail.css'
 
 /* ───────── 프로젝트 홈 ───────── */
 const demoSummary = [['확인 필요', 'N건', 'AI 검토: 3건 · 승인: N'], ['처리 중', 'N건', '4개 프로젝트에서 진행 중'], ['고객 협의 중', 'N건', '답변 대기 3건'], ['미청구', 'N만원', '청구 가능 4건']]
@@ -245,8 +249,9 @@ const failMessage = (error: unknown) => error instanceof ApiError && error.statu
 /* 변경 요청 매핑 — 화면 접수 채널 ↔ BE channel */
 const channels: [string, ChannelCode][] = [['이메일', 'EMAIL'], ['회의 메모', 'MEETING'], ['전화', 'PHONE'], ['메신저', 'MESSENGER'], ['기타', 'OTHER']]
 const channelLabel = (code: string | undefined) => channels.find(([, value]) => value === code)?.[0] || code || '-'
-const toRequest = (item: ChangeRequestListItem, source?: { requester: string | null; channel: string; receivedAt: string }): ChangeRequest => ({
+const toRequest = (item: ChangeRequestListItem, source?: { requester: string | null; channel: string; receivedAt: string; originalText: string }): ChangeRequest => ({
   id: item.changeRequestId, number: item.crNumber, title: item.aiTitle || item.title, status: item.progressStatus, channel: channelLabel(source?.channel), owner: source?.requester || '미지정',
+  createdAt: item.createdAt, originalText: source?.originalText,
   date: monthDay(source?.receivedAt || item.createdAt), items: [], itemCount: item.scopeSummary?.totalItems ?? 0,
   reviewCount: item.scopeSummary?.pm ? item.scopeSummary.pm.unclear + item.scopeSummary.pm.unjudged : 0,
 })
@@ -255,25 +260,23 @@ const statusLabel = (code: string | undefined) => code ? statuses[code] || code 
 const signed = (value: number | null | undefined, unit: string) => value === null || value === undefined ? '-' : `${value > 0 ? '+' : ''}${value.toLocaleString('ko-KR')}${unit}`
 
 export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAssistant, onHome }: { project: Project; live?: boolean; onChange: (project: Project) => void; onAnalyze: (request: ChangeRequest) => void; onAssistant: (request: ChangeRequest) => void; onHome: () => void }) {
-  const [tab, setTab] = useState<'docs' | 'requests'>('docs')
+  const [tab, setTab] = useState<PrimaryTab>('requests')
+  const [sub, setSub] = useState<'inbox' | 'list'>('inbox')
+  const [drawer, setDrawer] = useState<ChangeRequest | null>(null)
   const [modal, setModal] = useState<null | 'doc' | 'picker' | 'request' | 'end'>(null)
   // 문서 옵션 수정 창의 대상 문서 (실제 연동일 때만)
   const [optionDoc, setOptionDoc] = useState<ProjectDoc | null>(null)
   const [menu, setMenu] = useState<string | null>(null)
   const [selectedDoc, setSelectedDoc] = useState<string | null>(null)
-  const [expanded, setExpanded] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const hasDocs = project.docs.length > 0
   const pending = project.docs.filter((doc) => doc.pending)
-  const days = project.end ? Math.ceil((new Date(project.end).getTime() - Date.now()) / 86_400_000) : null
-  const progress = project.start && project.end ? Math.min(100, Math.max(0, (Date.now() - new Date(project.start).getTime()) / (new Date(project.end).getTime() - new Date(project.start).getTime()) * 100)) : 0
   const flash = (text: string) => { setNotice(text); window.setTimeout(() => setNotice(''), 2400) }
   const update = (patch: Partial<Project>) => onChange({ ...project, ...patch })
 
   /* 실제 연동: 현재 기준선을 다시 불러와 표를 채운다. 기준선이 바뀔 때마다 BE가 새 번호(#N+1)를 만든다 */
   const [impactDocs, setImpactDocs] = useState<ProjectDoc[]>([])
   const [baselineId, setBaselineId] = useState<string | null>(null)
-  const [baselineDate, setBaselineDate] = useState<string | null>(null)
   const [liveRequests, setLiveRequests] = useState<ChangeRequest[] | null>(null)
   const requests = live ? liveRequests || [] : project.requests
   const reviewTotal = requests.reduce((sum, request) => sum + request.reviewCount, 0)
@@ -290,7 +293,6 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
       approved: d.latestVersion!.documentApprovalStatus === 'APPROVED',
     })))
     setBaselineId(currentBaseline?.baselineId || null)
-    setBaselineDate(currentBaseline?.baselineEffectiveDate || null)
     onChange({ ...latest.current, docs: currentBaseline?.documents.map(toDoc) || [], baselineNo: currentBaseline?.baselineVersionNo || latest.current.baselineNo })
   }
   /** 목록에는 채널·요청자가 없어 요청별 상세(원문 출처)를 함께 불러온다 */
@@ -356,35 +358,31 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
     update({ docs: [], baselineNo: project.baselineNo + 1 })
   }
 
-  return <main className="wv-page wv-detail">
-    <button type="button" className="wv-back" onClick={onHome}>← 프로젝트 홈</button>
-    <header className="wv-detail-head">
-      <div>
-        <div className="wv-detail-title"><h1>{project.name}</h1>
-          <span className="wv-timeline"><small>{project.start ? project.start.slice(5).replace('-', '.') : '00.00'}</small><i><b style={{ width: `${progress}%` }} /></i><small>{project.end ? project.end.slice(5).replace('-', '.') : '00.00'}</small>{days !== null && <em>· {days >= 0 ? `D-${days}일 남았어요` : `${-days}일 지났어요`}</em>}</span>
-        </div>
-        <p>{project.client} · {project.role || '직무'}</p>
-      </div>
-      <button type="button" className="wv-square-button" aria-label="프로젝트 메뉴">···</button>
-    </header>
-    <section className="wv-card wv-detail-metrics" aria-label="프로젝트 현황">
-      <div><h2>누적 변경 영향</h2><div className="wv-metric-row">
-        {project.stats ? <><Metric label="추가 공수" value={signed(project.stats.additionalMd, 'MD')} sub="확정 요청 기준" /><Metric label="추가 비용" value={signed(project.stats.additionalAmount, '원')} sub="확정 요청 기준" /><Metric label="일정 영향" value={signed(project.stats.scheduleDays, '일')} sub="확정 요청 기준" /></>
-          : hasDocs ? <><Metric label="추가 공수" value="+24MD" sub="확정 요청 기준" /><Metric label="추가 비용" value="+320만원" sub="확정 요청 기준" /><Metric label="일정 영향" value="+N일" sub="납기 11.27→12.04" /></>
-          : <><Metric label="추가 공수" value="0" sub="확정 요청 기준" /><Metric label="추가 비용" value="0" sub="확정 요청 기준" /><Metric label="일정 영향" value="0" sub="납기 11.27→12.04" /></>}
-      </div></div>
-      <div><h2>요청 현황</h2><div className="wv-metric-row">
-        {project.stats ? <><Metric label="확인 필요" value={project.stats.needsReview === null ? '-' : `${project.stats.needsReview}건`} /><Metric label="전체 요청" value={`${liveRequests?.length ?? project.stats.requestCount}건`} /><Metric label="고객 협의" value="-" sub="집계 준비 중" /></>
-          : <><Metric label="확인 필요" value={hasDocs ? `${reviewTotal ? 3 : 0}건` : '0'} /><Metric label="내부 검토" value={hasDocs ? '2건' : '0'} /><Metric label="고객 협의" value={hasDocs ? '1건' : '0'} /></>}
-      </div></div>
-    </section>
-    <section className="wv-card wv-detail-body">
-      <div className="wv-segmented" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'docs'} className={tab === 'docs' ? 'active' : ''} onClick={() => setTab('docs')}>문서 기준</button>
-        <button type="button" role="tab" aria-selected={tab === 'requests'} className={tab === 'requests' ? 'active' : ''} onClick={() => setTab('requests')}>요청 목록</button>
-      </div>
+  const inbox = requests.filter(isInbox)
+  const loadingRequests = live && !liveRequests
+  const metrics = project.stats ? [
+    { label: '확인 필요', value: project.stats.needsReview === null ? '-' : `${project.stats.needsReview}건`, icon: CircleAlert },
+    { label: '전체 요청', value: `${liveRequests?.length ?? project.stats.requestCount}건`, icon: Inbox },
+    { label: '추가 공수', value: signed(project.stats.additionalMd, 'MD'), icon: Clock },
+    { label: '추가 비용', value: signed(project.stats.additionalAmount, '원'), icon: Coins },
+  ] : [
+    { label: '확인 필요', value: hasDocs ? `${reviewTotal ? 3 : 0}건` : '0', icon: CircleAlert },
+    { label: '전체 요청', value: `${requests.length}건`, icon: Inbox },
+    { label: '추가 공수', value: hasDocs ? '+24MD' : '0', icon: Clock },
+    { label: '추가 비용', value: hasDocs ? '+320만원' : '0', icon: Coins },
+  ]
 
-      {tab === 'docs' && <>
+  return <div className="wv-pd">
+    <AppSidebar favorite={project.name} />
+    <main className="wv-pd-main">
+      <AppGnb onBack={onHome} />
+      <ProjectLnb path={[project.client, '프로젝트', primaryTabLabel(tab)]} />
+      <ProjectHeader name={project.name} status={project.status} start={project.start} end={project.end} metrics={metrics} />
+      <div className="wv-pd-gap" />
+      <ProjectTabs tab={tab} onTab={(next) => { setTab(next); setDrawer(null) }} sub={sub} onSub={(next) => { setSub(next); setDrawer(null) }}
+        subTabs={[{ id: 'inbox', label: `수신함${inbox.length ? ` ${inbox.length}` : ''}` }, { id: 'list', label: '요청 목록' }]} />
+      <section className="wv-pd-content">
+      {tab === 'docs' && <div className="wv-pd-docs">
         <div className="wv-section-head">
           <div>
             {hasDocs ? <h2 className="wv-baseline">#{project.baselineNo}<MoreMenu label="기준 메뉴" open={menu === 'baseline'} onToggle={(open) => setMenu(open ? 'baseline' : null)} items={[
@@ -418,9 +416,9 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
           <button type="button" disabled={busy} onClick={() => settle('current')}>현재 버전에 적용</button>
           <button type="button" disabled={busy} onClick={() => settle('cancel')}>취소</button>
         </div>}
-      </>}
+      </div>}
 
-      {tab === 'docs' && <section aria-label="영향 산정 자료">
+      {tab === 'docs' && <section className="wv-pd-docs-impact" aria-label="영향 산정 자료">
         <h2>영향 산정 자료</h2><p className="wv-bullet">계약 기준선·임베딩 제외. 승인되고 적용일이 지난 최신 엑셀을 Agent 3에서 사용합니다.</p>
         <table className="wv-table"><thead><tr><th>자료명</th><th>버전</th><th>상태</th><th>사용 승인</th>{live && <th>옵션</th>}</tr></thead><tbody>
           {!impactDocs.length && <tr><td colSpan={live ? 5 : 4}>등록된 일정·공수 자료가 없어요.</td></tr>}
@@ -430,38 +428,17 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
         </tbody></table>
       </section>}
 
-      {tab === 'requests' && <>
-        <div className="wv-section-head wv-request-head">
-          <div className="wv-current-baseline">{live ? <><h2>{baselineId ? `현재 기준 #${project.baselineNo}` : '기준 없음'}</h2><Slot size={16} /><span>{baselineDate ? `${shortDate(baselineDate)}부터 적용` : '문서 기준 탭에서 문서를 등록해 주세요'}</span></> : <><h2>현재 기준 V1.2</h2><Slot size={16} /><span>26.09.02부터 적용</span></>}</div>
-          <div className="wv-section-actions"><MoreMenu label="요청 목록 메뉴" open={menu === 'requests'} onToggle={(open) => setMenu(open ? 'requests' : null)} items={[{ label: '기준선 변경', onClick: () => setTab('docs') }]} /><button type="button" className="wv-dark-button" onClick={() => setModal('request')}>변경 요청 등록<Slot /></button></div>
-        </div>
-        <div className="wv-table-scroll"><table className="wv-table wv-request-table">
-          <thead><tr><th>제목</th><th>채널</th><th>담당자</th><th>요청일</th><th>추출 요청</th><th>검토 필요</th></tr></thead>
-          <tbody>{requests.map((request) => [
-            <tr key={request.id} className="strong" aria-expanded={expanded === request.id} tabIndex={0} onClick={() => setExpanded((current) => current === request.id ? null : request.id)} onKeyDown={(event) => { if (event.key === 'Enter') setExpanded((current) => current === request.id ? null : request.id) }}>
-              <td><span className="wv-row-title"><Slot size={12} />{request.title}</span></td><td>{request.channel}</td><td>{request.owner}</td><td>{request.date}</td><td>{request.itemCount ?? request.items.length}건</td><td>{request.reviewCount}건</td>
-            </tr>,
-            expanded === request.id && live && <tr key={`${request.id}-items`} className="wv-nested-row"><td colSpan={6}><div className="wv-nested">
-              <p className="wv-empty">진행 상태: {statusLabel(request.status)} — 요청 항목 분류·근거 검색 및 판단·영향 산정은 AI 분석 화면에서 진행해요.</p>
-              <button type="button" className="wv-text" onClick={() => onAnalyze(request)}>AI 분석 화면에서 보기 →</button>
-            </div></td></tr>,
-            expanded === request.id && !live && <tr key={`${request.id}-items`} className="wv-nested-row"><td colSpan={6}><div className="wv-nested">
-              <table className="wv-table"><thead><tr><th>변경 요청</th><th>범위 판단</th><th>처리 상태</th></tr></thead>
-                <tbody>{request.items.map((item) => <tr key={item.title} className="strong" tabIndex={0} onClick={() => onAssistant(request)} onKeyDown={(event) => { if (event.key === 'Enter') onAssistant(request) }}><td>{item.title}</td><td>{item.scope}</td><td>{item.status}</td></tr>)}</tbody>
-              </table>
-              <button type="button" className="wv-text" onClick={() => onAnalyze(request)}>AI 분석 화면에서 보기 →</button>
-            </div></td></tr>,
-          ])}</tbody>
-        </table></div>
-        {!requests.length && <p className="wv-empty">{live && !liveRequests ? '불러오는 중…' : '등록된 변경 요청이 없습니다.'}</p>}
-      </>}
+      {tab === 'requests' && sub === 'inbox' && <RequestInbox requests={inbox} loading={loadingRequests} activeId={drawer?.id ?? null} onOpen={setDrawer} />}
+      {tab === 'requests' && sub === 'list' && <RequestTable requests={requests} loading={loadingRequests} statusLabel={statusLabel} activeId={drawer?.id ?? null} onOpen={setDrawer} onCreate={() => setModal('request')} />}
       <p className="wv-toast" role="status">{notice}</p>
-    </section>
+      </section>
+    </main>
+    {drawer && <RequestDrawer request={drawer} client={project.client} onClose={() => setDrawer(null)} onAnalyze={() => onAnalyze(drawer)} onAssistant={() => onAssistant(drawer)} />}
 
     {modal === 'doc' && <DocAddModal projectId={live ? project.id : undefined} hasBaseline={hasDocs} onClose={() => setModal(null)} onAdd={(docs) => { addDocs(docs); setModal(null) }} />}
     {modal === 'picker' && <DocPickerModal projectId={live ? project.id : undefined} onClose={() => setModal(null)} onAdd={(docs) => { addDocs(docs); setModal(null) }} />}
     {modal === 'request' && <RequestCreateModal projectId={live ? project.id : undefined} onClose={() => setModal(null)} onSave={(request, analyze) => {
-      setModal(null); setTab('requests')
+      setModal(null); setTab('requests'); setSub('list')
       if (live) { if (analyze && request.id) { onAnalyze(request); return } void loadRequests().catch(() => undefined); flash('변경 요청을 등록했어요.'); return }
       update({ requests: [request, ...project.requests] }); if (analyze) onAnalyze(request); else flash('임시 저장했어요.')
     }} />}
@@ -474,14 +451,10 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
       <p className="wv-confirm-text">기준 문서 목록이 비워지고, 새 문서를 추가하면 새 기준이 시작돼요.</p>
       <div className="wv-modal-actions"><button type="button" className="wv-secondary" onClick={() => setModal(null)}>취소</button><button type="button" className="wv-black" onClick={endCurrent}>종료/삭제</button></div>
     </Modal>}
-  </main>
+  </div>
 }
 
 const nextRole = (role: DocRole): DocRole => role === '기준 적용' ? '검토 중' : role === '검토 중' ? '참고' : '기준 적용'
-
-function Metric({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return <div className="wv-metric"><span className="wv-tag">{label}</span><strong>{value}</strong>{sub && <small>{sub}</small>}</div>
-}
 
 /* 문서 추가 — 토글 켜짐: 기준 적용 / 꺼짐: 검토 중(참고용 체크 시 참고) */
 type UploadFile = { id: string; name: string; size: string; state: '추출 완료' | '업로드 중' | '업로드 완료' | '업로드 실패'; fileObjectId?: string; reason?: string }

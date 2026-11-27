@@ -18,7 +18,7 @@ export type RequestItem = { title: string; scope: '범위 외' | '범위 내' | 
 export type ChangeRequest = {
   id: string; title: string; channel: string; owner: string; date: string; items: RequestItem[]; reviewCount: number
   /** 실제 연동일 때만: 요청 번호·진행 상태·AI가 뽑은 항목 수 (항목 내용은 AI 분석 화면에서 본다) */
-  number?: string; status?: string; itemCount?: number
+  number?: string; status?: string; itemCount?: number; createdAt?: string; originalText?: string
 }
 export type Project = {
   id: string; name: string; client: string; role: string; manager: string; start: string; end: string; amount: number
