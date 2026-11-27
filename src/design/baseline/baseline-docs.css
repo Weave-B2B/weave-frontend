@@ -424,3 +424,7 @@ body:has(.wv-bd) { margin: 0; }
   .wv-bd__panel { position: static; width: 100%; margin-top: 0; max-height: none; }
 }
 .wv-bd__file-note { grid-column: 1 / -1; height: 32px; padding: 0 10px; border: 1px solid var(--bd-line); border-radius: 4px; font: inherit; font-size: 12px; }
+
+/* 문서 버전 비교 — 버전 2~5개 (FE #32) */
+.wv-bd__pair { flex-wrap: wrap; }
+.wv-bd__pair-step { display: inline-flex; align-items: center; gap: 12px; }
