@@ -355,6 +355,9 @@ export default function DesignApp() {
         projectOptions={live ? projects.map((item) => ({ id: item.id, name: item.name })) : []}
         onSwitch={(id) => { setProjectId(id); window.location.hash = `/baseline-docs?project=${encodeURIComponent(id)}` }}
         memberName={company?.memberName || userName} roleLabel={company && ['OWNER', 'ADMIN'].includes(company.memberRole) ? '관리자' : '멤버'}
+        // 판단 근거 지정은 프로젝트 PM 또는 회사 관리자 (BE #125). 로그인 전 미리보기는 모두 허용
+        canJudge={!live || !!company && (['OWNER', 'ADMIN', 'COMPANY_ADMIN'].includes(company.memberRole)
+          || company.projects?.find((item) => item.projectId === selected.id)?.projectRole === 'PM')}
         onHome={() => go('home')} onSettings={() => go('settings-profile')} onProject={() => backToProject(selected.id)} onRequests={() => backToProject(selected.id)} />
     })()}
     {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} onHome={() => go('home')} />}

@@ -5,10 +5,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { AlarmClock, ArrowLeft, ArrowLeftRight, ArrowRight, Bell, Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, CircleHelp, Copy, Eye, FileText, Globe, LayoutGrid, Link2, List, MoreHorizontal, Plus, Search, Star, X } from 'lucide-react'
 import {
-  addBaselineDocuments, changeBaselineDocumentRole, createBaseline, createDocument, getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile,
+  createDocument, getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile,
   MAX_FILE_BYTES, MAX_WORKBOOK_BYTES, type ApprovalStatus, type DocumentType, type JudgmentRole,
 } from '../../api/documents'
-import { addDocumentVersion, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions } from '../../api/baselineDocs'
+import { addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions } from '../../api/baselineDocs'
 import { errorMessage } from '../../api/client'
 import { Modal, MoreMenu } from '../core'
 import brandIcon from '../analysis/impact-assets/brand.svg'
@@ -40,6 +40,9 @@ const typeName: Record<DocumentType, string> = {
 const groupOf = (type: DocumentType): Group => ({ CONTRACT: '계약·합의', CHANGE_ORDER: '계약·합의', SOW: '과업·명세', FUNCTIONAL_SPEC: '과업·명세',
   QUOTATION: '금액·견적', IMPACT_WORKBOOK: '금액·견적', APPROVAL_EVIDENCE: '승인·검수', OTHER: '기타·참고' } as Record<DocumentType, Group>)[type]
 const roleLabel = (role: JudgmentRole) => role === 'BASELINE' ? '판단 근거로 사용' : '참고용'
+/** 회의·보고·참고(OTHER)는 판단 근거가 될 수 없다 (정책 4, BE #125) */
+const judgeable = (type: DocumentType) => type !== 'OTHER' && type !== 'IMPACT_WORKBOOK'
+const judgeHint = '판단 근거 지정은 PM·관리자만 할 수 있어요.'
 const busy = (status: string | null) => status === 'PENDING' || status === 'PROCESSING'
 const aiState = (status: string | null): [string, string] => ({ READY: ['분석 완료', 'ok'], PENDING: ['추출 대기', 'info'], PROCESSING: ['추출 중', 'info'], FAILED: ['추출 실패', 'danger'], STORED: ['근거 미사용', 'muted'] } as Record<string, [string, string]>)[status || ''] || ['—', 'muted']
 const dot = (value: string | null | undefined) => value ? value.slice(0, 10).replace(/-/g, '.') : '—'
@@ -118,12 +121,12 @@ function liveSource(projectId: string): Source {
     },
     addToBaseline: async (items) => {
       const input = items.map((i) => ({ documentVersionId: i.documentVersionId, judgmentRole: i.role }))
-      if (current) await addBaselineDocuments(projectId, current.id, input, null)
-      else await createBaseline(projectId, input, null)
+      if (current) await addConfirmedBaselineDocuments(projectId, current.id, input)
+      else await createConfirmedBaseline(projectId, input, null)
     },
-    setRole: async (dv, role) => { if (!current) throw new Error('현재 기준선이 없어요.'); await changeBaselineDocumentRole(projectId, current.id, dv, role) },
+    setRole: async (dv, role) => { if (!current) throw new Error('현재 기준선이 없어요.'); await changeConfirmedBaselineRole(projectId, current.id, dv, role) },
     remove: async (dv) => { if (!current) throw new Error('현재 기준선이 없어요.'); await removeBaselineDocument(projectId, current.id, dv) },
-    saveDraft: async (items, effective) => { await createBaseline(projectId, items.map((i) => ({ documentVersionId: i.documentVersionId, judgmentRole: i.role })), effective || null) },
+    saveDraft: async (items, effective) => { await createConfirmedBaseline(projectId, items.map((i) => ({ documentVersionId: i.documentVersionId, judgmentRole: i.role })), effective || null) },
   }
 }
 
@@ -179,6 +182,8 @@ function demoSource(): Source {
 export type BaselineDocsProps = {
   project: BaselineDocsProject; live: boolean; memberName: string; roleLabel: string
   projectOptions: { id: string; name: string }[]; onSwitch: (projectId: string) => void
+  /** 판단 근거 지정·변경·새 기준선 저장 권한 (프로젝트 PM 또는 회사 관리자) */
+  canJudge: boolean
   onHome: () => void; onSettings: () => void; onProject: () => void; onRequests: () => void
 }
 
@@ -280,11 +285,11 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
       onBack={() => go({ kind: 'baseline' })} onAi={() => go({ kind: 'ai', step: 'confirm' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
       onPreview={(x) => void openPreview(x.title, typeName[x.type], x.documentId, x.documentVersionId)} />
     else if (page.kind === 'ai') content = <AiReview step={page.step} data={data} draft={draft} setStep={(step) => setPage({ kind: 'ai', step })} onBack={() => go({ kind: 'compare', targetId: draft ? 'draft' : data.baselines[1]?.id || '' })} />
-    else if (page.kind === 'draft' && draft) content = <DraftView draft={draft} setDraft={setDraft} panelOpen={!!panel}
+    else if (page.kind === 'draft' && draft) content = <DraftView draft={draft} setDraft={setDraft} panelOpen={!!panel} canJudge={props.canJudge}
       onLoad={() => setPanel({ tab: 'load', target: 'draft' })} onAdd={() => setPanel({ tab: 'new', target: 'draft' })} onCancel={() => { setDraft(null); go({ kind: 'baseline' }) }}
       onSave={async () => { if (await run(() => source.saveDraft(draft.items.map((x) => ({ documentVersionId: x.documentVersionId, role: x.role })), draft.effective), `기준선 V${(data.baseline?.no || 0) + 1}을 저장하고 현재 기준으로 적용했어요.`)) { setDraft(null); go({ kind: 'baseline' }) } }} />
     else if (!data.baseline?.docs.length && !(page.kind === 'baseline' && page.viewId)) content = <EmptyBaseline onAttach={() => setPanel({ tab: 'new', target: 'baseline' })} onLoad={() => setPanel({ tab: 'load', target: 'baseline' })} />
-    else content = <BaselineView key={page.kind === 'baseline' ? page.viewId || 'current' : 'current'} data={data} source={source} viewId={page.kind === 'baseline' ? page.viewId : undefined} panelOpen={!!panel}
+    else content = <BaselineView key={page.kind === 'baseline' ? page.viewId || 'current' : 'current'} data={data} source={source} viewId={page.kind === 'baseline' ? page.viewId : undefined} panelOpen={!!panel} canJudge={props.canJudge}
       onCurrent={() => go({ kind: 'baseline' })} onHistory={() => setHistoryOpen(true)} onCompare={() => go({ kind: 'compare', targetId: draft ? 'draft' : data.baselines[1]?.id || '' })}
       onNewVersion={() => draft ? go({ kind: 'draft' }) : setStarting(true)} onTogglePanel={() => setPanel(panel ? null : { tab: 'new', target: 'baseline' })}
       onRole={(x, role) => run(() => source.setRole(x.documentVersionId, role), `${x.title}을 ${roleLabel(role)}으로 바꿨어요. 새 기준선 버전으로 기록돼요.`)}
@@ -305,7 +310,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
       {notice && <p className="wv-bd__toast" role="status">{notice}</p>}
       <div className={`wv-bd__body${panel ? ' has-panel' : ''}`}>
         <section className="wv-bd__content">{content}</section>
-        {panel && data && <RegisterPanel key={`${panel.target}-${panel.tab}-${panel.versionOf || ''}`} panel={panel} setPanel={setPanel} data={data} source={source}
+        {panel && data && <RegisterPanel key={`${panel.target}-${panel.tab}-${panel.versionOf || ''}`} panel={panel} setPanel={setPanel} data={data} source={source} canJudge={props.canJudge}
           excluded={panel.target === 'draft' ? draft?.items.map((x) => x.documentId) || [] : data.baseline?.docs.map((x) => x.documentId) || []}
           onRegister={async (files, target) => { const results = await source.register(files, target); await reload(); return results }}
           onPicked={async (picked) => {
@@ -322,8 +327,8 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
 }
 
 /* 기준선 기본 (현재 / 과거 기준선 열람) */
-function BaselineView({ data, source, viewId, panelOpen, onCurrent, onHistory, onCompare, onNewVersion, onTogglePanel, onRole, onRemove, onPreview, onDetail }: {
-  data: Snapshot; source: Source; viewId?: string; panelOpen: boolean; onCurrent: () => void; onHistory: () => void; onCompare: () => void; onNewVersion: () => void; onTogglePanel: () => void
+function BaselineView({ data, source, viewId, panelOpen, canJudge, onCurrent, onHistory, onCompare, onNewVersion, onTogglePanel, onRole, onRemove, onPreview, onDetail }: {
+  data: Snapshot; source: Source; viewId?: string; panelOpen: boolean; canJudge: boolean; onCurrent: () => void; onHistory: () => void; onCompare: () => void; onNewVersion: () => void; onTogglePanel: () => void
   onRole: (doc: BaseDoc, role: JudgmentRole) => void; onRemove: (doc: BaseDoc) => void; onPreview: (doc: BaseDoc) => void; onDetail: (documentId: string) => void
 }) {
   const option = viewId ? data.baselines.find((b) => b.id === viewId) : undefined
@@ -345,7 +350,7 @@ function BaselineView({ data, source, viewId, panelOpen, onCurrent, onHistory, o
       {readonly ? <button type="button" className="is-primary" onClick={onCurrent}>현재 기준선으로</button> : <>
         <button type="button" onClick={onHistory}>버전 기록</button>
         <button type="button" onClick={onCompare} disabled={data.baselines.length < 2} title={data.baselines.length < 2 ? '비교할 다른 기준선이 없어요.' : undefined}>기준선 구성 비교</button>
-        <button type="button" onClick={onNewVersion}>새 버전 만들기</button>
+        <button type="button" onClick={onNewVersion} disabled={!canJudge} title={canJudge ? undefined : judgeHint}>새 버전 만들기</button>
         <button type="button" className="is-primary" onClick={onTogglePanel}>{panelOpen ? '패널 닫기' : '문서 등록'}</button></>}
     </div>
     <div className="wv-bd__card">
@@ -360,7 +365,8 @@ function BaselineView({ data, source, viewId, panelOpen, onCurrent, onHistory, o
           <td>{typeName[x.type] || x.type}</td><td>V{x.versionNo}</td><td><span className="wv-bd__chip">{roleLabel(x.role)}</span></td>
           <td><MoreMenu open={menu === x.documentVersionId} onToggle={(open) => setMenu(open ? x.documentVersionId : null)} label={`${x.title} 더보기`} items={[
             { label: '미리보기', onClick: () => onPreview(x) }, { label: '문서 상세', onClick: () => onDetail(x.documentId) },
-            ...(readonly ? [] : [{ label: x.role === 'BASELINE' ? '참고용으로 바꾸기' : '판단 근거로 사용', onClick: () => onRole(x, x.role === 'BASELINE' ? 'REFERENCE' : 'BASELINE') },
+            ...(readonly || !canJudge ? [] : [
+              ...(x.role === 'BASELINE' || judgeable(x.type) ? [{ label: x.role === 'BASELINE' ? '참고용으로 바꾸기' : '판단 근거로 사용', onClick: () => onRole(x, x.role === 'BASELINE' ? 'REFERENCE' : 'BASELINE') }] : []),
               { label: '기준선에서 빼기', danger: true, onClick: () => onRemove(x) }]),
           ]} /></td>
         </tr>)}</tbody>
@@ -424,8 +430,8 @@ function StartDraftModal({ data, source, onClose, onStart }: { data: Snapshot; s
 }
 
 /* 새 버전 / 작성 */
-function DraftView({ draft, setDraft, panelOpen, onLoad, onAdd, onCancel, onSave }: {
-  draft: Draft; setDraft: (update: (d: Draft | null) => Draft | null) => void; panelOpen: boolean
+function DraftView({ draft, setDraft, panelOpen, canJudge, onLoad, onAdd, onCancel, onSave }: {
+  draft: Draft; setDraft: (update: (d: Draft | null) => Draft | null) => void; panelOpen: boolean; canJudge: boolean
   onLoad: () => void; onAdd: () => void; onCancel: () => void; onSave: () => Promise<void>
 }) {
   const [menu, setMenu] = useState<string | null>(null)
@@ -436,7 +442,7 @@ function DraftView({ draft, setDraft, panelOpen, onLoad, onAdd, onCancel, onSave
       <div><p><strong>V{draft.from + 1} 변경안</strong><span className="wv-bd__dot">작성 중 · 미적용</span></p><small>현재 적용 V{draft.from || '-'} · 작성 중인 변경안은 미적용 상태입니다.</small></div>
       <label className="wv-bd__date">적용일<input type="date" value={draft.effective} onChange={(e) => { const value = e.target.value; setDraft((d) => d && { ...d, effective: value }) }} /></label>
       <button type="button" onClick={onCancel}>취소</button>
-      <button type="button" className="is-primary" disabled={saving || !draft.items.length} title={draft.items.length ? undefined : '포함할 문서를 하나 이상 넣어 주세요.'}
+      <button type="button" className="is-primary" disabled={saving || !draft.items.length || !canJudge} title={!canJudge ? judgeHint : draft.items.length ? undefined : '포함할 문서를 하나 이상 넣어 주세요.'}
         onClick={async () => { setSaving(true); await onSave(); setSaving(false) }}>{saving ? '저장 중…' : '변경안 저장'}</button>
     </div>
     <div className="wv-bd__draft-bar"><h3>포함할 문서</h3><span>시작 기준선 <b>V{draft.from || '-'}</b></span>
@@ -447,7 +453,7 @@ function DraftView({ draft, setDraft, panelOpen, onLoad, onAdd, onCancel, onSave
         : draft.items.map((x) => <tr key={x.documentVersionId}>
           <td className="wv-bd__name">{x.title}</td><td>{typeName[x.type] || x.type}</td><td>V{x.versionNo}</td><td>{roleLabel(x.role)}</td><td>{busy(x.processing) || x.processing === 'FAILED' ? aiState(x.processing)[0] : '—'}</td>
           <td><MoreMenu open={menu === x.documentVersionId} onToggle={(open) => setMenu(open ? x.documentVersionId : null)} label={`${x.title} 더보기`} items={[
-            { label: x.role === 'BASELINE' ? '참고용으로 바꾸기' : '판단 근거로 사용', onClick: () => update((items) => items.map((y) => y.documentVersionId === x.documentVersionId ? { ...y, role: y.role === 'BASELINE' ? 'REFERENCE' : 'BASELINE' } : y)) },
+            ...(x.role === 'BASELINE' || judgeable(x.type) ? [{ label: x.role === 'BASELINE' ? '참고용으로 바꾸기' : '판단 근거로 사용', onClick: () => update((items) => items.map((y) => y.documentVersionId === x.documentVersionId ? { ...y, role: y.role === 'BASELINE' ? 'REFERENCE' as JudgmentRole : 'BASELINE' as JudgmentRole } : y)) }] : []),
             { label: '변경안에서 빼기', danger: true, onClick: () => update((items) => items.filter((y) => y.documentVersionId !== x.documentVersionId)) },
           ]} /></td></tr>)}</tbody>
     </table>
@@ -455,8 +461,8 @@ function DraftView({ draft, setDraft, panelOpen, onLoad, onAdd, onCancel, onSave
 }
 
 /* 문서 등록 패널 — 새 파일 등록 / 저장된 문서 불러오기 */
-function RegisterPanel({ panel, setPanel, data, source, excluded, onRegister, onPicked }: {
-  panel: NonNullable<Panel>; setPanel: (panel: Panel) => void; data: Snapshot; source: Source; excluded: string[]
+function RegisterPanel({ panel, setPanel, data, source, canJudge, excluded, onRegister, onPicked }: {
+  panel: NonNullable<Panel>; setPanel: (panel: Panel) => void; data: Snapshot; source: Source; canJudge: boolean; excluded: string[]
   onRegister: (files: NewFile[], target: { mode: 'new' } | { mode: 'version'; documentId: string }) => Promise<RegisterResult[]>; onPicked: (picked: BaseDoc[]) => Promise<void> | void
 }) {
   return <aside className="wv-bd__panel" aria-label="문서 등록">
@@ -467,7 +473,7 @@ function RegisterPanel({ panel, setPanel, data, source, excluded, onRegister, on
       <button type="button" role="tab" aria-selected={panel.tab === 'load'} className={panel.tab === 'load' ? 'is-selected' : ''} onClick={() => setPanel({ ...panel, tab: 'load' })}>저장된 문서 불러오기</button>
     </div>
     {panel.tab === 'new' ? <NewFiles data={data} versionOf={panel.versionOf} onClose={() => setPanel(null)} onLoad={() => setPanel({ ...panel, tab: 'load' })} onRegister={onRegister} />
-      : <LoadDocuments data={data} source={source} excluded={excluded} draft={panel.target === 'draft'} onPick={onPicked} onCancel={() => setPanel(null)} />}
+      : <LoadDocuments data={data} source={source} canJudge={canJudge} excluded={excluded} draft={panel.target === 'draft'} onPick={onPicked} onCancel={() => setPanel(null)} />}
   </aside>
 }
 
@@ -551,7 +557,7 @@ function NewFiles({ data, versionOf, onClose, onLoad, onRegister }: {
   </div>
 }
 
-function LoadDocuments({ data, source, excluded, draft, onPick, onCancel }: { data: Snapshot; source: Source; excluded: string[]; draft: boolean; onPick: (picked: BaseDoc[]) => Promise<void> | void; onCancel: () => void }) {
+function LoadDocuments({ data, source, canJudge, excluded, draft, onPick, onCancel }: { data: Snapshot; source: Source; canJudge: boolean; excluded: string[]; draft: boolean; onPick: (picked: BaseDoc[]) => Promise<void> | void; onCancel: () => void }) {
   const [query, setQuery] = useState('')
   const [group, setGroup] = useState<Group | '전체'>('전체')
   const [open, setOpen] = useState<string | null>(null)
@@ -566,7 +572,7 @@ function LoadDocuments({ data, source, excluded, draft, onPick, onCancel }: { da
   }
   const check = (doc: Doc, on: boolean) => setPicked((p) => {
     const next = { ...p }
-    if (on && doc.latestVersionId) next[doc.documentId] = { versionId: doc.latestVersionId, versionNo: doc.latestNo || 1, role: doc.type === 'OTHER' ? 'REFERENCE' : 'BASELINE' }
+    if (on && doc.latestVersionId) next[doc.documentId] = { versionId: doc.latestVersionId, versionNo: doc.latestNo || 1, role: canJudge && judgeable(doc.type) ? 'BASELINE' : 'REFERENCE' }
     else delete next[doc.documentId]
     return next
   })
@@ -592,13 +598,15 @@ function LoadDocuments({ data, source, excluded, draft, onPick, onCancel }: { da
             {vs === undefined ? <p>불러오는 중…</p> : vs === 'error' ? <p className="wv-bd__field-error">버전 목록을 불러오지 못했어요.</p>
               : vs.map((v, index) => <div key={v.id} className="wv-bd__version-row">
                 <label><input type="radio" name={`v-${doc.documentId}`} disabled={blocked} checked={sel?.versionId === v.id}
-                  onChange={() => setPicked((p) => ({ ...p, [doc.documentId]: { versionId: v.id, versionNo: v.no, role: p[doc.documentId]?.role || 'BASELINE' } }))} />
+                  onChange={() => setPicked((p) => ({ ...p, [doc.documentId]: { versionId: v.id, versionNo: v.no, role: p[doc.documentId]?.role || (canJudge && judgeable(doc.type) ? 'BASELINE' : 'REFERENCE') } }))} />
                   <span><strong>V{v.no}{index === 0 && <em>최신</em>}</strong><small>{dot(v.createdAt)} 등록{v.baselineNos.length ? ` · 기준선 V${v.baselineNos.join(', V')}` : ''}</small></span></label>
                 <button type="button" className="wv-bd__preview-btn" onClick={() => void showPreview(doc, v)}><Eye size={14} />미리보기</button>
               </div>)}
           </div>}
           {sel && <div className="wv-bd__role"><span>AI 사용 방식</span>
-            {(['BASELINE', 'REFERENCE'] as JudgmentRole[]).map((role) => <button type="button" key={role} className={sel.role === role ? 'is-selected' : ''} onClick={() => setPicked((p) => ({ ...p, [doc.documentId]: { ...sel, role } }))}>{roleLabel(role)}</button>)}</div>}
+            {(['BASELINE', 'REFERENCE'] as JudgmentRole[]).map((role) => { const blocked = role === 'BASELINE' && (!canJudge || !judgeable(doc.type))
+              return <button type="button" key={role} className={sel.role === role ? 'is-selected' : ''} disabled={blocked} title={blocked ? (canJudge ? '회의·보고·참고 문서는 참고용으로만 넣을 수 있어요.' : judgeHint) : undefined}
+                onClick={() => setPicked((p) => ({ ...p, [doc.documentId]: { ...sel, role } }))}>{roleLabel(role)}</button> })}</div>}
           {preview?.documentId === doc.documentId && <div className="wv-bd__preview">
             <div><strong>{typeName[doc.type]} V{preview.version.no} 미리보기</strong><button type="button" aria-label="미리보기 닫기" onClick={() => setPreview(null)}><X size={16} /></button></div>
             {preview.url === 'loading' ? <p>불러오는 중…</p> : preview.url === 'error' ? <p className="wv-bd__field-error">문서를 불러오지 못했어요. 권한이 없거나 파일을 찾을 수 없어요.</p>
