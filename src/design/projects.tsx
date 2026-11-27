@@ -7,7 +7,7 @@ import {
   removeBaselineDocument, setApprovalStatus, uploadFile, type BaselineDocument, type BaselineInput, type DocumentCategory, type DocumentType,
 } from '../api/documents'
 import { ApiError } from '../api/client'
-import { createChangeRequest, getChangeRequest, listChangeRequests, type ChangeRequestListItem, type ChannelCode } from '../api/changeRequests'
+import { createChangeRequest, getChangeRequest, listChangeRequests, type ChangeRequestListItem, type ChangeRequestSource, type ChannelCode } from '../api/changeRequests'
 import { retryDocumentProcessing, updateDocumentVersion } from '../api/workflow'
 import { DocumentOptionsDialog } from './analysis/DocumentOptionsDialog'
 import { CircleAlert, Clock, Coins, Inbox } from 'lucide-react'
@@ -249,12 +249,16 @@ const failMessage = (error: unknown) => error instanceof ApiError && error.statu
 /* 변경 요청 매핑 — 화면 접수 채널 ↔ BE channel */
 const channels: [string, ChannelCode][] = [['이메일', 'EMAIL'], ['회의 메모', 'MEETING'], ['전화', 'PHONE'], ['메신저', 'MESSENGER'], ['기타', 'OTHER']]
 const channelLabel = (code: string | undefined) => channels.find(([, value]) => value === code)?.[0] || code || '-'
-const toRequest = (item: ChangeRequestListItem, source?: { requester: string | null; channel: string; receivedAt: string; originalText: string }): ChangeRequest => ({
-  id: item.changeRequestId, number: item.crNumber, title: item.aiTitle || item.title, status: item.progressStatus, channel: channelLabel(source?.channel), owner: source?.requester || '미지정',
-  createdAt: item.createdAt, originalText: source?.originalText,
-  date: monthDay(source?.receivedAt || item.createdAt), items: [], itemCount: item.scopeSummary?.totalItems ?? 0,
-  reviewCount: item.scopeSummary?.pm ? item.scopeSummary.pm.unclear + item.scopeSummary.pm.unjudged : 0,
-})
+const toRequest = (item: ChangeRequestListItem, sources: ChangeRequestSource[] = []): ChangeRequest => {
+  const source = sources[0]
+  return {
+    id: item.changeRequestId, number: item.crNumber, title: item.aiTitle || item.title, status: item.progressStatus, channel: channelLabel(source?.channel), owner: source?.requester || '미지정',
+    createdAt: item.createdAt, originalText: source?.originalText, analysis: item.scopeSummary?.analysisStatus ?? null,
+    sources: sources.map((value) => ({ channel: channelLabel(value.channel), receivedAt: value.receivedAt })),
+    date: monthDay(source?.receivedAt || item.createdAt), items: [], itemCount: item.scopeSummary?.totalItems ?? 0,
+    reviewCount: item.scopeSummary?.pm ? item.scopeSummary.pm.unclear + item.scopeSummary.pm.unjudged : 0,
+  }
+}
 const statuses: Record<string, string> = { RECEIVED: '접수', IN_REVIEW: '검토 중', REVIEWING: '검토 중', NEGOTIATING: '고객 협의', APPROVED: '승인', CLOSED: '종료', CANCELLED: '취소' }
 const statusLabel = (code: string | undefined) => code ? statuses[code] || code : '-'
 const signed = (value: number | null | undefined, unit: string) => value === null || value === undefined ? '-' : `${value > 0 ? '+' : ''}${value.toLocaleString('ko-KR')}${unit}`
@@ -299,7 +303,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
   const loadRequests = async () => {
     const list = await listChangeRequests(project.id)
     const details = await Promise.all(list.map((item) => getChangeRequest(project.id, item.changeRequestId).catch(() => null)))
-    setLiveRequests(list.map((item, index) => toRequest(item, details[index]?.sources[0])))
+    setLiveRequests(list.map((item, index) => toRequest(item, details[index]?.sources)))
   }
   useEffect(() => {
     if (!live) return
@@ -380,7 +384,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
       <ProjectHeader name={project.name} status={project.status} start={project.start} end={project.end} metrics={metrics} />
       <div className="wv-pd-gap" />
       <ProjectTabs tab={tab} onTab={(next) => { setTab(next); setDrawer(null) }} sub={sub} onSub={(next) => { setSub(next); setDrawer(null) }}
-        subTabs={[{ id: 'inbox', label: `수신함${inbox.length ? ` ${inbox.length}` : ''}` }, { id: 'list', label: '요청 목록' }]} />
+        subTabs={[{ id: 'inbox', label: '수신함' }, { id: 'list', label: '요청 목록' }]} />
       <section className="wv-pd-content">
       {tab === 'docs' && <div className="wv-pd-docs">
         <div className="wv-section-head">
@@ -429,11 +433,11 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
       </section>}
 
       {tab === 'requests' && sub === 'inbox' && <RequestInbox requests={inbox} loading={loadingRequests} activeId={drawer?.id ?? null} onOpen={setDrawer} />}
-      {tab === 'requests' && sub === 'list' && <RequestTable requests={requests} loading={loadingRequests} statusLabel={statusLabel} activeId={drawer?.id ?? null} onOpen={setDrawer} onCreate={() => setModal('request')} />}
+      {tab === 'requests' && sub === 'list' && <RequestTable requests={requests} loading={loadingRequests} statusLabel={statusLabel} client={project.client} activeId={drawer?.id ?? null} onOpen={setDrawer} onReview={onAnalyze} onCreate={() => setModal('request')} />}
       <p className="wv-toast" role="status">{notice}</p>
       </section>
     </main>
-    {drawer && <RequestDrawer request={drawer} client={project.client} onClose={() => setDrawer(null)} onAnalyze={() => onAnalyze(drawer)} onAssistant={() => onAssistant(drawer)} />}
+    {drawer && <RequestDrawer request={drawer} client={project.client} onClose={() => setDrawer(null)} onAnalyze={() => onAnalyze(drawer)} onReview={() => onAnalyze(drawer)} onAssistant={() => onAssistant(drawer)} />}
 
     {modal === 'doc' && <DocAddModal projectId={live ? project.id : undefined} hasBaseline={hasDocs} onClose={() => setModal(null)} onAdd={(docs) => { addDocs(docs); setModal(null) }} />}
     {modal === 'picker' && <DocPickerModal projectId={live ? project.id : undefined} onClose={() => setModal(null)} onAdd={(docs) => { addDocs(docs); setModal(null) }} />}

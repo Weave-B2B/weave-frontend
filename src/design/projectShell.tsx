@@ -1,48 +1,50 @@
-/* Figma "요청 / 수신함 · 목록" — 프로젝트 상세 공통 틀 (사이드바·GNB·LNB·헤더·탭). 사이드바·GNB 액션은 아직 기능이 없어 비활성으로 둔다 */
-import { useLayoutEffect, useRef, useState } from 'react'
+/* Figma "04-요청 수신함-목록" — 공통 틀 (사이드바·GNB·LNB·헤더·탭). 사이드바·GNB 액션은 아직 기능이 없어 비활성으로 둔다 */
+import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import {
-  Bell, Calendar, ChevronLeft, ChevronRight, CircleHelp, CircleUserRound, Copy, Ellipsis, Folder, GitPullRequestArrow, Handshake, House,
-  Lightbulb, Link, PanelLeftClose, Receipt, Search, Settings, Share2, UserPlus, type LucideIcon,
+  Bell, Calendar, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, CircleUserRound, Copy, Ellipsis, Folder, GitPullRequestArrow, Handshake, History,
+  Lightbulb, Link, PanelLeftClose, PenLine, Receipt, Search, Settings, Share2, UserPlus, type LucideIcon,
 } from 'lucide-react'
 import { shortDate } from './core'
 
-type NavItem = { label: string; icon: LucideIcon; active?: boolean }
-const groups: { label: string; items: NavItem[] }[] = [
-  { label: '내 할 일', items: [{ label: '홈', icon: House }] },
-  { label: '계약', items: [{ label: '프로젝트', icon: Folder, active: true }, { label: '변경 요청', icon: GitPullRequestArrow }, { label: '제안 기회', icon: Lightbulb }, { label: '제안 합의', icon: Handshake }, { label: '청구', icon: Receipt }] },
+type NavItem = { label: string; icon: LucideIcon }
+const contract: NavItem[] = [
+  { label: '프로젝트', icon: Folder }, { label: '변경 요청', icon: GitPullRequestArrow }, { label: '제안 기회', icon: Lightbulb },
+  { label: '제안 합의', icon: Handshake }, { label: '청구', icon: Receipt },
 ]
 
-function NavButton({ item }: { item: NavItem }) {
+function NavButton({ item, active }: { item: NavItem; active?: boolean }) {
   const Icon = item.icon
-  return <button type="button" className={`wv-pd-nav-item${item.active ? ' active' : ''}`} disabled aria-current={item.active ? 'page' : undefined}>
+  return <button type="button" className={`wv-pd-nav-item${active ? ' active' : ''}`} disabled aria-current={active ? 'page' : undefined}>
     <span className="wv-pd-icon24"><Icon size={20} strokeWidth={1.5} /></span><span>{item.label}</span>
   </button>
 }
 
-/** 사이드바 — 디자인만 반영 (메뉴 이동 기능 없음) */
-export function AppSidebar({ favorite }: { favorite: string }) {
+/** 사이드바 — 디자인만 반영 (메뉴 이동 기능 없음). active: 선택된 메뉴 이름 */
+export function AppSidebar({ favorite, active = '프로젝트' }: { favorite: string; active?: string }) {
   return <aside className="wv-pd-sidebar" aria-label="사이드바">
     <div className="wv-pd-brand">
       <span className="wv-pd-brand-name"><span className="wv-pd-logo" aria-hidden="true" />Weave</span>
       <button type="button" className="wv-pd-icon-button small" disabled aria-label="사이드바 접기"><PanelLeftClose size={20} strokeWidth={1.5} /></button>
     </div>
     <nav className="wv-pd-nav">
-      {groups.map((group, index) => <div key={group.label}>
-        {index > 0 && <hr className="wv-pd-divider" />}
-        <div className="wv-pd-nav-group"><p>{group.label}</p>{group.items.map((item) => <NavButton key={item.label} item={item} />)}</div>
-      </div>)}
+      <div className="wv-pd-nav-group"><p>계약</p>{contract.map((item) => <NavButton key={item.label} item={item} active={item.label === active} />)}</div>
       <hr className="wv-pd-divider" />
-      <div className="wv-pd-nav-group"><p>즐겨찾기</p><NavButton item={{ label: favorite, icon: Folder }} /></div>
+      <div className="wv-pd-nav-group"><p><ChevronDown size={14} strokeWidth={1.5} className="wv-pd-fold" aria-hidden="true" />즐겨찾기</p><NavButton item={{ label: favorite, icon: Folder }} /></div>
     </nav>
     <div className="wv-pd-nav-group utility">
       <NavButton item={{ label: '도움말', icon: CircleHelp }} />
       <NavButton item={{ label: '설정', icon: Settings }} />
     </div>
-    <div className="wv-pd-workspace"><span className="wv-pd-workspace-icon" aria-hidden="true"><i /></span><span>워크스페이스</span></div>
+    <div className="wv-pd-workspace">
+      <span className="wv-pd-workspace-icon" aria-hidden="true"><i /></span>
+      <span className="wv-pd-workspace-name">워크스페이스</span>
+      <span className="wv-pd-role">관리자</span>
+      <ChevronDown size={16} strokeWidth={1.5} className="wv-pd-fold" aria-hidden="true" />
+    </div>
   </aside>
 }
 
-/** 상단 GNB — 뒤로 가기만 동작 */
+/** 상단 GNB — 뒤로 가기만 동작. AI 작업 현황은 후속 작업이라 비활성 */
 export function AppGnb({ onBack }: { onBack: () => void }) {
   return <header className="wv-pd-gnb">
     <div className="wv-pd-row">
@@ -50,7 +52,9 @@ export function AppGnb({ onBack }: { onBack: () => void }) {
       <button type="button" className="wv-pd-icon-button" aria-label="앞으로" disabled><ChevronRight size={20} strokeWidth={1.5} /></button>
     </div>
     <div className="wv-pd-row gap16">
+      <button type="button" className="wv-pd-ai-task" disabled><History size={16} strokeWidth={1.5} />AI 작업</button>
       <button type="button" className="wv-pd-ai" disabled>AI</button>
+      <button type="button" className="wv-pd-outline" disabled><PenLine size={14} strokeWidth={1.5} />빠른 등록</button>
       <div className="wv-pd-row">
         <button type="button" className="wv-pd-icon-button" aria-label="검색" disabled><Search size={16} strokeWidth={1.5} /></button>
         <button type="button" className="wv-pd-icon-button dot" aria-label="알림" disabled><Bell size={16} strokeWidth={1.5} /></button>
@@ -100,9 +104,12 @@ export function ProjectHeader({ name, status, start, end, metrics }: { name: str
 export type PrimaryTab = 'overview' | 'tasks' | 'requests' | 'proposal' | 'budget' | 'docs' | 'members'
 const primaryTabs: { id: PrimaryTab; label: string; enabled?: boolean }[] = [
   { id: 'overview', label: '개요' }, { id: 'tasks', label: '작업·일정' }, { id: 'requests', label: '변경 요청', enabled: true },
-  { id: 'proposal', label: '제안·합의' }, { id: 'budget', label: '예산·청구' }, { id: 'docs', label: '문서', enabled: true }, { id: 'members', label: '멤버' },
+  { id: 'proposal', label: '제안·합의' }, { id: 'budget', label: '예산·정산' }, { id: 'docs', label: '문서', enabled: true }, { id: 'members', label: '멤버' },
 ]
 export const primaryTabLabel = (id: PrimaryTab) => primaryTabs.find((tab) => tab.id === id)?.label || ''
+
+/** '작업·일정' 같은 복합 라벨은 가운뎃점 대신 2px 점으로 나눈다 */
+const compound = (label: string) => label.split('·').map((part, index) => <Fragment key={part}>{index > 0 && <i aria-hidden="true" />}{part}</Fragment>)
 
 /** 1단 탭 + (변경 요청일 때) 그 아래에 붙는 2단 탭 */
 export function ProjectTabs<S extends string>({ tab, onTab, sub, subTabs, onSub }: { tab: PrimaryTab; onTab: (tab: PrimaryTab) => void; sub: S; subTabs: { id: S; label: string }[]; onSub: (sub: S) => void }) {
@@ -111,7 +118,7 @@ export function ProjectTabs<S extends string>({ tab, onTab, sub, subTabs, onSub 
   useLayoutEffect(() => { setOffset(active.current?.offsetLeft ?? 0) }, [tab])
   return <>
     <div className="wv-pd-tabs" role="tablist">{primaryTabs.map((item) => <button type="button" role="tab" key={item.id} ref={item.id === tab ? active : undefined}
-      aria-selected={item.id === tab} disabled={!item.enabled} className={item.id === tab ? 'active' : ''} onClick={() => onTab(item.id)}>{item.label}</button>)}</div>
+      aria-selected={item.id === tab} aria-label={item.label} disabled={!item.enabled} className={item.id === tab ? 'active' : ''} onClick={() => onTab(item.id)}>{compound(item.label)}</button>)}</div>
     {tab === 'requests' && <div className="wv-pd-subtabs" role="tablist" style={{ paddingLeft: offset + 8 }}>{subTabs.map((item) => <button type="button" role="tab" key={item.id}
       aria-selected={item.id === sub} className={item.id === sub ? 'active' : ''} onClick={() => onSub(item.id)}>{item.label}</button>)}</div>}
   </>
