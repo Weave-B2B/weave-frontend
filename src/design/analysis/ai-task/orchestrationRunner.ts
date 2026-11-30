@@ -420,7 +420,11 @@ export function reconcileStepsWithView(base: ExecutionStepItem[], view: Orchestr
     const at = steps.findIndex((s) => s.key === item.key)
     if (at < 0) steps.push(item)
     else if (isActiveTone(item.tone) && isActiveTone(steps[at].tone)) continue // 지연 표시·시작 시각 유지
-    else steps[at] = item
+    else if (isActiveTone(item.tone)) {
+      // 끝났던 단계가 다시 돌면(예: 근거 보강 뒤 영향 재산정) 제자리가 아니라 맨 아래에서 진행 중으로 보인다
+      steps.splice(at, 1)
+      steps.push(item)
+    } else steps[at] = item
   }
   const activeKeys = new Set(
     steps.filter((s) => isActiveTone(s.tone) && hydrated.some((h) => h.key === s.key && isActiveTone(h.tone))).map((s) => s.key),
@@ -446,16 +450,10 @@ export function reconcileStepsWithView(base: ExecutionStepItem[], view: Orchestr
   return sortSteps(steps)
 }
 
-const STEP_ORDER = ['accepted', 'analyze_request', 'link_quote', 'assess_scope', 'estimate_impact', 'draft_documents',
-  'finalize_review', 'waiting_input', 'waiting_hold', 'waiting_final_review', 'completed']
-const stepRank = (key: string) => {
-  if (key.startsWith('assess_scope_retry_')) return STEP_ORDER.indexOf('assess_scope') + 0.5
-  const at = STEP_ORDER.indexOf(key)
-  return at >= 0 ? at : STEP_ORDER.length // 오류 단계 등은 맨 뒤
-}
-/** 재분석처럼 단계가 지워졌다 다시 붙어도 실행 순서대로 보이게 한다 */
+const TERMINAL_STEP_KEYS = new Set(['waiting_input', 'waiting_hold', 'waiting_final_review', 'completed', 'run_error'])
+/** 단계는 실행된 순서대로 아래에 쌓고, 대기·완료 같은 마무리 단계만 항상 맨 아래에 둔다 */
 function sortSteps(steps: ExecutionStepItem[]) {
-  return steps.map((s, i) => ({ s, i })).sort((a, b) => stepRank(a.s.key) - stepRank(b.s.key) || a.i - b.i).map(({ s }) => s)
+  return [...steps.filter((s) => !TERMINAL_STEP_KEYS.has(s.key)), ...steps.filter((s) => TERMINAL_STEP_KEYS.has(s.key))]
 }
 
 function appendTerminalStepFromView(steps: ExecutionStepItem[], view: OrchestrationView, nowLabel: string) {

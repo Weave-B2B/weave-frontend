@@ -769,6 +769,19 @@ test('AI 재분석 순서: 재산정이 끝나면 완료로 남고 초안 정리
   runner.dispose()
 })
 
+test('근거 보강 재검토: 영향 산정 뒤에 근거 검토가 다시 돌면 위가 아니라 맨 아래에 진행 중으로 붙는다', () => {
+  const base = { runId: 'loop-run-1', status: 'running', action: null, reason: null, stateRevision: 20, items: [{ item_id: 'i1', text: '항목' }], estimateSummary: {} }
+  const agents = (a2, a2rev, a3) => { const s = makeAgentStates('COMPLETED', a2, a3); s.agent2.resultRevision = a2rev; return s }
+  let steps = runnerMod.reconcileStepsWithView([], { ...base, agentStates: agents('COMPLETED', 1, 'RUNNING') })
+  steps = runnerMod.reconcileStepsWithView(steps, { ...base, agentStates: agents('COMPLETED', 1, 'COMPLETED') })
+  // A3가 근거 보강을 요청해 A2가 다시 실행된다
+  steps = runnerMod.reconcileStepsWithView(steps, { ...base, agentStates: agents('RUNNING', 1, 'COMPLETED') })
+  assert.deepEqual(steps.map((s) => `${s.key}:${s.tone}`).slice(-2), ['estimate_impact:completed', 'assess_scope_retry_2:running'])
+  // 보강 뒤 영향 산정이 다시 돌면 그 단계도 맨 아래로 내려온다
+  steps = runnerMod.reconcileStepsWithView(steps, { ...base, agentStates: agents('COMPLETED', 2, 'RUNNING') })
+  assert.deepEqual(steps.map((s) => `${s.key}:${s.tone}`).slice(-2), ['assess_scope_retry_2:completed', 'estimate_impact:running'])
+})
+
 test('resolveContractEvidences matches backend documentVersionId UUID to real baseline document title and version', () => {
   const resolved = runnerMod.resolveContractEvidences({
     itemId: 'req-item-1',
