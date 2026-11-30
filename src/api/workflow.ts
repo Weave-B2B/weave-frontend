@@ -285,6 +285,9 @@ export const stepOrchestration = (id: string, requestId: string, expectedStateRe
     timeoutMs: ORCHESTRATION_STEP_TIMEOUT_MS,
     signal,
   })
+/** PM의 'AI 재분석': 1차 결과(항목·범위 판단)는 두고 PM이 바꾼 내용을 반영해 영향 산정·문서 초안부터 다시 만든다 */
+export const reanalyzeOrchestration = (id: string, requestId: string, signal?: AbortSignal) =>
+  api<OrchestrationView>(`${orchestrationPath(id, requestId)}/reanalyze`, { method: 'POST', signal })
 /** 서버가 실행을 이끄는 모드에서 진행이 멈춘 것처럼 보일 때 이어 실행을 다시 요청한다 (사람이 할 일이 남았으면 서버가 무시) */
 export const continueOrchestration = (id: string, requestId: string, signal?: AbortSignal) =>
   api<OrchestrationView>(`${orchestrationPath(id, requestId)}/continue`, { method: 'POST', signal })

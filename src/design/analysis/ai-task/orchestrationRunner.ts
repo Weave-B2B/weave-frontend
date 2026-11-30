@@ -5,6 +5,7 @@ import {
   recalculateOrchestrationStepMode,
   resumeOrchestration,
   continueOrchestration,
+  reanalyzeOrchestration,
   reviewOrchestration,
   startOrchestrationStepMode,
   stepOrchestration,
@@ -91,6 +92,8 @@ export interface OrchestrationApiAdapter {
   review: (projectId: string, requestId: string, payload: { expectedStateRevision: number; operationId: string; decision: 'approve' | 'hold' | 'reject' }) => Promise<OrchestrationView>
   /** 서버(AI 워커)가 실행을 이끄는데 진행이 멈춘 것처럼 보일 때 이어 실행을 다시 요청한다 */
   continueRun: (projectId: string, requestId: string, signal?: AbortSignal) => Promise<OrchestrationView>
+  /** PM 수정 사항을 반영해 영향 산정부터 다시 실행한다 */
+  reanalyze: (projectId: string, requestId: string, signal?: AbortSignal) => Promise<OrchestrationView>
 }
 
 export interface OrchestrationRunnerOptions {
@@ -131,6 +134,7 @@ const defaultAdapter: OrchestrationApiAdapter = {
   resume: resumeOrchestration,
   review: reviewOrchestration,
   continueRun: continueOrchestration,
+  reanalyze: reanalyzeOrchestration,
 }
 
 export function formatTimeStamp(date: Date): string {
@@ -1305,6 +1309,29 @@ export function createOrchestrationRunner(
     }
   }
 
+  /** 'AI 재분석': 서버가 영향 산정부터 다시 실행하도록 요청하고, 끝날 때까지 상태를 조회한다 */
+  const reanalyze = async (): Promise<OrchestrationView | null> => {
+    disposed = false
+    if (snapshot.busy) return snapshot.view
+    const runEpoch = ++epoch
+    activeController?.abort()
+    activeController = new AbortController()
+    emit({ busy: true, cancelledByUser: false, errorDetail: null, endedAt: null })
+    try {
+      const view = await adapter.reanalyze(projectId, requestId, activeController.signal)
+      if (disposed || runEpoch !== epoch || snapshot.cancelledByUser) return null
+      applyStepResponse(view, 'resume')
+      await runContinuousSteps(view, runEpoch)
+      if (!disposed && runEpoch === epoch) emit({ busy: false })
+      return snapshot.view
+    } catch (error) {
+      stopPolling()
+      if (disposed || runEpoch !== epoch || snapshot.cancelledByUser) return null
+      handleExecutionFailure(error)
+      return null
+    }
+  }
+
   const continueAfterAnswer = async (view: OrchestrationView): Promise<OrchestrationView | null> => {
     disposed = false
     if (snapshot.busy) return snapshot.view
@@ -1511,6 +1538,7 @@ export function createOrchestrationRunner(
     start,
     resume,
     continueAfterAnswer,
+    reanalyze,
     recalculate,
     submitFinalReview,
     dismissDelay,

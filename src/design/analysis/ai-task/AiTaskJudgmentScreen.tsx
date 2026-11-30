@@ -305,10 +305,11 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
     (autoStart: boolean) => {
       navigateSubview('orchestration')
       if (autoStart && canAnalyze && !runnerSnapshot.busy) {
-        void runner.start()
+        // 이미 1차 분석이 있으면 'AI 재분석'(PM 수정 반영, 영향 산정부터 다시), 없으면 처음 시작
+        void (runnerSnapshot.view ? runner.reanalyze() : runner.start())
       }
     },
-    [canAnalyze, navigateSubview, runner, runnerSnapshot.busy],
+    [canAnalyze, navigateSubview, runner, runnerSnapshot.busy, runnerSnapshot.view],
   )
 
   const handleConfirmItemJudgment = useCallback(
@@ -369,6 +370,8 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           message:
             updated.status === 'waiting'
               ? '답변이 저장되었습니다. 추가 확인이 필요하여 분석이 보류되었습니다.'
+              : updated.status === 'waiting_final_review'
+              ? '답변을 저장했습니다. AI 재분석을 누르면 영향 산정에 반영됩니다.'
               : '답변이 저장되었습니다. 분석을 재개합니다.',
           isError: false,
         })
