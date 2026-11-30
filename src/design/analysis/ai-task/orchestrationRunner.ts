@@ -292,7 +292,7 @@ export function hydrateStepsFromView(view: OrchestrationView, nowLabel = '방금
     const hasEstimates = (view.estimateSummary?.estimates?.length ?? 0) > 0 || view.estimateSummary?.pricing?.total_md != null
     const hasDocs = Object.keys(view.documents ?? {}).some((k) => Boolean(view.documents?.[k]?.body?.trim()))
     if (a3.status === 'RUNNING') {
-      if (hasEstimates) {
+      if (hasEstimates && !a3.stale) {
         steps.push({
           key: 'estimate_impact',
           title: '영향·공수·일정 산정',
@@ -368,8 +368,94 @@ export function hydrateStepsFromView(view: OrchestrationView, nowLabel = '방금
     }
   }
 
+  appendNextPendingStep(steps, view, nowLabel)
   appendTerminalStepFromView(steps, view, nowLabel)
   return steps
+}
+
+const isActiveTone = (tone: ExecutionStepItem['tone']) => tone === 'running' || tone === 'delayed'
+
+/**
+ * 서버는 다음 에이전트를 워커가 집어 RUNNING으로 바꿀 때까지 잠시 비어 있다.
+ * 실행이 진행 중인데 진행 중 단계가 없으면 다음 단계를 바로 '진행 중'으로 붙여, 끝난 것처럼 보이지 않게 한다.
+ */
+function appendNextPendingStep(steps: ExecutionStepItem[], view: OrchestrationView, nowLabel: string) {
+  if (view.status !== 'running' || steps.some((s) => isActiveTone(s.tone))) return
+  const a1 = view.agentStates?.agent1?.status
+  const a2 = view.agentStates?.agent2?.status
+  const a3 = view.agentStates?.agent3
+  const pending = (key: string, title: string, summary: string): ExecutionStepItem => ({
+    key, title, summary, tone: 'running', badgeLabel: '진행 중', badgeVariant: 'info', updatedAt: nowLabel,
+  })
+  if (a1 !== 'COMPLETED' && a1 !== 'FAILED') {
+    steps.push(pending('analyze_request', '요청 내용 및 항목 분석', '요청 원문에서 검토 대상 항목을 추출하고 있습니다'))
+  } else if (a1 === 'COMPLETED' && (a2 === undefined || a2 === 'NOT_STARTED')) {
+    steps.push(pending('assess_scope', '관련 문서·계약 근거 검토', '참조 기준선 문서 및 조항 근거를 검색·검증하고 있습니다'))
+  } else if ((a2 === 'COMPLETED' || a2 === 'SKIPPED') && a3 && (a3.status === 'NOT_STARTED' || a3.stale)) {
+    steps.push(pending('estimate_impact', '영향·공수·일정 산정', '단가표 및 일정 기준에 따라 공수·금액·일정을 계산하고 있습니다'))
+  } else if (a3?.status === 'COMPLETED' && !a3.stale) {
+    // 에이전트는 모두 끝났고 서버가 초안·최종 검토를 정리하는 중
+    const hasDocs = Object.keys(view.documents ?? {}).some((k) => Boolean(view.documents?.[k]?.body?.trim()))
+    steps.push(hasDocs
+      ? pending('finalize_review', '분석 결과 정리', '최종 검토에 올릴 결과를 정리하고 있습니다')
+      : pending('draft_documents', '검토 결과 및 안내 초안 정리', '고객 안내 및 협의 문서 초안을 정리하고 있습니다'))
+  }
+}
+
+/**
+ * 화면 단계를 서버 상태에 맞춘다. 진행 중 표시는 서버가 지금 진행 중이라고 한 단계 하나만 남긴다.
+ * (끝난 단계가 진행 중으로 남아 두 개가 동시에 도는 문제 방지)
+ */
+export function reconcileStepsWithView(base: ExecutionStepItem[], view: OrchestrationView, nowLabel = '방금'): ExecutionStepItem[] {
+  const hydrated = hydrateStepsFromView(view, nowLabel)
+  let steps = [...base]
+  for (const h of hydrated) {
+    let item = h
+    const idx = steps.findIndex((s) => s.key === item.key)
+    // 한 번 끝난 근거 검토가 다시 돌면 별도 '추가 계약 근거 재검토' 단계로 보여 준다
+    if (item.key.startsWith('assess_scope') && item.tone === 'running' && idx >= 0 && steps[idx].tone === 'completed') {
+      const retryKey = `assess_scope_retry_${(view.agentStates?.agent2?.resultRevision ?? 1) + 1}`
+      item = { ...item, key: retryKey, title: '추가 계약 근거 재검토' }
+    }
+    const at = steps.findIndex((s) => s.key === item.key)
+    if (at < 0) steps.push(item)
+    else if (isActiveTone(item.tone) && isActiveTone(steps[at].tone)) continue // 지연 표시·시작 시각 유지
+    else steps[at] = item
+  }
+  const activeKeys = new Set(
+    steps.filter((s) => isActiveTone(s.tone) && hydrated.some((h) => h.key === s.key && isActiveTone(h.tone))).map((s) => s.key),
+  )
+  // 진행 중 재검토 단계는 서버 키와 다를 수 있으므로 근거 검토가 진행 중이면 유지한다
+  const scopeRunning = view.agentStates?.agent2?.status === 'RUNNING'
+  steps = steps.flatMap((s) => {
+    if (!isActiveTone(s.tone) || activeKeys.has(s.key)) return [s]
+    if (s.key.startsWith('assess_scope_retry_')) {
+      if (scopeRunning) return [s]
+      if (view.agentStates?.agent2?.status === 'COMPLETED') {
+        return [{ ...s, tone: 'completed' as const, badgeLabel: '완료', badgeVariant: 'success' as const, summary: '추가 근거 재검토 완료', updatedAt: nowLabel }]
+      }
+    }
+    return [] // 서버가 진행 중이라고 하지 않는 추정 단계는 지운다
+  })
+  // 같은 시점에 여러 개가 남았다면 마지막 하나만 진행 중으로 둔다
+  const active = steps.filter((s) => isActiveTone(s.tone))
+  if (active.length > 1) {
+    const keep = active[active.length - 1].key
+    steps = steps.filter((s) => !isActiveTone(s.tone) || s.key === keep)
+  }
+  return sortSteps(steps)
+}
+
+const STEP_ORDER = ['accepted', 'analyze_request', 'link_quote', 'assess_scope', 'estimate_impact', 'draft_documents',
+  'finalize_review', 'waiting_input', 'waiting_hold', 'waiting_final_review', 'completed']
+const stepRank = (key: string) => {
+  if (key.startsWith('assess_scope_retry_')) return STEP_ORDER.indexOf('assess_scope') + 0.5
+  const at = STEP_ORDER.indexOf(key)
+  return at >= 0 ? at : STEP_ORDER.length // 오류 단계 등은 맨 뒤
+}
+/** 재분석처럼 단계가 지워졌다 다시 붙어도 실행 순서대로 보이게 한다 */
+function sortSteps(steps: ExecutionStepItem[]) {
+  return steps.map((s, i) => ({ s, i })).sort((a, b) => stepRank(a.s.key) - stepRank(b.s.key) || a.i - b.i).map(({ s }) => s)
 }
 
 function appendTerminalStepFromView(steps: ExecutionStepItem[], view: OrchestrationView, nowLabel: string) {
@@ -556,10 +642,12 @@ export function createOrchestrationRunner(
   const REANALYSIS_KEEP = new Set(['accepted', 'analyze_request', 'assess_scope', 'link_quote'])
   const reanalysisSteps = (steps: ExecutionStepItem[]): ExecutionStepItem[] => {
     const kept = steps.filter((s) => REANALYSIS_KEEP.has(s.key) || s.key.startsWith('assess_scope'))
-    const rest = steps.filter((s) => s.key === 'estimate_impact' || s.key === 'draft_documents')
-    const running = rest.find((s) => s.tone === 'running')
+    // 진행 중 단계가 있으면 그 단계까지(앞서 새로 끝난 재산정 포함)만 보이고, 이전 결과는 숨긴다
+    const rest = steps.filter((s) => ['estimate_impact', 'draft_documents', 'finalize_review'].includes(s.key))
+    const runningAt = rest.findIndex((s) => isActiveTone(s.tone))
+    if (runningAt >= 0) return [...kept, ...rest.slice(0, runningAt + 1)]
     const label = formatTimeStamp(nowFn())
-    return [...kept, running ?? {
+    return [...kept, {
       key: 'estimate_impact',
       title: '영향·공수·일정 재산정',
       summary: '바뀐 판단·답변을 반영해 공수·금액·일정을 다시 계산하고 있습니다',
@@ -639,89 +727,7 @@ export function createOrchestrationRunner(
 
   const applyPolledStatus = (view: OrchestrationView) => {
     if (disposed || snapshot.cancelledByUser) return
-    const timeLabel = formatTimeStamp(nowFn())
-    let steps = [...snapshot.steps]
-
-    steps = upsertStep(steps, {
-      key: 'accepted',
-      title: '작업 요청 접수',
-      summary: `실행 ID ${view.runId.slice(0, 8)} 접수`,
-      tone: 'completed',
-      badgeLabel: '완료',
-      badgeVariant: 'success',
-      updatedAt: timeLabel,
-    })
-
-    const a1 = view.agentStates?.agent1
-    const a2 = view.agentStates?.agent2
-    const a3 = view.agentStates?.agent3
-
-    if (a1?.status === 'RUNNING' && !steps.some((s) => s.key === 'analyze_request')) {
-      steps = upsertStep(steps, {
-        key: 'analyze_request',
-        title: '요청 내용 및 항목 분석',
-        summary: '요청 원문에서 검토 대상 항목을 추출하고 있습니다',
-        tone: 'running',
-        badgeLabel: '진행 중',
-        badgeVariant: 'info',
-        updatedAt: timeLabel,
-      })
-    } else if (a1?.status === 'COMPLETED') {
-      steps = upsertStep(steps, {
-        key: 'analyze_request',
-        title: '요청 내용 및 항목 분석',
-        summary: `요청 항목 ${(view.items ?? []).length}건 추출 완료`,
-        tone: 'completed',
-        badgeLabel: '완료',
-        badgeVariant: 'success',
-        updatedAt: timeLabel,
-      })
-    }
-
-    if (a2?.status === 'RUNNING') {
-      const alreadyCompletedOnce = steps.some((s) => s.key === 'assess_scope' && s.tone === 'completed')
-      const key = alreadyCompletedOnce ? `assess_scope_retry_${(a2.resultRevision ?? 1) + 1}` : 'assess_scope'
-      const title = alreadyCompletedOnce ? '추가 계약 근거 재검토' : '관련 문서·계약 근거 검토'
-      if (!steps.some((s) => s.key === key)) {
-        steps = upsertStep(steps, {
-          key,
-          title,
-          summary: '참조 기준선 문서 및 조항 근거를 검색·검증하고 있습니다',
-          tone: 'running',
-          badgeLabel: '진행 중',
-          badgeVariant: 'info',
-          updatedAt: timeLabel,
-        })
-      }
-    }
-
-    if (a3?.status === 'RUNNING') {
-      const impactDone = steps.some((s) => s.key === 'estimate_impact' && s.tone === 'completed')
-      if (impactDone) {
-        if (!steps.some((s) => s.key === 'draft_documents')) {
-          steps = upsertStep(steps, {
-            key: 'draft_documents',
-            title: '검토 결과 및 안내 초안 정리',
-            summary: '고객 안내 및 협의 문서 초안을 정리하고 있습니다',
-            tone: 'running',
-            badgeLabel: '진행 중',
-            badgeVariant: 'info',
-            updatedAt: timeLabel,
-          })
-        }
-      } else if (!steps.some((s) => s.key === 'estimate_impact')) {
-        steps = upsertStep(steps, {
-          key: 'estimate_impact',
-          title: '영향·공수·일정 산정',
-          summary: '단가표 및 일정 기준에 따라 공수·금액·일정을 계산하고 있습니다',
-          tone: 'running',
-          badgeLabel: '진행 중',
-          badgeVariant: 'info',
-          updatedAt: timeLabel,
-        })
-      }
-    }
-
+    const steps = reconcileStepsWithView(snapshot.steps, view, formatTimeStamp(nowFn()))
     emit({ view, notStarted: false, steps })
   }
 
@@ -910,17 +916,8 @@ export function createOrchestrationRunner(
       })
     }
 
-    // resume / recalculate / review 처럼 action === null 로 돌아온 경우 agentStates와 병합
-    if (action === null) {
-      const hydrated = hydrateStepsFromView(view, timeLabel)
-      for (const h of hydrated) {
-        if (!steps.some((s) => s.key === h.key) || h.tone === 'completed' || h.tone === 'warning' || h.tone === 'error') {
-          steps = upsertStep(steps, h)
-        }
-      }
-    } else {
-      appendTerminalStepFromView(steps, view, timeLabel)
-    }
+    // 서버 상태(agentStates)와 맞춰, 끝난 단계는 완료로 바꾸고 진행 중 표시는 하나만 남긴다
+    steps = reconcileStepsWithView(steps, view, timeLabel)
 
     const isTerminal =
       view.status === 'waiting_final_review' ||
@@ -1143,13 +1140,9 @@ export function createOrchestrationRunner(
       const hydrated = hydrateStepsFromView(view, timeLabel)
 
       // 동일 runId에 세션 중 관측된 단계(예: link_quote 등)가 있으면 보존하며 병합
-      let mergedSteps = hydrated
-      if (cached?.runId === view.runId && cached.steps.length > 0) {
-        mergedSteps = [...cached.steps]
-        for (const step of hydrated) {
-          mergedSteps = upsertStep(mergedSteps, step)
-        }
-      }
+      const mergedSteps = cached?.runId === view.runId && cached.steps.length > 0
+        ? reconcileStepsWithView(cached.steps, view, timeLabel)
+        : hydrated
 
       const errorDetail: OrchestrationErrorDetail | null =
         view.status === 'error'

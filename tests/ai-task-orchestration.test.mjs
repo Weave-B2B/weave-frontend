@@ -685,6 +685,90 @@ test('AI 재분석: 최종 검토 대기 결과를 보던 중 재분석을 누�
   runner.dispose()
 })
 
+test('단계 사이 공백: 실행 중인데 다음 에이전트가 아직 시작 전이면 다음 단계를 바로 진행 중으로 보여 준다', () => {
+  const base = { runId: 'gap-run-1', status: 'running', action: null, reason: null, stateRevision: 11, items: [{ item_id: 'i1', text: '항목' }], estimateSummary: {} }
+  const afterA1 = runnerMod.hydrateStepsFromView({ ...base, agentStates: makeAgentStates('COMPLETED', 'NOT_STARTED', 'NOT_STARTED') })
+  assert.deepEqual(afterA1.map((s) => [s.key, s.tone]), [['accepted', 'completed'], ['analyze_request', 'completed'], ['assess_scope', 'running']])
+  const afterA2 = runnerMod.hydrateStepsFromView({ ...base, agentStates: makeAgentStates('COMPLETED', 'COMPLETED', 'NOT_STARTED') })
+  assert.equal(afterA2.at(-1).key, 'estimate_impact')
+  assert.equal(afterA2.at(-1).tone, 'running')
+  // 에이전트가 모두 끝났어도 서버가 초안을 정리하는 동안은 진행 중으로 보인다
+  const afterA3 = runnerMod.hydrateStepsFromView({ ...base, agentStates: makeAgentStates('COMPLETED', 'COMPLETED', 'COMPLETED'), estimateSummary: { estimates: [{}] } })
+  assert.deepEqual(afterA3.slice(-2).map((s) => [s.key, s.tone]), [['estimate_impact', 'completed'], ['draft_documents', 'running']])
+  // 실행이 끝났거나 멈춘 상태에서는 다음 단계를 추정해 붙이지 않는다
+  const held = runnerMod.hydrateStepsFromView({ ...base, status: 'waiting', agentStates: makeAgentStates('COMPLETED', 'NOT_STARTED', 'NOT_STARTED') })
+  assert.equal(held.some((s) => s.tone === 'running'), false)
+})
+
+test('진행 중 표시는 하나만: 끝난 단계가 진행 중으로 남아 두 개가 동시에 돌지 않는다', () => {
+  const base = { runId: 'one-run-1', status: 'running', action: null, reason: null, stateRevision: 12, items: [{ item_id: 'i1', text: '항목' }], estimateSummary: {} }
+  const prev = runnerMod.reconcileStepsWithView([], { ...base, agentStates: makeAgentStates('COMPLETED', 'RUNNING', 'NOT_STARTED') })
+  assert.equal(prev.find((s) => s.key === 'assess_scope').tone, 'running')
+  const next = runnerMod.reconcileStepsWithView(prev, { ...base, agentStates: makeAgentStates('COMPLETED', 'COMPLETED', 'RUNNING') })
+  assert.equal(next.find((s) => s.key === 'assess_scope').tone, 'completed')
+  assert.deepEqual(next.filter((s) => s.tone === 'running').map((s) => s.key), ['estimate_impact'])
+  // 추정으로 붙인 단계는 실행이 멈추면 사라진다
+  const guessed = runnerMod.reconcileStepsWithView([], { ...base, agentStates: makeAgentStates('COMPLETED', 'NOT_STARTED', 'NOT_STARTED') })
+  const held = runnerMod.reconcileStepsWithView(guessed, { ...base, status: 'waiting', reason: '보류', agentStates: makeAgentStates('COMPLETED', 'NOT_STARTED', 'NOT_STARTED') })
+  assert.equal(held.some((s) => s.tone === 'running'), false)
+  assert.equal(held.at(-1).key, 'waiting_hold')
+})
+
+test('근거 재검토: 한 번 끝난 근거 검토가 다시 돌면 별도 단계로 진행되고 끝나면 완료로 바뀐다', () => {
+  const base = { runId: 'retry-run-1', status: 'running', action: null, reason: null, stateRevision: 13, items: [{ item_id: 'i1', text: '항목' }], estimateSummary: {} }
+  const agents = (a2, rev) => { const s = makeAgentStates('COMPLETED', a2, 'NOT_STARTED'); s.agent2.resultRevision = rev; return s }
+  const first = runnerMod.reconcileStepsWithView([], { ...base, agentStates: agents('COMPLETED', 1) })
+  const retry = runnerMod.reconcileStepsWithView(first, { ...base, agentStates: agents('RUNNING', 1) })
+  assert.equal(retry.find((s) => s.key === 'assess_scope').tone, 'completed')
+  assert.deepEqual(retry.filter((s) => s.tone === 'running').map((s) => s.key), ['assess_scope_retry_2'])
+  const done = runnerMod.reconcileStepsWithView(retry, { ...base, agentStates: agents('COMPLETED', 2) })
+  assert.equal(done.find((s) => s.key === 'assess_scope_retry_2').tone, 'completed')
+  assert.deepEqual(done.filter((s) => s.tone === 'running').map((s) => s.key), ['estimate_impact'])
+  // 세 번째 검토도 끝난 재검토 단계를 되살리지 않고 새 단계로 진행한다
+  const third = runnerMod.reconcileStepsWithView(done, { ...base, agentStates: agents('RUNNING', 2) })
+  assert.equal(third.find((s) => s.key === 'assess_scope_retry_2').tone, 'completed')
+  assert.deepEqual(third.filter((s) => s.tone === 'running').map((s) => s.key), ['assess_scope_retry_3'])
+})
+
+test('AI 재분석 순서: 재산정이 끝나면 완료로 남고 초안 정리가 이어지며, 끝난 뒤에도 실행 순서대로 보인다', async () => {
+  const docs = { customer_notice: { body: '안내 초안' } }
+  const view = (status, rev, a3, stale) => {
+    const agentStates = makeAgentStates('COMPLETED', 'COMPLETED', a3)
+    agentStates.agent3.stale = stale
+    return { runId: 'order-run-1', status, action: null, reason: null, stateRevision: rev, agentStates,
+      items: [{ item_id: 'i1', text: '항목' }], estimateSummary: { estimates: [{}] }, documents: docs }
+  }
+  const sequence = [
+    view('waiting_final_review', 10, 'COMPLETED', false),
+    view('running', 12, 'RUNNING', true),
+    { ...view('running', 13, 'COMPLETED', false), documents: {} }, // 산정은 끝났고 초안은 아직 작성 중
+    view('waiting_final_review', 14, 'COMPLETED', false),
+  ]
+  let calls = 0
+  const seen = []
+  const runner = runnerMod.createOrchestrationRunner('p', 'r-order', {
+    useSessionCache: false,
+    pollIntervalMs: 10,
+    api: {
+      startStepMode: async () => sequence[1],
+      reanalyze: async () => view('running', 11, 'COMPLETED', true),
+      getStatus: async () => sequence[Math.min(calls++, sequence.length - 1)],
+    },
+  })
+  await runner.loadInitialStatus()
+  runner.subscribe?.(() => seen.push(runner.getSnapshot().steps.map((s) => `${s.key}:${s.tone}`).join(',')))
+  await runner.reanalyze()
+  await new Promise((r) => setTimeout(r, 80))
+  // 재산정이 끝난 직후: 재산정 완료 + 초안 정리 진행 중이 함께 보인다
+  assert.ok(seen.some((line) => line.includes('estimate_impact:completed,draft_documents:running')), seen.join('\n'))
+  // 진행 중 표시가 두 개인 순간은 없다
+  assert.ok(seen.every((line) => (line.match(/:running/g) ?? []).length <= 1), seen.join('\n'))
+  const keys = runner.getSnapshot().steps.map((s) => s.key)
+  assert.ok(keys.indexOf('estimate_impact') < keys.indexOf('draft_documents'), keys.join(','))
+  assert.equal(keys.at(-1), 'waiting_final_review')
+  runner.dispose()
+})
+
 test('resolveContractEvidences matches backend documentVersionId UUID to real baseline document title and version', () => {
   const resolved = runnerMod.resolveContractEvidences({
     itemId: 'req-item-1',
