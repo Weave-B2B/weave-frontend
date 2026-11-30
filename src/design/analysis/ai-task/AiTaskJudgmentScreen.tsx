@@ -5,6 +5,7 @@ import { getCurrentBaseline, listDocuments, type BaselineDetail, type DocumentSu
 import { getEstimateSummary, type EstimateSummaryResponse } from '../../../api/estimateAgreement'
 import { getProjectDetail, type ProjectDetailData } from '../../../api/projects'
 import {
+  answerOrchestration,
   getJudgments,
   getOrchestrationStatus,
   getRequest,
@@ -32,6 +33,7 @@ import { AiTaskSharedShell, type AiTaskSubview, type AiTaskToastState } from './
 import { AiWorkspaceView, type MergedWorkspaceItem } from './AiWorkspaceView'
 import { DynamicExecutionSteps } from './DynamicExecutionSteps'
 import {
+  buildSyntheticViewFromDomain,
   createOrchestrationRunner,
   resolveContractEvidences,
   type ResolvedContractEvidence,
@@ -232,6 +234,16 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
       setScopeAnalysis(scopeResp)
       setEstimateSummary(estResp)
 
+      const synthView = buildSyntheticViewFromDomain(
+        selectedRequestId,
+        reqBundle.review,
+        scopeResp,
+        estResp,
+      )
+      if (synthView) {
+        runner.syncDomainFallback(synthView)
+      }
+
       const reviewItems = reqBundle.review?.items ?? []
       if (reviewItems.length > 0) {
         const jEntries = await Promise.all(
@@ -338,6 +350,47 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
       }
     },
     [projectId, savingItemId],
+  )
+
+  const handleAnswerQuestion = useCallback(
+    async (questionId: string, answer: string, disposition: 'provided' | 'unknown') => {
+      const currentView = runnerSnapshot.view
+      if (!currentView) return
+      try {
+        const updated = await answerOrchestration(projectId, selectedRequestId, {
+          expectedStateRevision: currentView.stateRevision,
+          operationId: crypto.randomUUID(),
+          questionId,
+          answer,
+          disposition,
+        })
+        setToast({
+          kind: 'notice',
+          message:
+            updated.status === 'waiting'
+              ? '답변이 저장되었습니다. 추가 확인이 필요하여 분석이 보류되었습니다.'
+              : disposition === 'unknown'
+              ? '미확정 처리되었습니다. 분석을 재개합니다.'
+              : '답변이 저장되었습니다. 분석을 재개합니다.',
+          isError: false,
+        })
+        void runner.continueAfterAnswer(updated)
+      } catch (err) {
+        // 답변 저장 후 서버의 후속 분석 요청이 실패했을 수 있다. 중복 제출 전에 서버 상태를 확인한다.
+        const latest = await getOrchestrationStatus(projectId, selectedRequestId).catch(() => null)
+        const savedQuestion = latest?.questions?.find((q) => q.question_id === questionId)
+        if (latest && latest.stateRevision > currentView.stateRevision && savedQuestion && savedQuestion.status !== 'open') {
+          void runner.continueAfterAnswer(latest)
+          return
+        }
+        setToast({
+          kind: 'notice',
+          message: err instanceof Error ? err.message : '답변을 저장하지 못했습니다.',
+          isError: true,
+        })
+      }
+    },
+    [projectId, runner, runnerSnapshot.view, selectedRequestId],
   )
 
   const handleSubmitFinalReview = useCallback(
@@ -484,6 +537,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           onConfirmItemJudgment={(item, choice) => void handleConfirmItemJudgment(item, choice)}
           onSubmitFinalReview={(decision) => void handleSubmitFinalReview(decision)}
           reviewSubmitting={reviewSubmitting}
+          onAnswerQuestion={handleAnswerQuestion}
         />
       )}
 
@@ -504,6 +558,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           onRecalculateAnalysis={() => void runner.recalculate()}
           onDismissDelay={() => runner.dismissDelay()}
           onRequestCancelModal={() => setCancelModalOpen(true)}
+          onAnswerQuestion={handleAnswerQuestion}
         />
       )}
 

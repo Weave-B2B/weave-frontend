@@ -1,4 +1,5 @@
 import { ApiError, errorMessage } from '../../../api/client'
+import type { EstimateSummaryResponse } from '../../../api/estimateAgreement'
 import {
   getOrchestrationStatus,
   recalculateOrchestrationStepMode,
@@ -7,6 +8,7 @@ import {
   reviewOrchestration,
   startOrchestrationStepMode,
   stepOrchestration,
+  type OrchestrationItemDto,
   type OrchestrationView,
 } from '../../../api/workflow'
 
@@ -105,6 +107,7 @@ export interface OrchestrationRunnerOptions {
 
 interface SessionRunRecord {
   runId: string | null
+  view: OrchestrationView | null
   steps: ExecutionStepItem[]
   logs: ExecutionLogEvent[]
   attemptCount: number
@@ -505,9 +508,20 @@ export function createOrchestrationRunner(
     loadingInitial: true,
     notStarted: !cached?.runId,
     busy: false,
-    view: null,
+    view: cached?.view ?? null,
     steps: cached?.steps ? [...cached.steps] : [],
-    variant: 'idle',
+    variant: deriveScreenVariant({
+      notStarted: !cached?.runId,
+      busy: false,
+      view: cached?.view ?? null,
+      steps: cached?.steps ? [...cached.steps] : [],
+      attemptCount: cached?.attemptCount ?? 1,
+      elapsedSec: 0,
+      delayThresholdMs,
+      delayDismissed: false,
+      cancelledByUser: cached?.cancelledByUser ?? false,
+      errorDetail: cached?.errorDetail ?? null,
+    }),
     attemptCount: cached?.attemptCount ?? 1,
     startedAt: cached?.startedAt ?? null,
     endedAt: cached?.endedAt ?? null,
@@ -522,6 +536,7 @@ export function createOrchestrationRunner(
     if (!useCache || disposed) return
     sessionRegistry.set(cacheKey, {
       runId: snapshot.view?.runId ?? cached?.runId ?? null,
+      view: snapshot.view ?? cached?.view ?? null,
       steps: snapshot.steps,
       logs: snapshot.logs,
       attemptCount: snapshot.attemptCount,
@@ -1080,7 +1095,8 @@ export function createOrchestrationRunner(
   }
 
   const loadInitialStatus = async (): Promise<OrchestrationView | null> => {
-    if (disposed || snapshot.busy) return snapshot.view
+    disposed = false
+    if (snapshot.busy) return snapshot.view
     const loadEpoch = ++epoch
     activeController?.abort()
     activeController = new AbortController()
@@ -1129,6 +1145,16 @@ export function createOrchestrationRunner(
     } catch (error) {
       if (disposed || loadEpoch !== epoch) return null
       if (error instanceof ApiError && error.status === 404) {
+        if (cached?.view) {
+          emit({
+            loadingInitial: false,
+            notStarted: false,
+            view: cached.view,
+            steps: cached.steps,
+            errorDetail: null,
+          })
+          return cached.view
+        }
         emit({
           loadingInitial: false,
           notStarted: true,
@@ -1145,7 +1171,8 @@ export function createOrchestrationRunner(
   }
 
   const start = async (rateCardId?: string | null): Promise<OrchestrationView | null> => {
-    if (disposed || snapshot.busy) return snapshot.view
+    disposed = false
+    if (snapshot.busy) return snapshot.view
     const runEpoch = ++epoch
     activeController?.abort()
     activeController = new AbortController()
@@ -1204,7 +1231,8 @@ export function createOrchestrationRunner(
   }
 
   const resume = async (): Promise<OrchestrationView | null> => {
-    if (disposed || snapshot.busy) return snapshot.view
+    disposed = false
+    if (snapshot.busy) return snapshot.view
     if (!snapshot.view) return start()
 
     const runEpoch = ++epoch
@@ -1277,8 +1305,29 @@ export function createOrchestrationRunner(
     }
   }
 
+  const continueAfterAnswer = async (view: OrchestrationView): Promise<OrchestrationView | null> => {
+    disposed = false
+    if (snapshot.busy) return snapshot.view
+    const runEpoch = ++epoch
+    activeController?.abort()
+    activeController = new AbortController()
+    emit({ busy: true, cancelledByUser: false, errorDetail: null, endedAt: null })
+    try {
+      applyStepResponse(view, 'resume')
+      await runContinuousSteps(view, runEpoch)
+      if (!disposed && runEpoch === epoch) emit({ busy: false })
+      return snapshot.view
+    } catch (error) {
+      stopPolling()
+      if (disposed || runEpoch !== epoch || snapshot.cancelledByUser) return null
+      handleExecutionFailure(error)
+      return null
+    }
+  }
+
   const recalculate = async (reason = 'AI 작업 산정 규칙 재계산', rateCardId?: string | null): Promise<OrchestrationView | null> => {
-    if (disposed || snapshot.busy) return snapshot.view
+    disposed = false
+    if (snapshot.busy) return snapshot.view
     const runEpoch = ++epoch
     activeController?.abort()
     activeController = new AbortController()
@@ -1434,12 +1483,34 @@ export function createOrchestrationRunner(
     listeners.clear()
   }
 
+  const syncDomainFallback = (fallbackView: OrchestrationView) => {
+    if (disposed) return
+    if (snapshot.view && snapshot.view.runId && !snapshot.view.runId.startsWith('legacy-')) return
+    if (snapshot.busy) return
+    const timeLabel = formatTimeStamp(nowFn())
+    const hydrated = hydrateStepsFromView(fallbackView, timeLabel)
+    emit({
+      loadingInitial: false,
+      notStarted: false,
+      view: fallbackView,
+      steps: hydrated,
+      errorDetail: null,
+      startedAt: snapshot.startedAt || timeLabel,
+      endedAt: ['waiting_final_review', 'completed', 'error'].includes(fallbackView.status)
+        ? snapshot.endedAt || timeLabel
+        : null,
+    })
+    syncCache()
+  }
+
   return {
     subscribe,
     getSnapshot,
     loadInitialStatus,
+    syncDomainFallback,
     start,
     resume,
+    continueAfterAnswer,
     recalculate,
     submitFinalReview,
     dismissDelay,
@@ -1610,4 +1681,120 @@ export function resolveContractEvidences(params: {
 
   return results
 }
+
+export function buildSyntheticViewFromDomain(
+  requestId: string,
+  reviewDetail?: {
+    reviewStatus?: string | null
+    items?: {
+      requestItemId: string
+      itemType?: string | null
+      content?: string | null
+      changeKind?: string | null
+    }[]
+  } | null,
+  scopeAnalysis?: {
+    scopeAnalysisId?: string
+    status?: string
+    analyzedAt?: string
+    items?: {
+      requestItemId: string
+      disposition?: string | null
+      reason?: string | null
+      evidences?: {
+        itemEvidenceId: string
+        quote?: string | null
+      }[]
+    }[]
+  } | null,
+  estimateSummary?: EstimateSummaryResponse | null,
+): OrchestrationView | null {
+  const hasScope = Boolean(scopeAnalysis && (scopeAnalysis.items?.length ?? 0) > 0)
+  const hasEstimate = Boolean(estimateSummary && ((estimateSummary.lines?.length ?? 0) > 0 || estimateSummary.totalMd > 0))
+  const hasItems = Boolean(reviewDetail && (reviewDetail.items?.length ?? 0) > 0)
+
+  if (!hasScope && !hasEstimate && !hasItems) return null
+
+  const items: OrchestrationItemDto[] = (reviewDetail?.items && reviewDetail.items.length > 0)
+    ? reviewDetail.items.map((it, idx) => ({
+        item_id: it.requestItemId,
+        display_no: `R${idx + 1}`,
+        item_type: it.itemType || 'CHANGE',
+        change_kind: it.changeKind || null,
+        text: it.content || '요청 항목',
+      }))
+    : (scopeAnalysis?.items ?? []).map((si, idx) => ({
+        item_id: si.requestItemId,
+        display_no: `R${idx + 1}`,
+        item_type: 'CHANGE',
+        change_kind: null,
+        text: si.reason || `분석 항목 R${idx + 1}`,
+      }))
+
+  const isCompleted = reviewDetail?.reviewStatus === 'APPROVED' || hasScope || hasEstimate
+
+  const estimateLines = (estimateSummary?.lines ?? []).map((line) => ({
+    task: line.task || '영향 작업',
+    role: line.jobRoleId || 'DEVELOPER',
+    md: line.estimatedMd || 0,
+    assumption: line.assumptions || '기본 산정',
+    item_ids: line.itemIds || [],
+  }))
+
+  return {
+    runId: `legacy-${requestId.slice(0, 8)}`,
+    status: isCompleted ? 'waiting_final_review' : 'ready',
+    action: null,
+    reason: null,
+    stateRevision: 1,
+    items,
+    latestScopeAnalysis: scopeAnalysis
+      ? {
+          status: scopeAnalysis.status || 'READY_FOR_REVIEW',
+          assessments: (scopeAnalysis.items ?? []).map((si) => ({
+            item_id: si.requestItemId,
+            label: (si.disposition || 'in_scope').toLowerCase(),
+            rationale: si.reason || '',
+            evidence: (si.evidences ?? []).map((e) => ({
+              doc_id: 'contract',
+              doc_version: 'v1.0',
+              section_id: e.itemEvidenceId,
+              quote: e.quote || '',
+              verified: true,
+            })),
+          })),
+        }
+      : undefined,
+    estimateSummary: {
+      estimates: estimateLines.length > 0
+        ? [
+            {
+              item_ids: estimateLines.flatMap((l) => l.item_ids),
+              status: 'COMPLETED',
+              lines: estimateLines,
+              totals: {
+                md: estimateSummary?.totalMd || 0,
+                cost: estimateSummary?.totalCost || 0,
+                price: estimateSummary?.totalPrice || 0,
+              },
+            },
+          ]
+        : [],
+      pricing: estimateSummary
+        ? {
+            total_md: String(estimateSummary.totalMd || 0),
+            labor_price: estimateSummary.totalPrice || 0,
+            currency: estimateSummary.currency || 'KRW',
+            vat_included: false,
+          }
+        : undefined,
+    },
+    agentStates: {
+      agent1: { status: 'COMPLETED', currentResultId: 'legacy-a1', resultRevision: 1, stale: false },
+      agent2: { status: hasScope ? 'COMPLETED' : 'SKIPPED', currentResultId: hasScope ? 'legacy-a2' : null, resultRevision: 1, stale: false },
+      agent3: { status: hasEstimate || hasScope ? 'COMPLETED' : 'SKIPPED', currentResultId: hasEstimate ? 'legacy-a3' : null, resultRevision: 1, stale: false },
+    },
+  }
+}
+
 

@@ -180,6 +180,23 @@ export function SupervisorReview({ data, supervisor, disabled }: { data: FinalIm
     {open && <Modal label="Supervisor 최종 검토" className="wv-final-impact-dialog" onClose={() => { if (!data.busy) setOpen(false) }}>
       <h2>Supervisor 최종 검토</h2>
       {!data.busy && disabled && <p role="status">현재 결과 또는 승인 권한을 확인해 주세요.</p>}
+      {supervisor.assumptions && supervisor.assumptions.length > 0 && (
+        <div style={{ padding: '10px 14px', background: 'var(--wv-color-bg-subtle, #f8f9fa)', borderRadius: 6, margin: '10px 0', border: '1px solid #e5e7eb' }}>
+          <strong style={{ fontSize: '13px' }}>질문하지 않고 진행한 조건 {supervisor.assumptions.length}건</strong>
+          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+            {supervisor.assumptions.map((a, idx) => (
+              <li key={idx} style={{ fontSize: '12px', margin: '3px 0' }}>
+                {a.text}
+                {a.evidence && a.evidence.length > 0 && (
+                  <span style={{ color: '#666', marginLeft: 6 }}>
+                    (근거: {a.evidence.map((e) => e.title || e.ref).join(', ')})
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {Object.entries(supervisor.documents ?? {}).filter(([, document]) => document.body?.trim()).map(([kind, document]) =>
         <details key={kind}><summary>{document.subject || (kind === 'agreement' ? '변경 합의서 초안' : '고객 안내 초안')}</summary>
           <pre className="wv-final-impact-dialog__document">{document.body}</pre></details>)}
@@ -198,12 +215,68 @@ export function SupervisorReview({ data, supervisor, disabled }: { data: FinalIm
 function SupervisorQuestionAnswer({ data, question, canEdit }: { data: FinalImpactData; question: NonNullable<OrchestrationView['questions']>[number]; canEdit: boolean }) {
   const [choice, setChoice] = useState(''), [other, setOther] = useState('')
   const value = choice === 'other' ? other.trim() : choice
-  return <form className="wv-final-impact__runtime-question" onSubmit={event => {
-    event.preventDefault(); const view=data.supervisor.data
-    if (!view || !value || data.busy) return
-    void data.act('확인 질문 답변', async () => { const updated=await answerOrchestration(data.projectId,data.requestId,{expectedStateRevision:view.stateRevision,operationId:crypto.randomUUID(),questionId:question.question_id,answer:value,disposition:value==='모름'?'unknown':'provided'});return updated.reason || (updated.status==='held' || updated.status==='error' ? '답변을 저장했습니다. 추가 검토가 필요합니다.' : '답변을 저장하고 총괄 실행을 이어갑니다.') })
-  }}><strong>{question.text}</strong><p className="wv-final-impact__muted">추가 확인이 필요한 항목 · {question.stage || '총괄'}</p>
-    {[...(question.choices ?? []),'other'].map(value=><label key={value}><span><input type="radio" name={question.question_id} value={value} checked={choice===value} disabled={!canEdit||data.busy} onChange={()=>setChoice(value)} /> {value==='other'?'기타 직접 입력':value}</span></label>)}
-    {choice==='other'&&<label>답변<textarea rows={3} required value={other} disabled={!canEdit||data.busy} onChange={e=>setOther(e.target.value)} /></label>}
-    <button disabled={!canEdit||data.busy||!value}>답변 저장 후 계속</button></form>
+  const submit = (disposition: 'provided' | 'unknown') => {
+    const view = data.supervisor.data
+    const finalVal = disposition === 'unknown' ? (value || '모름') : value
+    if (!view || (disposition === 'provided' && !finalVal) || data.busy) return
+    void data.act('확인 질문 답변', async () => {
+      const updated = await answerOrchestration(data.projectId, data.requestId, {
+        expectedStateRevision: view.stateRevision,
+        operationId: crypto.randomUUID(),
+        questionId: question.question_id,
+        answer: finalVal,
+        disposition,
+      })
+      return updated.reason || (updated.status === 'held' || updated.status === 'error' ? '답변을 저장했습니다. 추가 검토가 필요합니다.' : '답변을 저장하고 총괄 실행을 이어갑니다.')
+    })
+  }
+
+  return (
+    <form className="wv-final-impact__runtime-question" onSubmit={(e) => { e.preventDefault(); submit('provided') }}>
+      <strong>{question.text}</strong>
+      <p className="wv-final-impact__muted">추가 확인이 필요한 항목 · {question.stage || '총괄'}</p>
+      {question.assumption_if_unknown && (
+        <div style={{ padding: '6px 10px', background: '#f8f9fa', borderRadius: 4, margin: '6px 0', fontSize: '12px' }}>
+          <span>ℹ️ 미확인 시 가정: <strong>{question.assumption_if_unknown}</strong></span>
+        </div>
+      )}
+      {[...(question.choices ?? []), ...(question.allow_other !== false ? ['other'] : [])].map((val) => {
+        const evList = question.choice_evidence?.[val] ?? []
+        return (
+          <label key={val} style={{ display: 'block', margin: '4px 0' }}>
+            <span>
+              <input
+                type="radio"
+                name={question.question_id}
+                value={val}
+                checked={choice === val}
+                disabled={!canEdit || data.busy}
+                onChange={() => setChoice(val)}
+              />{' '}
+              {val === 'other' ? '기타 직접 입력' : val}
+            </span>
+            {evList.length > 0 && (
+              <div style={{ fontSize: '11px', color: '#888', marginLeft: 20 }}>
+                근거: {evList.map((e) => `${e.source_type === 'contract' ? '계약문서' : e.source_type === 'activity' ? '진행자료' : '원문'} ${e.title || e.ref}`).join(' / ')}
+              </div>
+            )}
+          </label>
+        )
+      })}
+      {choice === 'other' && (
+        <label>
+          답변
+          <textarea rows={3} required value={other} disabled={!canEdit || data.busy} onChange={(e) => setOther(e.target.value)} />
+        </label>
+      )}
+      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+        <button type="submit" disabled={!canEdit || data.busy || !value}>
+          답변 저장 후 계속
+        </button>
+        <button type="button" disabled={!canEdit || data.busy} onClick={() => submit('unknown')}>
+          현재 확인 불가 · 미확정 처리
+        </button>
+      </div>
+    </form>
+  )
 }

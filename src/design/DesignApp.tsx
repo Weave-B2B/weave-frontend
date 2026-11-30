@@ -324,7 +324,7 @@ export default function DesignApp() {
         : '영향·견적을 보려면 로그인한 후 프로젝트와 변경 요청을 선택해 주세요.'}</p>
         <button type="button" className="wv-text" onClick={() => go(user ? 'home' : 'login')}>{user ? '프로젝트 홈으로' : '로그인하기'} →</button></main>)}
     {screen === 'ai-task-judgment' && (user && company && target ? <AiTaskJudgmentScreen
-      key={`${company.companyId}:${target.projectId}`}
+      key={`${company.companyId}:${target.projectId}:${target.requestId}`}
       projectId={target.projectId}
       requestId={target.requestId}
       initialSubview={aiSubview}
