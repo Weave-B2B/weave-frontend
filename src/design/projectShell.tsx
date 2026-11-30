@@ -1,41 +1,50 @@
 /* Figma "04-요청 수신함-목록" — 공통 틀 (사이드바·GNB·LNB·헤더·탭). 사이드바·GNB 액션은 아직 기능이 없어 비활성으로 둔다 */
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import {
-  Bell, Calendar, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, CircleUserRound, Copy, Ellipsis, Folder, GitPullRequestArrow, Handshake, History,
-  Lightbulb, Link, PanelLeftClose, PenLine, Receipt, Search, Settings, Share2, UserPlus, type LucideIcon,
+  AlarmClock, Bell, Calendar, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, CircleUserRound, Copy, Ellipsis, Link, Plus, Search, Share2, UserPlus, type LucideIcon,
 } from 'lucide-react'
+// 사이드바 아이콘·로고: 팀 공용 Figma 에셋 (문서·기준선·AI 작업 화면과 같은 파일)
+import brandIcon from './analysis/impact-assets/brand.svg'
+import sidebarIcon from './analysis/impact-assets/sidebar.svg'
+import folderIcon from './analysis/impact-assets/folder.svg'
+import requestIcon from './analysis/impact-assets/request.svg'
+import opportunityIcon from './analysis/impact-assets/opportunity.svg'
+import agreementIcon from './analysis/impact-assets/agreement.svg'
+import invoiceIcon from './analysis/impact-assets/invoice.svg'
+import settingsIcon from './analysis/impact-assets/settings.svg'
 import { shortDate } from './core'
 
-type NavItem = { label: string; icon: LucideIcon }
+type NavItem = { label: string; icon: string | LucideIcon }
 const contract: NavItem[] = [
-  { label: '프로젝트', icon: Folder }, { label: '변경 요청', icon: GitPullRequestArrow }, { label: '제안 기회', icon: Lightbulb },
-  { label: '제안 합의', icon: Handshake }, { label: '청구', icon: Receipt },
+  { label: '프로젝트', icon: folderIcon }, { label: '변경 요청', icon: requestIcon }, { label: '제안 기회', icon: opportunityIcon },
+  { label: '제안 합의', icon: agreementIcon }, { label: '청구', icon: invoiceIcon },
 ]
 
 function NavButton({ item, active, onClick }: { item: NavItem; active?: boolean; onClick?: () => void }) {
   const Icon = item.icon
-  return <button type="button" className={`wv-pd-nav-item${active ? ' active' : ''}`} disabled={!onClick} onClick={onClick} aria-current={active ? 'page' : undefined}>
-    <span className="wv-pd-icon24"><Icon size={20} strokeWidth={1.5} /></span><span>{item.label}</span>
+  return <button type="button" className={`wv-pd-nav-item${active ? ' active' : ''}`} disabled={!onClick} onClick={onClick} aria-current={active ? 'page' : undefined} title={item.label}>
+    <span className="wv-pd-icon24">{typeof Icon === 'string' ? <img src={Icon} alt="" /> : <Icon size={20} strokeWidth={1.5} />}</span><span className="wv-pd-nav-label">{item.label}</span>
   </button>
 }
 
-/** 사이드바 — active: 선택된 메뉴 이름. onNavigate를 주면 프로젝트·변경 요청 메뉴만 이동하고 나머지는 디자인만 반영 */
+/** 사이드바 — active: 선택된 메뉴 이름. onNavigate를 주면 프로젝트·변경 요청 메뉴만 이동하고 나머지는 디자인만 반영. 접으면 64px 아이콘 막대 */
 export type SidebarTarget = '프로젝트' | '변경 요청'
 export function AppSidebar({ favorite, active = '프로젝트', onNavigate }: { favorite: string; active?: string; onNavigate?: (target: SidebarTarget) => void }) {
-  return <aside className="wv-pd-sidebar" aria-label="사이드바">
+  const [collapsed, setCollapsed] = useState(false)
+  return <aside className={`wv-pd-sidebar${collapsed ? ' collapsed' : ''}`} aria-label="사이드바">
     <div className="wv-pd-brand">
-      <span className="wv-pd-brand-name"><span className="wv-pd-logo" aria-hidden="true" />Weave</span>
-      <button type="button" className="wv-pd-icon-button small" disabled aria-label="사이드바 접기"><PanelLeftClose size={20} strokeWidth={1.5} /></button>
+      <span className="wv-pd-brand-name"><img src={brandIcon} alt="" className="wv-pd-logo" /><span className="wv-pd-nav-label">Product</span></span>
+      <button type="button" className="wv-pd-icon-button small" aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'} aria-expanded={!collapsed} onClick={() => setCollapsed((value) => !value)}><img src={sidebarIcon} alt="" /></button>
     </div>
     <nav className="wv-pd-nav">
       <div className="wv-pd-nav-group"><p>계약</p>{contract.map((item) => <NavButton key={item.label} item={item} active={item.label === active}
         onClick={onNavigate && (item.label === '프로젝트' || item.label === '변경 요청') ? () => onNavigate(item.label as SidebarTarget) : undefined} />)}</div>
       <hr className="wv-pd-divider" />
-      <div className="wv-pd-nav-group"><p><ChevronDown size={14} strokeWidth={1.5} className="wv-pd-fold" aria-hidden="true" />즐겨찾기</p><NavButton item={{ label: favorite, icon: Folder }} /></div>
+      <div className="wv-pd-nav-group"><p><ChevronDown size={14} strokeWidth={1.5} className="wv-pd-fold" aria-hidden="true" />즐겨찾기</p><NavButton item={{ label: favorite, icon: folderIcon }} /></div>
     </nav>
     <div className="wv-pd-nav-group utility">
       <NavButton item={{ label: '도움말', icon: CircleHelp }} />
-      <NavButton item={{ label: '설정', icon: Settings }} />
+      <NavButton item={{ label: '설정', icon: settingsIcon }} />
     </div>
     <div className="wv-pd-workspace">
       <span className="wv-pd-workspace-icon" aria-hidden="true"><i /></span>
@@ -54,9 +63,9 @@ export function AppGnb({ onBack }: { onBack: () => void }) {
       <button type="button" className="wv-pd-icon-button" aria-label="앞으로" disabled><ChevronRight size={20} strokeWidth={1.5} /></button>
     </div>
     <div className="wv-pd-row gap16">
-      <button type="button" className="wv-pd-ai-task" disabled><History size={16} strokeWidth={1.5} />AI 작업</button>
+      <button type="button" className="wv-pd-ai-task" disabled><AlarmClock size={16} strokeWidth={1.5} />AI 작업</button>
       <button type="button" className="wv-pd-ai" disabled>AI</button>
-      <button type="button" className="wv-pd-outline" disabled><PenLine size={14} strokeWidth={1.5} />빠른 등록</button>
+      <button type="button" className="wv-pd-outline" disabled><Plus size={16} strokeWidth={1.5} />빠른 생성</button>
       <div className="wv-pd-row">
         <button type="button" className="wv-pd-icon-button" aria-label="검색" disabled><Search size={16} strokeWidth={1.5} /></button>
         <button type="button" className="wv-pd-icon-button dot" aria-label="알림" disabled><Bell size={16} strokeWidth={1.5} /></button>

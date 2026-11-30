@@ -19,7 +19,15 @@
 .wv-pd-sidebar{position:sticky;top:0;display:flex;flex-direction:column;flex:none;width:240px;height:100vh;background:var(--pd-bg)}
 .wv-pd-brand{display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 24px}
 .wv-pd-brand-name{display:flex;align-items:center;gap:12px;font-size:16px;font-weight:600;line-height:22px}
-.wv-pd-logo{width:20px;height:20px;margin:2px;border-radius:4px;background:var(--pd-ink)}
+.wv-pd-logo{width:24px;height:24px}
+.wv-pd-icon24 img,.wv-pd-icon-button img{display:block;width:24px;height:24px;object-fit:none}
+/* 사이드바 접기: 64px 아이콘 막대 */
+.wv-pd-sidebar{transition:width .15s}
+.wv-pd-sidebar.collapsed{width:64px}
+.wv-pd-sidebar.collapsed .wv-pd-brand{flex-direction:column;justify-content:center;gap:8px;height:auto;padding:16px 0}
+.wv-pd-sidebar.collapsed :is(.wv-pd-nav-label,.wv-pd-nav-group p,.wv-pd-workspace-name,.wv-pd-role,.wv-pd-workspace .wv-pd-fold){display:none}
+.wv-pd-sidebar.collapsed .wv-pd-nav-item{justify-content:center;padding:0}
+.wv-pd-sidebar.collapsed .wv-pd-workspace{justify-content:center;padding:0}
 .wv-pd-nav{flex:1;padding-top:8px;overflow-y:auto}
 .wv-pd-nav-group{display:flex;flex-direction:column;padding:0 8px}.wv-pd-nav-group.utility{padding-bottom:12px}
 .wv-pd-nav-group p{display:flex;align-items:center;gap:4px;height:34px;padding:0 16px;font-size:13px;font-weight:500;line-height:18px;color:var(--pd-muted)}
@@ -245,9 +253,6 @@ p.wv-rv-muted{font-size:14px;line-height:20px}
 .wv-ws-drawer footer{display:flex;justify-content:flex-end;gap:8px;align-self:stretch;margin-top:auto}
 .wv-ws-drawer footer .wv-pd-button{height:40px;min-width:100px}
 
-/* 문서 탭: 기존 문서 기준 화면을 그대로 옮긴다 */
-.wv-pd-docs{padding-top:40px}
-.wv-pd-docs-impact{margin-top:40px}
 
 @media (max-width:1100px){.wv-pd-sidebar{display:none}.wv-rv-body{flex-direction:column}.wv-rv-side{width:auto;align-self:stretch}}
 @media (max-width:760px){.wv-rv-info{grid-template-columns:1fr 1fr;gap:12px}}
