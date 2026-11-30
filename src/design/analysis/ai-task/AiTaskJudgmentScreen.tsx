@@ -357,21 +357,32 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
     async (questionId: string, answer: string, disposition: 'provided' | 'unknown') => {
       const currentView = runnerSnapshot.view
       if (!currentView) return
+      // 초안 모드의 확인 필요 사항(비차단)은 답만 저장하고, 'AI 재분석'을 누를 때 영향 산정에 반영된다
+      const draftQuestion = currentView.questions?.find((q) => q.question_id === questionId)?.blocking === false
+      const submit = (revision: number) => answerOrchestration(projectId, selectedRequestId, {
+        expectedStateRevision: revision,
+        operationId: crypto.randomUUID(),
+        questionId,
+        answer,
+        disposition,
+      })
       try {
-        const updated = await answerOrchestration(projectId, selectedRequestId, {
-          expectedStateRevision: currentView.stateRevision,
-          operationId: crypto.randomUUID(),
-          questionId,
-          answer,
-          disposition,
-        })
+        let updated
+        try {
+          updated = await submit(currentView.stateRevision)
+        } catch (err) {
+          // AI가 뒤에서 진행하는 사이 상태가 바뀌었으면(409) 최신 상태로 한 번 다시 보낸다
+          if (!(err instanceof ApiError) || err.status !== 409) throw err
+          const latest = await getOrchestrationStatus(projectId, selectedRequestId)
+          if (latest.questions?.find((q) => q.question_id === questionId)?.status !== 'open') throw err
+          updated = await submit(latest.stateRevision)
+        }
         setToast({
           kind: 'notice',
-          message:
-            updated.status === 'waiting'
+          message: draftQuestion
+            ? '답변을 저장했습니다. AI 재분석을 누르면 영향 산정에 반영됩니다.'
+            : updated.status === 'waiting'
               ? '답변이 저장되었습니다. 추가 확인이 필요하여 분석이 보류되었습니다.'
-              : updated.status === 'waiting_final_review'
-              ? '답변을 저장했습니다. AI 재분석을 누르면 영향 산정에 반영됩니다.'
               : '답변이 저장되었습니다. 분석을 재개합니다.',
           isError: false,
         })
