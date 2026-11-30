@@ -1327,6 +1327,16 @@ export function createOrchestrationRunner(
     } catch (error) {
       stopPolling()
       if (disposed || runEpoch !== epoch || snapshot.cancelledByUser) return null
+      // 이미 재분석이 진행 중이면(409) 실패로 보이지 않게 하고, 진행 중인 실행을 이어서 보여 준다
+      if (error instanceof ApiError && error.status === 409) {
+        const latest = await adapter.getStatus(projectId, requestId, activeController?.signal).catch(() => null)
+        if (latest && !disposed && runEpoch === epoch) {
+          applyStepResponse(latest, 'resume')
+          await runContinuousSteps(latest, runEpoch)
+          if (!disposed && runEpoch === epoch) emit({ busy: false })
+          return snapshot.view
+        }
+      }
       handleExecutionFailure(error)
       return null
     }

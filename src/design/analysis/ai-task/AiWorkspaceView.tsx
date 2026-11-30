@@ -555,13 +555,15 @@ export function AiWorkspaceView({
           <button
             type="button"
             className="wv-aitask__btn is-primary"
-            disabled={!canAnalyze || runnerSnapshot.busy}
-            title={!canAnalyze ? '쓰기 권한 필요 (PM 또는 관리자)' : 'Supervisor 단계별 AI 분석을 실행합니다'}
+            disabled={!canAnalyze || runnerSnapshot.busy || view?.status === 'running'}
+            title={!canAnalyze ? '쓰기 권한 필요 (PM 또는 관리자)' : view?.status === 'running'
+              ? 'AI 분석이 진행 중입니다. 끝난 뒤 다시 누르면 그 사이 바꾼 판단·답변이 반영됩니다'
+              : 'Supervisor 단계별 AI 분석을 실행합니다'}
             onClick={() => onStartOrOpenOrchestration(true)}
           >
             {!canAnalyze
               ? '쓰기 권한 필요'
-              : runnerSnapshot.busy
+              : runnerSnapshot.busy || view?.status === 'running'
                 ? '분석 진행 중…'
                 : view
                   ? 'AI 재분석 시작'
