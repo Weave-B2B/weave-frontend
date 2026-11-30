@@ -10,7 +10,7 @@ const workflow = await server.ssrLoadModule('/src/api/workflow.ts')
 const runnerMod = await server.ssrLoadModule('/src/design/analysis/ai-task/orchestrationRunner.ts')
 const { DynamicExecutionSteps } = await server.ssrLoadModule('/src/design/analysis/ai-task/DynamicExecutionSteps.tsx')
 const { AiOrchestrationView } = await server.ssrLoadModule('/src/design/analysis/ai-task/AiOrchestrationView.tsx')
-const { AiWorkspaceView } = await server.ssrLoadModule('/src/design/analysis/ai-task/AiWorkspaceView.tsx')
+const { AiWorkspaceView, WorkspaceQuestionCard } = await server.ssrLoadModule('/src/design/analysis/ai-task/AiWorkspaceView.tsx')
 
 const originalFetch = globalThis.fetch
 
@@ -30,6 +30,38 @@ function makeAgentStates(a1 = 'NOT_STARTED', a2 = 'NOT_STARTED', a3 = 'NOT_START
     agent3: { status: a3, currentResultId: a3 === 'COMPLETED' ? 'r-a3' : null, resultRevision: a3 === 'COMPLETED' ? 1 : null, stale: false },
   }
 }
+
+test('a question without choices offers a free-text answer', () => {
+  const markup = renderToStaticMarkup(React.createElement(WorkspaceQuestionCard, {
+    question: { question_id: 'q', text: '어떤 규칙인가요?', status: 'open', choices: [] },
+    canAnswer: true, onAnswer: async () => {},
+  }))
+  assert.match(markup, /<textarea/)
+  assert.match(markup, /답변하고 계속/)
+})
+
+test('answer response continues from its latest revision without a duplicate resume', async () => {
+  const revisions = []
+  let resumes = 0
+  const base = { runId: 'answer-run-12345678', action: null, reason: null, agentStates: makeAgentStates('COMPLETED'), estimateSummary: {} }
+  const runner = runnerMod.createOrchestrationRunner('p', 'answer', {
+    useSessionCache: false,
+    api: {
+      startStepMode: async () => ({ ...base, status: 'waiting_input', stateRevision: 3 }),
+      resume: async () => { resumes++; throw new Error('unexpected resume') },
+      step: async (_p, _r, revision) => {
+        revisions.push(revision)
+        return { ...base, status: 'waiting_final_review', stateRevision: 7 }
+      },
+    },
+  })
+  await runner.start()
+  await runner.continueAfterAnswer({ ...base, status: 'ready', stateRevision: 6 })
+  assert.deepEqual(revisions, [6])
+  assert.equal(resumes, 0)
+  assert.equal(runner.getSnapshot().view.status, 'waiting_final_review')
+  runner.dispose()
+})
 
 test('workflow step-mode API sends autoExecute:false and uses extended timeout without breaking legacy APIs', async () => {
   const calls = []
@@ -346,7 +378,48 @@ test('waiting_input pauses cleanly and Workspace/Orchestration render read-only 
     }),
   )
   assert.match(wsMarkup, /VIP 등급 판정 기준이 무엇인가요\?/)
-  assert.match(wsMarkup, /disabled=""[^>]*title="확인 질문 응답·발송창은 디자인 미확정으로 이번 구현 범위에서 제외되었습니다\."[^>]*>질문 보내기/)
+  // onAnswerQuestion 미전달 시 fallback 질문 체크리스트 렌더링
+  assert.match(wsMarkup, /<input type="checkbox" disabled="" aria-label="VIP 등급 판정 기준이 무엇인가요\?"/)
+
+  // 방안 A: onAnswerQuestion 전달 시 활성화된 WorkspaceQuestionCard 인라인 답변 폼 렌더링 검증
+  const wsActiveMarkup = renderToStaticMarkup(
+    React.createElement(AiWorkspaceView, {
+      projectId: 'p',
+      projectName: 'TripBranch',
+      customerName: '관광공사',
+      requests: [],
+      selectedRequestId: 'r-q',
+      requestDetail: null,
+      reviewDetail: null,
+      scopeAnalysis: null,
+      estimateSummary: null,
+      baseline: null,
+      documents: [],
+      judgmentsByItem: {},
+      runnerSnapshot: snap,
+      canAnalyze: true,
+      canApprove: false,
+      companyRole: 'MEMBER',
+      projectRole: null,
+      expandOriginalSignal: 0,
+      openHistorySignal: 0,
+      onSelectRequest() {},
+      onStartOrOpenOrchestration() {},
+      onNavigateSubview() {},
+      onOpenEvidenceOverlay() {},
+      onOpenItemJudgmentOverlay() {},
+      onOpenStrategyOverlay() {},
+      draftChoices: {},
+      savingItemId: null,
+      onConfirmItemJudgment() {},
+      onSubmitFinalReview() {},
+      reviewSubmitting: false,
+      async onAnswerQuestion() {},
+    }),
+  )
+  assert.match(wsActiveMarkup, /Q\. VIP 등급 판정 기준이 무엇인가요\?/)
+  assert.match(wsActiveMarkup, /답변하고 계속/)
+  assert.match(wsActiveMarkup, /현재 확인 불가 · 미확정 처리/)
   // 일반 구성원(MEMBER, canApprove=false, projectRole=null)은 내부 원가 열람 불가
   assert.match(wsMarkup, /권한 없음/)
   runner.dispose()
