@@ -621,6 +621,31 @@ test('server-driven run: start returns running, the screen only polls, and a sta
   runner.dispose()
 })
 
+test('AI 재분석: 1차 분석이 있으면 시작이 아니라 재분석을 요청하고 서버 실행이 끝날 때까지 상태를 조회한다', async () => {
+  let reanalyzeCalls = 0
+  let startCalls = 0
+  let statusCalls = 0
+  const view = (status, stateRevision) => ({
+    runId: 'reanalyze-run-1', status, action: null, reason: null, stateRevision,
+    agentStates: makeAgentStates('COMPLETED', 'COMPLETED', status === 'running' ? 'RUNNING' : 'COMPLETED'), estimateSummary: {},
+  })
+  const runner = runnerMod.createOrchestrationRunner('p', 'r-reanalyze', {
+    useSessionCache: false,
+    pollIntervalMs: 10,
+    api: {
+      startStepMode: async () => { startCalls++; return view('running', 1) },
+      reanalyze: async () => { reanalyzeCalls++; return view('running', 20) },
+      getStatus: async () => { statusCalls++; return statusCalls < 3 ? view('running', 21) : view('waiting_final_review', 25) },
+    },
+  })
+  await runner.reanalyze()
+  await new Promise((r) => setTimeout(r, 80))
+  assert.equal(reanalyzeCalls, 1)
+  assert.equal(startCalls, 0)
+  assert.equal(runner.getSnapshot().view?.status, 'waiting_final_review')
+  runner.dispose()
+})
+
 test('resolveContractEvidences matches backend documentVersionId UUID to real baseline document title and version', () => {
   const resolved = runnerMod.resolveContractEvidences({
     itemId: 'req-item-1',
