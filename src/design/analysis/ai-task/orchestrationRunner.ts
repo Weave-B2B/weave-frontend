@@ -551,8 +551,35 @@ export function createOrchestrationRunner(
     })
   }
 
+  // 'AI 재분석' 중: 1차 결과(접수·항목 분석·범위 판단)는 완료로 두고, 그 뒤 단계는 처음 분석처럼 진행 중부터 다시 보여 준다
+  let reanalyzing = false
+  const REANALYSIS_KEEP = new Set(['accepted', 'analyze_request', 'assess_scope', 'link_quote'])
+  const reanalysisSteps = (steps: ExecutionStepItem[]): ExecutionStepItem[] => {
+    const kept = steps.filter((s) => REANALYSIS_KEEP.has(s.key) || s.key.startsWith('assess_scope'))
+    const rest = steps.filter((s) => s.key === 'estimate_impact' || s.key === 'draft_documents')
+    const running = rest.find((s) => s.tone === 'running')
+    const label = formatTimeStamp(nowFn())
+    return [...kept, running ?? {
+      key: 'estimate_impact',
+      title: '영향·공수·일정 재산정',
+      summary: '바뀐 판단·답변을 반영해 공수·금액·일정을 다시 계산하고 있습니다',
+      tone: 'running',
+      badgeLabel: '진행 중',
+      badgeVariant: 'info',
+      updatedAt: label,
+    }]
+  }
+
   const emit = (patch: Partial<OrchestrationRunnerSnapshot>) => {
     if (disposed) return
+    if (reanalyzing) {
+      const status = (patch.view ?? snapshot.view)?.status
+      if (status && status !== 'running' && status !== 'ready') {
+        reanalyzing = false  // 재분석이 끝났다: 서버 결과대로 전체 단계를 보여 준다
+      } else if (patch.steps) {
+        patch = { ...patch, steps: reanalysisSteps(patch.steps) }
+      }
+    }
     const next = { ...snapshot, ...patch }
     next.variant = deriveScreenVariant({
       notStarted: next.notStarted,
@@ -1109,6 +1136,8 @@ export function createOrchestrationRunner(
     try {
       const view = await adapter.getStatus(projectId, requestId, activeController.signal)
       if (disposed || loadEpoch !== epoch) return null
+      // 다른 화면에서 시작한 재분석이 진행 중이면(영향 산정 결과가 낡음) 재분석 진행 화면으로 이어서 보여 준다
+      if (view.status === 'running' && view.agentStates?.agent3?.stale) reanalyzing = true
       const timeLabel = formatTimeStamp(nowFn())
       const hydrated = hydrateStepsFromView(view, timeLabel)
 
@@ -1316,7 +1345,8 @@ export function createOrchestrationRunner(
     const runEpoch = ++epoch
     activeController?.abort()
     activeController = new AbortController()
-    emit({ busy: true, cancelledByUser: false, errorDetail: null, endedAt: null })
+    reanalyzing = true
+    emit({ busy: true, cancelledByUser: false, errorDetail: null, endedAt: null, steps: snapshot.steps })
     try {
       const view = await adapter.reanalyze(projectId, requestId, activeController.signal)
       if (disposed || runEpoch !== epoch || snapshot.cancelledByUser) return null

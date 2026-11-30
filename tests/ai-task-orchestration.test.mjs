@@ -638,7 +638,12 @@ test('AI 재분석: 1차 분석이 있으면 시작이 아니라 재분석을 �
       getStatus: async () => { statusCalls++; return statusCalls < 3 ? view('running', 21) : view('waiting_final_review', 25) },
     },
   })
-  await runner.reanalyze()
+  const pending = runner.reanalyze()
+  await new Promise((r) => setTimeout(r, 15))
+  // 재분석 중에는 영향 산정이 처음 분석처럼 진행 중으로 다시 보인다
+  const during = runner.getSnapshot().steps.find((step) => step.key === 'estimate_impact')
+  assert.equal(during?.tone, 'running')
+  await pending
   await new Promise((r) => setTimeout(r, 80))
   assert.equal(reanalyzeCalls, 1)
   assert.equal(startCalls, 0)
