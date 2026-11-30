@@ -512,6 +512,41 @@ test('delay threshold marks active step delayed without auto-advancing, and dupl
   assert.notEqual(runner.getSnapshot().view?.stateRevision, 99)
 })
 
+test('server-driven run: start returns running, the screen only polls, and a stalled revision triggers one continue request', async () => {
+  let clockMs = 2_000_000
+  let statusCalls = 0
+  let continueCalls = 0
+  let stepCalls = 0
+  const view = (status, stateRevision, a1 = 'RUNNING') => ({
+    runId: 'srv-run-1234', status, action: null, reason: null, stateRevision,
+    agentStates: makeAgentStates(a1, 'NOT_STARTED', 'NOT_STARTED'), estimateSummary: {},
+  })
+  const runner = runnerMod.createOrchestrationRunner('p', 'r-server', {
+    useSessionCache: false,
+    now: () => new Date(clockMs),
+    pollIntervalMs: 10,
+    stallThresholdMs: 60_000,
+    api: {
+      startStepMode: async () => view('running', 1),
+      step: async () => { stepCalls++; return view('running', 1) },
+      getStatus: async () => {
+        statusCalls++
+        return statusCalls < 6 ? view('running', 1) : view('waiting_input', 4, 'COMPLETED')
+      },
+      continueRun: async () => { continueCalls++; return view('running', 1) },
+    },
+  })
+
+  await runner.start()
+  assert.equal(stepCalls, 0) // 서버가 실행을 이끌면 화면은 단계를 직접 호출하지 않는다
+  await new Promise((r) => setTimeout(r, 25))
+  clockMs += 61_000 // 리비전이 오래 그대로면 이어 실행을 다시 요청한다
+  await new Promise((r) => setTimeout(r, 80))
+  assert.equal(continueCalls, 1)
+  assert.equal(runner.getSnapshot().view?.status, 'waiting_input')
+  runner.dispose()
+})
+
 test('resolveContractEvidences matches backend documentVersionId UUID to real baseline document title and version', () => {
   const resolved = runnerMod.resolveContractEvidences({
     itemId: 'req-item-1',
