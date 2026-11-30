@@ -238,6 +238,9 @@ export const stepOrchestration = (id: string, requestId: string, expectedStateRe
     timeoutMs: ORCHESTRATION_STEP_TIMEOUT_MS,
     signal,
   })
+/** 서버가 실행을 이끄는 모드에서 진행이 멈춘 것처럼 보일 때 이어 실행을 다시 요청한다 (사람이 할 일이 남았으면 서버가 무시) */
+export const continueOrchestration = (id: string, requestId: string, signal?: AbortSignal) =>
+  api<OrchestrationView>(`${orchestrationPath(id, requestId)}/continue`, { method: 'POST', signal })
 export const resumeOrchestration = (id: string, requestId: string, payload: {
   expectedStateRevision: number; operationId: string
 }, signal?: AbortSignal) => api<OrchestrationView>(`${orchestrationPath(id, requestId)}/resume`, {

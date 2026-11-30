@@ -3,6 +3,7 @@ import {
   getOrchestrationStatus,
   recalculateOrchestrationStepMode,
   resumeOrchestration,
+  continueOrchestration,
   reviewOrchestration,
   startOrchestrationStepMode,
   stepOrchestration,
@@ -86,12 +87,16 @@ export interface OrchestrationApiAdapter {
   step: (projectId: string, requestId: string, expectedStateRevision: number, signal?: AbortSignal) => Promise<OrchestrationView>
   resume: (projectId: string, requestId: string, payload: { expectedStateRevision: number; operationId: string }, signal?: AbortSignal) => Promise<OrchestrationView>
   review: (projectId: string, requestId: string, payload: { expectedStateRevision: number; operationId: string; decision: 'approve' | 'hold' | 'reject' }) => Promise<OrchestrationView>
+  /** 서버(AI 워커)가 실행을 이끄는데 진행이 멈춘 것처럼 보일 때 이어 실행을 다시 요청한다 */
+  continueRun: (projectId: string, requestId: string, signal?: AbortSignal) => Promise<OrchestrationView>
 }
 
 export interface OrchestrationRunnerOptions {
   api?: Partial<OrchestrationApiAdapter>
   pollIntervalMs?: number
   delayThresholdMs?: number
+  /** 서버 실행 중 상태 리비전이 이 시간 동안 바뀌지 않으면 이어 실행을 다시 요청한다 */
+  stallThresholdMs?: number
   maxLoopSteps?: number
   now?: () => Date
   makeOperationId?: () => string
@@ -122,6 +127,7 @@ const defaultAdapter: OrchestrationApiAdapter = {
   step: stepOrchestration,
   resume: resumeOrchestration,
   review: reviewOrchestration,
+  continueRun: continueOrchestration,
 }
 
 export function formatTimeStamp(date: Date): string {
@@ -476,6 +482,7 @@ export function createOrchestrationRunner(
   const adapter: OrchestrationApiAdapter = { ...defaultAdapter, ...options.api }
   const pollIntervalMs = options.pollIntervalMs ?? 1000
   const delayThresholdMs = options.delayThresholdMs ?? 15_000
+  const stallThresholdMs = options.stallThresholdMs ?? 120_000
   const maxLoopSteps = options.maxLoopSteps ?? 16
   const nowFn = options.now ?? (() => new Date())
   const makeOpId = options.makeOperationId ?? (() => crypto.randomUUID())
@@ -1036,6 +1043,10 @@ export function createOrchestrationRunner(
   const startBackgroundRunningWatch = (runEpoch: number) => {
     stopPolling()
     stepStartedAtMs = nowFn().getTime()
+    // 서버(AI 워커)가 실행을 이끈다. 화면을 닫아도 실행은 계속되고, 다시 열면 이 감시가 이어서 상태를 보여 준다.
+    // 큐 지연·서버 재시작으로 리비전이 오래 그대로면 이어 실행을 한 번 다시 요청한다.
+    let lastRevision = snapshot.view?.stateRevision ?? -1
+    let lastChangeAtMs = nowFn().getTime()
     pollTimer = setInterval(() => {
       if (disposed || runEpoch !== epoch || snapshot.cancelledByUser) {
         stopPolling()
@@ -1049,6 +1060,17 @@ export function createOrchestrationRunner(
           if (latest.status !== 'running') {
             stopPolling()
             applyStepResponse(latest, 'step')
+            return
+          }
+          const nowMs = nowFn().getTime()
+          if (latest.stateRevision !== lastRevision) {
+            lastRevision = latest.stateRevision
+            lastChangeAtMs = nowMs
+          } else if (nowMs - lastChangeAtMs >= stallThresholdMs) {
+            lastChangeAtMs = nowMs
+            void adapter.continueRun(projectId, requestId, activeController?.signal).catch(() => {
+              /* 다음 주기에 다시 확인한다 */
+            })
           }
         })
         .catch(() => {
