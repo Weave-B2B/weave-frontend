@@ -215,24 +215,25 @@ export function SupervisorReview({ data, supervisor, disabled }: { data: FinalIm
 function SupervisorQuestionAnswer({ data, question, canEdit }: { data: FinalImpactData; question: NonNullable<OrchestrationView['questions']>[number]; canEdit: boolean }) {
   const [choice, setChoice] = useState(''), [other, setOther] = useState('')
   const value = choice === 'other' ? other.trim() : choice
-  const submit = (disposition: 'provided' | 'unknown') => {
+  // 선택지나 '기타 직접 입력'으로만 답한다. 답을 모르면 답하지 않고 두면 분석이 대기한다.
+  const submit = () => {
     const view = data.supervisor.data
-    const finalVal = disposition === 'unknown' ? (value || '모름') : value
-    if (!view || (disposition === 'provided' && !finalVal) || data.busy) return
+    const finalVal = value
+    if (!view || !finalVal || data.busy) return
     void data.act('확인 질문 답변', async () => {
       const updated = await answerOrchestration(data.projectId, data.requestId, {
         expectedStateRevision: view.stateRevision,
         operationId: crypto.randomUUID(),
         questionId: question.question_id,
         answer: finalVal,
-        disposition,
+        disposition: 'provided',
       })
       return updated.reason || (updated.status === 'held' || updated.status === 'error' ? '답변을 저장했습니다. 추가 검토가 필요합니다.' : '답변을 저장하고 총괄 실행을 이어갑니다.')
     })
   }
 
   return (
-    <form className="wv-final-impact__runtime-question" onSubmit={(e) => { e.preventDefault(); submit('provided') }}>
+    <form className="wv-final-impact__runtime-question" onSubmit={(e) => { e.preventDefault(); submit() }}>
       <strong>{question.text}</strong>
       <p className="wv-final-impact__muted">추가 확인이 필요한 항목 · {question.stage || '총괄'}</p>
       {question.assumption_if_unknown && (
@@ -272,9 +273,6 @@ function SupervisorQuestionAnswer({ data, question, canEdit }: { data: FinalImpa
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
         <button type="submit" disabled={!canEdit || data.busy || !value}>
           답변 저장 후 계속
-        </button>
-        <button type="button" disabled={!canEdit || data.busy} onClick={() => submit('unknown')}>
-          현재 확인 불가 · 미확정 처리
         </button>
       </div>
     </form>

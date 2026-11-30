@@ -1119,13 +1119,12 @@ export function WorkspaceQuestionCard({
   const value = isOther || !(question.choices?.length) ? other.trim() : choice
   const disabled = !canAnswer || submitting
 
-  const handleSubmit = async (disposition: 'provided' | 'unknown') => {
-    if (disabled) return
-    const finalVal = disposition === 'unknown' ? (value || '모름') : value
-    if (disposition === 'provided' && !finalVal) return
+  // 선택지(최대 3개)나 '기타 · 직접 입력'으로만 답한다. 답을 모르면 답하지 않고 두면 분석이 대기한다.
+  const handleSubmit = async () => {
+    if (disabled || !value) return
     setSubmitting(true)
     try {
-      await onAnswer(finalVal, disposition)
+      await onAnswer(value, 'provided')
     } finally {
       setSubmitting(false)
     }
@@ -1242,17 +1241,9 @@ export function WorkspaceQuestionCard({
           type="button"
           className="wv-aitask__btn is-primary"
           disabled={disabled || !value}
-          onClick={() => void handleSubmit('provided')}
+          onClick={() => void handleSubmit()}
         >
           {submitting ? '저장 중...' : '답변하고 계속'}
-        </button>
-        <button
-          type="button"
-          className="wv-aitask__btn is-secondary"
-          disabled={disabled}
-          onClick={() => void handleSubmit('unknown')}
-        >
-          현재 확인 불가 · 미확정 처리
         </button>
       </div>
     </div>

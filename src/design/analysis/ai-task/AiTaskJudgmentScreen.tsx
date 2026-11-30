@@ -369,8 +369,6 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           message:
             updated.status === 'waiting'
               ? '답변이 저장되었습니다. 추가 확인이 필요하여 분석이 보류되었습니다.'
-              : disposition === 'unknown'
-              ? '미확정 처리되었습니다. 분석을 재개합니다.'
               : '답변이 저장되었습니다. 분석을 재개합니다.',
           isError: false,
         })

@@ -419,7 +419,8 @@ test('waiting_input pauses cleanly and Workspace/Orchestration render read-only 
   )
   assert.match(wsActiveMarkup, /Q\. VIP 등급 판정 기준이 무엇인가요\?/)
   assert.match(wsActiveMarkup, /답변하고 계속/)
-  assert.match(wsActiveMarkup, /현재 확인 불가 · 미확정 처리/)
+  // 선택지·기타 입력만 둔다. 모르면 답하지 않고 대기한다 ('미확정 처리' 버튼 없음)
+  assert.doesNotMatch(wsActiveMarkup, /미확정 처리/)
   // 일반 구성원(MEMBER, canApprove=false, projectRole=null)은 내부 원가 열람 불가
   assert.match(wsMarkup, /권한 없음/)
   runner.dispose()
