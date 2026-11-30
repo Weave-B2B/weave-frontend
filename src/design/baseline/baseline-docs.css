@@ -22,6 +22,10 @@ body:has(.wv-bd) { margin: 0; }
   letter-spacing: 0;
 }
 .wv-bd :is(h1, h2, h3, p) { margin: 0; }
+/* 프로젝트 상세 문서 탭 안 (#42): 화면 전체 틀 대신 부모 영역을 채운다 */
+.wv-bd.is-embedded { min-height: 0; display: block; background: transparent; }
+.wv-bd.is-embedded .wv-bd__body { padding: 0 0 24px; }
+.wv-bd.is-embedded :is(.wv-bd__demo, .wv-bd__error) { margin: 12px 0 0; }
 .wv-bd button, .wv-bd-modal button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 32px; padding: 0 12px; border: 1px solid var(--bd-line); border-radius: 4px;

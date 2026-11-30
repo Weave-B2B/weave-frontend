@@ -253,6 +253,8 @@ export type BaselineDocsProps = {
   /** 판단 근거 지정·변경·새 기준선 저장 권한 (프로젝트 PM 또는 회사 관리자) */
   canJudge: boolean
   onHome: () => void; onSettings: () => void; onProject: () => void; onRequests: () => void
+  /** 프로젝트 상세 "문서" 탭 안에 넣을 때: 사이드바·GNB·프로젝트 머리말 없이 하위 탭부터 그린다 (#42) */
+  embedded?: boolean
 }
 
 function Sidebar({ props }: { props: BaselineDocsProps }) {
@@ -274,7 +276,7 @@ function Sidebar({ props }: { props: BaselineDocsProps }) {
   </aside>
 }
 
-function Header({ project, options, onSwitch, onHome, onAiJobs }: { project: BaselineDocsProject; options: { id: string; name: string }[]; onSwitch: (id: string) => void; onHome: () => void; onAiJobs: () => void }) {
+function Header({ project, options, onSwitch, onHome, onAiJobs, onRequests }: { project: BaselineDocsProject; options: { id: string; name: string }[]; onSwitch: (id: string) => void; onHome: () => void; onAiJobs: () => void; onRequests: () => void }) {
   const days = project.start && project.end ? Math.round((Date.parse(project.end) - Date.parse(project.start)) / 86_400_000) : null
   const short = (value: string) => value ? value.slice(5) : '--'
   return <>
@@ -293,7 +295,10 @@ function Header({ project, options, onSwitch, onHome, onAiJobs }: { project: Bas
       <div className="wv-bd__period"><p><Calendar size={18} />{short(project.start)} - {short(project.end)}<small>예상: {days != null && days > 0 ? `${days}일` : '—'}</small></p><span><i style={{ width: '40%' }} /></span></div>
     </div>
     <nav className="wv-bd__tabs" aria-label="프로젝트 메뉴">
-      {['개요', '작업·일정', '변경 요청', '제안·합의'].map((tab) => <button type="button" key={tab} disabled>{tab}</button>)}
+      {/* #42: 프로젝트 상세와 같은 탭 구성. 변경 요청은 프로젝트 상세로 이동 */}
+      {['개요', '작업·일정'].map((tab) => <button type="button" key={tab} disabled>{tab}</button>)}
+      <button type="button" onClick={onRequests}>변경 요청</button>
+      {['제안·합의', '예산·정산'].map((tab) => <button type="button" key={tab} disabled>{tab}</button>)}
       <button type="button" className="is-selected" aria-current="page">문서</button><button type="button" disabled>멤버</button>
     </nav>
   </>
@@ -369,10 +374,10 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
       onPreview={(x) => void openPreview(x.title, docLabel(data.docs, x.documentId, x.type)[1], x.documentId, x.documentVersionId)} onDetail={(id) => go({ kind: 'detail', documentId: id })} />
   }
 
-  return <div className="wv-bd">
-    <Sidebar props={props} />
+  return <div className={`wv-bd${props.embedded ? ' is-embedded' : ''}`}>
+    {!props.embedded && <Sidebar props={props} />}
     <main className="wv-bd__main">
-      <Header project={props.project} options={props.projectOptions} onSwitch={props.onSwitch} onHome={props.onHome} onAiJobs={() => go({ kind: 'reviews' })} />
+      {!props.embedded && <Header project={props.project} options={props.projectOptions} onSwitch={props.onSwitch} onHome={props.onHome} onAiJobs={() => go({ kind: 'reviews' })} onRequests={props.onRequests} />}
       <div className="wv-bd__subtabs" role="tablist">
         <button type="button" role="tab" aria-selected={!docTab} className={!docTab ? 'is-selected' : ''} onClick={() => go(draft ? { kind: 'draft' } : { kind: 'baseline' })}>기준선</button>
         <button type="button" role="tab" aria-selected={docTab} className={docTab ? 'is-selected' : ''} onClick={() => go({ kind: 'archive' })}>문서</button>
