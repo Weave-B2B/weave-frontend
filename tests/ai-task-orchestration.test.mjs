@@ -651,6 +651,40 @@ test('AI 재분석: 1차 분석이 있으면 시작이 아니라 재분석을 �
   runner.dispose()
 })
 
+test('AI 재분석: 최종 검토 대기 결과를 보던 중 재분석을 누르면 영향 산정 이후 단계가 진행 중부터 다시 보인다', async () => {
+  let statusCalls = 0
+  let release
+  const gate = new Promise((r) => { release = r })
+  const view = (status, stateRevision) => ({
+    runId: 'reanalyze-run-2', status, action: null, reason: null, stateRevision,
+    agentStates: makeAgentStates('COMPLETED', 'COMPLETED', status === 'running' ? 'RUNNING' : 'COMPLETED'), estimateSummary: {},
+  })
+  const runner = runnerMod.createOrchestrationRunner('p', 'r-reanalyze-2', {
+    useSessionCache: false,
+    pollIntervalMs: 10,
+    api: {
+      startStepMode: async () => view('running', 1),
+      reanalyze: async () => { await gate; return view('running', 20) },
+      getStatus: async () => { statusCalls++; return statusCalls === 1 ? view('waiting_final_review', 19) : statusCalls < 4 ? view('running', 21) : view('waiting_final_review', 25) },
+    },
+  })
+  await runner.loadInitialStatus()
+  assert.ok(runner.getSnapshot().steps.some((step) => step.key === 'waiting_final_review'))
+  const pending = runner.reanalyze()
+  // 서버 응답 전에도 이전 결과(최종 검토 대기)를 그대로 두지 않는다
+  const before = runner.getSnapshot().steps
+  assert.equal(before.find((step) => step.key === 'estimate_impact')?.tone, 'running')
+  assert.equal(before.some((step) => step.key === 'waiting_final_review'), false)
+  release()
+  await new Promise((r) => setTimeout(r, 15))
+  assert.equal(runner.getSnapshot().steps.find((step) => step.key === 'estimate_impact')?.tone, 'running')
+  await pending
+  await new Promise((r) => setTimeout(r, 80))
+  assert.equal(runner.getSnapshot().view?.status, 'waiting_final_review')
+  assert.ok(runner.getSnapshot().steps.some((step) => step.key === 'waiting_final_review'))
+  runner.dispose()
+})
+
 test('resolveContractEvidences matches backend documentVersionId UUID to real baseline document title and version', () => {
   const resolved = runnerMod.resolveContractEvidences({
     itemId: 'req-item-1',

@@ -573,7 +573,8 @@ export function createOrchestrationRunner(
   const emit = (patch: Partial<OrchestrationRunnerSnapshot>) => {
     if (disposed) return
     if (reanalyzing) {
-      const status = (patch.view ?? snapshot.view)?.status
+      // 재분석 요청 직후에는 이전 결과(최종 검토 대기 등)가 남아 있으므로, 서버가 새로 준 상태로만 종료를 판단한다
+      const status = patch.view?.status
       if (status && status !== 'running' && status !== 'ready') {
         reanalyzing = false  // 재분석이 끝났다: 서버 결과대로 전체 단계를 보여 준다
       } else if (patch.steps) {
