@@ -272,7 +272,8 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
               <button type="button" onClick={() => { void recalculate() }} disabled={!canEstimate || supervisor.loading}>{supervisorRunning ? '재계산 중…' : '산정 규칙 재계산'}</button></div>
               <EstimateBasisEvidence key={state.reviewId ?? 'loading'} basis={snapshot?.estimationBasis} lines={state.lines} loading={state.loading}
                 requestNumber={request?.crNumber} reviewVersionNo={review?.reviewVersionNo}
-                legacyRateVersionNo={rateCard.data?.rateCardVersionId === data.rateCardId ? rateCard.data?.rateCardVersionNo : undefined} />
+                legacyRateVersionNo={rateCard.data?.rateCardVersionId === data.rateCardId ? rateCard.data?.rateCardVersionNo : undefined}
+                workActivity={currentSupervisor?.estimateSummary?.work_activity} />
               {rateCard.error && <p role="alert">단가표 조회 실패 · {rateCard.error}</p>}
               {supervisor.error && <p role="alert">Supervisor 상태 조회 실패 · {supervisor.error} <button type="button" disabled={data.busy} onClick={data.reload}>다시 조회</button></p>}
               {supervisorStale && <p role="status">Supervisor의 이전 산정 결과는 현재 요청과 일치하지 않습니다.</p>}

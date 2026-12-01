@@ -2,6 +2,7 @@ import type { BaselineDetail } from '../../../api/documents'
 import type { ProjectDetailData } from '../../../api/projects'
 import { AiStatusBadge, type AiTaskSubview } from './AiTaskSharedShell'
 import { DynamicExecutionSteps } from './DynamicExecutionSteps'
+import { WorkspaceQuestionCard } from './AiWorkspaceView'
 import type { BadgeVariant, OrchestrationRunnerSnapshot, OrchestrationScreenVariant } from './orchestrationRunner'
 
 export interface AiOrchestrationViewProps {
@@ -20,6 +21,7 @@ export interface AiOrchestrationViewProps {
   onRecalculateAnalysis: () => void
   onDismissDelay: () => void
   onRequestCancelModal: () => void
+  onAnswerQuestion?: (questionId: string, answer: string, disposition: 'provided' | 'unknown') => Promise<void>
 }
 
 interface StatusCardConfig {
@@ -159,6 +161,7 @@ export function AiOrchestrationView({
   onRecalculateAnalysis,
   onDismissDelay,
   onRequestCancelModal,
+  onAnswerQuestion,
 }: AiOrchestrationViewProps) {
   const { variant, view, steps, errorDetail } = snapshot
   const card = getStatusCardConfig(variant, snapshot, baseline)
@@ -425,6 +428,33 @@ export function AiOrchestrationView({
               )}
             </div>
           </section>
+
+          {/* 추가 정보 필요 노란색 박스 하단 확인 질문 카드 (사용자 요구사항: 2번 질문창을 3번째 사진의 추가 정보 필요 노란색 박스 하단에 표시) */}
+          {(view?.questions ?? []).filter((q) => q.status === 'open').length > 0 && (
+            <section
+              className="wv-aitask__card"
+              aria-label="확인 질문 필요"
+              style={{ marginTop: 12 }}
+            >
+              <h3 className="wv-aitask__card-title" style={{ fontSize: '14px', marginBottom: 12 }}>
+                확인 질문 필요 ({(view?.questions ?? []).filter((q) => q.status === 'open').length})
+              </h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {(view?.questions ?? [])
+                  .filter((q) => q.status === 'open')
+                  .map((q) => (
+                    <WorkspaceQuestionCard
+                      key={q.question_id}
+                      question={q}
+                      canAnswer={canAnalyze && !snapshot.busy}
+                      onAnswer={(ans, disp) =>
+                        onAnswerQuestion?.(q.question_id, ans, disp) ?? Promise.resolve()
+                      }
+                    />
+                  ))}
+              </div>
+            </section>
+          )}
 
           {/* 우측 공통 Card · 작업 대상 */}
           <section className="wv-aitask__card" aria-label="작업 대상">

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { EstimateLineResponse, EstimationBasis } from '../../api/estimateAgreement'
+import type { WorkActivitySnapshotDto } from '../../api/workflow'
 
 const legacyRule = /\s*\[(작업 유형별 임시 기준 · 적용 적합성 PM 확인 필요|테스트 공수 기준) [\w.+-]+:[\w.-]+\]\s*$/
 
@@ -19,13 +20,14 @@ function labelAppliedAt(value?: string | null) {
   }).format(date)
 }
 
-export function EstimateBasisEvidence({ basis, lines, loading, requestNumber, reviewVersionNo, legacyRateVersionNo }: {
+export function EstimateBasisEvidence({ basis, lines, loading, requestNumber, reviewVersionNo, legacyRateVersionNo, workActivity }: {
   basis?: EstimationBasis | null
   lines: EstimateLineResponse[] | null
   loading: boolean
   requestNumber?: string
   reviewVersionNo?: number
   legacyRateVersionNo?: number
+  workActivity?: WorkActivitySnapshotDto | null
 }) {
   const [copyStatus, setCopyStatus] = useState('')
   const rows = (lines ?? []).map(readLine)
@@ -64,6 +66,36 @@ export function EstimateBasisEvidence({ basis, lines, loading, requestNumber, re
       <div><dt>적용 단가표{rateTitle && ` · 프로젝트 단가표 ${rateTitle}`}</dt><dd>{rateDescription}</dd></div>
       <div><dt>산정 기준</dt><dd>{reference || '저장된 산정 기준 기록이 없습니다.'}</dd></div>
     </dl>
+    {workActivity && (
+      <div style={{ marginTop: 12, padding: 12, background: 'var(--wv-color-bg-subtle, #f8f9fa)', borderRadius: 6, border: '1px solid #e5e7eb' }}>
+        <h4 style={{ margin: '0 0 6px', fontSize: '13px' }}>참고한 작업 진행 자료 (Jira / GitHub)</h4>
+        <p className="wv-final-impact__muted" style={{ fontSize: '11px', margin: '0 0 8px' }}>
+          {workActivity.fetched_at ? `${workActivity.fetched_at} 기준 조회` : ''} · 계약 근거가 아닌 진행 상황 참고 자료입니다.
+        </p>
+        {((workActivity.issues && workActivity.issues.length > 0) || (workActivity.pull_requests && workActivity.pull_requests.length > 0)) ? (
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: '12px' }}>
+            {(workActivity.issues ?? []).map((issue) => (
+              <li key={issue.key} style={{ margin: '3px 0' }}>
+                {issue.url ? <a href={issue.url} target="_blank" rel="noopener noreferrer"><code>{issue.key}</code></a> : <code>{issue.key}</code>}{' '}
+                {issue.title}{' '}
+                <span style={{ color: '#666' }}>({issue.status_category || issue.status}{issue.assignee ? ` · ${issue.assignee}` : ''}{issue.remaining_estimate_hours != null ? ` · 남은 ${issue.remaining_estimate_hours}시간` : ''})</span>
+              </li>
+            ))}
+            {(workActivity.pull_requests ?? []).map((pr) => (
+              <li key={`${pr.repo}-${pr.number}`} style={{ margin: '3px 0' }}>
+                {pr.url ? <a href={pr.url} target="_blank" rel="noopener noreferrer"><code>{pr.repo}#{pr.number}</code></a> : <code>{pr.repo}#{pr.number}</code>}{' '}
+                {pr.title}{' '}
+                <span style={{ color: '#666' }}>({pr.state === 'merged' ? '병합됨' : pr.state === 'open' ? '진행 중' : '닫힘'})</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="wv-final-impact__muted" style={{ margin: 0, fontSize: '12px' }}>
+            {workActivity.unavailable_reason || '관련 진행 자료를 찾지 못했습니다.'}
+          </p>
+        )}
+      </div>
+    )}
     <p className="wv-final-impact__muted">AI 산정은 제안입니다. 담당자가 수정한 공수와 직군이 우선합니다.</p>
     {(details.length > 0 || shortRequest !== requestNumber) && <details className="wv-final-impact__evidence-detail">
       <summary>{details.length ? `작업별 가정 보기 (${details.length})` : '전체 요청 번호 보기'}</summary>

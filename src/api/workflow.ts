@@ -63,6 +63,45 @@ export type ImpactStatusDto = { changeRequestId: string; reviewVersionId: string
 export const requestImpactAnalysis = (id: string, requestId: string) => api<{ aiAnalysisId: string; reviewVersionId: string; status: string }>(`${base(id)}/change-requests/${requestId}/impact-analysis`, jsonBody({}))
 export const getImpactAnalysis = (id: string, requestId: string, signal?: AbortSignal) => api<ImpactStatusDto>(`${base(id)}/change-requests/${requestId}/impact-analysis`, { signal })
 
+export type EvidenceRefDto = {
+  source_type: 'request' | 'contract' | 'activity' | string
+  system?: 'doc' | 'jira' | 'github' | 'workbook' | string
+  ref: string
+  title?: string | null
+  url?: string | null
+}
+
+export type AssumptionDto = {
+  gap_ids?: string[]
+  slot?: string
+  item_ids?: string[]
+  stage?: string
+  kind?: 'unasked' | 'resolved' | string
+  text: string
+  evidence?: EvidenceRefDto[]
+}
+
+export type WorkActivitySnapshotDto = {
+  issues?: {
+    key: string
+    title: string
+    status: string
+    status_category?: string
+    assignee?: string | null
+    remaining_estimate_hours?: number | null
+    url?: string | null
+  }[]
+  pull_requests?: {
+    repo: string
+    number: number
+    title: string
+    state: string
+    url?: string | null
+  }[]
+  unavailable_reason?: string | null
+  fetched_at?: string | null
+}
+
 export type OrchestrationQuestionDto = {
   question_id: string
   text: string
@@ -74,6 +113,12 @@ export type OrchestrationQuestionDto = {
   allow_other?: boolean
   blocking?: boolean
   answer?: string | null
+  disposition?: 'provided' | 'unknown' | null
+  choice_evidence?: Record<string, EvidenceRefDto[]>
+  assumption_if_unknown?: string | null
+  gap_ids?: string[]
+  slot?: string | null
+  reason?: string | null
 }
 
 export type OrchestrationItemDto = {
@@ -190,9 +235,11 @@ export type OrchestrationView = {
   documents?: Record<string, { body?: string | null; subject?: string | null; status?: string; result_id?: string; model?: string }>
   items?: OrchestrationItemDto[]
   latestScopeAnalysis?: OrchestrationScopeAnalysisDto
+  assumptions?: AssumptionDto[]
   estimateSummary: {
     estimates?: OrchestrationEstimateGroupDto[]
     pricing?: OrchestrationPricingDto
+    work_activity?: WorkActivitySnapshotDto
     plan_detail?: {
       formula_version?: string
       unavailable_reason?: string
@@ -238,6 +285,9 @@ export const stepOrchestration = (id: string, requestId: string, expectedStateRe
     timeoutMs: ORCHESTRATION_STEP_TIMEOUT_MS,
     signal,
   })
+/** PM의 'AI 재분석': 1차 결과(항목·범위 판단)는 두고 PM이 바꾼 내용을 반영해 영향 산정·문서 초안부터 다시 만든다 */
+export const reanalyzeOrchestration = (id: string, requestId: string, signal?: AbortSignal) =>
+  api<OrchestrationView>(`${orchestrationPath(id, requestId)}/reanalyze`, { method: 'POST', signal })
 /** 서버가 실행을 이끄는 모드에서 진행이 멈춘 것처럼 보일 때 이어 실행을 다시 요청한다 (사람이 할 일이 남았으면 서버가 무시) */
 export const continueOrchestration = (id: string, requestId: string, signal?: AbortSignal) =>
   api<OrchestrationView>(`${orchestrationPath(id, requestId)}/continue`, { method: 'POST', signal })
@@ -252,7 +302,7 @@ export const reviewOrchestration = (id: string, requestId: string, payload: {
   expectedStateRevision: number; operationId: string; decision: 'approve' | 'hold' | 'reject'
 }) => api<OrchestrationView>(`${orchestrationPath(id, requestId)}/final-review`, jsonBody(payload))
 
-export const answerOrchestration = (id: string, requestId: string, payload: { expectedStateRevision: number; operationId: string; questionId: string; answer: string; disposition: 'provided' | 'unknown' }) => api<OrchestrationView>(`${orchestrationPath(id, requestId)}/answers`, jsonBody(payload))
+export const answerOrchestration = (id: string, requestId: string, payload: { expectedStateRevision: number; operationId: string; questionId: string; answer: string; disposition: 'provided' | 'unknown' }) => api<OrchestrationView>(`${orchestrationPath(id, requestId)}/answers`, { ...jsonBody(payload), timeoutMs: ORCHESTRATION_STEP_TIMEOUT_MS })
 
 export type DocumentVersionSummaryDto = {
   documentVersionId: string

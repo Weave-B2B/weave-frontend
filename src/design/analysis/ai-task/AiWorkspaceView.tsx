@@ -5,6 +5,7 @@ import type { BaselineDetail, DocumentSummary } from '../../../api/documents'
 import type { EstimateSummaryResponse } from '../../../api/estimateAgreement'
 import type {
   JudgmentHistoryDto,
+  OrchestrationQuestionDto,
   RequestDetailDto,
   ReviewDto,
   ScopeAnalysisDto,
@@ -110,6 +111,7 @@ export interface AiWorkspaceViewProps {
   onConfirmItemJudgment: (item: MergedWorkspaceItem, choice: PmScopeChoice) => void
   onSubmitFinalReview: (decision: 'approve' | 'hold' | 'reject') => void
   reviewSubmitting: boolean
+  onAnswerQuestion?: (questionId: string, answer: string, disposition: 'provided' | 'unknown') => Promise<void>
 }
 
 export function AiWorkspaceView({
@@ -143,6 +145,7 @@ export function AiWorkspaceView({
   onConfirmItemJudgment,
   onSubmitFinalReview,
   reviewSubmitting,
+  onAnswerQuestion,
 }: AiWorkspaceViewProps) {
   const [sortBy, setSortBy] = useState<'latest' | 'number'>('latest')
   const [filterNeedsReview, setFilterNeedsReview] = useState(false)
@@ -552,13 +555,15 @@ export function AiWorkspaceView({
           <button
             type="button"
             className="wv-aitask__btn is-primary"
-            disabled={!canAnalyze || runnerSnapshot.busy}
-            title={!canAnalyze ? '쓰기 권한 필요 (PM 또는 관리자)' : 'Supervisor 단계별 AI 분석을 실행합니다'}
+            disabled={!canAnalyze || runnerSnapshot.busy || view?.status === 'running'}
+            title={!canAnalyze ? '쓰기 권한 필요 (PM 또는 관리자)' : view?.status === 'running'
+              ? 'AI 분석이 진행 중입니다. 끝난 뒤 다시 누르면 그 사이 바꾼 판단·답변이 반영됩니다'
+              : 'Supervisor 단계별 AI 분석을 실행합니다'}
             onClick={() => onStartOrOpenOrchestration(true)}
           >
             {!canAnalyze
               ? '쓰기 권한 필요'
-              : runnerSnapshot.busy
+              : runnerSnapshot.busy || view?.status === 'running'
                 ? '분석 진행 중…'
                 : view
                   ? 'AI 재분석 시작'
@@ -991,13 +996,24 @@ export function AiWorkspaceView({
           </dl>
         </section>
 
-        {/* 확인 질문 필요 블록 (2184:22382 — 질문 응답 모달/입력창 절대 생성 금지!) */}
-        <section className="wv-aitask-ws__right-block">
+        {/* 확인 질문 필요 블록 (고도화된 Clarifier 질문 인라인 답변 폼) */}
+        <section className="wv-aitask-ws__right-block" aria-label="확인 질문 필요">
           <h3 className="wv-aitask-ws__right-subtitle">
-            확인 질문 필요 {displayQuestions.length > 0 ? `(${displayQuestions.length})` : ''}
+            확인 질문 필요 {openOrchQuestions.length > 0 ? `(${openOrchQuestions.length})` : displayQuestions.length > 0 ? `(${displayQuestions.length})` : ''}
           </h3>
-          {displayQuestions.length === 0 ? (
+          {openOrchQuestions.length === 0 && displayQuestions.length === 0 ? (
             <p className="wv-aitask__muted-caption">현재 미해결 확인 질문이 없습니다.</p>
+          ) : openOrchQuestions.length > 0 && onAnswerQuestion ? (
+            <div className="wv-aitask-ws__question-cards" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {openOrchQuestions.map((q) => (
+                <WorkspaceQuestionCard
+                  key={q.question_id}
+                  question={q}
+                  canAnswer={canAnalyze && !runnerSnapshot.busy}
+                  onAnswer={(answer, disposition) => onAnswerQuestion(q.question_id, answer, disposition)}
+                />
+              ))}
+            </div>
           ) : (
             <ul className="wv-aitask-ws__question-list">
               {displayQuestions.map((q) => (
@@ -1008,24 +1024,6 @@ export function AiWorkspaceView({
               ))}
             </ul>
           )}
-          <div className="wv-aitask-ws__right-btn-pair">
-            <button
-              type="button"
-              className="wv-aitask__btn is-primary"
-              disabled
-              title="확인 질문 응답·발송창은 디자인 미확정으로 이번 구현 범위에서 제외되었습니다."
-            >
-              질문 보내기
-            </button>
-            <button
-              type="button"
-              className="wv-aitask__btn is-neutral-solid"
-              disabled
-              title="질문 초안 편집 화면은 디자인 미확정으로 이번 구현 범위에서 제외되었습니다."
-            >
-              초안 작성
-            </button>
-          </div>
         </section>
 
         {/* 생성된 문서 초안 요약 (존재할 때만 열람 제공) */}
@@ -1103,6 +1101,153 @@ export function AiWorkspaceView({
           )}
         </section>
       </aside>
+    </div>
+  )
+}
+
+export function WorkspaceQuestionCard({
+  question,
+  canAnswer,
+  onAnswer,
+}: {
+  question: OrchestrationQuestionDto
+  canAnswer: boolean
+  onAnswer: (answer: string, disposition: 'provided' | 'unknown') => Promise<void>
+}) {
+  const [choice, setChoice] = useState('')
+  const [other, setOther] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const isOther = choice === 'other'
+  const value = isOther || !(question.choices?.length) ? other.trim() : choice
+  const disabled = !canAnswer || submitting
+
+  // 선택지(최대 3개)나 '기타 · 직접 입력'으로만 답한다. 답을 모르면 답하지 않고 두면 분석이 대기한다.
+  const handleSubmit = async () => {
+    if (disabled || !value) return
+    setSubmitting(true)
+    try {
+      await onAnswer(value, 'provided')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const choices = question.choices ?? []
+
+  return (
+    <div
+      className="wv-aitask-ws__question-card"
+      role="group"
+      aria-label={`질문: ${question.text}`}
+      style={{
+        padding: '12px',
+        border: '1px solid var(--wv-color-border-default, #e5e7eb)',
+        borderRadius: 8,
+        background: 'var(--wv-color-bg-card, #fff)',
+      }}
+    >
+      <p style={{ margin: '0 0 4px', fontSize: '13px', lineHeight: 1.4 }}>
+        <strong>Q. {question.text}</strong>
+      </p>
+      {question.reason && (
+        <p style={{ margin: '0 0 6px', fontSize: '12px', color: 'var(--wv-color-text-secondary, #666)' }}>
+          사유: {question.reason}
+        </p>
+      )}
+      {question.assumption_if_unknown && (
+        <div
+          style={{
+            padding: '6px 10px',
+            background: 'var(--wv-color-bg-subtle, #f8f9fa)',
+            borderRadius: 4,
+            margin: '6px 0',
+            fontSize: '12px',
+            color: 'var(--wv-color-text-body, #333)',
+          }}
+        >
+          <span>ℹ️ 미확인 시 가정: <strong>{question.assumption_if_unknown}</strong></span>
+        </div>
+      )}
+
+      {choices.length > 0 && (
+        <fieldset style={{ border: 'none', padding: 0, margin: '8px 0' }}>
+          <legend style={{ fontSize: '12px', color: 'var(--wv-color-text-secondary, #666)', marginBottom: 4 }}>
+            답변 선택
+          </legend>
+          {choices.map((c) => {
+            const evList = question.choice_evidence?.[c] ?? []
+            return (
+              <label key={c} style={{ display: 'block', margin: '6px 0', cursor: disabled ? 'default' : 'pointer' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start' }}>
+                  <input
+                    type="radio"
+                    name={`q-${question.question_id}`}
+                    value={c}
+                    checked={choice === c}
+                    disabled={disabled}
+                    onChange={() => setChoice(c)}
+                    style={{ marginTop: 2 }}
+                  />
+                  <div style={{ marginLeft: 6 }}>
+                    <span style={{ fontSize: '13px' }}>{c}</span>
+                    {evList.length > 0 && (
+                      <div style={{ fontSize: '11px', color: 'var(--wv-color-text-tertiary, #888)', marginTop: 2 }}>
+                        근거: {evList.map((e) => `${e.source_type === 'contract' ? '계약문서' : e.source_type === 'activity' ? '진행자료' : '원문'} ${e.title || e.ref}`).join(' / ')}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </label>
+            )
+          })}
+          {question.allow_other !== false && (
+            <label style={{ display: 'block', margin: '6px 0', cursor: disabled ? 'default' : 'pointer' }}>
+              <div style={{ display: 'flex', alignItems: 'center' }}>
+                <input
+                  type="radio"
+                  name={`q-${question.question_id}`}
+                  value="other"
+                  checked={isOther}
+                  disabled={disabled}
+                  onChange={() => setChoice('other')}
+                />
+                <span style={{ marginLeft: 6, fontSize: '13px' }}>기타 내용 직접 입력</span>
+              </div>
+            </label>
+          )}
+        </fieldset>
+      )}
+
+      {(isOther || choices.length === 0) && (
+        <div style={{ margin: '6px 0' }}>
+          <textarea
+            rows={2}
+            placeholder="확인한 내용을 입력해 주세요."
+            value={other}
+            disabled={disabled}
+            onChange={(e) => setOther(e.target.value)}
+            style={{
+              width: '100%',
+              padding: '6px',
+              fontSize: '12px',
+              borderRadius: 4,
+              border: '1px solid var(--wv-color-border-default, #ccc)',
+              boxSizing: 'border-box',
+            }}
+          />
+        </div>
+      )}
+
+      <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          className="wv-aitask__btn is-primary"
+          disabled={disabled || !value}
+          onClick={() => void handleSubmit()}
+        >
+          {submitting ? '저장 중...' : '답변하고 계속'}
+        </button>
+      </div>
     </div>
   )
 }
