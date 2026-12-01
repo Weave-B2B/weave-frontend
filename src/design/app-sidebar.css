@@ -1,11 +1,13 @@
 /* 전 화면 공통 사이드바 (Figma Navigation/Sidebar 240 / 64) — 화면 CSS와 섞이지 않게 .wv-sb 안에서만 토큰을 쓴다 */
 body:has(.wv-frame){margin:0}
-.wv-frame{display:flex;min-height:100vh}
+/* 사이드바는 화면에 고정(fixed)하고, 본문은 사이드바 너비만큼 비워 둔다 — 스크롤해도 화면 높이에 맞춰 계속 보인다 */
+.wv-frame{display:flex;min-height:100vh;padding-left:240px;transition:padding-left .15s}
+.wv-frame.collapsed{padding-left:64px}
 .wv-frame>:not(.wv-sb){flex:1;min-width:0}
 
 .wv-sb{
   --sb-ink:#2a3038;--sb-sub:#55616d;--sb-muted:#868b94;--sb-line:#d1d3d8;--sb-fill:#f3f4f5;--sb-bg:#fafafa;--sb-soft:#b0b3ba;--sb-accent:#218df9;
-  position:sticky;top:0;display:flex;flex-direction:column;flex:none;width:240px;height:100vh;box-sizing:border-box;overflow:hidden;
+  position:fixed;top:0;bottom:0;left:0;z-index:10;display:flex;flex-direction:column;width:240px;box-sizing:border-box;overflow:hidden;
   background:var(--sb-bg);color:var(--sb-ink);font-family:'Pretendard Variable',Pretendard,system-ui,sans-serif;font-size:14px;line-height:20px;letter-spacing:0;transition:width .15s
 }
 .wv-sb *{box-sizing:border-box}

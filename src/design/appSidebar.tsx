@@ -81,5 +81,6 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
 
 /** 사이드바 + 화면 본문. children은 각 화면 최상위 요소(.wv-pd·.wv-bd·.wv-aitask) */
 export function AppFrame({ sidebar, children }: { sidebar: AppSidebarProps; children: ReactNode }) {
-  return <div className="wv-frame"><AppSidebar {...sidebar} />{children}</div>
+  const collapsed = useSidebarCollapsed()
+  return <div className={`wv-frame${collapsed ? ' collapsed' : ''}`}><AppSidebar {...sidebar} />{children}</div>
 }
