@@ -304,9 +304,7 @@ export default function DesignApp() {
     {screen === 'home' && <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={(id) => { setProjectId(id); setOpenRequestId(undefined); go('project') }} managers={managers} loadSummary={companyId ? getProjectSummary : undefined} onCreate={(created, pm) => user ? addProject(created, pm) : setProjects((current) => [created, ...current])} /* 목록·고객사 필터는 서버가 조건대로 걸러 준다. 로그인 전(화면 목록 미리보기)에는 데모 데이터로 그린다 */ loadList={companyId ? getProjectList : undefined} loadCustomers={companyId ? getCustomers : undefined} toRow={toProject} onDownload={companyId ? downloadProjects : undefined} />}
     {screen === 'project' && <ProjectDetail key={project.id} project={project} live={!!companyId && projects.some((item) => item.id === project.id)} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')}
       onNavigate={(next) => go(next === '변경 요청' ? 'requests' : 'home')} openRequestId={openRequestId}
-      docs={{ memberName: company?.memberName || userName, roleLabel: company && ['OWNER', 'ADMIN'].includes(company.memberRole) ? '관리자' : '멤버', onSettings: () => go('settings-profile'),
-        // 판단 근거 지정은 프로젝트 PM 또는 회사 관리자 (BE #125). 로그인 전 미리보기는 모두 허용
-        canJudge: !companyId || !!company && (['OWNER', 'ADMIN', 'COMPANY_ADMIN'].includes(company.memberRole) || company.projects?.find((item) => item.projectId === project.id)?.projectRole === 'PM') }} />}
+      onDocs={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(project.id)}` }} />}
     {screen === 'requests' && <WorkspaceRequests projects={projects} live={!!companyId} workspace={workspace} onHome={() => go('home')}
       onNavigate={(next) => go(next === '변경 요청' ? 'requests' : 'home')} onOpen={(id, requestId) => { setProjectId(id); setOpenRequestId(requestId); go('project') }} />}
     {screen === 'ai-analysis' && (!user ? <AiAnalysis key={`${activeRequest.id}-${aiStep}`} project={project} request={activeRequest} userName={userName.slice(1)} initialStep={aiStep} onChangeBaseline={() => go('project')} />
@@ -368,7 +366,7 @@ export default function DesignApp() {
         // 판단 근거 지정은 프로젝트 PM 또는 회사 관리자 (BE #125). 로그인 전 미리보기는 모두 허용
         canJudge={!live || !!company && (['OWNER', 'ADMIN', 'COMPANY_ADMIN'].includes(company.memberRole)
           || company.projects?.find((item) => item.projectId === selected.id)?.projectRole === 'PM')}
-        onHome={() => go('home')} onSettings={() => go('settings-profile')} onProject={() => backToProject(selected.id)} onRequests={() => backToProject(selected.id)} />
+        onHome={() => go('home')} onSettings={() => go('settings-profile')} onProject={() => backToProject(selected.id)} onRequests={() => backToProject(selected.id)} onInbox={() => go('requests')} />
     })()}
     {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} onHome={() => go('home')} />}
     </>}

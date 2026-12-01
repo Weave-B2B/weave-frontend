@@ -253,8 +253,8 @@ export type BaselineDocsProps = {
   /** 판단 근거 지정·변경·새 기준선 저장 권한 (프로젝트 PM 또는 회사 관리자) */
   canJudge: boolean
   onHome: () => void; onSettings: () => void; onProject: () => void; onRequests: () => void
-  /** 프로젝트 상세 "문서" 탭 안에 넣을 때: 사이드바·GNB·프로젝트 머리말 없이 하위 탭부터 그린다 (#42) */
-  embedded?: boolean
+  /** 사이드바 "변경 요청": 통합 수신함. 없으면 onRequests (#42) */
+  onInbox?: () => void
 }
 
 function Sidebar({ props }: { props: BaselineDocsProps }) {
@@ -265,7 +265,7 @@ function Sidebar({ props }: { props: BaselineDocsProps }) {
     <div className="wv-bd__brand"><img src={brandIcon} alt="" /><strong>Product</strong>
       <button type="button" aria-label={collapsed ? '탐색 펼치기' : '탐색 접기'} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}><img src={sidebarIcon} alt="" /></button></div>
     <nav>
-      <p>계약</p>{item(folderIcon, '프로젝트', props.onProject, true)}{item(requestIcon, '변경 요청', props.onRequests)}{item(opportunityIcon, '제안 기회')}{item(agreementIcon, '제안 합의')}{item(invoiceIcon, '청구')}
+      <p>계약</p>{item(folderIcon, '프로젝트', props.onProject, true)}{item(requestIcon, '변경 요청', props.onInbox ?? props.onRequests)}{item(opportunityIcon, '제안 기회')}{item(agreementIcon, '제안 합의')}{item(invoiceIcon, '청구')}
       <p>즐겨찾기</p>{item(folderIcon, props.project.name, props.onProject)}
     </nav>
     <div className="wv-bd__utility">
@@ -374,10 +374,10 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
       onPreview={(x) => void openPreview(x.title, docLabel(data.docs, x.documentId, x.type)[1], x.documentId, x.documentVersionId)} onDetail={(id) => go({ kind: 'detail', documentId: id })} />
   }
 
-  return <div className={`wv-bd${props.embedded ? ' is-embedded' : ''}`}>
-    {!props.embedded && <Sidebar props={props} />}
+  return <div className="wv-bd">
+    <Sidebar props={props} />
     <main className="wv-bd__main">
-      {!props.embedded && <Header project={props.project} options={props.projectOptions} onSwitch={props.onSwitch} onHome={props.onHome} onAiJobs={() => go({ kind: 'reviews' })} onRequests={props.onRequests} />}
+      <Header project={props.project} options={props.projectOptions} onSwitch={props.onSwitch} onHome={props.onHome} onAiJobs={() => go({ kind: 'reviews' })} onRequests={props.onRequests} />
       <div className="wv-bd__subtabs" role="tablist">
         <button type="button" role="tab" aria-selected={!docTab} className={!docTab ? 'is-selected' : ''} onClick={() => go(draft ? { kind: 'draft' } : { kind: 'baseline' })}>기준선</button>
         <button type="button" role="tab" aria-selected={docTab} className={docTab ? 'is-selected' : ''} onClick={() => go({ kind: 'archive' })}>문서</button>

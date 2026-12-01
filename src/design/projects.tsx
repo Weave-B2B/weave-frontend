@@ -9,7 +9,6 @@ import { CircleAlert, Clock, Coins, Inbox } from 'lucide-react'
 import { AppGnb, AppSidebar, ProjectHeader, ProjectLnb, ProjectTabs, primaryTabLabel, type PrimaryTab, type SidebarTarget } from './projectShell'
 import { RequestDrawer, RequestInbox, RequestTable, isInbox } from './projectRequests'
 import { RequestReview } from './requestReview'
-import { BaselineDocsScreen } from './baseline/BaselineDocsScreen'
 import './project-detail.css'
 
 /* ───────── 프로젝트 홈 ───────── */
@@ -250,11 +249,11 @@ const statuses: Record<string, string> = { RECEIVED: '접수', IN_REVIEW: '검�
 export const statusLabel = (code: string | undefined) => code ? statuses[code] || code : '-'
 const signed = (value: number | null | undefined, unit: string) => value === null || value === undefined ? '-' : `${value > 0 ? '+' : ''}${value.toLocaleString('ko-KR')}${unit}`
 
-export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAssistant, onHome, onNavigate, openRequestId, docs }: {
+export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAssistant, onHome, onNavigate, openRequestId, onDocs }: {
   project: Project; live?: boolean; onChange: (project: Project) => void; onAnalyze: (request: ChangeRequest) => void; onAssistant: (request: ChangeRequest) => void; onHome: () => void
   /** 사이드바 이동(프로젝트·변경 요청 통합 수신함) */ onNavigate?: (target: SidebarTarget) => void
   /** 통합 수신함에서 고른 요청: 불러오면 바로 원문 검토를 연다 */ openRequestId?: string
-  /** 문서 탭: 문서·기준선 최종 디자인(#29)을 틀 없이 넣는다 */ docs: { memberName: string; roleLabel: string; canJudge: boolean; onSettings: () => void }
+  /** 문서 탭: 문서·기준선 최종 디자인(#29) 화면으로 이동한다 (상단바·프로젝트 머리말도 그 화면 것을 쓴다) */ onDocs: () => void
 }) {
   const [tab, setTab] = useState<PrimaryTab>('requests')
   const [sub, setSub] = useState<'inbox' | 'list'>('inbox')
@@ -336,12 +335,9 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
       <ProjectLnb path={[project.client, '프로젝트', primaryTabLabel(tab)]} />
       <ProjectHeader name={project.name} status={project.status} start={project.start} end={project.end} metrics={metrics} />
       <div className="wv-pd-gap" />
-      <ProjectTabs tab={tab} onTab={(next) => { setTab(next); setDrawer(null) }} sub={sub} onSub={(next) => { setSub(next); setDrawer(null) }}
+      <ProjectTabs tab={tab} onTab={(next) => { if (next === 'docs') { onDocs(); return } setTab(next); setDrawer(null) }} sub={sub} onSub={(next) => { setSub(next); setDrawer(null) }}
         subTabs={[{ id: 'inbox', label: '수신함' }, { id: 'list', label: '요청 목록' }]} />
       <section className="wv-pd-content">
-      {tab === 'docs' && <BaselineDocsScreen embedded live={live} canJudge={docs.canJudge} memberName={docs.memberName} roleLabel={docs.roleLabel}
-        project={{ id: project.id, name: project.name, client: project.client, start: project.start, end: project.end, status: project.status }}
-        projectOptions={[]} onSwitch={() => undefined} onHome={onHome} onSettings={docs.onSettings} onProject={() => setTab('requests')} onRequests={() => setTab('requests')} />}
       {tab === 'requests' && sub === 'inbox' && <RequestInbox requests={inbox} loading={loadingRequests} activeId={drawer?.id ?? null} onOpen={openReview(inbox)} onAll={onNavigate && (() => onNavigate('변경 요청'))} />}
       {tab === 'requests' && sub === 'list' && <RequestTable requests={requests} loading={loadingRequests} statusLabel={statusLabel} client={project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} />}
       <p className="wv-toast" role="status">{notice}</p>
