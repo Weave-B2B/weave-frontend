@@ -91,7 +91,9 @@ export function useDemoKeys(enabled: boolean, handlers: Record<string, () => voi
 export function InboxCard({ request, active, checked, onCheck, onOpen }: { request: ChangeRequest; active: boolean; checked: boolean; onCheck: () => void; onOpen: () => void }) {
   const [open, setOpen] = useState(false)
   const rows = itemLabels(request.itemRows)
-  return <article className={`wv-pd-card${active ? ' active' : ''}`}>
+  // 카드 어디를 눌러도 연다. 체크박스·버튼은 각자 동작
+  const openCard = (event: React.MouseEvent) => { if (!(event.target as HTMLElement).closest('button, input, a, label')) onOpen() }
+  return <article className={`wv-pd-card${active ? ' active' : ''}`} onClick={openCard}>
     <div className="wv-pd-card-top">
       <span className="wv-pd-row gap8">
         <input type="checkbox" className="wv-pd-check" aria-label={`${request.title} 선택`} checked={checked} onChange={onCheck} />
