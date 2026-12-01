@@ -5,6 +5,7 @@ import { Plus, ChevronRight, Clock3, Bell, Search, Share2, Link2, Star, MoreHori
 import { addEstimateLine, updateEstimateLine } from '../../api/estimateAgreement'
 import { Modal } from '../core'
 import type { EstimateLineResponse, EstimateSummaryResponse } from '../../api/estimateAgreement'
+import type { EstimateRoleRate, RoleRateGrade } from '../../api/projects'
 import type { ReviewQuestionDto } from '../../api/workflow'
 import { ImpactCommercialTerms, ImpactProposalDraft, ImpactQuestionDraft, ProjectFinancialView, SupervisorReview } from './FinalImpactEstimatePanels'
 import { isSupervisorRunning, useFinalImpactEstimate, type FinalImpactData } from './useFinalImpactEstimate'
@@ -28,6 +29,10 @@ export type FinalImpactEstimateProps = {
 
 type View = 'estimate' | 'proposal' | 'budget' | 'settlement'
 const roles: Record<string, string> = { BE: '백엔드', FE: '프런트엔드', UX: 'UX', QA: 'QA', PM: 'PM' }
+const gradeLabels: Record<RoleRateGrade, string> = { UNSPECIFIED: '등급 미구분', JUNIOR: '초급', MID: '중급', SENIOR: '고급' }
+const rateLabel = (rate: EstimateRoleRate) => `${rate.jobRoleName} · ${gradeLabels[rate.grade ?? 'UNSPECIFIED']}`
+const matchesAppliedRate = (line: EstimateLineResponse, rate: EstimateRoleRate) =>
+  rate.jobRoleId === line.jobRoleId && (!line.roleRateId || line.roleRateId === rate.roleRateId)
 export const numeric = (value?: number | string | null) => value != null && String(value).trim() && Number.isFinite(Number(value)) ? Number(value) : null
 export const amount = (value?: number | string | null, currency = 'KRW') => {
   const parsed = numeric(value)
@@ -79,13 +84,13 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
   const scope = data.scope.data
   const excluded = scope?.reviewVersionId === state.reviewId && scope?.latestStatus === 'COMPLETED' && state.request?.value?.progressStatus !== 'NEEDS_REANALYSIS'
     ? scope.items.filter((item) => item.label === 'APPROVED_CHANGE') : []
-  const hasMissingRate = rateCard.data?.rateCardVersionId === data.rateCardId && lines.some(line => !rateOptions.some(role => role.jobRoleId === line.jobRoleId))
+  const hasMissingRate = rateCard.data?.rateCardVersionId === data.rateCardId && lines.some(line => !rateOptions.some(rate => matchesAppliedRate(line, rate)))
   const columnCount = 8
   const [adding, setAdding] = useState(false)
   const hoursPerMd = numeric(snapshot?.pricing?.hours_per_md) || rateCard.data?.hoursPerMd || 8
   const costLabel = showCosts ? null : canViewCosts ? '비공개' : '권한 없음'
   const bill = (line: EstimateLineResponse, billable: boolean) => void data.act('처리 방식 저장', async () => {
-    await updateEstimateLine(line.estimateLineId, { task: line.task, jobRoleId: line.jobRoleId, estimatedMd: line.estimatedMd,
+    await updateEstimateLine(line.estimateLineId, { task: line.task, jobRoleId: line.jobRoleId, roleRateId: line.roleRateId ?? undefined, estimatedMd: line.estimatedMd,
       assumptions: line.assumptions, estimateEditReason: 'PM 청구 처리 방식 수정', billable })
     return '처리 방식을 저장하고 서버에서 금액을 다시 계산했습니다.'
   })
@@ -101,16 +106,19 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
           <th scope="col">내부 단가</th><th scope="col">원가 소계</th>
           <th scope="col">청구 단가</th><th scope="col">청구 소계</th><th scope="col">처리 방식</th></tr></thead>
         <tbody>{lines.map((line) => {
-          const currentRole = rateOptions.find((option) => option.jobRoleId === line.jobRoleId)
-          const missingRate = rateCard.data?.rateCardVersionId === data.rateCardId && !currentRole
+          const currentRate = line.roleRateId ? rateOptions.find(rate => matchesAppliedRate(line, rate)) : undefined
+          const roleName = rateOptions.find(rate => rate.jobRoleId === line.jobRoleId)?.jobRoleName || roles[line.jobRoleCode] || line.jobRoleCode || '—'
+          const fallbackLabel = `${roleName} · ${line.roleRateId ? '등급 미확인' : gradeLabels.UNSPECIFIED}`
+          const missingRate = rateCard.data?.rateCardVersionId === data.rateCardId && !rateOptions.some(rate => matchesAppliedRate(line, rate))
           const editable = canEdit && line.estimateStatus !== 'CONFIRMED'
           const linkedItems = items.filter((item) => (line.itemIds?.length ? line.itemIds : [line.requestItemId]).includes(item.requestItemId))
           return <tr key={line.estimateLineId} className={missingRate ? 'has-rate-error' : undefined}>
             <th scope="row">{linkedItems.length > 0 && <small>{linkedItems.map((item) => item.content).join(' · ')}</small>}{line.task}</th>
-            <td>{currentRole ? <select aria-label={`${line.task} 투입 직군`} value={line.jobRoleId} disabled={!editable}
-              onChange={(event) => { const role = rateOptions.find((value) => value.jobRoleId === event.target.value); if (role) void saveLine(line.estimateLineId, line.estimatedMd, role) }}>
-              {rateOptions.map((option) => <option key={option.jobRoleId} value={option.jobRoleId}>{option.jobRoleName} · 등급 미구분</option>)}</select>
-              : roles[line.jobRoleCode] || line.jobRoleCode || '—'}</td>
+            <td>{rateOptions.length ? <select aria-label={`${line.task} 투입 직군·등급`} value={currentRate?.roleRateId ?? ''} disabled={!editable}
+              onChange={(event) => { const rate = rateOptions.find(option => option.roleRateId === event.target.value); if (rate) void saveLine(line.estimateLineId, line.estimatedMd, rate) }}>
+              {!currentRate && <option value="" disabled>{fallbackLabel}</option>}
+              {rateOptions.map(rate => <option key={rate.roleRateId} value={rate.roleRateId}>{rateLabel(rate)}</option>)}</select>
+              : fallbackLabel}</td>
             <td><LineEffort key={`${line.estimateLineId}:${line.estimatedMd}`} line={line} disabled={!editable} hoursPerMd={hoursPerMd} save={(md) => saveLine(line.estimateLineId, md)} /></td>
             <td>{costLabel || amount(line.internalRateSnapshot / hoursPerMd, currency)}</td><td>{costLabel || amount(line.internalAmount, currency)}</td>
             <td>{missingRate ? <span className="wv-final-impact__missing-rate">단가 없음</span> : amount(line.sellingRateSnapshot / hoursPerMd, currency)}</td><td><strong>{line.billable === false ? '청구 제외' : missingRate ? '—' : amount(line.sellingAmount, currency)}</strong></td>
@@ -126,7 +134,7 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
       {lines.length > 0 && <div className="wv-final-impact__totals"><strong>합계 {numeric(totalHours) !== null ? `${totalHours}h (${effort(snapshot?.totalMd)})` : effort(snapshot?.totalMd)}</strong>
         <span>원가 {costLabel || amount(snapshot?.totalCost, currency)}</span><strong>청구 대상 {hasMissingRate ? '— (단가 확인 필요)' : amount(snapshot?.totalPrice, currency)}</strong></div>}
     </div>
-    {adding && <AddTaskDialog data={data} hoursPerMd={hoursPerMd} onClose={() => setAdding(false)} />}
+    {adding && <AddTaskDialog data={data} rateOptions={rateOptions} hoursPerMd={hoursPerMd} onClose={() => setAdding(false)} />}
   </section>
 }
 
@@ -150,7 +158,7 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
   const agent3 = supervisor.data?.agentStates?.agent3
   const supervisorStale = agent3?.stale === true
   const serverStale = request?.progressStatus === 'NEEDS_REANALYSIS'
-  const needRate = project.data?.currentRateCard === null || /ROLE_RATE_NOT_FOUND|RATE_CARD_NOT_FOUND/.test(state.impact?.errorCode || '') || (rateCard.data?.rateCardVersionId === data.rateCardId && state.lines?.some(line => !rateCard.data?.roleRates.some(role => role.jobRoleId === line.jobRoleId)) === true)
+  const needRate = project.data?.currentRateCard === null || /ROLE_RATE_NOT_FOUND|RATE_CARD_NOT_FOUND/.test(state.impact?.errorCode || '') || (rateCard.data?.rateCardVersionId === data.rateCardId && state.lines?.some(line => !rateCard.data?.roleRates.some(rate => matchesAppliedRate(line, rate))) === true)
   const needInput = state.impact?.resultStatus === 'NEEDS_INPUT' || supervisor.data?.status === 'waiting_input'
   const supervisorFailed = supervisor.data?.status === 'error'
   const failedStages = supervisorFailed ? Object.entries(supervisor.data?.agentStates ?? {})
@@ -286,11 +294,14 @@ export function FinalImpactEstimateScreen(props: FinalImpactEstimateProps) {
   return <ImpactEstimateContent key={`${props.projectId}:${props.requestId}`} props={props} />
 }
 
-function AddTaskDialog({ data, hoursPerMd, onClose }: { data: FinalImpactData; hoursPerMd: number; onClose: () => void }) {
+function AddTaskDialog({ data, rateOptions, hoursPerMd, onClose }: { data: FinalImpactData; rateOptions: EstimateRoleRate[]; hoursPerMd: number; onClose: () => void }) {
   const items = data.state.request?.review?.items ?? []
-  const options = data.rateCard.data?.roleRates ?? []
   const [item, setItem] = useState(items[0]?.requestItemId ?? '')
-  const [role, setRole] = useState(options[0]?.jobRoleId ?? '')
+  const [roleRateId, setRoleRateId] = useState(() => {
+    const distinctRoles = new Set(rateOptions.map(option => option.jobRoleId))
+    return distinctRoles.size === rateOptions.length ? rateOptions[0]?.roleRateId ?? '' : ''
+  })
+  const rate = rateOptions.find(option => option.roleRateId === roleRateId)
   const [task, setTask] = useState('')
   const [hours, setHours] = useState('')
   const [billable, setBillable] = useState(true)
@@ -299,15 +310,19 @@ function AddTaskDialog({ data, hoursPerMd, onClose }: { data: FinalImpactData; h
     <h2>과업 행 추가</h2><form onSubmit={(event) => {
       event.preventDefault()
       const h = Number(hours), hash = data.state.summary?.pricing?.input_hash
+      if (!rate) { setError('단가표에서 직군·등급을 선택해 주세요.'); return }
       if (!task.trim() || !hours.trim() || !Number.isFinite(h) || h < 0 || (h / hoursPerMd) * 4 % 1 || !data.state.reviewId) { setError('작업명과 유효한 시간을 입력해 주세요.'); return }
-      void data.act('과업 추가', async () => { await addEstimateLine(data.state.reviewId!, { requestItemId: item, expectedInputHash: hash ?? null, task: task.trim(), jobRoleId: role, estimatedMd: h / hoursPerMd, billable, reason: 'PM 과업 수동 추가' }); return '과업을 저장했습니다.' }).then(saved => { if (saved) onClose() })
+      void data.act('과업 추가', async () => { await addEstimateLine(data.state.reviewId!, { requestItemId: item, expectedInputHash: hash ?? null, task: task.trim(), jobRoleId: rate.jobRoleId, roleRateId: rate.roleRateId, estimatedMd: h / hoursPerMd, billable, reason: 'PM 과업 수동 추가' }); return '과업을 저장했습니다.' }).then(saved => { if (saved) onClose() })
     }}>
       <label>요청 항목<select value={item} onChange={e => setItem(e.target.value)}>{items.map(i => <option key={i.requestItemId} value={i.requestItemId}>{i.content}</option>)}</select></label>
       <label>세부 과업<input required value={task} onChange={e => setTask(e.target.value)} /></label>
-      <label>투입 직군·등급<select value={role} onChange={e => setRole(e.target.value)}>{options.map(r => <option key={r.jobRoleId} value={r.jobRoleId}>{r.jobRoleName} · 등급 미구분</option>)}</select></label>
+      <label>투입 직군·등급<select required value={rate?.roleRateId ?? ''} onChange={e => setRoleRateId(e.target.value)}>
+        {!rate && <option value="" disabled>직군·등급 선택</option>}
+        {rateOptions.map(option => <option key={option.roleRateId} value={option.roleRateId}>{rateLabel(option)}</option>)}
+      </select></label>
       <label>예상 공수 (시간)<input type="number" required min="0" step={hoursPerMd / 4} value={hours} onChange={e => setHours(e.target.value)} /></label>
       <label>처리 방식<select value={billable ? 'BILLABLE' : 'FREE'} onChange={e => setBillable(e.target.value === 'BILLABLE')}><option value="BILLABLE">유상 청구</option><option value="FREE">비청구</option></select></label>
       {(error || data.actionError) && <p role="alert">{error || data.actionError}</p>}
-      <div className="wv-final-impact-dialog__actions"><button type="button" disabled={data.busy} onClick={onClose}>취소</button><button disabled={data.busy}>추가</button></div>
+      <div className="wv-final-impact-dialog__actions"><button type="button" disabled={data.busy} onClick={onClose}>취소</button><button disabled={data.busy || !rate}>추가</button></div>
     </form></Modal>
 }

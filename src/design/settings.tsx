@@ -3,11 +3,12 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { ApiError, errorMessage } from '../api/client'
 import { inviteMember, listMembers, type CompanyMember } from '../api/auth'
 import { Field, Modal, useNav, type Screen } from './core'
+import { RateCardSettings } from './analysis/RateCardSettings'
 
-const tabs: [Screen, string][] = [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정'], ['settings-integration', '외부 연동'], ['settings-security', '보안']]
+const tabs: [Screen, string][] = [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정'], ['settings-integration', '외부 연동'], ['settings-rate-cards', '단가·산정'], ['settings-security', '보안']]
 
 /** company: 로그인한 사용자의 현재 회사. 없으면(로그인 전 화면 목록) 데모 데이터를 보여 준다 */
-export function Settings({ workspace, userName, email, provider, company, onHome }: { workspace: string; userName: string; email?: string; provider?: 'google' | 'email'; company?: { companyId: string; memberRole: string } | null; onHome: () => void }) {
+export function Settings({ workspace, userName, email, provider, company, project, onHome }: { project?: { id: string; name: string }; workspace: string; userName: string; email?: string; provider?: 'google' | 'email'; company?: { companyId: string; memberRole: string } | null; onHome: () => void }) {
   const { screen, go } = useNav()
   return <main className="wv-page wv-settings">
     <button type="button" className="wv-back" onClick={onHome}>← 프로젝트 홈</button>
@@ -22,6 +23,7 @@ export function Settings({ workspace, userName, email, provider, company, onHome
       <div>
         <nav className="wv-settings-tabs" role="tablist">{tabs.map(([id, label]) => <button type="button" role="tab" aria-selected={screen === id} key={id} className={screen === id ? 'active' : ''} onClick={() => go(id)}>{label}</button>)}</nav>
         <section className="wv-card wv-settings-card">
+          {screen === 'settings-rate-cards' && <RateCardSettings key={`${company?.companyId ?? "none"}:${project?.id ?? "none"}`} project={project} canEdit={company?.memberRole === "ADMIN"} onChooseProject={onHome} />}
           {screen === 'settings-profile' && <ProfileTab userName={userName} email={email} provider={provider} />}
           {screen === 'settings-company' && <CompanyTab workspace={workspace} />}
           {screen === 'settings-team' && <TeamTab userName={userName} company={company} />}
