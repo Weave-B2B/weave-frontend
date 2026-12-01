@@ -765,7 +765,7 @@ function DetailView({ doc, data, source, onBack, onNewVersion, onPreview, onComp
           <p className="wv-bd__muted">분류·기준선 포함·계약 효력·AI 근거 활용은 서로 다른 속성입니다. 분류를 계약서로 등록해도 효력이 승인되거나 기준선에 포함되지 않습니다.</p>
         </section>
         <section className="wv-bd__box"><div className="wv-bd__box-head"><h3>버전 기록</h3><small>문서 버전 ≠ 기준선 버전</small>
-          <button type="button" disabled={pair.length < 2 || pair.some((v) => v.processing !== 'READY')} title={pair.some((v) => v.processing !== 'READY') ? '추출이 끝난 버전만 비교할 수 있어요.' : undefined} onClick={() => onCompare(pair)}>선택한 버전 비교 ({pair.length}/{MAX_DIFF_VERSIONS})</button></div>
+          <button type="button" disabled={pair.length < 2 || pair.some((v) => v.processing !== 'READY')} title={pair.some((v) => v.processing !== 'READY') ? '추출이 끝난 버전만 비교할 수 있어요.' : undefined} onClick={() => onCompare(pair)}>{pair.length > 2 ? `선택한 ${pair.length}개 버전 비교` : '선택한 두 버전 비교'}</button></div>
           <table className="wv-bd__table is-flat is-versions"><thead><tr><th>버전</th><th>등록·변경 메모</th><th>포함된 기준선</th><th aria-label="동작" /></tr></thead>
             <tbody>{!versions ? <tr><td colSpan={4} className="wv-bd__none">불러오는 중…</td></tr> : versions.map((v) => <tr key={v.id}>
               <td>V{v.no}</td><td>{dot(v.createdAt)}{v.by ? ` · ${v.by}` : ''}{v.note ? ` · ${v.note}` : ''}{v.effective ? ` · ${dot(v.effective)} 적용` : ''}</td>
@@ -942,16 +942,35 @@ function ReviewHistory({ source, onOpen, onBack }: { source: Source; onOpen: (id
   </>
 }
 
+/** 검토 결과 상태 배지. '담당자 확인 필요'는 아직 확인하지 않은 후보가 있을 때만 붙인다 (QA #47) */
+function ReviewBadges({ review }: { review: DocumentReview }) {
+  if (review.status === 'QUEUED') return <Pill tone="info">진행 중</Pill>
+  if (review.status === 'FAILED') return <Pill tone="danger">실패</Pill>
+  const pending = review.findings.filter((f) => f.handlingStatus === 'UNREVIEWED').length
+  return <>{review.unchecked?.length ? <Pill tone="warn">일부 완료</Pill> : <Pill tone="ok">완료</Pill>}
+    {pending > 0 ? <Pill tone="info">담당자 확인 필요 {pending}</Pill> : review.findings.length ? <Pill tone="ok">모두 확인함</Pill> : <Pill tone="dark">후보 없음</Pill>}</>
+}
+
+/** 검토 결과 요약 카드 — 완료 직후 화면과 기록에서 다시 연 화면이 같은 모양을 쓴다 */
+function ReviewStats({ review }: { review: DocumentReview }) {
+  const unchecked = review.unchecked || []
+  const failedDocs = new Set(unchecked.filter((u) => !u.key).map((u) => u.document_version_id))
+  return <div className="wv-bd__stats">{[['분석 대상 문서', review.targets.length, `합계 ${review.pageCount}쪽`], ['분석 완료', review.targets.length - failedDocs.size, `항목 ${review.coverage?.checked ?? 0}/${review.coverage?.items ?? 0}`],
+    ['미확인', unchecked.length, unchecked.length ? '전체 검증 아님' : '없음'], ['검토 필요 후보', review.findings.length, `확인 전 ${review.findings.filter((f) => f.handlingStatus === 'UNREVIEWED').length}`]].map(([t, v, s]) =>
+    <div key={String(t)} className="wv-bd__box is-tight"><small>{t}</small><strong className="is-big">{v}</strong><small>{s}</small></div>)}</div>
+}
+
 function ReviewDetail({ reviewId, source, canJudge, onBack }: { reviewId: string; source: Source; canJudge: boolean; onBack: () => void }) {
   const { review, setReview, error, start } = useDocumentReview(source)
   const [loadError, setLoadError] = useState('')
   useEffect(() => { source.review.get(reviewId).then(setReview).catch((e) => setLoadError(errorMessage(e))) }, [reviewId, source, setReview])
   return <>
     <Back label="문서 검토 기록" onClick={onBack} />
-    <div className="wv-bd__detail-head"><div><h2>문서 검토 결과</h2>
+    <div className="wv-bd__detail-head"><div><h2>문서 검토 결과 {review && <ReviewBadges review={review} />}</h2>
       <p>{review ? `기준일 ${dot(review.asOf)} · ${review.targets.map((t) => `${t.documentTitle} V${t.documentVersionNo}`).join(' · ')}` : '불러오는 중…'}</p></div>
       {!source.live && <Example />}</div>
     {loadError ? <p className="wv-bd__field-error">{loadError}</p> : <>
+      {review?.status === 'COMPLETED' && <ReviewStats review={review} />}
       <ReviewStatus review={review} error={error} onRetry={() => review && void start(review.targets.map((t) => t.documentVersionId), true)} />
       {review?.status === 'COMPLETED' && <ReviewFindings review={review} source={source} canJudge={canJudge}
         onChanged={(f) => setReview((r) => r && { ...r, findings: r.findings.map((x) => x.findingId === f.findingId ? f : x) })} />}
@@ -1055,15 +1074,11 @@ function AiReview({ step, data, draft, source, canJudge, setStep, onBack }: { st
         <p className="wv-bd__muted">진행률(%)은 표시하지 않아요. 문서별 확인 결과는 검토가 끝나면 표시돼요.</p></section>
     </div>
   </>
-  const unchecked = review?.unchecked || []
-  const failedDocs = new Set(unchecked.filter((u) => !u.key).map((u) => u.document_version_id))
   return <>
-    <div className="wv-bd__detail-head"><div><h2>AI 다중 문서 검토 결과 {review?.status === 'FAILED' ? <Pill tone="danger">실패</Pill> : unchecked.length ? <Pill tone="warn">일부 완료</Pill> : <Pill tone="ok">완료</Pill>}<Pill tone="info">담당자 확인 필요</Pill></h2>
+    <div className="wv-bd__detail-head"><div><h2>AI 다중 문서 검토 결과 {review && <ReviewBadges review={review} />}</h2>
       <p>기준일 {review ? dot(review.asOf) : '-'} · 문서 {review?.targets.length ?? 0}건{source.live ? '' : ' (예시)'}</p></div>
       <button type="button" onClick={() => setStep('confirm')}>검토 대상 다시 선택</button><button type="button" onClick={onBack}>기준선 구성 비교로</button></div>
-    {review && <div className="wv-bd__stats">{[['분석 대상 문서', review.targets.length, `합계 ${review.pageCount}쪽`], ['분석 완료', review.targets.length - failedDocs.size, `항목 ${review.coverage?.checked ?? 0}/${review.coverage?.items ?? 0}`],
-      ['미확인', unchecked.length, unchecked.length ? '전체 검증 아님' : '없음'], ['검토 필요 후보', review.findings.length, `확인 전 ${review.findings.filter((f) => f.handlingStatus === 'UNREVIEWED').length}`]].map(([t, v, s]) =>
-      <div key={String(t)} className="wv-bd__box is-tight"><small>{t}</small><strong className="is-big">{v}</strong><small>{s}</small></div>)}</div>}
+    {review && <ReviewStats review={review} />}
     <ReviewStatus review={review} error={error} onRetry={() => void begin(true)} />
     {review?.status === 'COMPLETED' && <>
       {!!review.findings.length && <div className="wv-bd__bar"><span>문제 종류</span>{Object.entries(review.findings.reduce<Record<string, number>>((a, f) => { a[f.type] = (a[f.type] || 0) + 1; return a }, {})).map(([k, n]) =>
