@@ -311,6 +311,9 @@ body:has(.wv-bd) { margin: 0; }
 .wv-bd__actions { white-space: nowrap; }
 .wv-bd__actions button { min-height: 30px; padding: 0 12px; margin-left: 6px; font-size: 12px; }
 .wv-bd__actions button.is-soft { border: 0; background: var(--bd-line-weak); }
+.wv-bd button.is-delete { color: var(--bd-danger); }
+.wv-bd button.is-delete:disabled { color: inherit; }
+.wv-bd-modal button.is-delete { border-color: var(--bd-danger); background: var(--bd-danger); color: #fff; }
 .wv-bd button.is-picked { border-color: var(--bd-brand); color: var(--bd-brand); background: #f1f8ff; }
 .wv-bd__cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .wv-bd__cards article { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--bd-line-weak); border-radius: 8px; }

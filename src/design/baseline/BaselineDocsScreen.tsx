@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { AlarmClock, ArrowLeft, ArrowLeftRight, ArrowRight, Bell, Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, Copy, Eye, FileText, Globe, LayoutGrid, Link2, List, MoreHorizontal, Plus, Search, Star, X } from 'lucide-react'
 import {
-  getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile,
+  deleteDocument, getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile,
   MAX_FILE_BYTES, MAX_WORKBOOK_BYTES, type ApprovalStatus, type DocumentType, type JudgmentRole,
 } from '../../api/documents'
 import { addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, createDocumentWithSubtype, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions, getDocumentReview, handleReviewFinding, listDocumentReviews, listVersionAiJudgments, listVersionChunks, parseItemKey, requestDocumentReview,
@@ -109,6 +109,8 @@ type Source = {
   addToBaseline: (items: { documentVersionId: string; role: JudgmentRole }[]) => Promise<void>
   setRole: (documentVersionId: string, role: JudgmentRole) => Promise<void>
   remove: (documentVersionId: string) => Promise<void>
+  /** 문서 삭제 — 기준선에서 빼기(remove)와 별개 */
+  deleteDocument: (documentId: string) => Promise<void>
   saveDraft: (items: { documentVersionId: string; role: JudgmentRole }[], effective: string) => Promise<void>
   /** 문서 검토 (BE #127): 같은 문서의 여러 버전 비교와 다중 문서 검토를 같은 API로 */
   review: {
@@ -177,6 +179,7 @@ function liveSource(projectId: string): Source {
     },
     setRole: async (dv, role) => { if (!current) throw new Error('현재 기준선이 없어요.'); await changeConfirmedBaselineRole(projectId, current.id, dv, role) },
     remove: async (dv) => { if (!current) throw new Error('현재 기준선이 없어요.'); await removeBaselineDocument(projectId, current.id, dv) },
+    deleteDocument: (documentId) => deleteDocument(projectId, documentId),
     saveDraft: async (items, effective) => { await createConfirmedBaseline(projectId, items.map((i) => ({ documentVersionId: i.documentVersionId, judgmentRole: i.role })), effective || null) },
     review: {
       request: (ids, force) => requestDocumentReview(projectId, ids, null, force),
@@ -234,6 +237,7 @@ function demoSource(): Source {
     addToBaseline: async (items) => { await wait(); const added = items.map((i) => ({ ...find(i.documentVersionId), role: i.role })); push([...history[0].docs.filter((b) => !added.some((a) => a.documentId === b.documentId)), ...added], today()); sync() },
     setRole: async (dv, role) => { await wait(); push(history[0].docs.map((b) => b.documentVersionId === dv ? { ...b, role } : b), today()); sync() },
     remove: async (dv) => { await wait(); push(history[0].docs.filter((b) => b.documentVersionId !== dv), today()); sync() },
+    deleteDocument: async (id) => { await wait(); docs = docs.filter((x) => x.documentId !== id) },
     saveDraft: async (items, effective) => { await wait(); push(items.map((i) => ({ ...(history[0].docs.find((b) => b.documentVersionId === i.documentVersionId) || find(i.documentVersionId)), role: i.role })), effective || today()); sync() },
     review: demoReview(byId),
   }
@@ -339,6 +343,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
   const [starting, setStarting] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [preview, setPreview] = useState<Preview>(null)
+  const [deleting, setDeleting] = useState<Doc | null>(null)
 
   const reload = useCallback(async () => { try { setData(await source.load()); setError('') } catch (e) { setError(errorMessage(e)) } }, [source])
   useEffect(() => { void reload() }, [reload])
@@ -355,9 +360,9 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
 
   let content: ReactNode = <p className="wv-bd__loading">불러오는 중…</p>
   if (data) {
-    if (page.kind === 'archive') content = <ArchiveView data={data} onRegister={() => setPanel({ tab: 'new', target: 'baseline' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
-      onPreview={(x) => void openPreview(x.title, x.subtype, x.documentId, x.latestVersionId)} />
-    else if (page.kind === 'detail') content = <DetailView key={page.documentId} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source}
+    if (page.kind === 'archive') content = <ArchiveView data={data} canJudge={props.canJudge} onRegister={() => setPanel({ tab: 'new', target: 'baseline' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
+      onDelete={setDeleting} onPreview={(x) => void openPreview(x.title, x.subtype, x.documentId, x.latestVersionId)} />
+    else if (page.kind === 'detail') content = <DetailView key={page.documentId} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source} canJudge={props.canJudge} onDelete={setDeleting}
       onBack={() => go({ kind: 'archive' })} onNewVersion={() => setPanel({ tab: 'new', target: 'baseline', versionOf: page.documentId })}
       onPreview={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId })} onCompare={(versions) => go({ kind: 'diff', documentId: page.documentId, versions })} />
     else if (page.kind === 'diff') content = <DiffView doc={data.docs.find((x) => x.documentId === page.documentId)} versions={page.versions} source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'detail', documentId: page.documentId })} />
@@ -404,6 +409,8 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
       onStart={(items) => { setDraft({ from: data.baseline?.no || 0, items, effective: today() }); setStarting(false); go({ kind: 'draft' }) }} />}
     {historyOpen && data && <HistoryModal data={data} onClose={() => setHistoryOpen(false)} onOpen={(id) => { setHistoryOpen(false); go({ kind: 'baseline', viewId: id }) }} />}
     {preview && <PreviewModal preview={preview} source={source} onClose={() => setPreview(null)} />}
+    {deleting && <DeleteModal doc={deleting} onClose={() => setDeleting(null)}
+      onConfirm={async () => { const doc = deleting; if (await run(() => source.deleteDocument(doc.documentId), `${doc.title}을 삭제했어요.`)) { setDeleting(null); if (page.kind !== 'archive') go({ kind: 'archive' }) } else setDeleting(null) }} />}
   </div></AppFrame>
 }
 
@@ -732,7 +739,7 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, onPick, onCanc
 
 /* 문서 / 보관함 */
 const PAGE_SIZE = 10
-function ArchiveView({ data, onRegister, onDetail, onPreview }: { data: Snapshot; onRegister: () => void; onDetail: (id: string) => void; onPreview: (doc: Doc) => void }) {
+function ArchiveView({ data, canJudge, onRegister, onDetail, onPreview, onDelete }: { data: Snapshot; canJudge: boolean; onRegister: () => void; onDetail: (id: string) => void; onPreview: (doc: Doc) => void; onDelete: (doc: Doc) => void }) {
   const [query, setQuery] = useState('')
   const [group, setGroup] = useState<Group | '전체'>('전체')
   const [scope, setScope] = useState<'all' | 'in'>('all')
@@ -768,7 +775,7 @@ function ArchiveView({ data, onRegister, onDetail, onPreview }: { data: Snapshot
       : grid ? <div className="wv-bd__cards">{shown.map((x) => <article key={x.documentId}>
           <Pill tone="dark">{x.group}</Pill><h3>{x.title}</h3><p>{x.code} · V{x.latestNo ?? '-'} · {dot(x.createdAt)}{x.createdByName ? ` · ${x.createdByName}` : ''}</p><p>{relation(x)}</p>
           <div><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill><Pill tone={aiState(x.processing)[1]}>{aiState(x.processing)[0]}</Pill></div>
-          <div><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button></div></article>)}</div>
+          <div><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button><DeleteButton doc={x} canJudge={canJudge} onDelete={onDelete} /></div></article>)}</div>
       : <table className="wv-bd__table is-archive">
           <thead><tr><th>문서</th><th>분류</th><th>버전</th><th>기준선 관계</th><th>승인·효력</th><th>AI 처리</th><th>등록</th><th aria-label="동작" /></tr></thead>
           <tbody>{shown.map((x) => <tr key={x.documentId}>
@@ -777,7 +784,7 @@ function ArchiveView({ data, onRegister, onDetail, onPreview }: { data: Snapshot
             <td>V{x.latestNo ?? '-'}<small className="wv-bd__sub">버전 {x.versionCount}개</small></td>
             <td>{relation(x)}</td><td><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill></td><td><Pill tone={aiState(x.processing)[1]}>{aiState(x.processing)[0]}</Pill></td>
             <td>{dot(x.createdAt)}{x.createdByName && <small className="wv-bd__sub">{x.createdByName}</small>}</td>
-            <td className="wv-bd__actions"><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button></td>
+            <td className="wv-bd__actions"><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button><DeleteButton doc={x} canJudge={canJudge} onDelete={onDelete} /></td>
           </tr>)}</tbody>
         </table>}
     {rows.length > PAGE_SIZE && <div className="wv-bd__pager"><span>전체 {rows.length}개 · 현재 {shown.length}개 표시</span>
@@ -787,9 +794,25 @@ function ArchiveView({ data, onRegister, onDetail, onPreview }: { data: Snapshot
   </>
 }
 
+/* 문서 삭제 — 현재 기준선에 포함된 문서는 기준선에서 먼저 빼야 한다 (BE와 같은 규칙) */
+const deleteBlocked = (doc: Doc, canJudge: boolean) => !canJudge ? '문서 삭제는 PM·관리자만 할 수 있어요.' : doc.inBaseline ? '현재 기준선에서 먼저 빼 주세요.' : undefined
+function DeleteButton({ doc, canJudge, onDelete }: { doc: Doc; canJudge: boolean; onDelete: (doc: Doc) => void }) {
+  const blocked = deleteBlocked(doc, canJudge)
+  return <button type="button" className="is-delete" disabled={!!blocked} title={blocked} onClick={() => onDelete(doc)}>삭제</button>
+}
+function DeleteModal({ doc, onClose, onConfirm }: { doc: Doc; onClose: () => void; onConfirm: () => Promise<void> }) {
+  const [saving, setSaving] = useState(false)
+  return <Modal label="문서 삭제" onClose={onClose} className="wv-bd-modal is-small">
+    <div className="wv-bd-modal__head"><h2>문서 삭제</h2></div>
+    <p className="wv-bd-modal__label">{doc.title} ({doc.code})을 삭제할까요?</p>
+    <div className="wv-bd-modal__actions"><button type="button" onClick={onClose} disabled={saving}>취소</button>
+      <button type="button" className="is-delete" disabled={saving} onClick={async () => { setSaving(true); await onConfirm(); setSaving(false) }}>{saving ? '삭제 중…' : '삭제'}</button></div>
+  </Modal>
+}
+
 /* 문서 / 상세 / 버전 기록 */
-function DetailView({ doc, data, source, onBack, onNewVersion, onPreview, onCompare }: {
-  doc?: Doc; data: Snapshot; source: Source; onBack: () => void; onNewVersion: () => void
+function DetailView({ doc, data, source, canJudge, onDelete, onBack, onNewVersion, onPreview, onCompare }: {
+  doc?: Doc; data: Snapshot; source: Source; canJudge: boolean; onDelete: (doc: Doc) => void; onBack: () => void; onNewVersion: () => void
   onPreview: (doc: Doc, version: Version) => void; onCompare: (versions: Version[]) => void
 }) {
   const [versions, setVersions] = useState<Version[] | null>(null)
@@ -805,6 +828,7 @@ function DetailView({ doc, data, source, onBack, onNewVersion, onPreview, onComp
     <div className="wv-bd__detail-head">
       <div><h2>{doc.title}<Pill tone="dark">{doc.group}</Pill></h2><p>{doc.subtype} · {doc.code} · V{doc.latestNo ?? '-'} · 버전 {versions?.length ?? doc.versionCount}개</p></div>
       <button type="button" disabled={!versions?.length} onClick={() => versions?.[0] && onPreview(doc, versions[0])}>미리보기</button>
+      <DeleteButton doc={doc} canJudge={canJudge} onDelete={onDelete} />
       <button type="button" className="is-primary" disabled={doc.type === 'IMPACT_WORKBOOK'} onClick={onNewVersion}>새 버전 등록</button>
     </div>
     <div className="wv-bd__detail">

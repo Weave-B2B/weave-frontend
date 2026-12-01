@@ -70,6 +70,10 @@ export const createDocument = (projectId: string, values: {
   documentTitle: string; documentType: DocumentType; fileObjectId: string; documentApprovalStatus: ApprovalStatus; documentEffectiveDate: string | null
 }) => api<{ documentId: string; documentVersionId: string; documentVersionNo: number; processingStatus: ProcessingStatus }>(`${base(projectId)}/documents`, jsonBody(values))
 
+/** 문서 삭제 (소프트 삭제). 현재 기준선에 포함된 문서는 거절된다 */
+export const deleteDocument = (projectId: string, documentId: string) =>
+  api<void>(`${base(projectId)}/documents/${id(documentId)}`, { method: 'DELETE' })
+
 export const listDocuments = (projectId: string) => allPages<DocumentSummary>(`${base(projectId)}/documents`)
 
 export const getCurrentBaseline = (projectId: string) => api<CurrentBaseline>(`${base(projectId)}/baselines/current`)
