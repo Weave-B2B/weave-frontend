@@ -85,6 +85,8 @@ export default function DesignApp() {
   const [request, setRequest] = useState<ChangeRequest | null>(null)
   // 통합 수신함에서 고른 요청 → 프로젝트 상세에서 원문 검토로 바로 연다
   const [openRequestId, setOpenRequestId] = useState<string | undefined>()
+  /** 원문 검토를 통합 수신함에서 열었는지 (목록으로·뒤로가 통합 수신함으로 돌아간다) */
+  const [openFromInbox, setOpenFromInbox] = useState(false)
   const [aiStep, setAiStep] = useState<AiStep>(readStep)
   const [aiSubview, setAiSubview] = useState<AiTaskSubview>(readAiSubview)
   const [target, setTarget] = useState<AnalysisTarget | null>(readTarget)
@@ -309,12 +311,13 @@ export default function DesignApp() {
     {screen === 'onboarding-invite' && <OnboardingInviteScreen onInvite={inviteStep} />}
     {screen === 'onboarding-projects' && <OnboardingProjectsScreen onCreate={async (values) => { const message = await addProject(values); if (!message) finishOnboarding(); return message }} />}
     {screen === 'onboarding-invitation' && <OnboardingInvitationScreen load={loadInvitations} onJoin={joinInvitation} />}
-    {screen === 'home' && <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={(id) => { setProjectId(id); setOpenRequestId(undefined); go('project') }} managers={managers} loadSummary={companyId ? getProjectSummary : undefined} onCreate={(created, pm) => user ? addProject(created, pm) : setProjects((current) => [created, ...current])} /* 목록·고객사 필터는 서버가 조건대로 걸러 준다. 로그인 전(화면 목록 미리보기)에는 데모 데이터로 그린다 */ loadList={companyId ? getProjectList : undefined} loadCustomers={companyId ? getCustomers : undefined} toRow={toProject} onDownload={companyId ? downloadProjects : undefined} />}
+    {screen === 'home' && <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); go('project') }} managers={managers} loadSummary={companyId ? getProjectSummary : undefined} onCreate={(created, pm) => user ? addProject(created, pm) : setProjects((current) => [created, ...current])} /* 목록·고객사 필터는 서버가 조건대로 걸러 준다. 로그인 전(화면 목록 미리보기)에는 데모 데이터로 그린다 */ loadList={companyId ? getProjectList : undefined} loadCustomers={companyId ? getCustomers : undefined} toRow={toProject} onDownload={companyId ? downloadProjects : undefined} />}
     {screen === 'project' && <ProjectDetail key={project.id} project={project} live={!!companyId && projects.some((item) => item.id === project.id)} initialTab={parsePrimaryTab(readQuery().get('tab'))} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')}
-      onInbox={() => go('requests')} openRequestId={openRequestId}
+      onInbox={() => go('requests')} openRequestId={openRequestId} openFromInbox={openFromInbox}
       onDocs={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(project.id)}` }} />}
-    {screen === 'requests' && <WorkspaceRequests projects={projects} live={!!companyId} workspace={workspace} onHome={() => go('home')}
-      onOpen={(id, requestId) => { setProjectId(id); setOpenRequestId(requestId); go('project') }} />}
+    {screen === 'requests' && <WorkspaceRequests projects={projects} live={!!companyId} onHome={() => go('home')}
+      onOpen={(id, requestId) => { setProjectId(id); setOpenRequestId(requestId); setOpenFromInbox(true); go('project') }}
+      onProject={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setScreen('project'); window.location.hash = '/project?tab=requests'; window.scrollTo(0, 0) }} />}
     {screen === 'ai-analysis' && (!user ? <AiAnalysis key={`${activeRequest.id}-${aiStep}`} project={project} request={activeRequest} userName={userName.slice(1)} initialStep={aiStep} onChangeBaseline={() => go('project')} />
       : !target ? <main className="wv-page"><p className="wv-empty">분석할 변경 요청을 고르지 않았어요. 프로젝트 상세의 요청 목록에서 'AI 분석 화면에서 보기'를 눌러 주세요.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
       : target.impact ? <LiveImpactProposalScreen key={`${target.requestId}-impact`} projectId={target.projectId} requestId={target.requestId}
@@ -329,7 +332,7 @@ export default function DesignApp() {
       onHome={() => go('home')} onSettings={() => go('settings-profile')} onBack={() => backToProject(target.projectId)}
       onRequestInbox={() => { setOpenRequestId(undefined); backToProject(target.projectId) }}
       onRequestWorkspace={() => goAiTaskJudgment(target.projectId, target.requestId)}
-      onRequestReview={() => { setOpenRequestId(target.requestId); backToProject(target.projectId) }}
+      onRequestReview={() => { setOpenRequestId(target.requestId); setOpenFromInbox(false); backToProject(target.projectId) }}
       onDocuments={() => {
         setProjectId(target.projectId); setDrawer(null); setScreen('baseline-docs')
         window.location.hash = `/baseline-docs?project=${encodeURIComponent(target.projectId)}`
