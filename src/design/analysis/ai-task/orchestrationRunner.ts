@@ -102,6 +102,8 @@ export interface OrchestrationRunnerOptions {
   delayThresholdMs?: number
   /** 서버 실행 중 상태 리비전이 이 시간 동안 바뀌지 않으면 이어 실행을 다시 요청한다 */
   stallThresholdMs?: number
+  /** 화면을 열었을 때 실행이 아직 없으면(등록 직후 자동 시작 중) 이 시간 동안 상태를 다시 조회한다 */
+  autoStartWatchMs?: number
   maxLoopSteps?: number
   now?: () => Date
   makeOperationId?: () => string
@@ -574,6 +576,7 @@ export function createOrchestrationRunner(
   const pollIntervalMs = options.pollIntervalMs ?? 1000
   const delayThresholdMs = options.delayThresholdMs ?? 15_000
   const stallThresholdMs = options.stallThresholdMs ?? 120_000
+  const autoStartWatchMs = options.autoStartWatchMs ?? 30_000
   const maxLoopSteps = options.maxLoopSteps ?? 16
   const nowFn = options.now ?? (() => new Date())
   const makeOpId = options.makeOperationId ?? (() => crypto.randomUUID())
@@ -1121,6 +1124,34 @@ export function createOrchestrationRunner(
     }, pollIntervalMs)
   }
 
+  /**
+   * 변경 요청을 등록하면 서버가 AI 분석을 자동으로 시작하지만, 등록 직후 화면을 열면 실행이 아직 없을 수 있다.
+   * 그때 '분석 전'에 멈추지 않도록 잠시 상태를 다시 조회하고, 실행이 생기면 진행 화면으로 이어서 보여 준다.
+   */
+  const watchForAutoStart = (loadEpoch: number) => {
+    stopPolling()
+    const deadline = nowFn().getTime() + autoStartWatchMs
+    const timer = setInterval(() => {
+      if (disposed || loadEpoch !== epoch || snapshot.busy || !snapshot.notStarted || nowFn().getTime() > deadline) {
+        clearInterval(timer) // 다른 동작(분석 시작 등)이 시작됐거나 시간이 지났다
+        if (pollTimer === timer) pollTimer = null
+        return
+      }
+      void adapter
+        .getStatus(projectId, requestId, activeController?.signal)
+        .then(() => {
+          if (disposed || loadEpoch !== epoch || !snapshot.notStarted) return
+          clearInterval(timer)
+          if (pollTimer === timer) pollTimer = null
+          void loadInitialStatus()
+        })
+        .catch(() => {
+          /* 아직 실행이 없으면(404) 다음 주기에 다시 확인한다 */
+        })
+    }, pollIntervalMs)
+    pollTimer = timer
+  }
+
   const loadInitialStatus = async (): Promise<OrchestrationView | null> => {
     disposed = false
     if (snapshot.busy) return snapshot.view
@@ -1187,6 +1218,7 @@ export function createOrchestrationRunner(
           steps: [],
           errorDetail: null,
         })
+        watchForAutoStart(loadEpoch)
         return null
       }
       handleExecutionFailure(error)
