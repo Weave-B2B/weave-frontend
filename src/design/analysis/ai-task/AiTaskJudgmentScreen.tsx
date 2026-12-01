@@ -209,6 +209,23 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
     return () => controller.abort()
   }, [projectId, refreshProjectRuns])
 
+  // 왼쪽 요청 목록의 '항목 N건 · 미확정 M건' 요약은 판단·승인·분석 결과에 따라 바뀌므로 그때마다 다시 불러온다
+  const refreshRequestList = useCallback(async () => {
+    if (!projectId) return
+    try {
+      setRequests(await listChangeRequests(projectId))
+    } catch {
+      /* 목록 갱신 실패는 화면 작업을 막지 않는다. 다음 갱신 때 다시 시도한다 */
+    }
+  }, [projectId])
+
+  const runStatus = runnerSnapshot.view?.status
+  useEffect(() => {
+    if (runStatus && ['waiting_final_review', 'completed', 'waiting', 'waiting_input', 'error'].includes(runStatus)) {
+      void refreshRequestList()
+    }
+  }, [runStatus, refreshRequestList])
+
   // 현재 러너 상태가 바뀔 때 runMap에도 즉시 동기화
   useEffect(() => {
     if (!selectedRequestId) return
@@ -337,6 +354,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           delete next[item.key]
           return next
         })
+        void refreshRequestList()
         setToast({ kind: 'notice', message: `${item.displayNo} 항목의 담당자 판단을 저장했습니다.` })
         toastTimerRef.current = setTimeout(() => setToast(null), 2200)
       } catch (error) {
@@ -350,7 +368,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
         setSavingItemId(null)
       }
     },
-    [projectId, savingItemId],
+    [projectId, refreshRequestList, savingItemId],
   )
 
   const handleAnswerQuestion = useCallback(
@@ -414,6 +432,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
       try {
         await runner.submitFinalReview(decision)
         await loadSelectedRequestData()
+        void refreshRequestList()
         setToast({
           kind: 'notice',
           message: decision === 'approve' ? '최종 검토 승인을 확정했습니다.' : '검토 결정을 저장했습니다.',
@@ -430,7 +449,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
         setReviewSubmitting(false)
       }
     },
-    [loadSelectedRequestData, reviewSubmitting, runner],
+    [loadSelectedRequestData, refreshRequestList, reviewSubmitting, runner],
   )
 
   const runSummaryRows: ProjectRunSummaryRow[] = useMemo(
