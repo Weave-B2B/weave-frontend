@@ -412,3 +412,8 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 
 /* 추출 실패 문서 — 기준선에 있어도 AI가 쓰지 못함 (#142) */
 .wv-bd__chip.is-danger { width: auto; padding: 0 8px; background: var(--bd-danger-soft, #fdecec); color: var(--bd-danger, #c0362c); }
+
+/* 문서 등록 — 분류 자동 선택·새 버전 추천 (#57) */
+.wv-bd__auto { display: block; margin-top: 4px; color: var(--bd-muted, #6b7280); font-size: 12px; }
+.wv-bd__hint.is-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.wv-bd__hint.is-suggest button { margin-left: auto; }
