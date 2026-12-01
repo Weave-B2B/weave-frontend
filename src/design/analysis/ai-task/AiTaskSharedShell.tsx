@@ -133,7 +133,7 @@ export function AiTaskSharedShell({
       >
         <div className="wv-aitask__brand">
           <img src={brandIcon} alt="" />
-          <strong>Weave</strong>
+          <strong>Product</strong>
           <button
             type="button"
             className="wv-aitask__icon-btn"

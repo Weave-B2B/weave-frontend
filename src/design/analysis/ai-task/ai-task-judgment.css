@@ -227,7 +227,6 @@ body:has(.wv-aitask) {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  padding: 8px;
   background: var(--ait-bg-basement);
   border-right: 1px solid var(--ait-border-weak);
 }
@@ -235,9 +234,9 @@ body:has(.wv-aitask) {
 .wv-aitask__brand {
   display: flex;
   align-items: center;
-  min-height: 40px;
-  gap: 10px;
-  padding: 0 12px;
+  height: 56px;
+  gap: 12px;
+  padding: 0 24px;
 }
 
 .wv-aitask__brand strong {
@@ -247,21 +246,30 @@ body:has(.wv-aitask) {
 }
 
 .wv-aitask__nav {
-  margin-top: 12px;
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  padding: 8px 8px 0;
+  overflow-y: auto;
 }
 
 .wv-aitask__nav-group {
-  padding: 10px 14px 4px;
-  font-size: 12px;
+  display: flex;
+  align-items: center;
+  height: 34px;
+  margin: 0;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
   color: var(--ait-fg-weak);
 }
 
 .wv-aitask__nav-group:not(:first-child) {
   margin-top: 8px;
-  border-top: 1px solid var(--ait-border-neutral);
+  border-top: 1px solid var(--ait-border-weak);
+  padding-top: 8px;
+  height: 42px;
 }
 
 .wv-aitask__nav button,
@@ -270,10 +278,10 @@ body:has(.wv-aitask) {
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 40px;
-  padding: 0 14px;
+  height: 40px;
+  padding: 0 16px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--ait-fg-neutral);
   font-family: inherit;
@@ -283,10 +291,23 @@ body:has(.wv-aitask) {
   cursor: pointer;
 }
 
+/* 아이콘 칸을 24px로 고정해 메뉴 글자 시작 위치를 맞춘다 */
+.wv-aitask__nav button > img,
+.wv-aitask__sidebar-foot button > img {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  object-fit: none;
+}
+
+.wv-aitask__sidebar-foot button > svg {
+  flex: none;
+  margin: 3px;
+}
+
 .wv-aitask__nav button.is-selected {
   background: var(--ait-bg-pressed);
   color: var(--ait-fg-strong);
-  font-weight: 600;
 }
 
 .wv-aitask__nav button:disabled {
@@ -295,22 +316,21 @@ body:has(.wv-aitask) {
 }
 
 .wv-aitask__sidebar-foot {
-  margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid var(--ait-border-neutral);
+  padding: 0 8px 12px;
 }
 
 .wv-aitask__profile {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
+  gap: 12px;
+  height: 56px;
+  padding: 0 16px;
 }
 
 .wv-aitask__profile > i {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
   background: var(--ait-fg-placeholder);
   flex-shrink: 0;
 }
@@ -433,13 +453,7 @@ body:has(.wv-aitask) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 48px;
-  padding: 8px 24px;
-  border-bottom: 1px solid var(--ait-border-weak);
-}
-
-.wv-aitask__lnb.is-workspace {
-  padding-inline: 28px;
+  padding: 16px 24px 0;
 }
 
 .wv-aitask__lnb-left,
