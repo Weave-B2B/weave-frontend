@@ -392,7 +392,9 @@ function BaselineView({ data, source, viewId, panelOpen, canJudge, onCurrent, on
   const no = readonly ? option?.no : data.baseline?.no
   const effective = readonly ? option?.effective : data.baseline?.effective
   const docs = !base ? null : sort ? [...base].sort((a, b) => a.title.localeCompare(b.title, 'ko') * (sort === 'asc' ? 1 : -1)) : base
-  const judged = (base || []).filter((x) => x.role === 'BASELINE').length
+  // 추출에 실패한 문서는 AI가 읽을 내용이 없어 어느 역할로도 쓰이지 않는다 (#142)
+  const unusable = (base || []).filter((x) => x.processing === 'FAILED').length
+  const judged = (base || []).filter((x) => x.role === 'BASELINE' && x.processing !== 'FAILED').length
   return <>
     <h2 className="wv-bd__section">기준선 문서</h2>
     <div className="wv-bd__version">
@@ -413,16 +415,16 @@ function BaselineView({ data, source, viewId, panelOpen, canJudge, onCurrent, on
         </tr></thead>
         <tbody>{!docs ? <tr><td colSpan={5} className="wv-bd__none">불러오는 중…</td></tr> : docs.map((x) => <tr key={x.documentVersionId}>
           <td className="wv-bd__name">{x.title}{busy(x.processing) && <small>{aiState(x.processing)[0]}</small>}{x.processing === 'FAILED' && <small className="is-danger">추출 실패 · AI 근거로 쓰이지 않아요</small>}</td>
-          <td>{docLabel(data.docs, x.documentId, x.type)[1]}</td><td>V{x.versionNo}</td><td><span className="wv-bd__chip">{roleLabel(x.role)}</span></td>
+          <td>{docLabel(data.docs, x.documentId, x.type)[1]}</td><td>V{x.versionNo}</td><td><span className={`wv-bd__chip${x.processing === 'FAILED' ? ' is-danger' : ''}`}>{x.processing === 'FAILED' ? '사용 안 됨 · 추출 실패' : roleLabel(x.role)}</span></td>
           <td><MoreMenu open={menu === x.documentVersionId} onToggle={(open) => setMenu(open ? x.documentVersionId : null)} label={`${x.title} 더보기`} items={[
             { label: '미리보기', onClick: () => onPreview(x) }, { label: '문서 상세', onClick: () => onDetail(x.documentId) },
             ...(readonly || !canJudge ? [] : [
-              ...(x.role === 'BASELINE' || judgeable(x.type) ? [{ label: x.role === 'BASELINE' ? '참고용으로 바꾸기' : '판단 근거로 사용', onClick: () => onRole(x, x.role === 'BASELINE' ? 'REFERENCE' : 'BASELINE') }] : []),
+              ...(x.processing !== 'FAILED' && (x.role === 'BASELINE' || judgeable(x.type)) ? [{ label: x.role === 'BASELINE' ? '참고용으로 바꾸기' : '판단 근거로 사용', onClick: () => onRole(x, x.role === 'BASELINE' ? 'REFERENCE' : 'BASELINE') }] : []),
               { label: '기준선에서 빼기', danger: true, onClick: () => onRemove(x) }]),
           ]} /></td>
         </tr>)}</tbody>
       </table>
-      <p className="wv-bd__summary">판단 근거 {judged} · 참고용 {(base?.length || 0) - judged}</p>
+      <p className="wv-bd__summary">판단 근거 {judged} · 참고용 {(base?.length || 0) - judged - unusable}{unusable ? ` · 사용 안 됨(추출 실패) ${unusable} — 메뉴에서 기준선에서 빼 주세요` : ''}</p>
     </div>
   </>
 }
@@ -643,16 +645,16 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, onPick, onCanc
         const blocked = excluded.includes(doc.documentId), vs = versions[doc.documentId], sel = picked[doc.documentId]
         return <li key={doc.documentId} className={`${open === doc.documentId ? 'is-open' : ''}${sel ? ' is-checked' : ''}`}>
           <div className="wv-bd__saved-head">
-            <input type="checkbox" aria-label={`${doc.title} 선택`} disabled={blocked || !doc.latestVersionId} checked={!!sel} onChange={(e) => check(doc, e.target.checked)} />
-            <span><strong>{doc.title}</strong><small>{sel ? `V${sel.versionNo} 선택` : `V${doc.latestNo ?? '-'}`} · {doc.subtype}{blocked ? ' · 이미 포함됨' : ''}{busy(doc.processing) ? ' · 추출 중' : ''}</small></span>
+            <input type="checkbox" aria-label={`${doc.title} 선택`} disabled={blocked || !doc.latestVersionId || doc.processing === 'FAILED'} checked={!!sel} onChange={(e) => check(doc, e.target.checked)} />
+            <span><strong>{doc.title}</strong><small>{sel ? `V${sel.versionNo} 선택` : `V${doc.latestNo ?? '-'}`} · {doc.subtype}{blocked ? ' · 이미 포함됨' : ''}{busy(doc.processing) ? ' · 추출 중' : ''}{doc.processing === 'FAILED' ? ' · 추출 실패 · 기준선에 넣을 수 없어요' : ''}</small></span>
             <button type="button" onClick={() => { setOpen(open === doc.documentId ? null : doc.documentId); void loadVersions(doc) }} aria-expanded={open === doc.documentId}>버전 보기{open === doc.documentId ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button>
           </div>
           {open === doc.documentId && <div className="wv-bd__versions">
             {vs === undefined ? <p>불러오는 중…</p> : vs === 'error' ? <p className="wv-bd__field-error">버전 목록을 불러오지 못했어요.</p>
               : vs.map((v, index) => <div key={v.id} className="wv-bd__version-row">
-                <label><input type="radio" name={`v-${doc.documentId}`} disabled={blocked} checked={sel?.versionId === v.id}
+                <label><input type="radio" name={`v-${doc.documentId}`} disabled={blocked || v.processing === 'FAILED'} checked={sel?.versionId === v.id}
                   onChange={() => setPicked((p) => ({ ...p, [doc.documentId]: { versionId: v.id, versionNo: v.no, role: p[doc.documentId]?.role || (canJudge && judgeable(doc.type) ? 'BASELINE' : 'REFERENCE') } }))} />
-                  <span><strong>V{v.no}{index === 0 && <em>최신</em>}</strong><small>{dot(v.createdAt)} 등록{v.by ? ` · ${v.by}` : ''}{v.baselineNos.length ? ` · 기준선 V${v.baselineNos.join(', V')}` : ''}{v.note ? ` · ${v.note}` : ''}</small></span></label>
+                  <span><strong>V{v.no}{index === 0 && <em>최신</em>}</strong><small>{dot(v.createdAt)} 등록{v.by ? ` · ${v.by}` : ''}{v.baselineNos.length ? ` · 기준선 V${v.baselineNos.join(', V')}` : ''}{v.note ? ` · ${v.note}` : ''}{v.processing === 'FAILED' ? ' · 추출 실패' : ''}</small></span></label>
                 <button type="button" className="wv-bd__preview-btn" onClick={() => void showPreview(doc, v)}><Eye size={14} />미리보기</button>
               </div>)}
           </div>}
