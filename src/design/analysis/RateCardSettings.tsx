@@ -15,6 +15,7 @@ export function RateCardSettings({ project, canEdit, onChooseProject }: { projec
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [retry, setRetry] = useState(0)
+  const [uploadOpen, setUploadOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [draftRows, setDraftRows] = useState<RateCardRow[]>([])
   const [date, setDate] = useState('')
@@ -36,14 +37,14 @@ export function RateCardSettings({ project, canEdit, onChooseProject }: { projec
     <p className="wv-rate-card-project">프로젝트 · {project.name}</p>
     {loading && <p role="status">단가표를 불러오는 중입니다…</p>}
     {error && <p role="alert">단가표 조회 실패 · {error} <button type="button" onClick={reload}>다시 시도</button></p>}
-    {!loading && !error && <RateCardViews view={editing ? 'edit' : selected ? 'detail' : 'list'} title={`프로젝트 단가표 v${detail?.rateCardVersionNo ?? ''}`} status={list?.find(item => item.rateCardVersionId === selected)?.isCurrent ? '적용 중' : undefined}
+    {(!loading || uploadOpen) && !error && <RateCardViews view={editing ? 'edit' : selected ? 'detail' : 'list'} title={`프로젝트 단가표 v${detail?.rateCardVersionNo ?? ''}`} status={list?.find(item => item.rateCardVersionId === selected)?.isCurrent ? '적용 중' : undefined}
       details={detail ? [['적용 범위', project.name], ['버전 · 적용일', `v${detail.rateCardVersionNo} · ${detail.rateEffectiveDate ?? '—'}`], ['기준 시간', detail.hoursPerMd ? `${detail.hoursPerMd}시간 / MD` : '—'], ['통화', detail.rateCurrency ?? '—']] : []}
       items={(list ?? []).map(item => ({ id: item.rateCardVersionId, title: `프로젝트 단가표 v${item.rateCardVersionNo}`, status: item.isCurrent ? '적용 중' : item.rateEffectiveDate > todayInSeoul() ? '적용 예정' : '이전 버전', description: `적용일 ${item.rateEffectiveDate} · ${item.rateCurrency}`, summary: `직군 ${item.roleCount}개` }))} rows={editing ? draftRows : rows} date={date} reason={reason} onDateChange={setDate} onReasonChange={setReason}
       onRowChange={(id, field, value) => setDraftRows(current => current.map(row => row.id === id ? { ...row, [field]: value } : row))}
-      onNew={() => document.getElementById('rate-import-title')?.focus()} onDetail={id => { setDetail(null); setSelected(id) }} onEdit={canEdit && detail ? () => { setDraftRows(rows); setDate(detail.rateEffectiveDate ?? ''); setReason(''); setEditing(true) } : undefined}
+      onNew={canEdit ? () => setUploadOpen(true) : undefined} onDetail={id => { setDetail(null); setSelected(id) }} onEdit={canEdit && detail ? () => { setDraftRows(rows); setDate(detail.rateEffectiveDate ?? ''); setReason(''); setEditing(true) } : undefined}
       onBack={() => { if (editing) setEditing(false); else { setDetail(null); setSelected(null) } }} />}
     {!loading && !error && editing && <p role="status">직접 입력 저장과 초안 저장은 아직 지원되지 않습니다. 입력 내용은 저장되지 않습니다.</p>}
-    {!selected && <RateCardImport projectId={project.id} canEdit={canEdit} onRegistered={reload} />}
+    {uploadOpen && canEdit && <RateCardImport projectId={project.id} canEdit={canEdit} onRegistered={reload} onClose={() => setUploadOpen(false)} />}
     {!loading && !error && !selected && list?.length === 0 && <p className="wv-empty">등록된 단가표가 없습니다.</p>}
   </>
 }
