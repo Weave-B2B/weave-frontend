@@ -1,22 +1,14 @@
 import { useState, type ReactNode } from 'react'
 import { ProjectMarginMetric } from './ProjectMarginMetric'
 import { EstimateBasisEvidence } from './EstimateBasisEvidence'
-import { Plus, ChevronRight, Clock3, Bell, Search, Share2, Link2, Star, MoreHorizontal, CircleHelp, Users } from 'lucide-react'
+import { Plus, ChevronRight, Clock3, Bell, Search, Share2, Link2, Star, MoreHorizontal, Users } from 'lucide-react'
 import { addEstimateLine, updateEstimateLine } from '../../api/estimateAgreement'
 import { Modal } from '../core'
 import type { EstimateLineResponse, EstimateSummaryResponse } from '../../api/estimateAgreement'
 import type { ReviewQuestionDto } from '../../api/workflow'
 import { ImpactCommercialTerms, ImpactProposalDraft, ImpactQuestionDraft, ProjectFinancialView, SupervisorReview } from './FinalImpactEstimatePanels'
 import { isSupervisorRunning, useFinalImpactEstimate, type FinalImpactData } from './useFinalImpactEstimate'
-import brandIcon from './impact-assets/brand.svg'
-import homeIcon from './impact-assets/home.svg'
-import folderIcon from './impact-assets/folder.svg'
-import requestIcon from './impact-assets/request.svg'
-import opportunityIcon from './impact-assets/opportunity.svg'
-import agreementIcon from './impact-assets/agreement.svg'
-import invoiceIcon from './impact-assets/invoice.svg'
-import settingsIcon from './impact-assets/settings.svg'
-import sidebarIcon from './impact-assets/sidebar.svg'
+import { AppFrame } from '../appSidebar'
 import backIcon from './impact-assets/navigate-back.svg'
 import './final-impact-estimate.css'
 
@@ -51,31 +43,6 @@ export function ImpactMetric({ title, value, detail }: { title: string; value: R
   return <div className="wv-final-impact__metric"><dt>{title}</dt><dd>{value}</dd>{detail && <small>{detail}</small>}</div>
 }
 
-function Sidebar({ props, view, setView }: { props: FinalImpactEstimateProps; view: View; setView: (view: View) => void }) {
-  const [collapsed, setCollapsed] = useState(false)
-  return <aside className={`wv-final-impact__sidebar${collapsed ? ' is-collapsed' : ''}`} aria-label="영향·견적 탐색">
-    <div className="wv-final-impact__brand">
-      <img src={brandIcon} alt="" /><strong>Product</strong>
-      <button type="button" aria-label={collapsed ? '탐색 펼치기' : '탐색 접기'} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}><img src={sidebarIcon} alt="" /></button>
-    </div>
-    <nav>
-      <p>내 할 일</p>
-      <button type="button" onClick={props.onHome}><img src={homeIcon} alt="" /><span>홈</span></button>
-      <p>계약</p>
-      <button type="button" className={view === 'estimate' || view === 'budget' ? 'is-selected' : ''} onClick={props.onBack}><img src={folderIcon} alt="" /><span>프로젝트</span></button>
-      <button type="button" onClick={props.onRequestAnalysis}><img src={requestIcon} alt="" /><span>변경 요청</span></button>
-      <button type="button" disabled title="제안 기회 화면은 연결되어 있지 않습니다."><img src={opportunityIcon} alt="" /><span>제안 기회</span></button>
-      <button type="button" className={view === 'proposal' ? 'is-selected' : ''} onClick={() => setView('proposal')}><img src={agreementIcon} alt="" /><span>제안 합의</span></button>
-      <button type="button" className={view === 'settlement' ? 'is-selected' : ''} onClick={() => setView('settlement')}><img src={invoiceIcon} alt="" /><span>청구</span></button>
-      <p>즐겨찾기</p><button type="button" onClick={props.onBack}><img src={folderIcon} alt="" /><span>현재 프로젝트</span></button>
-    </nav>
-    <div className="wv-final-impact__profile">
-      <button type="button" onClick={props.onSettings}><CircleHelp size={20} /><span>도움말</span></button>
-      <button type="button" onClick={props.onSettings}><img src={settingsIcon} alt="" /><span>설정</span></button>
-      <p><i aria-hidden="true" /><span>{props.memberName}</span><span className="wv-final-impact__badge">{['OWNER','ADMIN'].includes(props.companyRole) ? '관리자' : props.projectRole === 'PM' ? 'PM' : '멤버'}</span></p>
-    </div>
-  </aside>
-}
 
 function LineEffort({ line, disabled, hoursPerMd, save }: { line: EstimateLineResponse; disabled: boolean; hoursPerMd: number; save: (value: number) => Promise<boolean> }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -219,8 +186,8 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
     <button type="button" className="wv-text" onClick={props.onHome}>프로젝트 홈으로 →</button>
   </main>
 
-  return <div className="wv-final-impact">
-    <Sidebar props={props} view={view} setView={setView} />
+  return <AppFrame sidebar={{ active: view === 'proposal' ? '제안 합의' : view === 'settlement' ? '청구' : '변경 요청', favorite: project.data?.projectName ?? '현재 프로젝트', onFavorite: props.onBack,
+    onAgreement: () => setView('proposal'), onInvoice: () => setView('settlement') }}><div className="wv-final-impact">
     <div className="wv-final-impact__body">
       <div className="wv-final-impact__toolbar"><div className="wv-final-impact__actions"><button type="button" aria-label="변경 요청 목록으로" onClick={props.onBack}><img src={backIcon} alt="" /></button>
         <button type="button" aria-label="앞으로" onClick={() => history.forward()}><ChevronRight size={18} /></button></div><div className="wv-final-impact__actions"><button type="button" className="wv-final-impact__ai" aria-label="AI Workspace 질문 보기" onClick={() => setQuestionsOpen(true)}>AI</button><button type="button" onClick={() => setQuestionsOpen(true)}><Plus size={14} />빠른 생성</button>
@@ -311,7 +278,7 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
           canAnswer={canAnalyze && !disabled} canEdit={canAnalyze && !disabled && state.reviewStatus === 'DRAFT'} onClose={() => setQuestionsOpen(false)} />}
       </main>
     </div>
-  </div>
+  </div></AppFrame>
 }
 
 export function FinalImpactEstimateScreen(props: FinalImpactEstimateProps) {
