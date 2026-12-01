@@ -9,7 +9,7 @@ import { NavContext, initialProjects, type ChangeRequest, type Project, type Scr
 import { LoginScreen, OnboardingInvitationScreen, OnboardingInviteScreen, OnboardingProfileScreen, OnboardingProjectsScreen, OnboardingScreen, OnboardingWorkspaceScreen, PasswordNewScreen, PasswordResetScreen, PasswordResetSentScreen, SignupPasswordScreen, SignupProfileScreen, SignupVerifyScreen } from './auth'
 import { ProjectDetail, ProjectHome } from './projects'
 import { ProjectListScreen } from './projectList'
-import { parsePrimaryTab } from './projectShell'
+import { parsePrimaryTab, type PrimaryTab } from './projectShell'
 import { AiAnalysis, AiDrawer, type AiStep, type DrawerMode } from './ai'
 import { LiveRequestDetail } from './analysis/LiveRequestScreens'
 import { LiveImpactProposalScreen } from './analysis/LiveImpactProposalScreen'
@@ -22,11 +22,12 @@ import { BaselineDocsScreen } from './baseline/BaselineDocsScreen'
 import { SidebarContext } from './appSidebar'
 import './design.css'
 
-const screens: { group: string; items: [Screen, string][] }[] = [
+/** 화면 목록. 세 번째 값이 있으면 프로젝트 상세의 그 탭으로 연다 */
+const screens: { group: string; items: [Screen, string, PrimaryTab?][] }[] = [
   { group: '로그인 · 회원가입', items: [['login', '로그인'], ['signup-profile', '회원가입 1 · 이름/이메일'], ['signup-verify', '회원가입 2 · 이메일 인증'], ['signup-password', '회원가입 3 · 비밀번호'], ['password-reset', '비밀번호 재설정'], ['password-reset-sent', '재설정 메일 발송'], ['password-new', '새 비밀번호 설정']] },
   { group: '온보딩', items: [['onboarding', '시작 방법 선택'], ['onboarding-workspace', '워크스페이스 생성'], ['onboarding-profile', '프로필 설정'], ['onboarding-invite', '팀원 초대'], ['onboarding-projects', '첫 프로젝트 등록'], ['onboarding-invitation', '초대 확인']] },
-  { group: '프로젝트', items: [['home', '프로젝트 홈'], ['project', '프로젝트 상세'], ['requests', '변경 요청 (통합 수신함)'], ['ai-analysis', 'AI 분석']] },
-  { group: '최종 디자인', items: [['ai-task-judgment', 'AI 작업 및 판단'], ['impact-estimate', '영향·견적 · 최종 디자인'], ['baseline-docs', '문서·기준선 · 최종 디자인']] },
+  { group: '프로젝트', items: [['home', '프로젝트 홈'], ['project', '프로젝트 상세 · 개요', 'overview'], ['project', '프로젝트 상세 · 변경 요청', 'requests'], ['baseline-docs', '프로젝트 상세 · 문서']] },
+  { group: 'AI 분석', items: [['requests', '변경 요청 (통합 수신함)'], ['ai-task-judgment', 'AI 작업 및 판단'], ['impact-estimate', '영향·견적'], ['ai-analysis', 'AI 분석 (이전 화면)']] },
   { group: '설정', items: [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정'], ['settings-rate-cards', '단가·산정']] },
 ]
 const allScreens = screens.flatMap((group) => group.items.map(([id]) => id)).concat(['settings-integration', 'settings-security'])
@@ -425,7 +426,19 @@ export default function DesignApp() {
     <div className="wv-index">
       <button type="button" className="wv-index-toggle" aria-expanded={indexOpen} onClick={() => setIndexOpen((open) => !open)}>화면 목록</button>
       {indexOpen && <nav className="wv-index-panel" aria-label="화면 목록">
-        {screens.map((group) => <section key={group.group}><h2>{group.group}</h2>{group.items.map(([id, label]) => <button type="button" key={id} aria-current={screen === id ? 'page' : undefined} className={screen === id ? 'current' : ''} onClick={() => { if (id === 'impact-estimate') openFinalImpact(); else if (id === 'ai-task-judgment') openAiTaskJudgment(); else { if (id === 'project') { setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1) } go(id) } setIndexOpen(false) }}>{label}</button>)}</section>)}
+        {screens.map((group) => <section key={group.group}><h2>{group.group}</h2>{group.items.map(([id, label, tab]) => {
+          const current = screen === id && (!tab || (parsePrimaryTab(readQuery().get('tab')) || 'overview') === tab)
+          return <button type="button" key={label} aria-current={current ? 'page' : undefined} className={current ? 'current' : ''} onClick={() => {
+            if (id === 'impact-estimate') openFinalImpact()
+            else if (id === 'ai-task-judgment') openAiTaskJudgment()
+            else if (id === 'project') {
+              // 프로젝트 상세는 고른 탭으로 새로 연다 (이전에 연 원문 검토는 비운다)
+              setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1)
+              setDrawer(null); setScreen('project'); window.location.hash = `/project?tab=${tab || 'overview'}`; window.scrollTo(0, 0)
+            } else go(id)
+            setIndexOpen(false)
+          }}>{label}</button>
+        })}</section>)}
         <section><h2>AI 패널</h2>{([['home', '첫 화면'], ['items', '요청 항목'], ['summary', '요약']] as [DrawerMode, string][]).map(([mode, label]) => <button type="button" key={mode} onClick={() => { if (!appScreen) go('project'); window.setTimeout(() => setDrawer(mode)); setIndexOpen(false) }}>{label}</button>)}</section>
         <section><h2>AI 개발자 화면</h2>{([['신규 요청', '#/analysis'], ['문서 기준', '#/projects'], ['변경 요청', '#/requests']] as const).map(([label, hash]) => <button type="button" key={label} onClick={() => {
           setIndexOpen(false)
