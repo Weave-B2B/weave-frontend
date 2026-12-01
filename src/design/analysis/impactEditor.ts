@@ -134,13 +134,13 @@ export function createImpactEditor(deps: Dependencies) {
     update({ savingLineId: lineId, refreshing: false, actionError: '', notice: '' })
     let saved = false
     try {
-      const result = await deps.save(lineId, { task: line.task, jobRoleId: role?.jobRoleId ?? line.jobRoleId, roleRateId: role?.roleRateId, estimatedMd: md,
-        assumptions: line.assumptions, estimateEditReason: role ? 'PM 투입 직군 수동 조정' : 'PM 공수 수동 조정' })
+      const result = await deps.save(lineId, { task: line.task, jobRoleId: role?.jobRoleId ?? line.jobRoleId, roleRateId: role?.roleRateId ?? line.roleRateId ?? undefined, estimatedMd: md,
+        assumptions: line.assumptions, estimateEditReason: role ? 'PM 투입 직군·등급 수동 조정' : 'PM 공수 수동 조정' })
       if (!current()) return false
-      update({ lines: state.lines!.map((value) => value.estimateLineId === lineId ? result : value), notice: role ? '투입 직군을 저장했습니다.' : '공수 수정을 저장했습니다.' })
+      update({ lines: state.lines!.map((value) => value.estimateLineId === lineId ? result : value), notice: role ? '투입 직군·등급을 저장했습니다.' : '공수 수정을 저장했습니다.' })
       saved = true
     } catch (error) {
-      if (current()) update({ actionError: `${role ? '투입 직군' : '공수'} 저장 실패: ${errorMessage(error)}. 서버의 저장 상태를 다시 확인합니다.` })
+      if (current()) update({ actionError: `${role ? '투입 직군·등급' : '공수'} 저장 실패: ${errorMessage(error)}. 서버의 저장 상태를 다시 확인합니다.` })
     } finally {
       if (current()) { update({ savingLineId: null }); await refresh() }
     }

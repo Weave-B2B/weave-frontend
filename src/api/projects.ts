@@ -62,11 +62,16 @@ export type ProjectDetailData = {
   currentRateCard: { rateCardVersionId: string; rateCardVersionNo: number } | null
   summary: { agreedAmount: number | null; billedAmount: number | null; pendingBillingAmount: number | null } | null
 }
+export type RoleRateGrade = 'UNSPECIFIED' | 'JUNIOR' | 'MID' | 'SENIOR'
+export type EstimateRoleRate = { roleRateId: string; jobRoleId: string; jobRoleCode: string; jobRoleName: string; grade?: RoleRateGrade; internalRate?: number | null; sellingRate?: number | null }
 export type EstimateRateCard = { rateCardVersionId: string; rateCardVersionNo: number; hoursPerMd: number | null
-  roleRates: { roleRateId: string; jobRoleId: string; jobRoleCode: string; jobRoleName: string }[]
+  roleRates: EstimateRoleRate[]; rateEffectiveDate?: string; rateCurrency?: string; createdAt?: string
 }
+export type RateCardSummary = { rateCardVersionId: string; rateCardVersionNo: number; rateEffectiveDate: string; rateCurrency: string; roleCount: number; isCurrent: boolean; createdAt: string }
 const projectPath = (id: string) => `/api/v1/projects/${encodeURIComponent(id)}`
 export const getProjectDetail = (id: string, signal?: AbortSignal) => api<ProjectDetailData>(projectPath(id), { signal })
+export const listRateCards = (id: string, signal?: AbortSignal) =>
+  allPages<RateCardSummary>(`${projectPath(id)}/rate-cards`, signal)
 export const getEstimateRateCard = (id: string, versionId: string, signal?: AbortSignal) =>
   api<EstimateRateCard>(`${projectPath(id)}/rate-cards/${encodeURIComponent(versionId)}`, { signal })
 

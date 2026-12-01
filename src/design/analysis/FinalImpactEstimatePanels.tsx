@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import * as agreement from '../../api/estimateAgreement'
 import { errorMessage } from '../../api/client'
 import { answerOrchestration, reviewOrchestration, saveReviewQuestions, type OrchestrationView, type ReviewQuestionDto, type ReviewQuestionInput } from '../../api/workflow'
@@ -57,6 +57,9 @@ function PricingDialog({ data, adjustments, reviewId, hash, onClose }: { data: F
     </form></Modal>
 }
 
+const saveDraftAction = '초안 저장'
+const requestReviewAction = '내부 확인 요청'
+
 export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canApprove,showImpact }: {
   data: FinalImpactData; title: string; schedule: string; canUseCurrent: boolean; canApprove: boolean; showImpact: () => void
 }) {
@@ -71,8 +74,11 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
   const change=(key:keyof typeof values,value:string)=>setDraft({...values,[key]:value})
   const [validation,setValidation]=useState(false), [dialog,setDialog]=useState<'review'|'compare'|null>(null)
   const [reviewers,setReviewers]=useState<{companyMemberId:string;memberName:string}[]>([]),[reviewer,setReviewer]=useState(''),[memo,setMemo]=useState(''),[reviewerError,setReviewerError]=useState('')
+  const savedForReview = useRef<Pick<agreement.ProposalResponse, 'proposalVersionId' | 'contentHash'> | null>(null)
   const writable=canUseCurrent && data.state.reviewStatus==='FROZEN' && !pending && !approved && proposal?.status!=='DELIVERED' && !data.proposal.loading && !data.proposal.error
   const missing=registrationMissing(values,kstToday())
+  const draftSaveFailed = data.actionError.startsWith(`${saveDraftAction} 실패 · `)
+  const reviewRequestFailed = data.actionError.startsWith(`${requestReviewAction} 실패 · `)
   useEffect(()=>{
     if(dialog!=='review'||!data.state.reviewId)return
     const controller=new AbortController(); setReviewerError('')
@@ -85,16 +91,37 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
     const payload={proposalText:body.trim()||`${values.title}\n${values.deliveryImpact}`,proposedAmount:price,currency:snapshot?.currency??'KRW',registrationDetails:details,calculationSnapshotHash:hash}
     return proposal ? agreement.updateProposalDraft(proposal.proposalVersionId,{...payload,expectedContentHash:proposal.contentHash}) : agreement.createProposal({...payload,reviewVersionId:data.state.reviewId})
   }
-  const save=()=>{if(!writable||stale)return; void data.act('초안 저장',async()=>{await persist();return '초안을 저장했습니다.'}).then(ok=>{if(ok)setDraft(null)})}
-  const requestReview=(event:FormEvent)=>{event.preventDefault();if(!writable||stale||missing.length||!reviewer||!memo.trim())return
-    void data.act('내부 확인 요청',async()=>{const saved=await persist();await agreement.requestEstimateReview(saved.proposalVersionId,{reviewerMemberId:reviewer,expectedContentHash:saved.contentHash,memo:memo.trim()});return '내부 확인을 요청했습니다. 고객에게 자동으로 발송되지 않습니다.'}).then(ok=>{if(ok){setDraft(null);setDialog(null)}})
+  const save=()=>{if(!writable||stale)return; void data.act(saveDraftAction,async()=>{await persist();return '초안을 저장했습니다.'}).then(ok=>{if(ok)setDraft(null)})}
+  const closeReview = () => {
+    savedForReview.current = null
+    setDialog(null)
+  }
+  const canRequestReview = writable && !stale && !missing.length && !!reviewer && !!memo.trim()
+  const requestReview = (event: FormEvent) => {
+    event.preventDefault()
+    if (!canRequestReview) return
+    void data.act(requestReviewAction, async () => {
+      const saved = savedForReview.current ?? await persist()
+      savedForReview.current = saved
+      await agreement.requestEstimateReview(saved.proposalVersionId, {
+        reviewerMemberId: reviewer, expectedContentHash: saved.contentHash, memo: memo.trim(),
+      })
+      return '내부 확인을 요청했습니다. 고객에게 자동으로 발송되지 않습니다.'
+    }).then(ok => {
+      if (ok) { setDraft(null); closeReview() }
+    })
   }
   const openReview=()=>{setValidation(true);if(!missing.length)setDialog('review')}
   return <>
     <header className="wv-final-impact__header"><div><div className="wv-final-impact__heading"><h1>견적서 등록</h1><span className="wv-final-impact__badge">{stale?'재검토 필요':pending?'내부 확인 대기':approved?'내부 확인 완료':'초안'}</span></div><p>{title} · 영향 산정 기준 · 고객 발송 전 내부 문서</p></div>
       <div className="wv-final-impact__actions"><button type="button" disabled={!writable||stale} onClick={save}>초안 저장</button><button type="button" className="is-primary" disabled={!writable||stale} onClick={openReview}>{pending?'내부 확인 대기 중':'내부 확인 요청'}</button></div></header>
     {validation && missing.length>0 && <div role="alert" className="wv-final-impact__banner is-warning"><strong>필수 항목 {missing.length}개를 입력해 주세요</strong><p>{missing.join(', ')}을 입력해야 내부 확인을 요청할 수 있습니다. 입력한 다른 내용은 유지됩니다.</p></div>}
-    {data.actionError && <div role="alert" className="wv-final-impact__banner is-error"><strong>{data.actionError.startsWith('내부 확인 요청') ? '내부 확인을 요청하지 못했습니다' : '초안을 저장하지 못했습니다'}</strong><p>{data.actionError} · 입력한 내용은 유지됩니다.</p><button type="button" disabled={!writable||stale} onClick={save}>다시 시도</button></div>}
+    {data.actionError && !(reviewRequestFailed && dialog === 'review') && <div role="alert" className="wv-final-impact__banner is-error">
+      {draftSaveFailed && <strong>초안을 저장하지 못했습니다</strong>}
+      {reviewRequestFailed && <strong>내부 확인을 요청하지 못했습니다</strong>}
+      <p>{data.actionError} · 입력한 내용은 유지됩니다.</p>
+      {draftSaveFailed && <button type="button" disabled={!writable||stale} onClick={save}>다시 시도</button>}
+    </div>}
     {data.actionNotice && <div role="status" className="wv-final-impact__banner is-info">{data.actionNotice}</div>}
     {data.proposal.error && <div role="alert" className="wv-final-impact__banner is-error">견적서 조회 실패 · {data.proposal.error}<button onClick={data.reload}>다시 시도</button></div>}
     {pending && <div role="status" className="wv-final-impact__banner is-info"><strong>내부 확인을 요청했습니다</strong><p>확인 결과는 이 문서 버전에 기록됩니다. 고객에게 자동으로 발송되지 않습니다.</p></div>}
@@ -120,11 +147,11 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
       <section className="wv-final-impact__panel"><h2>진행 상태</h2><dl className="wv-final-impact__values"><div><dt>견적서</dt><dd>{proposal?'초안 저장됨':'초안'}</dd></div><div><dt>내부 확인</dt><dd>{stale?'재검토 필요':pending?'확인 대기':approved?'승인 완료':'미요청'}</dd></div><div><dt>고객 협의</dt><dd>{proposal?.status==='DELIVERED'?'전달 기록 있음':'미전달'}</dd></div></dl><p>내부 확인과 고객 발송은 별개 단계입니다. 견적서를 저장해도 고객 합의로 기록되지 않습니다.</p><button disabled>고객 발송 준비</button><p>내부 확인 완료 후 고객 협의 화면에서 전달 기록을 등록합니다.</p></section>
     </aside></div>
     {dialog==='compare'&&<Modal label="영향 산정 변경 비교" className="wv-final-impact-dialog" onClose={()=>setDialog(null)}><h2>영향 산정 변경 비교</h2><p>기존 제안 금액 {amount(proposal?.proposedAmount,snapshot?.currency)}</p><p>현재 제안 금액 {amount(price,snapshot?.currency)}</p><p>현재 산정을 반영하면 기존 내부 확인은 무효화됩니다.</p><div className="wv-final-impact-dialog__actions"><button onClick={()=>setDialog(null)}>닫기</button><button disabled={!writable} onClick={()=>{void data.act('최신 산정 반영',async()=>{await persist();return '현재 산정을 반영했습니다. 내부 확인을 다시 요청해 주세요.'}).then(ok=>{if(ok){setDraft(null);setDialog(null)}})}}>현재 산정 반영</button></div></Modal>}
-    {dialog==='review'&&<Modal label="내부 확인 요청" className="wv-final-impact-dialog is-review-request" onClose={()=>{if(!data.busy)setDialog(null)}}><div className="wv-final-impact__section-head"><h2>내부 확인을 요청할까요?</h2><button type="button" aria-label="내부 확인 요청 닫기" disabled={data.busy} onClick={()=>setDialog(null)}>×</button></div><dl className="wv-final-impact__values"><div><dt>견적서</dt><dd>{values.title}</dd></div><div><dt>제안 금액 (VAT 별도)</dt><dd>{amount(price,snapshot?.currency)}</dd></div></dl><form onSubmit={requestReview}>
+    {dialog==='review'&&<Modal label="내부 확인 요청" className="wv-final-impact-dialog is-review-request" onClose={()=>{if(!data.busy)closeReview()}}><div className="wv-final-impact__section-head"><h2>내부 확인을 요청할까요?</h2><button type="button" aria-label="내부 확인 요청 닫기" disabled={data.busy} onClick={closeReview}>×</button></div><dl className="wv-final-impact__values"><div><dt>견적서</dt><dd>{values.title}</dd></div><div><dt>제안 금액 (VAT 별도)</dt><dd>{amount(price,snapshot?.currency)}</dd></div></dl><form onSubmit={requestReview}>
       <label>확인자<select required value={reviewer} disabled={data.busy} onChange={e=>setReviewer(e.target.value)}><option value="">확인자 선택</option>{reviewers.map(r=><option key={r.companyMemberId} value={r.companyMemberId}>{r.memberName} · 내부 승인 권한</option>)}</select></label><p className="wv-final-impact__muted">금액 승인 권한이 있는 구성원만 선택할 수 있습니다.</p>
       <label>요청 메모<textarea required rows={4} value={memo} onChange={e=>setMemo(e.target.value)} disabled={data.busy} /></label>
-      {(reviewerError||data.actionError)&&<p role="alert">{reviewerError||data.actionError}</p>}<p className="wv-final-impact__muted">요청 이후에도 고객에게 자동으로 발송되지 않습니다. 확인 결과는 진행 상태에 기록됩니다.</p>
-      <div className="wv-final-impact-dialog__actions"><button type="button" disabled={data.busy} onClick={()=>setDialog(null)}>취소</button><button disabled={data.busy||!reviewer||!memo.trim()||!canUseCurrent}>확인 요청</button></div></form></Modal>}
+      {(reviewerError||reviewRequestFailed)&&<p role="alert">{reviewerError||data.actionError}</p>}<p className="wv-final-impact__muted">요청 이후에도 고객에게 자동으로 발송되지 않습니다. 확인 결과는 진행 상태에 기록됩니다.</p>
+      <div className="wv-final-impact-dialog__actions"><button type="button" disabled={data.busy} onClick={closeReview}>취소</button><button disabled={!canRequestReview}>확인 요청</button></div></form></Modal>}
     {approved&&canApprove&&<p className="wv-final-impact__muted">승인된 문서는 고객 협의 화면에서 확인할 수 있습니다.</p>}
   </>
 }

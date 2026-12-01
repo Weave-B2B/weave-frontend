@@ -8,15 +8,16 @@ import type { ProjectDetailData } from '../../api/projects'
 import { getSettlementPlan, saveSettlementPlan, getFinancialChanges, confirmSettlementReceipt, type FinancialChange, type SettlementPlan, type SettlementRow } from '../../api/settlement'
 import { settlementDisplayState } from './impactViewState'
 import { Modal } from '../core'
-import { amount, ImpactMetric, percent } from './FinalImpactEstimateScreen'
+import { amount, ImpactMetric, numeric, percent } from './FinalImpactEstimateScreen'
 
 type Invoice = { id: string; status: 'DRAFT' | 'ISSUED'; description: string | null; subtotal: number; tax: number; total: number; billingDate: string | null; dueDate: string | null }
 type BudgetRow = { request: ChangeRequestListItem; summary: EstimateSummaryResponse | null; error?: string }
 type FinancialData = { invoices: Invoice[]; margin: MarginPreview | null; rows: BudgetRow[]; plan: SettlementPlan; financialChanges: FinancialChange[]; marginError?: string }
 
 /** All amounts come from the backend. A draft invoice is never a customer agreement or receipt. */
-export function ProjectFinancialView({ projectId, requestId, project, view, setView, onDocuments }: {
-  projectId: string; requestId: string; project: { data: ProjectDetailData | null; loading: boolean; error: string }; view: 'budget' | 'settlement'; setView: (view: 'budget' | 'settlement') => void; onDocuments: () => void
+export function ProjectFinancialView({ projectId, requestId, project, view, setView, onProjectBack, onRequestInbox, onDocuments }: {
+  projectId: string; requestId: string; project: { data: ProjectDetailData | null; loading: boolean; error: string }; view: 'budget' | 'settlement'; setView: (view: 'budget' | 'settlement') => void
+  onProjectBack: () => void; onRequestInbox: () => void; onDocuments: () => void
 }) {
   const [result, setResult] = useState<FinancialData | null>(null), [failure, setFailure] = useState(''), [reload, setReload] = useState(0)
   const [detail, setDetail] = useState<Invoice | null>(null)
@@ -46,21 +47,24 @@ export function ProjectFinancialView({ projectId, requestId, project, view, setV
   const p = project.data, currency = p?.projectCurrency ?? 'KRW'
   const basis = result?.margin?.basis, basisStale = result?.margin?.status === 'BASIS_STALE'
   const effectiveRevenue = basis && !basisStale ? basis.contractRevenue : null
+  const budgetMarginRatio = !basisStale && !result?.marginError ? result?.margin?.beforeRatio : null
+  const marginBasisAmount = numeric(budgetMarginRatio) === null ? null : numeric(effectiveRevenue)
+  const marginDetail = marginBasisAmount === null ? '협의 중인 변경 미반영'
+    : `유효 계약금액 ${amount(marginBasisAmount,result?.margin?.currency)} (VAT 별도) · 협의 중인 변경 미반영`
   const contractMissing = p != null && p.contractAmount == null
   const retry = () => setReload(n => n + 1)
-  const navigateDocuments = onDocuments
   return <>
     <header className="wv-final-impact__header"><div><h1>{p?.projectName ?? '프로젝트'}</h1><p className="wv-final-impact__actions"><Mail size={16} aria-label="메일 연동 정보" /><FileText size={16} aria-label="문서 연동 정보" /><Github size={16} aria-label="Git 연동 정보" /></p></div><span className="wv-final-impact__actions"><CalendarDays size={16} />{p?.startDate || '시작일 미등록'} – {p?.endDate || '종료일 미등록'}</span></header>
     <dl className="wv-final-impact__metrics"><ImpactMetric title="청구 제외 시간" value="—" detail="실적 집계 미연결" /><ImpactMetric title="지연된 작업" value="—" detail="현재 작업 일정 기준 필요" /><ImpactMetric title="실제 비용" value="—" detail="실제 투입 원가 집계 미연결" /><ImpactMetric title="최종 예상 비용" value={basisStale ? '재확인 필요' : amount(basis?.expectedDirectCost,currency)} /></dl>
-    <nav className="wv-final-impact__tabs" aria-label="프로젝트 메뉴"><button onClick={navigateDocuments}>개요</button><button onClick={navigateDocuments}>작업·일정</button><button onClick={navigateDocuments}>변경 요청</button><button onClick={navigateDocuments}>제안·합의</button><button className="is-active">예산·정산</button><button onClick={navigateDocuments}>문서</button><button onClick={navigateDocuments}>멤버</button></nav>
+    <nav className="wv-final-impact__tabs" aria-label="프로젝트 메뉴"><button onClick={onProjectBack}>개요</button><button onClick={onProjectBack}>작업·일정</button><button onClick={onRequestInbox}>변경 요청</button><button onClick={onProjectBack}>제안·합의</button><button className="is-active" onClick={()=>setView('budget')}>예산·정산</button><button onClick={onDocuments}>문서</button><button onClick={onProjectBack}>멤버</button></nav>
     <nav className="wv-final-impact__tabs is-subtabs" aria-label="예산·정산"><button type="button" className={view==='budget'?'is-active':''} aria-current={view==='budget'?'page':undefined} onClick={()=>setView('budget')}>예산</button><button type="button" className={view==='settlement'?'is-active':''} aria-current={view==='settlement'?'page':undefined} onClick={()=>setView('settlement')}>정산</button></nav>
     <section className="wv-final-impact__financial"><h2>{view==='budget'?'예산':'정산'}</h2><p className="wv-final-impact__muted">{view==='budget'?'계약 금액과 고객 합의가 확인된 변경 요청을 기준으로 예상 원가와 마진을 확인합니다. 협의 중인 금액은 따로 표시합니다.':'계약 조건의 청구 회차와 고객 합의가 확인된 변경 금액의 청구·입금 상태를 확인합니다.'}</p>
     {failure ? <div className="wv-final-impact__banner is-error" role="alert"><strong>{view==='budget'?'예산':'정산'} 정보를 불러오지 못했습니다</strong><p>{failure}</p><button onClick={retry}>다시 시도</button></div>
     : !result || project.loading ? <p role="status">{view==='budget'?'예산':'정산'} 정보를 불러오는 중입니다…</p>
-    : contractMissing ? <div className="wv-final-impact__banner"><strong>계약 금액이 등록되지 않았습니다</strong><p>계약 기준 문서를 등록한 뒤 금액을 확인해 주세요.</p><button onClick={navigateDocuments}>문서 등록</button></div>
+    : contractMissing ? <div className="wv-final-impact__banner"><strong>계약 금액이 등록되지 않았습니다</strong><p>계약 기준 문서를 등록한 뒤 금액을 확인해 주세요.</p><button onClick={onDocuments}>문서 등록</button></div>
     : <>
       {view==='budget' ? <>
-        <dl className="wv-final-impact__metrics"><ImpactMetric title="계약 금액" value={amount(p?.contractAmount,currency)} detail={p?.currentBaseline?`기준선 v${p.currentBaseline.baselineVersionNo} · VAT 별도`:undefined} /><ImpactMetric title="확정 변경 금액" value={amount(result.plan.confirmedChangeAmount,currency)} detail="등록된 최종 합의 기준" /><ImpactMetric title="예상 총원가" value={basisStale?'재확인 필요':amount(basis?.expectedDirectCost,currency)} detail={basis?`원가 기준일 ${basis.asOf}`:'원가 기준 미등록'} /><ImpactMetric title="예상 마진" value={percent(result.margin?.beforeRatio)} detail="협의 중인 변경 미반영" /></dl>
+        <dl className="wv-final-impact__metrics"><ImpactMetric title="원계약 금액" value={amount(p?.contractAmount,currency)} detail={p?.currentBaseline?`기준선 v${p.currentBaseline.baselineVersionNo} · VAT 별도`:undefined} /><ImpactMetric title="확정 변경 금액" value={amount(result.plan.confirmedChangeAmount,currency)} detail="등록된 최종 합의 기준" /><ImpactMetric title="예상 총원가" value={basisStale?'재확인 필요':amount(basis?.expectedDirectCost,currency)} detail={basis?`원가 기준일 ${basis.asOf}`:'원가 기준 미등록'} /><ImpactMetric title="예상 마진" value={basisStale?'재확인 필요':percent(budgetMarginRatio)} detail={marginDetail} /></dl>
         {result.marginError && <p role="alert">예상 원가·마진 조회 실패 · {result.marginError}<button onClick={retry}>다시 시도</button></p>}
         <div className="wv-final-impact__section-head"><h2>원가 집행</h2><span>실제 투입 — / 예상 총원가 {amount(basis?.expectedDirectCost,currency)}</span></div><div className="wv-final-impact__progress is-unavailable" aria-label="원가 집행률 미집계" /><p className="wv-final-impact__muted">프로젝트 전체의 실제 투입 원가 집계가 연결되면 집행률을 표시합니다. 청구 금액과 별도로 관리됩니다.</p>
         <div className="wv-final-impact__section-head"><h2>변경 요청별 예산 영향</h2></div><div className="wv-final-impact__table-scroll"><table className="wv-final-impact__table"><thead><tr><th>변경 요청</th><th>처리 방향</th><th>청구액</th><th>예상 원가</th><th>마진</th><th>고객 협의</th><th>예산 반영</th></tr></thead><tbody>

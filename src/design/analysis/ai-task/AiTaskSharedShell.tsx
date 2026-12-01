@@ -1,16 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { Bell, ChevronRight, CircleHelp, Clock3, Copy, Link2, MoreHorizontal, Plus, Search, Share2, Star, Users } from 'lucide-react'
-import brandIcon from '../impact-assets/brand.svg'
-import homeIcon from '../impact-assets/home.svg'
-import folderIcon from '../impact-assets/folder.svg'
-import requestIcon from '../impact-assets/request.svg'
-import opportunityIcon from '../impact-assets/opportunity.svg'
-import agreementIcon from '../impact-assets/agreement.svg'
-import invoiceIcon from '../impact-assets/invoice.svg'
-import settingsIcon from '../impact-assets/settings.svg'
-import sidebarIcon from '../impact-assets/sidebar.svg'
+import { type ReactNode } from 'react'
+import { Bell, ChevronRight, Clock3, Copy, Link2, MoreHorizontal, Plus, Search, Share2, Star, Users } from 'lucide-react'
 import backIcon from '../impact-assets/navigate-back.svg'
 import type { BadgeVariant } from './orchestrationRunner'
+import { AppFrame } from '../../appSidebar'
 
 export type AiTaskSubview = 'workspace' | 'orchestration' | 'runs' | 'logs' | 'chat'
 
@@ -62,6 +54,7 @@ export interface AiTaskSharedShellProps {
   customerName: string
   contractTypeLabel: string
   crNumber: string
+  /** 공통 사이드바로 옮겨져 이 틀에서는 쓰지 않는다 (호출부 호환용) */
   memberName: string
   companyRole: string
   runningCount: number
@@ -83,13 +76,9 @@ export function AiTaskSharedShell({
   customerName,
   contractTypeLabel,
   crNumber,
-  memberName,
-  companyRole,
   runningCount,
   needsCheckCount,
-  onHome,
   onBackToProject,
-  onSettings,
   onNavigateSubview,
   onOpenDrawer,
   onOpenImpactEstimate,
@@ -97,19 +86,6 @@ export function AiTaskSharedShell({
   onCloseToast,
   children,
 }: AiTaskSharedShellProps) {
-  const [collapsed, setCollapsed] = useState<boolean>(subview === 'workspace')
-
-  useEffect(() => {
-    setCollapsed(subview === 'workspace')
-  }, [subview])
-
-  const roleBadge =
-    companyRole.toUpperCase() === 'OWNER' || companyRole.toUpperCase() === 'ADMIN'
-      ? '관리자'
-      : companyRole.toUpperCase() === 'PM'
-        ? 'PM'
-        : '구성원'
-
   const subviewContextLabel =
     subview === 'runs'
       ? 'AI 작업 · 실행 목록'
@@ -126,94 +102,8 @@ export function AiTaskSharedShell({
   }
 
   return (
+    <AppFrame sidebar={{ active: '변경 요청', favorite: projectName || '현재 프로젝트', onFavorite: onBackToProject, onAgreement: onOpenImpactEstimate, onInvoice: onOpenImpactEstimate }}>
     <div className="wv-aitask">
-      <aside
-        className={`wv-aitask__sidebar${collapsed ? ' is-collapsed' : ''}`}
-        aria-label="주 메뉴 탐색"
-      >
-        <div className="wv-aitask__brand">
-          <img src={brandIcon} alt="" />
-          <strong>Weave</strong>
-          <button
-            type="button"
-            className="wv-aitask__icon-btn"
-            aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'}
-            aria-expanded={!collapsed}
-            onClick={() => setCollapsed((prev) => !prev)}
-          >
-            <img src={sidebarIcon} alt="" />
-          </button>
-        </div>
-
-        <nav className="wv-aitask__nav">
-          <p className="wv-aitask__nav-group">내 할 일</p>
-          <button type="button" onClick={onHome} title="홈">
-            <img src={homeIcon} alt="" />
-            <span>홈</span>
-          </button>
-
-          <p className="wv-aitask__nav-group">계약</p>
-          <button type="button" onClick={onBackToProject} title="프로젝트">
-            <img src={folderIcon} alt="" />
-            <span>프로젝트</span>
-          </button>
-          <button
-            type="button"
-            className="is-selected"
-            onClick={() => onNavigateSubview('workspace')}
-            title="변경 요청 · AI 작업 및 판단"
-          >
-            <img src={requestIcon} alt="" />
-            <span>변경 요청</span>
-          </button>
-          <button type="button" disabled title="제안 기회 화면은 후속 정책 보류 대상입니다.">
-            <img src={opportunityIcon} alt="" />
-            <span>제안 기회</span>
-          </button>
-          <button
-            type="button"
-            disabled={!onOpenImpactEstimate}
-            onClick={onOpenImpactEstimate}
-            title={onOpenImpactEstimate ? '영향·견적 및 제안 합의로 이동' : '영향·견적 화면'}
-          >
-            <img src={agreementIcon} alt="" />
-            <span>제안 합의</span>
-          </button>
-          <button
-            type="button"
-            disabled={!onOpenImpactEstimate}
-            onClick={onOpenImpactEstimate}
-            title={onOpenImpactEstimate ? '청구·정산 확인으로 이동' : '청구 화면'}
-          >
-            <img src={invoiceIcon} alt="" />
-            <span>청구</span>
-          </button>
-
-          <p className="wv-aitask__nav-group">즐겨찾기</p>
-          <button type="button" onClick={onBackToProject} title={projectName || '현재 프로젝트'}>
-            <img src={folderIcon} alt="" />
-            <span>{projectName || '현재 프로젝트'}</span>
-          </button>
-        </nav>
-
-        <div className="wv-aitask__sidebar-foot">
-          <button type="button" onClick={onSettings} title="도움말">
-            <CircleHelp size={18} />
-            <span>도움말</span>
-          </button>
-          <button type="button" onClick={onSettings} title="설정">
-            <img src={settingsIcon} alt="" />
-            <span>설정</span>
-          </button>
-          <div className="wv-aitask__profile">
-            <i aria-hidden="true" />
-            <div className="wv-aitask__profile-meta">
-              <strong>{memberName}님의 작업 공간</strong>
-              <span className="wv-aitask__badge is-neutral">{roleBadge}</span>
-            </div>
-          </div>
-        </div>
-      </aside>
 
       <div className="wv-aitask__shell-main">
         <header className="wv-aitask__global-header">
@@ -344,5 +234,6 @@ export function AiTaskSharedShell({
 
       <AiTaskToast toast={toast} onClose={onCloseToast} />
     </div>
+    </AppFrame>
   )
 }

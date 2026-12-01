@@ -3,7 +3,7 @@
  * 문서 버전 비교·AI 다중 문서 검토는 BE #127 · AI #93 문서 검토 API로 실제 결과를 보여 준다(로그인 전 미리보기는 예시 결과).
  * 기존 프로젝트 상세의 "문서 기준" 탭(design/projects.tsx)은 그대로 두고, 같은 API(api/documents.ts)를 다시 쓴다. */
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { AlarmClock, ArrowLeft, ArrowLeftRight, ArrowRight, Bell, Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, CircleHelp, Copy, Eye, FileText, Globe, LayoutGrid, Link2, List, MoreHorizontal, Plus, Search, Star, X } from 'lucide-react'
+import { AlarmClock, ArrowLeft, ArrowLeftRight, ArrowRight, Bell, Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, Copy, Eye, FileText, Globe, LayoutGrid, Link2, List, MoreHorizontal, Plus, Search, Star, X } from 'lucide-react'
 import {
   getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile,
   MAX_FILE_BYTES, MAX_WORKBOOK_BYTES, type ApprovalStatus, type DocumentType, type JudgmentRole,
@@ -12,14 +12,7 @@ import { addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBasel
   type DocumentJudgmentRef, type DocumentReview, type DocumentReviewSummary, type DocumentSubtype, type DocumentSummaryExtra, type FindingHandling, type FindingType, type ReviewFinding } from '../../api/baselineDocs'
 import { errorMessage } from '../../api/client'
 import { Modal, MoreMenu } from '../core'
-import brandIcon from '../analysis/impact-assets/brand.svg'
-import folderIcon from '../analysis/impact-assets/folder.svg'
-import requestIcon from '../analysis/impact-assets/request.svg'
-import opportunityIcon from '../analysis/impact-assets/opportunity.svg'
-import agreementIcon from '../analysis/impact-assets/agreement.svg'
-import invoiceIcon from '../analysis/impact-assets/invoice.svg'
-import settingsIcon from '../analysis/impact-assets/settings.svg'
-import sidebarIcon from '../analysis/impact-assets/sidebar.svg'
+import { AppFrame } from '../appSidebar'
 import './baseline-docs.css'
 
 /* ───────── 분류 ─────────
@@ -255,26 +248,7 @@ export type BaselineDocsProps = {
   onHome: () => void; onSettings: () => void; onProject: () => void; onRequests: () => void
 }
 
-function Sidebar({ props }: { props: BaselineDocsProps }) {
-  const [collapsed, setCollapsed] = useState(false)
-  const item = (icon: string, label: string, onClick?: () => void, selected = false) =>
-    <button type="button" className={selected ? 'is-selected' : ''} disabled={!onClick} aria-label={label} title={onClick ? undefined : '아직 연결되지 않은 화면이에요.'} onClick={onClick}><img src={icon} alt="" /><span>{label}</span></button>
-  return <aside className={`wv-bd__sidebar${collapsed ? ' is-collapsed' : ''}`} aria-label="주요 탐색">
-    <div className="wv-bd__brand"><img src={brandIcon} alt="" /><strong>Product</strong>
-      <button type="button" aria-label={collapsed ? '탐색 펼치기' : '탐색 접기'} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}><img src={sidebarIcon} alt="" /></button></div>
-    <nav>
-      <p>계약</p>{item(folderIcon, '프로젝트', props.onProject, true)}{item(requestIcon, '변경 요청', props.onRequests)}{item(opportunityIcon, '제안 기회')}{item(agreementIcon, '제안 합의')}{item(invoiceIcon, '청구')}
-      <p>즐겨찾기</p>{item(folderIcon, props.project.name, props.onProject)}
-    </nav>
-    <div className="wv-bd__utility">
-      <button type="button" onClick={props.onSettings}><CircleHelp size={22} /><span>도움말</span></button>
-      <button type="button" onClick={props.onSettings}><img src={settingsIcon} alt="" /><span>설정</span></button>
-      <p><i aria-hidden="true" /><span>{props.memberName}님의 작업 공간</span><em>{props.roleLabel}</em></p>
-    </div>
-  </aside>
-}
-
-function Header({ project, options, onSwitch, onHome, onAiJobs }: { project: BaselineDocsProject; options: { id: string; name: string }[]; onSwitch: (id: string) => void; onHome: () => void; onAiJobs: () => void }) {
+function Header({ project, options, onSwitch, onHome, onAiJobs, onRequests }: { project: BaselineDocsProject; options: { id: string; name: string }[]; onSwitch: (id: string) => void; onHome: () => void; onAiJobs: () => void; onRequests: () => void }) {
   const days = project.start && project.end ? Math.round((Date.parse(project.end) - Date.parse(project.start)) / 86_400_000) : null
   const short = (value: string) => value ? value.slice(5) : '--'
   return <>
@@ -293,7 +267,10 @@ function Header({ project, options, onSwitch, onHome, onAiJobs }: { project: Bas
       <div className="wv-bd__period"><p><Calendar size={18} />{short(project.start)} - {short(project.end)}<small>예상: {days != null && days > 0 ? `${days}일` : '—'}</small></p><span><i style={{ width: '40%' }} /></span></div>
     </div>
     <nav className="wv-bd__tabs" aria-label="프로젝트 메뉴">
-      {['개요', '작업·일정', '변경 요청', '제안·합의'].map((tab) => <button type="button" key={tab} disabled>{tab}</button>)}
+      {/* #42: 프로젝트 상세와 같은 탭 구성. 변경 요청은 프로젝트 상세로 이동 */}
+      {['개요', '작업·일정'].map((tab) => <button type="button" key={tab} disabled>{tab}</button>)}
+      <button type="button" onClick={onRequests}>변경 요청</button>
+      {['제안·합의', '예산·정산'].map((tab) => <button type="button" key={tab} disabled>{tab}</button>)}
       <button type="button" className="is-selected" aria-current="page">문서</button><button type="button" disabled>멤버</button>
     </nav>
   </>
@@ -369,10 +346,9 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
       onPreview={(x) => void openPreview(x.title, docLabel(data.docs, x.documentId, x.type)[1], x.documentId, x.documentVersionId)} onDetail={(id) => go({ kind: 'detail', documentId: id })} />
   }
 
-  return <div className="wv-bd">
-    <Sidebar props={props} />
+  return <AppFrame sidebar={{ active: '프로젝트', favorite: props.project.name, onFavorite: props.onProject }}><div className="wv-bd">
     <main className="wv-bd__main">
-      <Header project={props.project} options={props.projectOptions} onSwitch={props.onSwitch} onHome={props.onHome} onAiJobs={() => go({ kind: 'reviews' })} />
+      <Header project={props.project} options={props.projectOptions} onSwitch={props.onSwitch} onHome={props.onHome} onAiJobs={() => go({ kind: 'reviews' })} onRequests={props.onRequests} />
       <div className="wv-bd__subtabs" role="tablist">
         <button type="button" role="tab" aria-selected={!docTab} className={!docTab ? 'is-selected' : ''} onClick={() => go(draft ? { kind: 'draft' } : { kind: 'baseline' })}>기준선</button>
         <button type="button" role="tab" aria-selected={docTab} className={docTab ? 'is-selected' : ''} onClick={() => go({ kind: 'archive' })}>문서</button>
@@ -395,7 +371,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
       onStart={(items) => { setDraft({ from: data.baseline?.no || 0, items, effective: today() }); setStarting(false); go({ kind: 'draft' }) }} />}
     {historyOpen && data && <HistoryModal data={data} onClose={() => setHistoryOpen(false)} onOpen={(id) => { setHistoryOpen(false); go({ kind: 'baseline', viewId: id }) }} />}
     {preview && <PreviewModal preview={preview} source={source} onClose={() => setPreview(null)} />}
-  </div>
+  </div></AppFrame>
 }
 
 /* 기준선 기본 (현재 / 과거 기준선 열람) */
