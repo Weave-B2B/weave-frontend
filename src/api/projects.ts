@@ -65,8 +65,24 @@ export type ProjectDetailData = {
 export type EstimateRateCard = { rateCardVersionId: string; rateCardVersionNo: number; hoursPerMd: number | null
   roleRates: { roleRateId: string; jobRoleId: string; jobRoleCode: string; jobRoleName: string }[]
 }
+/** A-06 프로젝트 상세 전체 응답 — 개요 탭이 쓴다. 다른 파트 집계가 아직 연결되지 않은 값은 null (0과 구분) */
+export type ProjectOverviewDetail = {
+  projectId: string; projectName: string; customerName: string; companyRoleName: string | null
+  /** 담당 PM (프로젝트 멤버 중 PM) */ projectManagers: { companyMemberId: string; memberName: string }[]
+  contractAmount: number | null; contractType: string; projectStatus: ProjectStatus; startDate: string | null; endDate: string | null
+  projectCurrency: string; createdAt: string
+  currentBaseline: { baselineId: string; baselineVersionNo: number; baselineEffectiveDate: string } | null
+  currentRateCard: { rateCardVersionId: string; rateCardVersionNo: number } | null
+  /** 누적 변경 영향 (추가 공수·추가 비용·일정 영향) */
+  cumulativeImpact: { additionalMd: number | null; additionalAmount: number | null; scheduleImpactDays: number | null } | null
+  /** 요청 현황 — 상태별 건수는 B·E 연결 전에는 null */
+  requestStatus: { needsReview: number | null; internalReview: number | null; customerNegotiation: number | null; openCount: number; totalCount: number } | null
+  summary: { changeRequestCount: number; agreedAmount: number | null; billedAmount: number | null; pendingBillingAmount: number | null } | null
+}
 const projectPath = (id: string) => `/api/v1/projects/${encodeURIComponent(id)}`
 export const getProjectDetail = (id: string, signal?: AbortSignal) => api<ProjectDetailData>(projectPath(id), { signal })
+/** A-06 프로젝트 상세 전체 — 개요 탭 전용 (기존 화면의 getProjectDetail 계약은 그대로 둔다) */
+export const getProjectOverview = (id: string, signal?: AbortSignal) => api<ProjectOverviewDetail>(projectPath(id), { signal })
 export const getEstimateRateCard = (id: string, versionId: string, signal?: AbortSignal) =>
   api<EstimateRateCard>(`${projectPath(id)}/rate-cards/${encodeURIComponent(versionId)}`, { signal })
 
