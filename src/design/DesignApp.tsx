@@ -8,6 +8,7 @@ import { createProject, exportProjects, getCustomers, getProjectList, getProject
 import { NavContext, initialProjects, type ChangeRequest, type Project, type Screen } from './core'
 import { LoginScreen, OnboardingInvitationScreen, OnboardingInviteScreen, OnboardingProfileScreen, OnboardingProjectsScreen, OnboardingScreen, OnboardingWorkspaceScreen, PasswordNewScreen, PasswordResetScreen, PasswordResetSentScreen, SignupPasswordScreen, SignupProfileScreen, SignupVerifyScreen } from './auth'
 import { ProjectDetail, ProjectHome } from './projects'
+import { parsePrimaryTab } from './projectShell'
 import { AiAnalysis, AiDrawer, type AiStep, type DrawerMode } from './ai'
 import { LiveRequestDetail } from './analysis/LiveRequestScreens'
 import { LiveImpactProposalScreen } from './analysis/LiveImpactProposalScreen'
@@ -309,7 +310,7 @@ export default function DesignApp() {
     {screen === 'onboarding-projects' && <OnboardingProjectsScreen onCreate={async (values) => { const message = await addProject(values); if (!message) finishOnboarding(); return message }} />}
     {screen === 'onboarding-invitation' && <OnboardingInvitationScreen load={loadInvitations} onJoin={joinInvitation} />}
     {screen === 'home' && <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={(id) => { setProjectId(id); setOpenRequestId(undefined); go('project') }} managers={managers} loadSummary={companyId ? getProjectSummary : undefined} onCreate={(created, pm) => user ? addProject(created, pm) : setProjects((current) => [created, ...current])} /* 목록·고객사 필터는 서버가 조건대로 걸러 준다. 로그인 전(화면 목록 미리보기)에는 데모 데이터로 그린다 */ loadList={companyId ? getProjectList : undefined} loadCustomers={companyId ? getCustomers : undefined} toRow={toProject} onDownload={companyId ? downloadProjects : undefined} />}
-    {screen === 'project' && <ProjectDetail key={project.id} project={project} live={!!companyId && projects.some((item) => item.id === project.id)} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')}
+    {screen === 'project' && <ProjectDetail key={project.id} project={project} live={!!companyId && projects.some((item) => item.id === project.id)} initialTab={parsePrimaryTab(readQuery().get('tab'))} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')}
       onInbox={() => go('requests')} openRequestId={openRequestId}
       onDocs={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(project.id)}` }} />}
     {screen === 'requests' && <WorkspaceRequests projects={projects} live={!!companyId} workspace={workspace} onHome={() => go('home')}
@@ -381,7 +382,9 @@ export default function DesignApp() {
         // 판단 근거 지정은 프로젝트 PM 또는 회사 관리자 (BE #125). 로그인 전 미리보기는 모두 허용
         canJudge={!live || !!company && (['OWNER', 'ADMIN', 'COMPANY_ADMIN'].includes(company.memberRole)
           || company.projects?.find((item) => item.projectId === selected.id)?.projectRole === 'PM')}
-        onHome={() => go('home')} onSettings={() => go('settings-profile')} onProject={() => backToProject(selected.id)} onRequests={() => backToProject(selected.id)} />
+        onHome={() => go('home')} onSettings={() => go('settings-profile')} onProject={() => backToProject(selected.id)} onRequests={() => backToProject(selected.id)}
+        /* #42: 「개요」 탭 — 프로젝트 상세를 개요로 열고 주소에 탭을 남긴다 */
+        onOverview={() => { setProjectId(selected.id); setScreen('project'); window.location.hash = `/project?tab=overview`; window.scrollTo(0, 0) }} />
     })()}
     {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} project={user && company ? projects.find(item => item.id === projectId) : undefined} onHome={() => go('home')} />}
     </>}
