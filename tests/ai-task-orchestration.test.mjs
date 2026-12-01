@@ -782,6 +782,47 @@ test('근거 보강 재검토: 영향 산정 뒤에 근거 검토가 다시 돌�
   assert.deepEqual(steps.map((s) => `${s.key}:${s.tone}`).slice(-2), ['assess_scope_retry_2:completed', 'estimate_impact:running'])
 })
 
+test('등록 직후 화면: 실행이 아직 없으면 분석 전에 멈추지 않고, 자동 시작된 실행이 생기면 진행 화면으로 이어진다', async () => {
+  let calls = 0
+  const running = { runId: 'auto-run-1', status: 'running', action: null, reason: null, stateRevision: 2,
+    agentStates: makeAgentStates('RUNNING', 'NOT_STARTED', 'NOT_STARTED'), estimateSummary: {} }
+  const runner = runnerMod.createOrchestrationRunner('p', 'r-auto', {
+    useSessionCache: false,
+    pollIntervalMs: 10,
+    api: {
+      getStatus: async () => {
+        calls++
+        if (calls <= 2) throw new ApiError(404, 'GLOBAL_NOT_FOUND', 'Run not found')
+        return running
+      },
+    },
+  })
+  await runner.loadInitialStatus()
+  assert.equal(runner.getSnapshot().notStarted, true)
+  await new Promise((r) => setTimeout(r, 80))
+  assert.equal(runner.getSnapshot().notStarted, false)
+  assert.equal(runner.getSnapshot().view?.runId, 'auto-run-1')
+  assert.equal(runner.getSnapshot().steps.find((s) => s.key === 'analyze_request')?.tone, 'running')
+  runner.dispose()
+})
+
+test('등록 직후 화면: 정해진 시간 안에 실행이 생기지 않으면 상태 조회를 멈춘다', async () => {
+  let calls = 0
+  const runner = runnerMod.createOrchestrationRunner('p', 'r-none', {
+    useSessionCache: false,
+    pollIntervalMs: 10,
+    autoStartWatchMs: 40,
+    api: { getStatus: async () => { calls++; throw new ApiError(404, 'GLOBAL_NOT_FOUND', 'Run not found') } },
+  })
+  await runner.loadInitialStatus()
+  await new Promise((r) => setTimeout(r, 120))
+  const settled = calls
+  await new Promise((r) => setTimeout(r, 60))
+  assert.equal(calls, settled) // 더 이상 조회하지 않는다
+  assert.equal(runner.getSnapshot().notStarted, true)
+  runner.dispose()
+})
+
 test('resolveContractEvidences matches backend documentVersionId UUID to real baseline document title and version', () => {
   const resolved = runnerMod.resolveContractEvidences({
     itemId: 'req-item-1',
