@@ -1,12 +1,9 @@
-/* Figma "04-요청 수신함-목록" — 변경 요청 수신함 카드, 요청 목록(표·카드), 검색·필터, 요청 검토 Drawer */
+/* Figma "04-요청 수신함-목록" — 변경 요청 수신함 카드, 요청 목록(표·카드), 검색·필터, 요청 검토 Drawer, 조회 상태 */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, Ellipsis, LayoutGrid, List, Star } from 'lucide-react'
 import type { ChangeRequest } from './core'
 
-/** 수신함: 아직 검토를 시작하지 않은 요청(접수 상태). 데모 데이터는 상태가 없어 모두 수신함에 둔다 */
-export const isInbox = (request: ChangeRequest) => !request.status || request.status === 'RECEIVED'
-
-/* 상태 뱃지 — ai(AI 진행)·warn(주의)·neutral(중립)·success(완료)·danger(실패) */
+/* 상태 뱃지 — ai(Info)·warn(Warning)·neutral(Neutral)·success(Success)·danger(Error) */
 export type BadgeTone = 'ai' | 'warn' | 'neutral' | 'success' | 'danger'
 export function StatusBadge({ tone, children }: { tone: BadgeTone; children: ReactNode }) {
   return <span className={`wv-pd-tag ${tone}`}>{children}</span>
@@ -21,28 +18,79 @@ export function analysisBadge(analysis: string | null | undefined): { label: str
   if (analysis === 'FAILED') return { label: '분석 실패', tone: 'danger' }
   return { label: analysis, tone: 'neutral' }
 }
+export const UNJUDGED = '담당자 판단 · 미확정'
+/** 항목 하나의 최근 담당자 판단 → 문구 (판단 전이면 미확정) */
+export const itemJudgmentLabel = (pm: string | null | undefined) =>
+  pm === 'IN_SCOPE' ? '범위 내' : pm === 'OUT_OF_SCOPE' ? '범위 밖' : pm === 'UNCLEAR' ? '판단 보류' : UNJUDGED
+/** 항목 행 번호: 항목이 하나면 '요청', 여럿이면 R-1~ (원문 검토 화면과 같다) */
+const itemLabels = (rows: ChangeRequest['itemRows']) => (rows || []).map((row, index, all) => ({ ...row, label: all.length === 1 ? '요청' : `R-${index + 1}` }))
 /** 판단 상태·다음 행동은 분석 상태와 미확정 항목 수로 정한다 */
-const judgment = (request: ChangeRequest) => request.analysis !== 'COMPLETED' ? '판단 전' : request.reviewCount ? `담당자 판단 · 미확정 ${request.reviewCount}건` : '담당자 판단 · 항목별 결과'
+const judgment = (request: ChangeRequest) => request.analysis !== 'COMPLETED' ? '판단 전' : request.reviewCount ? `${UNJUDGED} ${request.reviewCount}건` : '담당자 판단 · 항목별 결과'
 const nextAction = (request: ChangeRequest) => {
   if (!request.analysis || request.analysis === 'FAILED') return 'AI 상세 검토 시작'
   if (RUNNING.includes(request.analysis)) return 'AI 분석 완료 대기'
   return request.reviewCount ? '근거 대조 후 항목별 판단 확정' : '영향 산정 확인'
 }
 /** 계약 근거가 아직 연결되지 않은 요청 = 완료된 AI 범위 분석이 없는 요청 */
-const unlinked = (request: ChangeRequest) => request.analysis !== 'COMPLETED'
-/** 상태가 없는 요청(데모)은 접수 단계로 본다 */
-const stageOf = (request: ChangeRequest, statusLabel: (code?: string) => string) => statusLabel(request.status || 'RECEIVED')
-const dateTime = (value: string) => value ? value.slice(0, 16).replace('T', ' ').replace(/-/g, '.') : '-'
-
-type Common = { requests: ChangeRequest[]; loading: boolean; onOpen: (request: ChangeRequest) => void; activeId: string | null }
-
-function Empty({ loading, text }: { loading: boolean; text: string }) {
-  return <p className="wv-pd-state">{loading ? '불러오는 중…' : text}</p>
+const unlinked = (request: ChangeRequest) => request.demo ? !request.demo.evidence.linked : request.analysis !== 'COMPLETED'
+/** 요청 목록 한 줄에 보여 줄 값. 데모는 Figma 예시 값을 그대로 쓴다 */
+function listValues(request: ChangeRequest, statusLabel: (code?: string) => string) {
+  if (request.demo) return { ...request.demo.list, action: request.demo.list.extra }
+  return {
+    stage: statusLabel(request.status || 'RECEIVED'), judgment: judgment(request),
+    impact: request.analysis === 'COMPLETED' && !request.reviewCount ? '-' : '정보 부족',
+    extra: unlinked(request) ? '연결된 계약 근거 없음' : nextAction(request), action: nextAction(request),
+    requester: request.owner, aiBadge: analysisBadge(request.analysis),
+  }
 }
 
+/* ───────── 조회 상태 (Feedback/Content state) ───────── */
+export type ViewState = { kind: 'Loading' | 'Empty' | 'Error' | 'No results' | 'Permission'; title: string; description: string }
+export const STATE_TEXT = {
+  waiting: { kind: 'Loading', title: '요청 수신 대기', description: '새 요청이 도착하면 이곳에 표시됩니다.' },
+  loading: { kind: 'Loading', title: '요청을 불러오고 있습니다', description: '확인 전 요청은 0건으로 표시하지 않습니다.' },
+  emptyAll: { kind: 'Empty', title: '요청이 없습니다', description: '접근 권한이 있는 프로젝트에 등록된 정식 변경 요청이 없습니다.' },
+  emptyProject: { kind: 'Empty', title: '요청이 없습니다', description: '이 프로젝트에 등록된 정식 변경 요청이 없습니다.' },
+  emptyList: { kind: 'Empty', title: '요청이 없습니다', description: '이 프로젝트에 등록된 변경 요청이 없습니다.' },
+  error: { kind: 'Error', title: '요청을 불러오지 못했습니다', description: '다시 시도' },
+  noResults: { kind: 'No results', title: '검색 결과가 없습니다', description: '요청 ID·제목·원문 검색어나 범위를 바꿔 보세요.' },
+  noFilterResults: { kind: 'No results', title: '검색 결과가 없습니다', description: '검색·필터를 초기화해 주세요.' },
+  permission: { kind: 'Permission', title: '원문에 접근할 수 없습니다', description: '원문을 조회할 수 있는 권한을 확인해 주세요.' },
+} satisfies Record<string, ViewState>
+
+/** 목록·카드 영역의 조회 상태. 실패 상태는 '다시 시도'로 다시 불러온다 */
+export function ContentState({ state, onRetry }: { state: ViewState; onRetry?: () => void }) {
+  const retry = state.kind === 'Error' && onRetry
+  return <div className={`wv-cs ${state.kind === 'Error' ? 'error' : ''}`} role={state.kind === 'Error' ? 'alert' : 'status'} aria-busy={state.kind === 'Loading'}>
+    <strong>{state.title}</strong>
+    {retry ? <button type="button" className="wv-pd-button" onClick={onRetry}>{state.description}</button> : <p>{state.description}</p>}
+  </div>
+}
+
+/** 연동 중단 안내 (수집 연동이 끊겨도 기존 요청은 조회할 수 있다) */
+export function SyncStoppedBanner() {
+  return <p className="wv-sync-stopped" role="status"><StatusBadge tone="warn">연동 중단</StatusBadge>기존 요청 조회 가능</p>
+}
+
+/** 로그인 전 데모에서만: Figma 프로토타입 단축키로 조회 상태를 바꿔 본다 (입력 중에는 무시) */
+export function useDemoKeys(enabled: boolean, handlers: Record<string, () => void>) {
+  const ref = useRef(handlers); ref.current = handlers
+  useEffect(() => {
+    if (!enabled) return
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      if (event.metaKey || event.ctrlKey || event.altKey || target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      ref.current[event.key.toUpperCase()]?.()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [enabled])
+}
+
+/* ───────── 수신함 카드 (Requests/Inbox item) ───────── */
 export function InboxCard({ request, active, checked, onCheck, onOpen }: { request: ChangeRequest; active: boolean; checked: boolean; onCheck: () => void; onOpen: () => void }) {
   const [open, setOpen] = useState(false)
-  const rows = request.sources?.length ? request.sources.slice(0, 3) : [{ channel: request.channel, receivedAt: '' }]
+  const rows = itemLabels(request.itemRows)
   return <article className={`wv-pd-card${active ? ' active' : ''}`}>
     <div className="wv-pd-card-top">
       <span className="wv-pd-row gap8">
@@ -60,31 +108,48 @@ export function InboxCard({ request, active, checked, onCheck, onOpen }: { reque
       <button type="button" className="wv-pd-icon20 fold" aria-label={open ? '제목 접기' : '제목 펼치기'} aria-expanded={open} onClick={() => setOpen((value) => !value)}><ChevronDown size={14} strokeWidth={1.5} /></button>
     </div>
     <dl className="wv-pd-card-props">
-      {rows.map((row, index) => <div key={index}>
-        <dt><span>{index ? '추가' : '원문'}</span><i aria-hidden="true" /><span>{row.channel}</span></dt>
-        <dd>{row.receivedAt ? dateTime(row.receivedAt) : request.date}</dd>
-      </div>)}
+      {rows.length ? rows.map((row) => <div key={row.label}>
+        <dt><span>{row.label}</span><i aria-hidden="true" /><span className="text" title={row.content}>{row.content}</span></dt>
+        <dd>{row.judgment}</dd>
+      </div>) : <div><dt><span>요청</span><i aria-hidden="true" /><span className="text">항목 분석 전</span></dt><dd /></div>}
     </dl>
   </article>
 }
 
-export function RequestInbox({ requests, loading, onOpen, activeId, onAll }: Common & { onAll?: () => void }) {
+/** 데모 단축키로 바꾼 조회 상태 (null = 실제 상태를 따른다) */
+type Override = { state: ViewState | null; banner: boolean }
+const NO_OVERRIDE: Override = { state: null, banner: false }
+
+export function RequestInbox({ requests, loading, failed, onRetry, onOpen, activeId, onAll, demo }: {
+  requests: ChangeRequest[]; loading: boolean; failed: boolean; onRetry: () => void; onOpen: (request: ChangeRequest) => void; activeId: string | null
+  onAll?: () => void; demo: boolean
+}) {
   const [checked, setChecked] = useState<string[]>([])
+  const [override, setOverride] = useState<Override>(NO_OVERRIDE)
   const toggle = (id: string) => setChecked((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
+  const show = (state: ViewState) => () => setOverride({ state, banner: false })
+  useDemoKeys(demo, {
+    W: show(STATE_TEXT.waiting), Z: show(STATE_TEXT.emptyProject), E: show(STATE_TEXT.error), P: show(STATE_TEXT.permission), L: show(STATE_TEXT.loading),
+    D: () => setOverride({ state: null, banner: true }), R: () => setOverride(NO_OVERRIDE),
+  })
+  const state: ViewState | null = override.state || (loading ? STATE_TEXT.loading : failed ? STATE_TEXT.error : !requests.length ? STATE_TEXT.emptyProject : null)
   return <>
     <div className="wv-pd-section">
       <h2>요청 수신함</h2>
-      <StatusBadge tone="neutral">범위 · 현재 프로젝트</StatusBadge>
+      <StatusBadge tone="neutral">이 프로젝트 요청만 표시</StatusBadge>
       <button type="button" className="wv-pd-button" disabled={!onAll} onClick={onAll}>전체 요청 보기</button>
     </div>
-    {!requests.length ? <Empty loading={loading} text="수신된 요청이 없습니다." /> : <div className="wv-pd-cards">
+    {override.banner && <SyncStoppedBanner />}
+    {state ? <ContentState state={state} onRetry={override.state ? () => setOverride(NO_OVERRIDE) : onRetry} /> : <div className="wv-pd-cards">
       {requests.map((request) => <InboxCard key={request.id} request={request} active={activeId === request.id} checked={checked.includes(request.id)} onCheck={() => toggle(request.id)} onOpen={() => onOpen(request)} />)}
     </div>}
   </>
 }
 
-/** 검색·필터 패널: 제목·요청번호·요청자 검색, 근거 미연결 빠른 필터, 전체 요청(초기화) */
-function FilterPanel({ query, onQuery, onlyUnlinked, onUnlinked, onReset, onClose }: { query: string; onQuery: (value: string) => void; onlyUnlinked: boolean; onUnlinked: () => void; onReset: () => void; onClose: () => void }) {
+/* ───────── 요청 목록 ───────── */
+type Filter = { query: string; onlyUnlinked: boolean }
+/** 검색·필터 패널: 요청 ID·제목·요청자 검색, 근거 미연결 빠른 필터, 전체 요청(초기화) */
+function FilterPanel({ filter, onChange, onClose }: { filter: Filter; onChange: (filter: Filter) => void; onClose: () => void }) {
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
@@ -93,63 +158,72 @@ function FilterPanel({ query, onQuery, onlyUnlinked, onUnlinked, onReset, onClos
     return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onClick) }
   }, [onClose])
   return <div ref={panel} className="wv-pd-filter" role="dialog" aria-label="검색·필터">
-    <input className="wv-pd-input" type="search" placeholder="제목·요청 번호·요청자" value={query} autoFocus onChange={(event) => onQuery(event.target.value)} />
-    <button type="button" className="wv-pd-button" aria-pressed={onlyUnlinked} onClick={onUnlinked}>근거 미연결</button>
-    <button type="button" className="wv-pd-button" onClick={onReset}>전체 요청</button>
+    <input className="wv-pd-input" type="search" placeholder="요청 ID·제목·요청자" value={filter.query} autoFocus onChange={(event) => onChange({ ...filter, query: event.target.value })} />
+    <button type="button" className="wv-pd-button" aria-pressed={filter.onlyUnlinked} onClick={() => { onChange({ ...filter, onlyUnlinked: !filter.onlyUnlinked }); onClose() }}>근거 미연결</button>
+    <button type="button" className="wv-pd-button" onClick={() => { onChange({ query: '', onlyUnlinked: false }); onClose() }}>전체 요청</button>
   </div>
 }
 
 function ListCard({ request, client, statusLabel, active, onOpen, onReview }: { request: ChangeRequest; client: string; statusLabel: (code?: string) => string; active: boolean; onOpen: () => void; onReview: () => void }) {
-  const ai = analysisBadge(request.analysis)
+  const values = listValues(request, statusLabel)
   return <article className={`wv-pd-list-card${active ? ' active' : ''}`}>
     <div className="wv-pd-list-card-head">
       <strong>{request.number || '-'}</strong>
-      <span>{[client, request.owner].filter(Boolean).join(' · ')}</span>
-      <StatusBadge tone="neutral">{stageOf(request, statusLabel)}</StatusBadge>
+      <span>{request.demo ? values.requester : [client, request.owner].filter(Boolean).join(' · ')}</span>
+      <StatusBadge tone="neutral">출처 · {request.channel}</StatusBadge>
+      {active && <StatusBadge tone="ai">선택</StatusBadge>}
     </div>
     <p className="wv-pd-list-card-title">{request.title}</p>
     <dl className="wv-pd-list-card-state">
-      <div><dt>처리 단계</dt><dd>{stageOf(request, statusLabel)}</dd></div>
-      <div><dt>AI 분석</dt><dd><StatusBadge tone={ai.tone}>{ai.label}</StatusBadge></dd></div>
-      <div><dt>판단 상태</dt><dd>{judgment(request)}</dd></div>
-      <div><dt>다음 행동</dt><dd>{nextAction(request)}</dd></div>
+      <div><dt>처리 단계</dt><dd>{values.stage}</dd></div>
+      <div><dt>AI 분석</dt><dd><StatusBadge tone={values.aiBadge.tone}>{values.aiBadge.label}</StatusBadge></dd></div>
+      <div><dt>판단 상태</dt><dd>{values.judgment.replace('\n', ' · ')}</dd></div>
+      <div><dt>다음 행동</dt><dd>{request.demo ? request.demo.evidence.linked ? '근거 대조 후 항목별 판단 확정' : '원문 확인 후 계약 근거 연결' : values.action}</dd></div>
     </dl>
     <div className="wv-pd-list-card-foot">
-      <button type="button" className="wv-pd-button" onClick={onReview}>원문-항목 검토</button>
+      <button type="button" className="wv-pd-button" onClick={onReview}>원문·항목 검토</button>
       <button type="button" className="wv-pd-button" onClick={onOpen}>요청 열기</button>
     </div>
   </article>
 }
 
-export function RequestTable({ requests, loading, statusLabel, onOpen, onReview, activeId, onCreate, client }: Common & { statusLabel: (code?: string) => string; onReview: (request: ChangeRequest) => void; onCreate: () => void; client: string }) {
-  const [newest, setNewest] = useState(true)
+const byNumber = (a: ChangeRequest, b: ChangeRequest) => (a.number || '').localeCompare(b.number || '', 'ko', { numeric: true }) || (a.createdAt || '').localeCompare(b.createdAt || '')
+
+export function RequestTable({ requests, loading, failed, onRetry, statusLabel, onOpen, onReview, activeId, onCreate, client, demo }: {
+  requests: ChangeRequest[]; loading: boolean; failed: boolean; onRetry: () => void; statusLabel: (code?: string) => string
+  onOpen: (request: ChangeRequest) => void; onReview: (request: ChangeRequest) => void; activeId: string | null; onCreate: () => void; client: string; demo: boolean
+}) {
+  const [ascending, setAscending] = useState(true)
   const [view, setView] = useState<'list' | 'card'>('list')
   const [filterOpen, setFilterOpen] = useState(false)
-  const [query, setQuery] = useState('')
-  const [onlyUnlinked, setOnlyUnlinked] = useState(false)
+  const [filter, setFilter] = useState<Filter>({ query: '', onlyUnlinked: false })
+  const [override, setOverride] = useState<ViewState | null>(null)
   const [checked, setChecked] = useState<string[]>([])
-  // 요청일(서버 생성 시각)이 있으면 그 기준, 데모 데이터는 받은 순서를 최신순으로 본다
+  useDemoKeys(demo, {
+    E: () => setOverride(STATE_TEXT.error), Z: () => setOverride(STATE_TEXT.emptyList),
+    N: () => setOverride({ ...STATE_TEXT.noFilterResults, description: '검색어나 필터 조건을 바꿔 보세요.' }), R: () => { setOverride(null); setFilter({ query: '', onlyUnlinked: false }) },
+  })
   const rows = useMemo(() => {
-    const keyword = query.trim().toLowerCase()
+    const keyword = filter.query.trim().toLowerCase()
     const sorted = requests
-      .filter((request) => (!onlyUnlinked || unlinked(request)) && (!keyword || [request.title, request.number, request.owner].some((value) => value?.toLowerCase().includes(keyword))))
-      .map((request, index) => ({ request, index }))
-      .sort((a, b) => (b.request.createdAt || '').localeCompare(a.request.createdAt || '') || a.index - b.index)
-      .map(({ request }) => request)
-    return newest ? sorted : sorted.reverse()
-  }, [requests, newest, query, onlyUnlinked])
-  const filtered = !!query.trim() || onlyUnlinked
+      .filter((request) => (!filter.onlyUnlinked || unlinked(request)) && (!keyword || [request.title, request.number, request.owner].some((value) => value?.toLowerCase().includes(keyword))))
+      .sort(byNumber)
+    return ascending ? sorted : sorted.reverse()
+  }, [requests, ascending, filter])
+  const filtered = !!filter.query.trim() || filter.onlyUnlinked
+  const filterLabel = filter.query.trim() ? `검색: ${filter.query.trim()}` : filter.onlyUnlinked ? '근거 미연결' : '검색·필터'
+  const state: ViewState | null = override || (loading ? STATE_TEXT.loading : failed ? STATE_TEXT.error
+    : !requests.length ? STATE_TEXT.emptyList : !rows.length ? STATE_TEXT.noFilterResults : null)
   const allChecked = rows.length > 0 && rows.every((row) => checked.includes(row.id))
   const toggle = (id: string) => setChecked((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
   return <>
     <div className="wv-pd-section">
       <h2>요청 목록</h2>
       <span className="wv-pd-anchor">
-        <button type="button" className={`wv-pd-button${filtered ? ' on' : ''}`} aria-expanded={filterOpen} onClick={() => setFilterOpen((value) => !value)}>검색·필터</button>
-        {filterOpen && <FilterPanel query={query} onQuery={setQuery} onlyUnlinked={onlyUnlinked} onUnlinked={() => setOnlyUnlinked((value) => !value)}
-          onReset={() => { setQuery(''); setOnlyUnlinked(false); setFilterOpen(false) }} onClose={() => setFilterOpen(false)} />}
+        <button type="button" className={`wv-pd-button${filtered ? ' on' : ''}`} aria-expanded={filterOpen} onClick={() => setFilterOpen((value) => !value)}>{filterLabel}</button>
+        {filterOpen && <FilterPanel filter={filter} onChange={(next) => { setFilter(next); setOverride(null) }} onClose={() => setFilterOpen(false)} />}
       </span>
-      <button type="button" className="wv-pd-button" onClick={() => setNewest((value) => !value)}>{newest ? '최신순 정렬' : '오래된순 정렬'}</button>
+      <button type="button" className="wv-pd-button" onClick={() => setAscending((value) => !value)}>{ascending ? '번호 오름차순' : '번호 내림차순'}</button>
       <span className="wv-pd-view" role="group" aria-label="보기 전환">
         <button type="button" aria-label="리스트형 보기" aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={16} strokeWidth={2} /></button>
         <button type="button" aria-label="카드형 보기" aria-pressed={view === 'card'} onClick={() => setView('card')}><LayoutGrid size={16} strokeWidth={2} /></button>
@@ -158,40 +232,43 @@ export function RequestTable({ requests, loading, statusLabel, onOpen, onReview,
     </div>
     {view === 'list' ? <div className="wv-pd-table" role="table" aria-label="요청 목록">
       <div className="wv-pd-tr head" role="row">
-        <input type="checkbox" className="wv-pd-check" aria-label="전체 선택" checked={allChecked} onChange={() => setChecked(allChecked ? [] : rows.map((row) => row.id))} />
-        <span role="columnheader" className="w72">요청 번호</span><span role="columnheader" className="w200">제목</span><span role="columnheader" className="w140">수신 출처</span>
-        <span role="columnheader" className="w120 sub">요청일</span><span role="columnheader" className="w200 sub strong">진행 상태</span><span role="columnheader" className="w120 sub">AI 분석</span>
-        <span role="columnheader" className="grow sub">다음 행동</span><span role="columnheader" className="w112" aria-label="상세 검토" />
+        <input type="checkbox" className="wv-pd-check" aria-label="전체 선택" checked={allChecked} disabled={!!state} onChange={() => setChecked(allChecked ? [] : rows.map((row) => row.id))} />
+        <span role="columnheader" className="w72">요청 ID</span><span role="columnheader" className="w200">요청 요약</span><span role="columnheader" className="w140">수신 출처</span>
+        <span role="columnheader" className="w120 sub">현재 단계</span><span role="columnheader" className="w200 sub">판단 상태</span><span role="columnheader" className="w120 sub">영향 산정</span>
+        <span role="columnheader" className="grow sub">추가 확인</span><span role="columnheader" className="w112" aria-label="원문·항목 검토" />
       </div>
-      {rows.map((request) => {
-        const ai = analysisBadge(request.analysis)
+      {!state && rows.map((request) => {
+        const values = listValues(request, statusLabel)
         return <div key={request.id} role="row" tabIndex={0} className={`wv-pd-tr${activeId === request.id ? ' active' : ''}`}
           onClick={() => onOpen(request)} onKeyDown={(event) => { if (event.key === 'Enter' && event.target === event.currentTarget) onOpen(request) }}>
           <input type="checkbox" className="wv-pd-check" aria-label={`${request.title} 선택`} checked={checked.includes(request.id)} onClick={(event) => event.stopPropagation()} onChange={() => toggle(request.id)} />
           <span role="cell" className="w72 ink">{request.number || '-'}</span>
           <span role="cell" className="w200 ink">{request.title}</span>
-          <span role="cell" className="w140">{[request.channel, request.owner].filter((value) => value && value !== '-').join(' · ') || '-'}</span>
-          <span role="cell" className="w120">{request.date}</span>
-          <span role="cell" className="w200 stack"><span>{stageOf(request, statusLabel)}</span><span>{judgment(request)}</span></span>
-          <span role="cell" className="w120"><StatusBadge tone={ai.tone}>{ai.label}</StatusBadge></span>
-          <span role="cell" className="grow">{nextAction(request)}</span>
-          <span role="cell" className="w112"><button type="button" className="wv-pd-button" onClick={(event) => { event.stopPropagation(); onReview(request) }}>원문-항목 검토</button></span>
+          <span role="cell" className="w140 ink">{request.channel || '-'}</span>
+          <span role="cell" className="w120">{values.stage}</span>
+          <span role="cell" className="w200 stack">{values.judgment.split('\n').map((line) => <span key={line}>{line}</span>)}</span>
+          <span role="cell" className="w120">{values.impact}</span>
+          <span role="cell" className="grow">{values.extra}</span>
+          <span role="cell" className="w112"><button type="button" className="wv-pd-button" onClick={(event) => { event.stopPropagation(); onReview(request) }}>원문·항목 검토</button></span>
         </div>
       })}
-    </div> : <div className="wv-pd-list-cards">
+    </div> : !state && <div className="wv-pd-list-cards">
       {rows.map((request) => <ListCard key={request.id} request={request} client={client} statusLabel={statusLabel} active={activeId === request.id} onOpen={() => onOpen(request)} onReview={() => onReview(request)} />)}
     </div>}
-    {!rows.length && <Empty loading={loading} text={filtered ? '조건에 맞는 요청이 없습니다.' : '등록된 변경 요청이 없습니다.'} />}
+    {state && <ContentState state={state} onRetry={override ? () => setOverride(null) : failed ? onRetry : () => setFilter({ query: '', onlyUnlinked: false })} />}
   </>
 }
 
-/** 오른쪽에서 열리는 요청 검토 패널. Esc로 닫는다 */
+/** 오른쪽에서 열리는 요청 검토 패널(488px). Esc로 닫는다. 판단·질문 초안·이력은 AI 작업 화면에서 다룬다 */
 export function RequestDrawer({ request, client, onClose, onAnalyze, onReview, onAssistant }: { request: ChangeRequest; client: string; onClose: () => void; onAnalyze: () => void; onReview: () => void; onAssistant: () => void }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
+  const source = request.demo ? request.demo.drawer.source : request.sources?.length ? [request.channel, request.owner].filter((value) => value && value !== '미지정').join(' / ') : '수집 채널 미확인'
+  const impact = request.demo ? request.demo.drawer.impact : request.analysis === 'COMPLETED' ? '공수·일정은 적용 범위 확인 후 산정' : '분석 후 표시됩니다.'
+  const judgments = itemLabels(request.itemRows)
   return <aside className="wv-pd-drawer" role="dialog" aria-label={`${request.title} 검토`}>
     <div className="wv-pd-drawer-head">
       <div>
@@ -202,14 +279,23 @@ export function RequestDrawer({ request, client, onClose, onAnalyze, onReview, o
     </div>
     <div className="wv-pd-row gap8">
       <button type="button" className="wv-pd-button" onClick={onAnalyze}>AI 상세 검토</button>
-      <button type="button" className="wv-pd-button" onClick={onReview}>원문-항목 검토</button>
+      <button type="button" className="wv-pd-button" onClick={onReview}>원문·항목 검토</button>
     </div>
+    <small className="wv-pd-drawer-source">{source}</small>
     <div className="wv-pd-evidence">
       {request.originalText ? <p className="wv-pd-original">{request.originalText}</p>
         : request.items.length ? <ul>{request.items.map((item) => <li key={item.title}><button type="button" onClick={onAssistant}>{item.title}</button><span>{item.scope} · {item.status}</span></li>)}</ul>
           : <p>원문이 없습니다.</p>}
     </div>
-    <strong>예상 영향</strong>
-    <p>공수·일정은 적용 범위 확인 후 산정</p>
+    <strong className="wv-pd-drawer-label">예상 영향</strong>
+    <p>{impact}</p>
+    <div className="wv-pd-row gap8">
+      <button type="button" className="wv-pd-button" onClick={onAnalyze}>판단 및 전략 검토</button>
+      <button type="button" className="wv-pd-button" onClick={onAnalyze}>확인 질문 초안 작성</button>
+    </div>
+    {judgments.length > 0 && <dl className="wv-pd-drawer-judgments" aria-label="항목별 담당자 판단">
+      {judgments.map((row) => <div key={row.label}><dt>{row.label} · {row.content}</dt><dd>{row.judgment}</dd></div>)}
+    </dl>}
+    <button type="button" className="wv-pd-button" onClick={onAnalyze}>요청 판단 이력 보기</button>
   </aside>
 }
