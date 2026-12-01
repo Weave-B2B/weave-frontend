@@ -6,7 +6,8 @@ import { isAcceptedFile, uploadFile } from '../api/documents'
 import { ApiError } from '../api/client'
 import { createChangeRequest, getChangeRequest, listChangeRequests, type ChangeRequestListItem, type ChangeRequestSource, type ChannelCode } from '../api/changeRequests'
 import { CircleAlert, Clock, Coins, Inbox } from 'lucide-react'
-import { AppGnb, AppSidebar, ProjectHeader, ProjectLnb, ProjectTabs, primaryTabLabel, type PrimaryTab, type SidebarTarget } from './projectShell'
+import { AppFrame } from './appSidebar'
+import { AppGnb, ProjectHeader, ProjectLnb, ProjectTabs, primaryTabLabel, type PrimaryTab } from './projectShell'
 import { RequestDrawer, RequestInbox, RequestTable, isInbox } from './projectRequests'
 import { RequestReview } from './requestReview'
 import './project-detail.css'
@@ -249,9 +250,9 @@ const statuses: Record<string, string> = { RECEIVED: '접수', IN_REVIEW: '검�
 export const statusLabel = (code: string | undefined) => code ? statuses[code] || code : '-'
 const signed = (value: number | null | undefined, unit: string) => value === null || value === undefined ? '-' : `${value > 0 ? '+' : ''}${value.toLocaleString('ko-KR')}${unit}`
 
-export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAssistant, onHome, onNavigate, openRequestId, onDocs }: {
+export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAssistant, onHome, onInbox, openRequestId, onDocs }: {
   project: Project; live?: boolean; onChange: (project: Project) => void; onAnalyze: (request: ChangeRequest) => void; onAssistant: (request: ChangeRequest) => void; onHome: () => void
-  /** 사이드바 이동(프로젝트·변경 요청 통합 수신함) */ onNavigate?: (target: SidebarTarget) => void
+  /** 수신함 "전체 요청 보기": 통합 수신함으로 */ onInbox?: () => void
   /** 통합 수신함에서 고른 요청: 불러오면 바로 원문 검토를 연다 */ openRequestId?: string
   /** 문서 탭: 문서·기준선 최종 디자인(#29) 화면으로 이동한다 (상단바·프로젝트 머리말도 그 화면 것을 쓴다) */ onDocs: () => void
 }) {
@@ -316,8 +317,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
 
   if (review && reviewing) {
     const index = review.ids.indexOf(review.id)
-    return <div className="wv-pd">
-      <AppSidebar favorite={project.name} active="변경 요청" onNavigate={onNavigate} />
+    return <AppFrame sidebar={{ active: '변경 요청', favorite: project.name }}><div className="wv-pd">
       <main className="wv-pd-main">
         <AppGnb onBack={() => setReview(null)} />
         <ProjectLnb path={[project.client, '프로젝트', '변경 요청']} />
@@ -325,11 +325,10 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
           position={{ index, total: review.ids.length }} onBack={() => setReview(null)} onAnalyze={() => onAnalyze(reviewing)}
           onMove={(step) => { const id = review.ids[index + step]; if (id) { setReview({ ...review, id }); window.scrollTo(0, 0) } }} />
       </main>
-    </div>
+    </div></AppFrame>
   }
 
-  return <div className="wv-pd">
-    <AppSidebar favorite={project.name} onNavigate={onNavigate} />
+  return <AppFrame sidebar={{ active: '프로젝트', favorite: project.name }}><div className="wv-pd">
     <main className="wv-pd-main">
       <AppGnb onBack={onHome} />
       <ProjectLnb path={[project.client, '프로젝트', primaryTabLabel(tab)]} />
@@ -338,7 +337,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
       <ProjectTabs tab={tab} onTab={(next) => { if (next === 'docs') { onDocs(); return } setTab(next); setDrawer(null) }} sub={sub} onSub={(next) => { setSub(next); setDrawer(null) }}
         subTabs={[{ id: 'inbox', label: '수신함' }, { id: 'list', label: '요청 목록' }]} />
       <section className="wv-pd-content">
-      {tab === 'requests' && sub === 'inbox' && <RequestInbox requests={inbox} loading={loadingRequests} activeId={drawer?.id ?? null} onOpen={openReview(inbox)} onAll={onNavigate && (() => onNavigate('변경 요청'))} />}
+      {tab === 'requests' && sub === 'inbox' && <RequestInbox requests={inbox} loading={loadingRequests} activeId={drawer?.id ?? null} onOpen={openReview(inbox)} onAll={onInbox} />}
       {tab === 'requests' && sub === 'list' && <RequestTable requests={requests} loading={loadingRequests} statusLabel={statusLabel} client={project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} />}
       <p className="wv-toast" role="status">{notice}</p>
       </section>
@@ -350,7 +349,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
       if (live) { if (analyze && request.id) { onAnalyze(request); return } void loadRequests().catch(() => undefined); flash('변경 요청을 등록했어요.'); return }
       update({ requests: [request, ...project.requests] }); if (analyze) onAnalyze(request); else flash('임시 저장했어요.')
     }} />}
-  </div>
+  </div></AppFrame>
 }
 
 

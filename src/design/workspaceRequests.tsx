@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import type { ChangeRequest, Project } from './core'
-import { AppGnb, AppSidebar, ProjectLnb, type SidebarTarget } from './projectShell'
+import { AppFrame } from './appSidebar'
+import { AppGnb, ProjectLnb } from './projectShell'
 import { InboxCard, StatusBadge } from './projectRequests'
 import { statusLabel, toRequest } from './projects'
 import { listWorkspaceRequests } from '../api/changeRequests'
@@ -12,9 +13,9 @@ import { ApiError } from '../api/client'
 type Row = { request: ChangeRequest; projectId: string }
 const STATUSES = ['', 'RECEIVED', 'IN_REVIEW', 'NEGOTIATING', 'APPROVED', 'CLOSED', 'CANCELLED']
 
-export function WorkspaceRequests({ projects, live, workspace, onNavigate, onHome, onOpen }: {
+export function WorkspaceRequests({ projects, live, workspace, onHome, onOpen }: {
   projects: Project[]; live: boolean; workspace: string
-  onNavigate: (target: SidebarTarget) => void; onHome: () => void; onOpen: (projectId: string, requestId: string) => void
+  onHome: () => void; onOpen: (projectId: string, requestId: string) => void
 }) {
   const [status, setStatus] = useState('')
   const [scope, setScope] = useState<string[]>([])
@@ -51,8 +52,7 @@ export function WorkspaceRequests({ projects, live, workspace, onNavigate, onHom
   const toggleScope = (id: string) => setScope((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
   const toggleCheck = (id: string) => setChecked((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
 
-  return <div className="wv-pd">
-    <AppSidebar favorite={projects[0]?.name || ''} active="변경 요청" onNavigate={onNavigate} />
+  return <AppFrame sidebar={{ active: '변경 요청' }}><div className="wv-pd">
     <main className="wv-pd-main">
       <AppGnb onBack={onHome} />
       <ProjectLnb plain path={[workspace || '워크스페이스', '변경 요청']} />
@@ -84,7 +84,7 @@ export function WorkspaceRequests({ projects, live, workspace, onNavigate, onHom
       </section>
     </main>
     {message && <MessageDrawer onClose={() => setMessage(false)} />}
-  </div>
+  </div></AppFrame>
 }
 
 /* ───────── 요청 등록 전 수집 메시지 (UI만, 데모 데이터) ───────── */

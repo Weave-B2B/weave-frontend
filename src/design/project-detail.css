@@ -5,7 +5,7 @@ body:has(.wv-pd){margin:0}
   --pd-primary:#0b5196;--pd-accent:#218df9;--pd-danger:#fe5050;--pd-success-bg:#edfaf6;--pd-success:#075445;--pd-paper:#f9f9f7;
   display:flex;min-height:100vh;background:var(--pd-bg);color:var(--pd-ink);letter-spacing:0
 }
-/* 기본값만 깐다: :where로 우선순위를 0으로 둬 버튼별 글꼴(.wv-pd-nav-item 등)이 이기게 한다 */
+/* 기본값만 깐다: :where로 우선순위를 0으로 둬 버튼별 글꼴(.wv-pd-ai-task 등)이 이기게 한다 */
 :where(.wv-pd) button{font:inherit}
 .wv-pd dl,.wv-pd dd{margin:0}
 .wv-pd-row{display:flex;align-items:center}.wv-pd-row.gap4{gap:4px}.wv-pd-row.gap8{gap:8px}.wv-pd-row.gap16{gap:16px}
@@ -17,34 +17,7 @@ body:has(.wv-pd){margin:0}
 .wv-pd-icon-button.dot::after{content:'';position:absolute;top:9px;right:10px;width:4px;height:4px;border-radius:50%;background:var(--pd-danger)}
 .wv-pd-icon20{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:0;background:none;color:var(--pd-sub)}
 
-/* 사이드바 */
-.wv-pd-sidebar{position:sticky;top:0;display:flex;flex-direction:column;flex:none;width:240px;height:100vh;background:var(--pd-bg)}
-.wv-pd-brand{display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 24px}
-.wv-pd-brand-name{display:flex;align-items:center;gap:12px;font-size:16px;font-weight:600;line-height:22px}
-.wv-pd-logo{width:24px;height:24px}
 .wv-pd-icon24 img,.wv-pd-icon-button img{display:block;width:24px;height:24px;object-fit:none}
-/* 사이드바 접기: 64px 아이콘 막대 */
-.wv-pd-sidebar{transition:width .15s}
-.wv-pd-sidebar.collapsed{width:64px}
-.wv-pd-sidebar.collapsed .wv-pd-brand{flex-direction:column;justify-content:center;gap:8px;height:auto;padding:16px 0}
-.wv-pd-sidebar.collapsed :is(.wv-pd-nav-label,.wv-pd-nav-group p,.wv-pd-workspace-name,.wv-pd-role,.wv-pd-workspace .wv-pd-fold){display:none}
-.wv-pd-sidebar.collapsed .wv-pd-nav-item{justify-content:center;padding:0}
-.wv-pd-sidebar.collapsed .wv-pd-workspace{justify-content:center;padding:0}
-.wv-pd-nav{flex:1;padding-top:8px;overflow-y:auto}
-.wv-pd-nav-group{display:flex;flex-direction:column;padding:0 8px}.wv-pd-nav-group.utility{padding-bottom:12px}
-.wv-pd-nav-group p{display:flex;align-items:center;gap:4px;height:34px;padding:0 16px;font-size:13px;font-weight:500;line-height:18px;color:var(--pd-muted)}
-.wv-pd-nav-item{display:flex;align-items:center;gap:12px;height:40px;padding:0 16px;border:0;border-radius:4px;background:none;font-size:15px;font-weight:500;line-height:20px;color:var(--pd-muted);text-align:left;cursor:default}
-.wv-pd-nav-item span:last-child{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.wv-pd-nav-item.active{background:var(--pd-fill);color:var(--pd-ink)}
-.wv-pd-nav-item:not(:disabled){cursor:pointer}.wv-pd-nav-item:not(:disabled):not(.active):hover{background:var(--pd-fill)}
-.wv-pd-divider{margin:8px 0;border:0;border-top:1px solid var(--pd-fill)}
-.wv-pd-workspace{display:flex;align-items:center;gap:12px;height:56px;padding:0 24px;font-size:15px;font-weight:500;color:var(--pd-sub)}
-.wv-pd-workspace-icon{position:relative;width:24px;height:24px;border-radius:4px;background:var(--pd-soft)}
-.wv-pd-fold{flex:none;color:var(--pd-line)}
-.wv-pd-workspace-name{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.wv-pd-role{flex:none;padding:4px 8px;border-radius:4px;background:var(--pd-line);font-size:12px;line-height:16px;color:var(--pd-sub)}
-.wv-pd-workspace-icon{flex:none}
-.wv-pd-workspace-icon i{position:absolute;top:-2px;right:-2px;width:8px;height:8px;border:2px solid var(--pd-bg);border-radius:99px;background:var(--pd-accent);box-sizing:content-box}
 
 /* 본문 */
 .wv-pd-main{display:flex;flex-direction:column;flex:1;min-width:0}
@@ -256,6 +229,6 @@ p.wv-rv-muted{font-size:14px;line-height:20px}
 .wv-ws-drawer footer .wv-pd-button{height:40px;min-width:100px}
 
 
-@media (max-width:1100px){.wv-pd-sidebar{display:none}.wv-rv-body{flex-direction:column}.wv-rv-side{width:auto;align-self:stretch}}
+@media (max-width:1100px){.wv-rv-body{flex-direction:column}.wv-rv-side{width:auto;align-self:stretch}}
 @media (max-width:760px){.wv-rv-info{grid-template-columns:1fr 1fr;gap:12px}}
 @media (max-width:760px){.wv-pd-project{flex-direction:column;align-items:flex-start;gap:16px}.wv-pd-summary{flex-wrap:wrap}.wv-pd-summary>div{flex-basis:50%}}

@@ -17,6 +17,7 @@ import { listChangeRequests } from '../api/changeRequests'
 import { Settings } from './settings'
 import { WorkspaceRequests } from './workspaceRequests'
 import { BaselineDocsScreen } from './baseline/BaselineDocsScreen'
+import { SidebarContext } from './appSidebar'
 import './design.css'
 
 const screens: { group: string; items: [Screen, string][] }[] = [
@@ -285,8 +286,14 @@ export default function DesignApp() {
   const backToProject = (id: string) => { setProjectId(id); go('project') }
   const nav = useMemo(() => ({ screen, go }), [screen, go])
   const appScreen = ['home', 'project', 'ai-analysis'].includes(screen)
+  // 공통 사이드바: 작업 공간·역할과 화면 간 이동 (모든 화면이 같은 값을 쓴다)
+  const sidebar = useMemo(() => ({
+    workspace: workspace || `${company?.memberName || userName}님의 작업 공간`,
+    role: company && ['OWNER', 'ADMIN'].includes(company.memberRole) ? '관리자' : '멤버',
+    onProjects: () => go('home'), onRequests: () => go('requests'), onSettings: () => go('settings-profile'),
+  }), [workspace, company, userName, go])
 
-  return <NavContext.Provider value={nav}><div className="wv-app">
+  return <NavContext.Provider value={nav}><SidebarContext.Provider value={sidebar}><div className="wv-app">
     {restoring && !publicScreens.includes(screen) ? <main className="wv-auth-page"><p className="wv-notice" role="status">로그인 상태를 확인하고 있어요…</p></main> : <>
     {screen === 'login' && <LoginScreen onLogin={login} onGoogle={googleAuth} /* 소속 회사 없음 → 온보딩, 있음 → 프로젝트 홈 */ />}
     {screen === 'signup-profile' && <SignupProfileScreen onGoogle={googleAuth} onEmail={startSignup} />}
@@ -303,10 +310,10 @@ export default function DesignApp() {
     {screen === 'onboarding-invitation' && <OnboardingInvitationScreen load={loadInvitations} onJoin={joinInvitation} />}
     {screen === 'home' && <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={(id) => { setProjectId(id); setOpenRequestId(undefined); go('project') }} managers={managers} loadSummary={companyId ? getProjectSummary : undefined} onCreate={(created, pm) => user ? addProject(created, pm) : setProjects((current) => [created, ...current])} /* 목록·고객사 필터는 서버가 조건대로 걸러 준다. 로그인 전(화면 목록 미리보기)에는 데모 데이터로 그린다 */ loadList={companyId ? getProjectList : undefined} loadCustomers={companyId ? getCustomers : undefined} toRow={toProject} onDownload={companyId ? downloadProjects : undefined} />}
     {screen === 'project' && <ProjectDetail key={project.id} project={project} live={!!companyId && projects.some((item) => item.id === project.id)} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')}
-      onNavigate={(next) => go(next === '변경 요청' ? 'requests' : 'home')} openRequestId={openRequestId}
+      onInbox={() => go('requests')} openRequestId={openRequestId}
       onDocs={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(project.id)}` }} />}
     {screen === 'requests' && <WorkspaceRequests projects={projects} live={!!companyId} workspace={workspace} onHome={() => go('home')}
-      onNavigate={(next) => go(next === '변경 요청' ? 'requests' : 'home')} onOpen={(id, requestId) => { setProjectId(id); setOpenRequestId(requestId); go('project') }} />}
+      onOpen={(id, requestId) => { setProjectId(id); setOpenRequestId(requestId); go('project') }} />}
     {screen === 'ai-analysis' && (!user ? <AiAnalysis key={`${activeRequest.id}-${aiStep}`} project={project} request={activeRequest} userName={userName.slice(1)} initialStep={aiStep} onChangeBaseline={() => go('project')} />
       : !target ? <main className="wv-page"><p className="wv-empty">분석할 변경 요청을 고르지 않았어요. 프로젝트 상세의 요청 목록에서 'AI 분석 화면에서 보기'를 눌러 주세요.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
       : target.impact ? <LiveImpactProposalScreen key={`${target.requestId}-impact`} projectId={target.projectId} requestId={target.requestId}
@@ -366,7 +373,7 @@ export default function DesignApp() {
         // 판단 근거 지정은 프로젝트 PM 또는 회사 관리자 (BE #125). 로그인 전 미리보기는 모두 허용
         canJudge={!live || !!company && (['OWNER', 'ADMIN', 'COMPANY_ADMIN'].includes(company.memberRole)
           || company.projects?.find((item) => item.projectId === selected.id)?.projectRole === 'PM')}
-        onHome={() => go('home')} onSettings={() => go('settings-profile')} onProject={() => backToProject(selected.id)} onRequests={() => backToProject(selected.id)} onInbox={() => go('requests')} />
+        onHome={() => go('home')} onSettings={() => go('settings-profile')} onProject={() => backToProject(selected.id)} onRequests={() => backToProject(selected.id)} />
     })()}
     {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} onHome={() => go('home')} />}
     </>}
@@ -390,5 +397,5 @@ export default function DesignApp() {
         <button type="button" className="wv-index-reset" onClick={() => { setIndexOpen(false); setProjects(initialProjects()); void logout() }}>로그아웃하고 처음으로</button>
       </nav>}
     </div>
-  </div></NavContext.Provider>
+  </div></SidebarContext.Provider></NavContext.Provider>
 }
