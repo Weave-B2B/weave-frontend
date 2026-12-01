@@ -112,6 +112,14 @@ export default function DesignApp() {
   const [companies, setCompanies] = useState<CompanyMembership[]>([])
   const company = activeCompanyOf(companies)
   const [indexOpen, setIndexOpen] = useState(false)
+  const indexRef = useRef<HTMLDivElement>(null)
+  // 화면 목록 밖을 누르면 접는다
+  useEffect(() => {
+    if (!indexOpen) return
+    const close = (event: PointerEvent) => { if (!indexRef.current?.contains(event.target as Node)) setIndexOpen(false) }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [indexOpen])
   const [pickingError, setPickingError] = useState('')
   // 로그인 전 '화면 목록'으로 설계 화면을 볼 때는 데모 이름을 보여 준다
   const workspace = company?.companyName || (user ? '' : '픽셀웍스')
@@ -431,7 +439,7 @@ export default function DesignApp() {
     {drawer && <AiDrawer mode={drawer} userName={userName.slice(1)} onClose={() => setDrawer(null)} onAnalyze={(step) => openAnalysis(activeRequest, step)} />}
 
     {/* 개발용 화면 목록: Figma 화면을 바로 열어 보기 위한 도구 */}
-    <div className="wv-index">
+    <div className="wv-index" ref={indexRef}>
       <button type="button" className="wv-index-toggle" aria-expanded={indexOpen} onClick={() => setIndexOpen((open) => !open)}>화면 목록</button>
       {indexOpen && <nav className="wv-index-panel" aria-label="화면 목록">
         {screens.map((group) => <section key={group.group}><h2>{group.group}</h2>{group.items.map(([id, label, tab]) => {
