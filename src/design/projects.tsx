@@ -10,6 +10,7 @@ import { AppFrame } from './appSidebar'
 import { AppGnb, ProjectHeader, ProjectLnb, ProjectTabs, primaryTabLabel, type PrimaryTab } from './projectShell'
 import { RequestDrawer, RequestInbox, RequestTable, isInbox } from './projectRequests'
 import { RequestReview } from './requestReview'
+import { OverviewTab } from './projectOverview'
 import './project-detail.css'
 
 /* ───────── 프로젝트 홈 ───────── */
@@ -250,13 +251,14 @@ const statuses: Record<string, string> = { RECEIVED: '접수', IN_REVIEW: '검�
 export const statusLabel = (code: string | undefined) => code ? statuses[code] || code : '-'
 const signed = (value: number | null | undefined, unit: string) => value === null || value === undefined ? '-' : `${value > 0 ? '+' : ''}${value.toLocaleString('ko-KR')}${unit}`
 
-export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAssistant, onHome, onInbox, openRequestId, onDocs }: {
+export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAssistant, onHome, onInbox, openRequestId, onDocs, initialTab }: {
   project: Project; live?: boolean; onChange: (project: Project) => void; onAnalyze: (request: ChangeRequest) => void; onAssistant: (request: ChangeRequest) => void; onHome: () => void
   /** 수신함 "전체 요청 보기": 통합 수신함으로 */ onInbox?: () => void
   /** 통합 수신함에서 고른 요청: 불러오면 바로 원문 검토를 연다 */ openRequestId?: string
   /** 문서 탭: 문서·기준선 최종 디자인(#29) 화면으로 이동한다 (상단바·프로젝트 머리말도 그 화면 것을 쓴다) */ onDocs: () => void
+  /** 처음 열 1단 탭 (주소의 ?tab=). 없으면 개요 */ initialTab?: PrimaryTab | null
 }) {
-  const [tab, setTab] = useState<PrimaryTab>('requests')
+  const [tab, setTab] = useState<PrimaryTab>(initialTab || 'overview')
   const [sub, setSub] = useState<'inbox' | 'list'>('inbox')
   const [drawer, setDrawer] = useState<ChangeRequest | null>(null)
   /** 원문 검토 화면: 연 목록(수신함·요청 목록) 순서대로 이전·다음 요청으로 옮겨 간다 */
@@ -337,6 +339,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
       <ProjectTabs tab={tab} onTab={(next) => { if (next === 'docs') { onDocs(); return } setTab(next); setDrawer(null) }} sub={sub} onSub={(next) => { setSub(next); setDrawer(null) }}
         subTabs={[{ id: 'inbox', label: '수신함' }, { id: 'list', label: '요청 목록' }]} />
       <section className="wv-pd-content">
+      {tab === 'overview' && <OverviewTab key={`${live ? 'live' : 'demo'}:${project.id}`} projectId={project.id} live={live} />}
       {tab === 'requests' && sub === 'inbox' && <RequestInbox requests={inbox} loading={loadingRequests} activeId={drawer?.id ?? null} onOpen={openReview(inbox)} onAll={onInbox} />}
       {tab === 'requests' && sub === 'list' && <RequestTable requests={requests} loading={loadingRequests} statusLabel={statusLabel} client={project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} />}
       <p className="wv-toast" role="status">{notice}</p>

@@ -246,9 +246,10 @@ export type BaselineDocsProps = {
   /** 판단 근거 지정·변경·새 기준선 저장 권한 (프로젝트 PM 또는 회사 관리자) */
   canJudge: boolean
   onHome: () => void; onSettings: () => void; onProject: () => void; onRequests: () => void
+  /** 「개요」 탭: 프로젝트 상세의 개요로 이동 (#42) */ onOverview?: () => void
 }
 
-function Header({ project, options, onSwitch, onHome, onAiJobs, onRequests }: { project: BaselineDocsProject; options: { id: string; name: string }[]; onSwitch: (id: string) => void; onHome: () => void; onAiJobs: () => void; onRequests: () => void }) {
+function Header({ project, options, onSwitch, onHome, onAiJobs, onRequests, onOverview }: { project: BaselineDocsProject; options: { id: string; name: string }[]; onSwitch: (id: string) => void; onHome: () => void; onAiJobs: () => void; onRequests: () => void; onOverview?: () => void }) {
   const days = project.start && project.end ? Math.round((Date.parse(project.end) - Date.parse(project.start)) / 86_400_000) : null
   const short = (value: string) => value ? value.slice(5) : '--'
   return <>
@@ -268,7 +269,9 @@ function Header({ project, options, onSwitch, onHome, onAiJobs, onRequests }: { 
     </div>
     <nav className="wv-bd__tabs" aria-label="프로젝트 메뉴">
       {/* #42: 프로젝트 상세와 같은 탭 구성. 변경 요청은 프로젝트 상세로 이동 */}
-      {['개요', '작업·일정'].map((tab) => <button type="button" key={tab} disabled>{tab}</button>)}
+      {['개요', '작업·일정'].map((tab) => tab === '개요'
+        ? <button type="button" key={tab} onClick={onOverview}>{tab}</button>
+        : <button type="button" key={tab} disabled>{tab}</button>)}
       <button type="button" onClick={onRequests}>변경 요청</button>
       {['제안·합의', '예산·정산'].map((tab) => <button type="button" key={tab} disabled>{tab}</button>)}
       <button type="button" className="is-selected" aria-current="page">문서</button><button type="button" disabled>멤버</button>
@@ -348,7 +351,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
 
   return <AppFrame sidebar={{ active: '프로젝트', favorite: props.project.name, onFavorite: props.onProject }}><div className="wv-bd">
     <main className="wv-bd__main">
-      <Header project={props.project} options={props.projectOptions} onSwitch={props.onSwitch} onHome={props.onHome} onAiJobs={() => go({ kind: 'reviews' })} onRequests={props.onRequests} />
+      <Header project={props.project} options={props.projectOptions} onSwitch={props.onSwitch} onHome={props.onHome} onAiJobs={() => go({ kind: 'reviews' })} onRequests={props.onRequests} onOverview={props.onOverview} />
       <div className="wv-bd__subtabs" role="tablist">
         <button type="button" role="tab" aria-selected={!docTab} className={!docTab ? 'is-selected' : ''} onClick={() => go(draft ? { kind: 'draft' } : { kind: 'baseline' })}>기준선</button>
         <button type="button" role="tab" aria-selected={docTab} className={docTab ? 'is-selected' : ''} onClick={() => go({ kind: 'archive' })}>문서</button>
