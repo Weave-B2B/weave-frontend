@@ -1,4 +1,5 @@
 /* 프로젝트 상세 (Figma "요청 / 수신함 · 목록") — 이 화면에만 새 디자인 토큰을 쓴다 */
+body:has(.wv-pd){margin:0}
 .wv-pd{
   --pd-ink:#2a3038;--pd-sub:#55616d;--pd-muted:#868b94;--pd-soft:#b0b3ba;--pd-line:#d1d3d8;--pd-border:#eeeff1;--pd-fill:#f3f4f5;--pd-bg:#fafafa;
   --pd-primary:#0b5196;--pd-accent:#218df9;--pd-danger:#fe5050;--pd-success-bg:#edfaf6;--pd-success:#075445;--pd-paper:#f9f9f7;
