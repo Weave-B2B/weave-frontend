@@ -106,3 +106,16 @@ export const parseItemKey = (key: string) => { const m = /^([^@]+)@v(\d+)#(.+)$/
 export type DocumentReviewSummary = { documentReviewId: string; status: DocumentReview['status']; needsReReview: boolean; targetCount: number; findingCount: number; requestedAt: string; completedAt: string | null }
 /** 프로젝트의 최근 문서 검토 20건 (최근 순) */
 export const listDocumentReviews = (projectId: string) => api<DocumentReviewSummary[]>(reviews(projectId))
+
+/* ───────── 색인 상태·재시도 (A-21, #59) ───────── */
+export type ProcessingStatusView = {
+  documentVersionId: string; processingStatus: ProcessingStatus; failedStage: string | null; errorCode: string | null
+  errorMessage: string | null; retryable: boolean | null; requestedAt: string | null; completedAt: string | null
+}
+const versionBase = (projectId: string, documentId: string, versionId: string) =>
+  `${base(projectId)}/documents/${id(documentId)}/versions/${id(versionId)}`
+export const getProcessingStatus = (projectId: string, documentId: string, versionId: string) =>
+  api<ProcessingStatusView>(`${versionBase(projectId, documentId, versionId)}/processing`)
+/** 추출 실패이면서 재시도 가능한 버전만 (프로젝트 PM). 그 밖은 PROJECT_PROCESSING_NOT_RETRYABLE */
+export const retryProcessing = (projectId: string, documentId: string, versionId: string) =>
+  api<{ documentVersionId: string; processingStatus: ProcessingStatus; requestId: string }>(`${versionBase(projectId, documentId, versionId)}/processing/retry`, jsonBody({}))
