@@ -8,8 +8,8 @@ import {
   getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile,
   MAX_FILE_BYTES, MAX_WORKBOOK_BYTES, type ApprovalStatus, type DocumentType, type JudgmentRole,
 } from '../../api/documents'
-import { addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, createDocumentWithSubtype, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions, getDocumentReview, handleReviewFinding, listDocumentReviews, listVersionAiJudgments, listVersionChunks, parseItemKey, requestDocumentReview,
-  type DocumentJudgmentRef, type DocumentReview, type DocumentReviewSummary, type DocumentSubtype, type DocumentSummaryExtra, type FindingHandling, type FindingType, type ReviewFinding } from '../../api/baselineDocs'
+import { addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, createDocumentWithSubtype, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions, getDocumentReview, handleReviewFinding, getProcessingStatus, listDocumentReviews, listVersionAiJudgments, retryProcessing, listVersionChunks, parseItemKey, requestDocumentReview,
+  type DocumentJudgmentRef, type DocumentReview, type ProcessingStatusView, type DocumentReviewSummary, type DocumentSubtype, type DocumentSummaryExtra, type FindingHandling, type FindingType, type ReviewFinding } from '../../api/baselineDocs'
 import { errorMessage } from '../../api/client'
 import { Modal, MoreMenu } from '../core'
 import { AppFrame } from '../appSidebar'
@@ -110,6 +110,9 @@ type Source = {
   setRole: (documentVersionId: string, role: JudgmentRole) => Promise<void>
   remove: (documentVersionId: string) => Promise<void>
   saveDraft: (items: { documentVersionId: string; role: JudgmentRole }[], effective: string) => Promise<void>
+  /** 색인 상태(실패 이유·재시도 가능 여부)와 다시 색인 (A-21, #59) */
+  processing: (documentId: string, versionId: string) => Promise<ProcessingStatusView>
+  retryIndex: (documentId: string, versionId: string) => Promise<void>
   /** 문서 검토 (BE #127): 같은 문서의 여러 버전 비교와 다중 문서 검토를 같은 API로 */
   review: {
     request: (documentVersionIds: string[], force: boolean) => Promise<DocumentReview>
@@ -178,6 +181,8 @@ function liveSource(projectId: string): Source {
     setRole: async (dv, role) => { if (!current) throw new Error('현재 기준선이 없어요.'); await changeConfirmedBaselineRole(projectId, current.id, dv, role) },
     remove: async (dv) => { if (!current) throw new Error('현재 기준선이 없어요.'); await removeBaselineDocument(projectId, current.id, dv) },
     saveDraft: async (items, effective) => { await createConfirmedBaseline(projectId, items.map((i) => ({ documentVersionId: i.documentVersionId, judgmentRole: i.role })), effective || null) },
+    processing: (documentId, versionId) => getProcessingStatus(projectId, documentId, versionId),
+    retryIndex: async (documentId, versionId) => { await retryProcessing(projectId, documentId, versionId) },
     review: {
       request: (ids, force) => requestDocumentReview(projectId, ids, null, force),
       get: (id) => getDocumentReview(projectId, id),
@@ -235,6 +240,9 @@ function demoSource(): Source {
     setRole: async (dv, role) => { await wait(); push(history[0].docs.map((b) => b.documentVersionId === dv ? { ...b, role } : b), today()); sync() },
     remove: async (dv) => { await wait(); push(history[0].docs.filter((b) => b.documentVersionId !== dv), today()); sync() },
     saveDraft: async (items, effective) => { await wait(); push(items.map((i) => ({ ...(history[0].docs.find((b) => b.documentVersionId === i.documentVersionId) || find(i.documentVersionId)), role: i.role })), effective || today()); sync() },
+    processing: async (_, versionId) => ({ documentVersionId: versionId, processingStatus: 'FAILED', failedStage: 'EXTRACT', errorCode: 'EXTRACT_FAILED',
+      errorMessage: '[예시] 원본을 읽는 중 일시적인 오류가 났어요.', retryable: true, requestedAt: today(), completedAt: today() }),
+    retryIndex: async () => { await wait() },
     review: demoReview(byId),
   }
 }
@@ -357,7 +365,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
   if (data) {
     if (page.kind === 'archive') content = <ArchiveView data={data} onRegister={() => setPanel({ tab: 'new', target: 'baseline' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
       onPreview={(x) => void openPreview(x.title, x.subtype, x.documentId, x.latestVersionId)} />
-    else if (page.kind === 'detail') content = <DetailView key={page.documentId} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source}
+    else if (page.kind === 'detail') content = <DetailView key={page.documentId} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()}
       onBack={() => go({ kind: 'archive' })} onNewVersion={() => setPanel({ tab: 'new', target: 'baseline', versionOf: page.documentId })}
       onPreview={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId })} onCompare={(versions) => go({ kind: 'diff', documentId: page.documentId, versions })} />
     else if (page.kind === 'diff') content = <DiffView doc={data.docs.find((x) => x.documentId === page.documentId)} versions={page.versions} source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'detail', documentId: page.documentId })} />
@@ -788,11 +796,32 @@ function ArchiveView({ data, onRegister, onDetail, onPreview }: { data: Snapshot
 }
 
 /* 문서 / 상세 / 버전 기록 */
-function DetailView({ doc, data, source, onBack, onNewVersion, onPreview, onCompare }: {
-  doc?: Doc; data: Snapshot; source: Source; onBack: () => void; onNewVersion: () => void
-  onPreview: (doc: Doc, version: Version) => void; onCompare: (versions: Version[]) => void
+const stageLabel: Record<string, string> = { EXTRACT: '글자 추출', CHUNK: '조항 나누기', EMBED: '임베딩' }
+
+function DetailView({ doc, data, source, canJudge, onBack, onNewVersion, onPreview, onCompare, onReindexed }: {
+  doc?: Doc; data: Snapshot; source: Source; canJudge: boolean; onBack: () => void; onNewVersion: () => void
+  onPreview: (doc: Doc, version: Version) => void; onCompare: (versions: Version[]) => void; onReindexed: () => void
 }) {
   const [versions, setVersions] = useState<Version[] | null>(null)
+  // 추출 실패 버전의 이유·재시도 가능 여부 (#59)
+  const [failure, setFailure] = useState<Record<string, ProcessingStatusView | 'error'>>({})
+  const [retrying, setRetrying] = useState('')
+  const [retryError, setRetryError] = useState('')
+  useEffect(() => {
+    if (!doc || !versions) return
+    versions.filter((v) => v.processing === 'FAILED' && !(v.id in failure)).forEach((v) =>
+      source.processing(doc.documentId, v.id).then((x) => setFailure((f) => ({ ...f, [v.id]: x }))).catch(() => setFailure((f) => ({ ...f, [v.id]: 'error' }))))
+  }, [doc, versions, source]) // failure는 이미 받은 버전을 건너뛰는 데만 쓴다
+  const reindex = async (v: Version) => {
+    if (!doc) return
+    setRetrying(v.id); setRetryError('')
+    try {
+      await source.retryIndex(doc.documentId, v.id)
+      setVersions((list) => list && list.map((x) => x.id === v.id ? { ...x, processing: 'PENDING' } : x))
+      setFailure((f) => { const next = { ...f }; delete next[v.id]; return next })   // 다시 실패하면 새 이유를 받는다
+      onReindexed()
+    } catch (e) { setRetryError(errorMessage(e)) } finally { setRetrying('') }
+  }
   const [picked, setPicked] = useState<string[]>([])
   useEffect(() => { if (doc) source.versions(doc.documentId).then(setVersions).catch(() => setVersions([])) }, [doc, source])
   if (!doc) return <><Back label="문서 보관함" onClick={onBack} /><p className="wv-bd__none">문서를 찾을 수 없어요.</p></>
@@ -825,7 +854,15 @@ function DetailView({ doc, data, source, onBack, onNewVersion, onPreview, onComp
               <td>V{v.no}</td><td>{dot(v.createdAt)}{v.by ? ` · ${v.by}` : ''}{v.note ? ` · ${v.note}` : ''}{v.effective ? ` · ${dot(v.effective)} 적용` : ''}</td>
               <td>{v.baselineNos.length ? v.baselineNos.map((n) => n === data.baseline?.no ? `현재 기준선 V${n} 포함` : `과거 기준선 V${n} 포함`).join(', ') : '포함된 기준선 없음'}</td>
               <td className="wv-bd__actions"><button type="button" className={picked.includes(v.id) ? 'is-picked' : 'is-soft'} onClick={() => toggle(v.id)} disabled={versions.length < 2}>{picked.includes(v.id) ? '비교 선택됨' : '비교 선택'}</button>
-                <button type="button" onClick={() => onPreview(doc, v)}>미리보기</button></td></tr>)}</tbody></table>
+                <button type="button" onClick={() => onPreview(doc, v)}>미리보기</button>
+                {v.processing === 'FAILED' && (() => { const f = failure[v.id], can = f && f !== 'error' && f.retryable === true
+                  return <button type="button" className="is-primary" disabled={!canJudge || !can || retrying === v.id}
+                    title={!canJudge ? '프로젝트 PM만 다시 색인할 수 있어요.' : f === undefined ? '실패 이유를 확인하는 중이에요.' : can ? undefined : '같은 파일로는 다시 해도 실패해요. 새 버전으로 올려 주세요.'}
+                    onClick={() => void reindex(v)}>{retrying === v.id ? '요청 중…' : '다시 색인'}</button> })()}</td></tr>)}</tbody></table>
+          {versions?.some((v) => v.processing === 'FAILED') && <div className="wv-bd__fail-list">{versions.filter((v) => v.processing === 'FAILED').map((v) => { const f = failure[v.id]
+            return <p key={v.id} className="wv-bd__field-error">V{v.no} 추출 실패 · {f === undefined ? '이유 확인 중…' : f === 'error' ? '실패 이유를 불러오지 못했어요.'
+              : `${f.errorMessage || f.errorCode || '이유 없음'}${f.failedStage ? ` (${stageLabel[f.failedStage] || f.failedStage} 단계)` : ''} — ${f.retryable ? '다시 색인할 수 있어요.' : '같은 파일로는 다시 해도 실패해요. 파일을 고쳐 새 버전으로 올려 주세요.'}`}</p> })}
+            {retryError && <p className="wv-bd__field-error">다시 색인하지 못했어요. {retryError}</p>}</div>}
           <p className="wv-bd__muted">새 파일은 등록할 때 '기존 문서의 새 버전'을 고른 경우에만 이 문서의 버전으로 묶입니다. 파일명이 같아도 자동으로 덮어쓰지 않습니다.</p>
         </section>
       </div>

@@ -417,3 +417,6 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 .wv-bd__auto { display: block; margin-top: 4px; color: var(--bd-muted, #6b7280); font-size: 12px; }
 .wv-bd__hint.is-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
 .wv-bd__hint.is-suggest button { margin-left: auto; }
+
+/* 문서 상세 — 추출 실패 이유·다시 색인 (#59) */
+.wv-bd__fail-list { display: grid; gap: 4px; margin-top: 8px; }
