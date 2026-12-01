@@ -300,12 +300,15 @@ body:has(.wv-bd) { margin: 0; }
 .wv-bd__icon.is-selected { background: var(--bd-line-weak); color: var(--bd-strong); }
 .wv-bd__table.is-archive :is(th, td):nth-child(n) { width: auto; }
 /* 1열은 다시 색인용 선택 칸 (#59) — 나머지 열을 한 칸씩 민다 */
-.wv-bd__table.is-archive :is(th, td):nth-child(1) { width: 40px; }
+.wv-bd__table.is-archive :is(th, td):nth-child(1) { width: 56px; }
+/* 체크 칸: 첫 칸 기본 왼쪽 여백(24px)+오른쪽(12px) 때문에 40px에선 체크박스가 잘려 여백을 줄이고 넓힌다 */
+.wv-bd__table.is-archive :is(th, td).wv-bd__check { padding: 0 8px 0 24px; overflow: visible; text-align: left; }
+.wv-bd__check input { margin: 0; vertical-align: middle; }
 .wv-bd__table.is-archive :is(th, td):nth-child(2) { width: 22%; }
 .wv-bd__table.is-archive :is(th, td):nth-child(3) { width: 11%; }
 .wv-bd__table.is-archive :is(th, td):nth-child(4) { width: 8%; }
 .wv-bd__table.is-archive :is(th, td):nth-child(5) { width: 17%; white-space: normal; }
-.wv-bd__table.is-archive :is(th, td):last-child { width: 168px; }
+.wv-bd__table.is-archive :is(th, td):last-child { width: 232px; }
 .wv-bd__table.is-compare :is(th, td):nth-child(4) { width: 14%; }
 .wv-bd__name.is-icon { display: table-cell; }
 .wv-bd__name.is-icon svg { vertical-align: middle; margin-right: 10px; color: var(--bd-text); }
@@ -313,9 +316,8 @@ body:has(.wv-bd) { margin: 0; }
 .wv-bd__actions { white-space: nowrap; }
 .wv-bd__actions button { min-height: 30px; padding: 0 12px; margin-left: 6px; font-size: 12px; }
 .wv-bd__actions button.is-soft { border: 0; background: var(--bd-line-weak); }
-.wv-bd button.is-delete { color: var(--bd-danger); }
-.wv-bd button.is-delete:disabled { color: inherit; }
-.wv-bd-modal button.is-delete { border-color: var(--bd-danger); background: var(--bd-danger); color: #fff; }
+.wv-bd button.is-delete:not(:disabled) { color: var(--bd-danger); }
+.wv-bd .wv-bd-modal button.is-delete:not(:disabled), .wv-bd-modal button.is-delete { border-color: var(--bd-danger); background: var(--bd-danger); color: #fff; }
 .wv-bd button.is-picked { border-color: var(--bd-brand); color: var(--bd-brand); background: #f1f8ff; }
 .wv-bd__cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .wv-bd__cards article { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--bd-line-weak); border-radius: 8px; }

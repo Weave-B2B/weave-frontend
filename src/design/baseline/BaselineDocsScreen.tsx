@@ -351,7 +351,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
   const [starting, setStarting] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [preview, setPreview] = useState<Preview>(null)
-  const [deleting, setDeleting] = useState<Doc | null>(null)
+  const [deleting, setDeleting] = useState<Doc[] | null>(null)
 
   const reload = useCallback(async () => { try { setData(await source.load()); setError('') } catch (e) { setError(errorMessage(e)) } }, [source])
   useEffect(() => { void reload() }, [reload])
@@ -369,8 +369,8 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
   let content: ReactNode = <p className="wv-bd__loading">불러오는 중…</p>
   if (data) {
     if (page.kind === 'archive') content = <ArchiveView data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onRegister={() => setPanel({ tab: 'new', target: 'baseline' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
-      onDelete={setDeleting} onPreview={(x) => void openPreview(x.title, x.subtype, x.documentId, x.latestVersionId)} />
-    else if (page.kind === 'detail') content = <DetailView key={page.documentId} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onDelete={setDeleting}
+      onDelete={(docs) => setDeleting(docs)} onPreview={(x) => void openPreview(x.title, x.subtype, x.documentId, x.latestVersionId)} />
+    else if (page.kind === 'detail') content = <DetailView key={page.documentId} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onDelete={(doc) => setDeleting([doc])}
       onBack={() => go({ kind: 'archive' })} onNewVersion={() => setPanel({ tab: 'new', target: 'baseline', versionOf: page.documentId })}
       onPreview={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId })} onCompare={(versions) => go({ kind: 'diff', documentId: page.documentId, versions })} />
     else if (page.kind === 'diff') content = <DiffView doc={data.docs.find((x) => x.documentId === page.documentId)} versions={page.versions} source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'detail', documentId: page.documentId })} />
@@ -417,8 +417,15 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
       onStart={(items) => { setDraft({ from: data.baseline?.no || 0, items, effective: today() }); setStarting(false); go({ kind: 'draft' }) }} />}
     {historyOpen && data && <HistoryModal data={data} onClose={() => setHistoryOpen(false)} onOpen={(id) => { setHistoryOpen(false); go({ kind: 'baseline', viewId: id }) }} />}
     {preview && <PreviewModal preview={preview} source={source} onClose={() => setPreview(null)} />}
-    {deleting && <DeleteModal doc={deleting} onClose={() => setDeleting(null)}
-      onConfirm={async () => { const doc = deleting; if (await run(() => source.deleteDocument(doc.documentId), `${doc.title}을 삭제했어요.`)) { setDeleting(null); if (page.kind !== 'archive') go({ kind: 'archive' }) } else setDeleting(null) }} />}
+    {deleting && <DeleteModal docs={deleting} onClose={() => setDeleting(null)}
+      onConfirm={async () => {
+        const failed: string[] = []
+        for (const doc of deleting) { try { await source.deleteDocument(doc.documentId) } catch (e) { failed.push(`${doc.title}: ${errorMessage(e)}`) } }
+        const done = deleting.length - failed.length
+        setDeleting(null); await reload()
+        if (failed.length) setError(`삭제하지 못한 문서가 있어요. ${failed.join(' / ')}`)
+        if (done) { setNotice(deleting.length === 1 ? `${deleting[0].title}을 삭제했어요.` : `문서 ${done}개를 삭제했어요.`); if (page.kind !== 'archive') go({ kind: 'archive' }) }
+      }} />}
   </div></AppFrame>
 }
 
@@ -748,29 +755,31 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, onPick, onCanc
 /* 문서 / 보관함 */
 const PAGE_SIZE = 10
 function ArchiveView({ data, source, canJudge, onRegister, onDetail, onPreview, onReindexed, onDelete }: {
-  data: Snapshot; source: Source; canJudge: boolean; onRegister: () => void; onDetail: (id: string) => void; onPreview: (doc: Doc) => void; onReindexed: () => void; onDelete: (doc: Doc) => void
+  data: Snapshot; source: Source; canJudge: boolean; onRegister: () => void; onDetail: (id: string) => void; onPreview: (doc: Doc) => void; onReindexed: () => void; onDelete: (docs: Doc[]) => void
 }) {
   const [query, setQuery] = useState('')
-  // 추출 실패 문서 여러 개 다시 색인 (#59). 최신 버전을 다시 요청한다
+  // AI 처리가 끝나지 않은 문서(대기·추출 실패)를 골라 다시 색인 또는 삭제 (#59). 다시 색인은 최신 버전을 요청한다
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [onlyFailed, setOnlyFailed] = useState(false)
   const [reindexing, setReindexing] = useState(false)
   const [reindexResults, setReindexResults] = useState<{ title: string; ok: boolean; message: string }[]>([])
   const failedDocs = data.docs.filter((x) => x.processing === 'FAILED' && x.latestVersionId)
-  const pickedFailed = failedDocs.filter((x) => picked.has(x.documentId))
+  const incomplete = (x: Doc) => !!x.latestVersionId && x.type !== 'IMPACT_WORKBOOK' && x.processing !== 'READY' && x.processing !== 'STORED'
+  const pickableDocs = data.docs.filter(incomplete)
+  const pickedDocs = pickableDocs.filter((x) => picked.has(x.documentId))
   const togglePick = (id: string) => setPicked((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const reindex = async () => {
     setReindexing(true); setReindexResults([])
     const out: { title: string; ok: boolean; message: string }[] = []
-    for (const x of pickedFailed) {
+    for (const x of pickedDocs) {
       try { await source.retryIndex(x.documentId, x.latestVersionId!); out.push({ title: x.title, ok: true, message: '다시 색인을 요청했어요.' }) }
       catch (e) {
         const notRetryable = e instanceof Error && /NOT_RETRYABLE/.test(errorMessage(e))
-        out.push({ title: x.title, ok: false, message: notRetryable ? '같은 파일로는 다시 해도 실패해요. 파일을 고쳐 새 버전으로 올려 주세요.' : errorMessage(e) })
+        out.push({ title: x.title, ok: false, message: notRetryable && x.processing === 'FAILED' ? '같은 파일로는 다시 해도 실패해요. 파일을 고쳐 새 버전으로 올려 주세요.' : errorMessage(e) })
       }
     }
     setReindexResults(out); setReindexing(false)
-    setPicked((cur) => { const next = new Set(cur); out.forEach((r, i) => { if (r.ok) next.delete(pickedFailed[i].documentId) }); return next })
+    setPicked((cur) => { const next = new Set(cur); out.forEach((r, i) => { if (r.ok) next.delete(pickedDocs[i].documentId) }); return next })
     if (out.some((r) => r.ok)) onReindexed()
   }
   const [group, setGroup] = useState<Group | '전체'>('전체')
@@ -791,9 +800,12 @@ function ArchiveView({ data, source, canJudge, onRegister, onDetail, onPreview, 
     <div className="wv-bd__archive-head">
       <div><h2>문서 보관함</h2><p>저장된 문서입니다. 등록만으로 현재 기준선에 적용되지 않습니다.</p></div>
       <div className="wv-bd__head-actions">
-        <button type="button" disabled={!canJudge || !pickedFailed.length || reindexing}
-          title={!canJudge ? '프로젝트 PM만 다시 색인할 수 있어요.' : !failedDocs.length ? '추출에 실패한 문서가 없어요.' : !pickedFailed.length ? '목록에서 추출 실패 문서를 선택해 주세요.' : undefined}
-          onClick={() => void reindex()}>{reindexing ? '요청 중…' : `다시 색인${pickedFailed.length ? ` (${pickedFailed.length})` : ''}`}</button>
+        <button type="button" disabled={!canJudge || !pickedDocs.length || reindexing}
+          title={!canJudge ? '프로젝트 PM만 다시 색인할 수 있어요.' : undefined}
+          onClick={() => void reindex()}>{reindexing ? '요청 중…' : `다시 색인${pickedDocs.length ? ` (${pickedDocs.length})` : ''}`}</button>
+        <button type="button" className="is-delete" disabled={!canJudge || !pickedDocs.length || reindexing}
+          title={!canJudge ? '문서 삭제는 PM·관리자만 할 수 있어요.' : undefined}
+          onClick={() => onDelete(pickedDocs)}>{`삭제${pickedDocs.length ? ` (${pickedDocs.length})` : ''}`}</button>
         <button type="button" className="is-primary" onClick={onRegister}>문서 등록</button>
       </div>
     </div>
@@ -814,20 +826,19 @@ function ArchiveView({ data, source, canJudge, onRegister, onDetail, onPreview, 
       : grid ? <div className="wv-bd__cards">{shown.map((x) => <article key={x.documentId}>
           <Pill tone="dark">{x.group}</Pill><h3>{x.title}</h3><p>{x.code} · V{x.latestNo ?? '-'} · {dot(x.createdAt)}{x.createdByName ? ` · ${x.createdByName}` : ''}</p><p>{relation(x)}</p>
           <div><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill><Pill tone={aiState(x.processing)[1]}>{aiState(x.processing)[0]}</Pill></div>
-          <div><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button><DeleteButton doc={x} canJudge={canJudge} onDelete={onDelete} /></div></article>)}</div>
+          <div><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button><DeleteButton doc={x} canJudge={canJudge} onDelete={(doc) => onDelete([doc])} /></div></article>)}</div>
       : <table className="wv-bd__table is-archive">
-          <thead><tr><th className="wv-bd__check"><input type="checkbox" aria-label="추출 실패 문서 모두 선택" disabled={!failedDocs.length}
-            checked={!!failedDocs.length && failedDocs.every((x) => picked.has(x.documentId))}
-            onChange={(e) => setPicked(e.target.checked ? new Set(failedDocs.map((x) => x.documentId)) : new Set())} /></th><th>문서</th><th>분류</th><th>버전</th><th>기준선 관계</th><th>승인·효력</th><th>AI 처리</th><th>등록</th><th aria-label="동작" /></tr></thead>
+          <thead><tr><th className="wv-bd__check"><input type="checkbox" aria-label="AI 처리 미완료 문서 모두 선택" disabled={!pickableDocs.length}
+            checked={!!pickableDocs.length && pickableDocs.every((x) => picked.has(x.documentId))}
+            onChange={(e) => setPicked(e.target.checked ? new Set(pickableDocs.map((x) => x.documentId)) : new Set())} /></th><th>문서</th><th>분류</th><th>버전</th><th>기준선 관계</th><th>승인·효력</th><th>AI 처리</th><th>등록</th><th aria-label="동작" /></tr></thead>
           <tbody>{shown.map((x) => <tr key={x.documentId}>
-            <td className="wv-bd__check"><input type="checkbox" aria-label={`${x.title} 선택`} disabled={x.processing !== 'FAILED'}
-              title={x.processing !== 'FAILED' ? '추출에 실패한 문서만 다시 색인할 수 있어요.' : undefined} checked={picked.has(x.documentId)} onChange={() => togglePick(x.documentId)} /></td>
+            <td className="wv-bd__check"><input type="checkbox" aria-label={`${x.title} 선택`} disabled={!incomplete(x)} checked={picked.has(x.documentId)} onChange={() => togglePick(x.documentId)} /></td>
             <td className="wv-bd__name is-icon"><FileText size={16} /><span>{x.title}<small>{x.code}</small></span></td>
             <td><Pill tone="dark">{x.group}</Pill><small className="wv-bd__sub">{x.subtype}</small></td>
             <td>V{x.latestNo ?? '-'}<small className="wv-bd__sub">버전 {x.versionCount}개</small></td>
             <td>{relation(x)}</td><td><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill></td><td><Pill tone={aiState(x.processing)[1]}>{aiState(x.processing)[0]}</Pill></td>
             <td>{dot(x.createdAt)}{x.createdByName && <small className="wv-bd__sub">{x.createdByName}</small>}</td>
-            <td className="wv-bd__actions"><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button><DeleteButton doc={x} canJudge={canJudge} onDelete={onDelete} /></td>
+            <td className="wv-bd__actions"><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button><DeleteButton doc={x} canJudge={canJudge} onDelete={(doc) => onDelete([doc])} /></td>
           </tr>)}</tbody>
         </table>}
     {rows.length > PAGE_SIZE && <div className="wv-bd__pager"><span>전체 {rows.length}개 · 현재 {shown.length}개 표시</span>
@@ -843,11 +854,11 @@ function DeleteButton({ doc, canJudge, onDelete }: { doc: Doc; canJudge: boolean
   const blocked = deleteBlocked(doc, canJudge)
   return <button type="button" className="is-delete" disabled={!!blocked} title={blocked} onClick={() => onDelete(doc)}>삭제</button>
 }
-function DeleteModal({ doc, onClose, onConfirm }: { doc: Doc; onClose: () => void; onConfirm: () => Promise<void> }) {
+function DeleteModal({ docs, onClose, onConfirm }: { docs: Doc[]; onClose: () => void; onConfirm: () => Promise<void> }) {
   const [saving, setSaving] = useState(false)
   return <Modal label="문서 삭제" onClose={onClose} className="wv-bd-modal is-small">
     <div className="wv-bd-modal__head"><h2>문서 삭제</h2></div>
-    <p className="wv-bd-modal__label">{doc.title} ({doc.code})을 삭제할까요?</p>
+    <p className="wv-bd-modal__label">{docs.length === 1 ? `${docs[0].title} (${docs[0].code})을 삭제할까요?` : `선택한 문서 ${docs.length}개를 삭제할까요?`}</p>
     <div className="wv-bd-modal__actions"><button type="button" onClick={onClose} disabled={saving}>취소</button>
       <button type="button" className="is-delete" disabled={saving} onClick={async () => { setSaving(true); await onConfirm(); setSaving(false) }}>{saving ? '삭제 중…' : '삭제'}</button></div>
   </Modal>
