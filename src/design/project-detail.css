@@ -5,7 +5,8 @@ body:has(.wv-pd){margin:0}
   --pd-primary:#0b5196;--pd-accent:#218df9;--pd-danger:#fe5050;--pd-success-bg:#edfaf6;--pd-success:#075445;--pd-paper:#f9f9f7;
   display:flex;min-height:100vh;background:var(--pd-bg);color:var(--pd-ink);letter-spacing:0
 }
-.wv-pd button{font:inherit}
+/* 기본값만 깐다: :where로 우선순위를 0으로 둬 버튼별 글꼴(.wv-pd-nav-item 등)이 이기게 한다 */
+:where(.wv-pd) button{font:inherit}
 .wv-pd dl,.wv-pd dd{margin:0}
 .wv-pd-row{display:flex;align-items:center}.wv-pd-row.gap4{gap:4px}.wv-pd-row.gap8{gap:8px}.wv-pd-row.gap16{gap:16px}
 .wv-pd-icon24{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;color:var(--pd-sub)}
