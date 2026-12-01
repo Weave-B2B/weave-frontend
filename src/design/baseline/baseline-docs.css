@@ -409,3 +409,6 @@ body:has(.wv-bd) { margin: 0; }
 button.wv-bd__aijob { background: none; cursor: pointer; font: inherit; font-size: 13px; white-space: nowrap; flex-shrink: 0; }
 button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 .wv-bd__line.is-judgment > span { display: flex; flex-direction: column; gap: 4px; }
+
+/* 추출 실패 문서 — 기준선에 있어도 AI가 쓰지 못함 (#142) */
+.wv-bd__chip.is-danger { width: auto; padding: 0 8px; background: var(--bd-danger-soft, #fdecec); color: var(--bd-danger, #c0362c); }
