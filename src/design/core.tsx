@@ -6,7 +6,7 @@ export type Screen =
   | 'password-reset' | 'password-reset-sent' | 'password-new'
   | 'onboarding' | 'onboarding-workspace' | 'onboarding-profile' | 'onboarding-invite' | 'onboarding-projects' | 'onboarding-invitation'
   | 'home' | 'project' | 'requests' | 'ai-analysis' | 'impact-estimate' | 'ai-task-judgment' | 'baseline-docs'
-  | 'settings-profile' | 'settings-company' | 'settings-team' | 'settings-permission' | 'settings-integration' | 'settings-security'
+  | 'settings-rate-cards' | 'settings-profile' | 'settings-company' | 'settings-team' | 'settings-permission' | 'settings-integration' | 'settings-security'
 
 export type DocRole = '기준 적용' | '검토 중' | '참고'
 export type ProjectDoc = {

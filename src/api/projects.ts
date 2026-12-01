@@ -62,8 +62,10 @@ export type ProjectDetailData = {
   currentRateCard: { rateCardVersionId: string; rateCardVersionNo: number } | null
   summary: { agreedAmount: number | null; billedAmount: number | null; pendingBillingAmount: number | null } | null
 }
+export type RoleRateGrade = 'UNSPECIFIED' | 'JUNIOR' | 'MID' | 'SENIOR'
+export type EstimateRoleRate = { roleRateId: string; jobRoleId: string; jobRoleCode: string; jobRoleName: string; grade?: RoleRateGrade; internalRate?: number | null; sellingRate?: number | null }
 export type EstimateRateCard = { rateCardVersionId: string; rateCardVersionNo: number; hoursPerMd: number | null
-  roleRates: { roleRateId: string; jobRoleId: string; jobRoleCode: string; jobRoleName: string }[]
+  roleRates: EstimateRoleRate[]; rateEffectiveDate?: string; rateCurrency?: string; createdAt?: string
 }
 /** A-06 프로젝트 상세 전체 응답 — 개요 탭이 쓴다. 다른 파트 집계가 아직 연결되지 않은 값은 null (0과 구분) */
 export type ProjectOverviewDetail = {
@@ -79,10 +81,13 @@ export type ProjectOverviewDetail = {
   requestStatus: { needsReview: number | null; internalReview: number | null; customerNegotiation: number | null; openCount: number; totalCount: number } | null
   summary: { changeRequestCount: number; agreedAmount: number | null; billedAmount: number | null; pendingBillingAmount: number | null } | null
 }
+export type RateCardSummary = { rateCardVersionId: string; rateCardVersionNo: number; rateEffectiveDate: string; rateCurrency: string; roleCount: number; isCurrent: boolean; createdAt: string }
 const projectPath = (id: string) => `/api/v1/projects/${encodeURIComponent(id)}`
 export const getProjectDetail = (id: string, signal?: AbortSignal) => api<ProjectDetailData>(projectPath(id), { signal })
 /** A-06 프로젝트 상세 전체 — 개요 탭 전용 (기존 화면의 getProjectDetail 계약은 그대로 둔다) */
 export const getProjectOverview = (id: string, signal?: AbortSignal) => api<ProjectOverviewDetail>(projectPath(id), { signal })
+export const listRateCards = (id: string, signal?: AbortSignal) =>
+  allPages<RateCardSummary>(`${projectPath(id)}/rate-cards`, signal)
 export const getEstimateRateCard = (id: string, versionId: string, signal?: AbortSignal) =>
   api<EstimateRateCard>(`${projectPath(id)}/rate-cards/${encodeURIComponent(versionId)}`, { signal })
 

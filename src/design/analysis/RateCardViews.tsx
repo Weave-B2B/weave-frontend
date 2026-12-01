@@ -1,0 +1,49 @@
+import type { ReactNode } from 'react'
+import { Modal } from '../core'
+import './rate-card.css'
+
+/** Presentation only. Data, policy and persistence are supplied by the calling flow. */
+export type RateCardRow = { id: string; role: string; grade: string; cost: string; price: string; margin: string; source: string; changed?: boolean; error?: string }
+export type RateCardListItem = { id: string; title: string; status: string; description: string; summary: string }
+export type RateCardView = 'list' | 'detail' | 'edit' | 'error'
+type Props = {
+  view: RateCardView; items: RateCardListItem[]; rows: RateCardRow[]; title: string
+  status?: string; details?: [string, string][]; notice?: ReactNode; error?: string
+  date?: string; reason?: string; onDateChange?: (value: string) => void; onReasonChange?: (value: string) => void
+  onRowChange?: (id: string, field: 'cost' | 'price', value: string) => void
+  onBack: () => void; onNew?: () => void; onDetail?: (id: string) => void; onEdit?: () => void
+  onAdd?: () => void; onSaveDraft?: () => void; onApply?: () => void
+}
+
+export function RateCardViews(props: Props) {
+  const editing = props.view === 'edit' || props.view === 'error'
+  return <div className="wv-rate-card">
+    {props.view === 'list' ? <>
+      <header className="wv-rate-card__header"><div><h2>단가표 및 내부 산정 템플릿</h2><p>변경 요청의 영향 산정에 쓰는 직군·등급별 단가와 자동 가산 규칙을 관리합니다.</p></div><button className="wv-rate-card__primary" type="button" onClick={props.onNew} disabled={!props.onNew}>새 단가표</button></header>
+      <div className="wv-rate-card__tabs"><span>단가표</span><button type="button" disabled>산정 템플릿</button></div>
+      {props.notice && <div className="wv-rate-card__notice">{props.notice}</div>}
+      <div>{props.items.map(item => <div className="wv-rate-card__item" key={item.id}><div><strong>{item.title}</strong> <span className="wv-rate-card__badge">{item.status}</span><p>{item.description}</p></div><span>{item.summary}</span><button type="button" onClick={() => props.onDetail?.(item.id)} disabled={!props.onDetail}>상세</button></div>)}</div>
+    </> : <>
+      <button type="button" className="wv-rate-card__back" onClick={props.onBack}>‹ {editing ? props.title : '단가표 목록'}</button>
+      <header className="wv-rate-card__header"><h2>{editing ? '새 버전 편집' : props.title} {props.status && <span className="wv-rate-card__badge">{props.status}</span>}</h2>{!editing && <button type="button" onClick={props.onEdit} disabled={!props.onEdit}>새 버전 만들기</button>}</header>
+      {props.error && <div className="wv-rate-card__notice" role="alert"><strong>저장할 수 없는 항목이 있습니다</strong><p>{props.error}</p></div>}
+      {editing ? <div className="wv-rate-card__fields"><label>적용 예정일<input value={props.date ?? ''} onChange={e => props.onDateChange?.(e.target.value)} /></label><label>변경 사유<input value={props.reason ?? ''} onChange={e => props.onReasonChange?.(e.target.value)} /></label></div> : <dl className="wv-rate-card__details">{props.details?.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
+      <div className="wv-rate-card__header"><h3>직군·등급별 단가</h3>{editing && <button type="button" onClick={props.onAdd} disabled={!props.onAdd}>＋ 직군·등급 추가</button>}</div>
+      <div className="wv-rate-card__scroll"><table><thead><tr><th>직군</th><th>등급</th><th>내부 단가 (시간)</th><th>청구 단가 (시간)</th><th>마진율</th><th>출처</th></tr></thead><tbody>{props.rows.map(row => <tr key={row.id} className={row.error ? 'has-error' : ''}><td>{row.role}</td><td>{row.grade}</td>{(['cost', 'price'] as const).map(field => <td key={field}>{editing ? <input aria-label={`${row.role} ${row.grade} ${field === 'cost' ? '내부' : '청구'} 단가`} aria-invalid={!!row.error} value={row[field]} onChange={e => props.onRowChange?.(row.id, field, e.target.value)} /> : row[field]}</td>)}<td>{row.margin}</td><td><span className="wv-rate-card__source">{row.source}</span>{row.error && <span role="alert"> {row.error}</span>}</td></tr>)}</tbody></table></div>
+      {props.notice && <div className="wv-rate-card__notice">{props.notice}</div>}
+      {editing && <footer className="wv-rate-card__footer"><button type="button" onClick={props.onBack}>취소</button><div><button type="button" onClick={props.onSaveDraft} disabled={!props.onSaveDraft}>초안 저장</button><button type="button" className="wv-rate-card__primary" onClick={props.onApply} disabled={!props.onApply || !!props.error}>적용 요청</button></div></footer>}
+    </>}
+  </div>
+}
+
+/** The caller supplies all summary and policy text and decides what confirmation does. */
+export function RateCardApplyDialog({ title, summary, description, confirmLabel, onClose, onConfirm }: {
+  title: string; summary: [string, string][]; description?: string; confirmLabel: string; onClose: () => void; onConfirm?: () => void
+}) {
+  return <Modal label={title} onClose={onClose} className="wv-rate-card-dialog">
+    <header><h2>{title}</h2><button type="button" aria-label="닫기" onClick={onClose}>×</button></header>
+    <dl>{summary.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    {description && <p>{description}</p>}
+    <footer><button type="button" onClick={onClose}>취소</button><button type="button" className="wv-rate-card-dialog__primary" onClick={onConfirm} disabled={!onConfirm}>{confirmLabel}</button></footer>
+  </Modal>
+}

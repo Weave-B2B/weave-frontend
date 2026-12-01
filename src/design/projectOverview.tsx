@@ -78,16 +78,20 @@ export function OverviewTab({ projectId, live }: { projectId: string; live: bool
   const status = detail.requestStatus
   const recent = latest(requests)
   const judged = baseline?.documents.filter((doc) => doc.judgmentRole === 'BASELINE').length ?? null
+  // 집계 전(null)인 값은 0으로 속이지 않되, '-'가 구분자에 붙어 읽히지 않게 항목을 생략한다
+  const parts = (items: [string, number | null | undefined][]) => items.flatMap(([label, value]) => value === null || value === undefined ? [] : [`${label} ${counted(value)}`]).join(' · ')
+  const reviewParts = parts([['내부 검토', status?.internalReview], ['고객 협의', status?.customerNegotiation]])
+  const schedule = impact?.scheduleImpactDays
   const summary = [
-    { label: '확인 필요', value: counted(status?.needsReview), sub: `내부 검토 ${counted(status?.internalReview)} · 고객 협의 ${counted(status?.customerNegotiation)}`, icon: CircleAlert },
+    { label: '확인 필요', value: counted(status?.needsReview), sub: reviewParts || '내부 검토·고객 협의 집계 준비 중', icon: CircleAlert },
     { label: '진행 중 요청', value: counted(status?.openCount), sub: `전체 요청 ${counted(status?.totalCount)}`, icon: Inbox },
     { label: '추가 공수', value: signed(impact?.additionalMd, 'MD'), sub: '확정 요청 누적', icon: Clock },
-    { label: '추가 비용', value: signed(impact?.additionalAmount, '원'), sub: impact?.scheduleImpactDays == null ? '일정 영향 -' : `일정 영향 ${signed(impact.scheduleImpactDays, '일')}`, icon: Coins },
+    { label: '추가 비용', value: signed(impact?.additionalAmount, '원'), sub: schedule === null || schedule === undefined ? '일정 영향 집계 준비 중' : `일정 영향 ${signed(schedule, '일')}`, icon: Coins },
   ]
 
   return <div className="wv-ov">
     <div className="wv-ov-metrics">{summary.map(({ label, value, sub, icon: Icon }) => <div key={label} className="wv-ov-metric">
-      <p><Icon size={14} strokeWidth={1.5} />{label}</p><strong>{value}</strong><small className="wv-ov-metric-sub">{sub}</small>
+      <p><Icon size={14} strokeWidth={1.5} />{label}</p><strong>{value}</strong><small>{sub}</small>
     </div>)}</div>
 
     <div className="wv-ov-grid">

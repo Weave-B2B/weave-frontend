@@ -242,8 +242,6 @@ p.wv-rv-muted{font-size:14px;line-height:20px}
 .wv-ov-metric p svg{color:var(--pd-soft)}
 .wv-ov-metric strong{font-size:24px;font-weight:600;line-height:32px;color:var(--pd-ink)}
 .wv-ov-metric small{font-size:12px;line-height:16px;color:var(--pd-muted)}
-/* 값이 '-'일 때 "내부 검토 -· 고객 협의 2건"처럼 붙어 보이지 않게 구분자를 띄운다 */
-.wv-ov-metric-sub{font-size:12px;line-height:16px;color:var(--pd-muted);word-spacing:2px}
 .wv-ov-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
 .wv-ov-card{display:flex;flex-direction:column;gap:8px;padding:20px 24px 24px;border:1px solid var(--pd-fill);border-radius:8px;background:#fff}
 .wv-ov-card>header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:24px}
