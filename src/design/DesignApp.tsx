@@ -25,7 +25,7 @@ const screens: { group: string; items: [Screen, string][] }[] = [
   { group: '온보딩', items: [['onboarding', '시작 방법 선택'], ['onboarding-workspace', '워크스페이스 생성'], ['onboarding-profile', '프로필 설정'], ['onboarding-invite', '팀원 초대'], ['onboarding-projects', '첫 프로젝트 등록'], ['onboarding-invitation', '초대 확인']] },
   { group: '프로젝트', items: [['home', '프로젝트 홈'], ['project', '프로젝트 상세'], ['requests', '변경 요청 (통합 수신함)'], ['ai-analysis', 'AI 분석']] },
   { group: '최종 디자인', items: [['ai-task-judgment', 'AI 작업 및 판단'], ['impact-estimate', '영향·견적 · 최종 디자인'], ['baseline-docs', '문서·기준선 · 최종 디자인']] },
-  { group: '설정', items: [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정']] },
+  { group: '설정', items: [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정'], ['settings-rate-cards', '단가·산정']] },
 ]
 const allScreens = screens.flatMap((group) => group.items.map(([id]) => id)).concat(['settings-integration', 'settings-security'])
 const readHash = (): Screen => {
@@ -326,6 +326,14 @@ export default function DesignApp() {
       projectRole={company.projects?.find((item) => item.projectId === target.projectId)?.projectRole ?? null}
       canApprove={company.canApprove === true}
       onHome={() => go('home')} onSettings={() => go('settings-profile')} onBack={() => backToProject(target.projectId)}
+      onRequestInbox={() => { setOpenRequestId(undefined); backToProject(target.projectId) }}
+      onRequestWorkspace={() => goAiTaskJudgment(target.projectId, target.requestId)}
+      onRequestReview={() => { setOpenRequestId(target.requestId); backToProject(target.projectId) }}
+      onDocuments={() => {
+        setProjectId(target.projectId); setDrawer(null); setScreen('baseline-docs')
+        window.location.hash = `/baseline-docs?project=${encodeURIComponent(target.projectId)}`
+        window.scrollTo(0, 0)
+      }}
       onRequestAnalysis={() => goAnalysis({ ...target, impact: false })} />
       : <main className="wv-page"><h1>영향·견적</h1><p className="wv-empty">{user
         ? "프로젝트와 변경 요청을 먼저 선택해 주세요. 프로젝트 상세의 요청 목록에서 'AI 분석 화면에서 보기'를 누른 뒤 화면 목록에서 다시 들어오세요."
@@ -375,7 +383,7 @@ export default function DesignApp() {
           || company.projects?.find((item) => item.projectId === selected.id)?.projectRole === 'PM')}
         onHome={() => go('home')} onSettings={() => go('settings-profile')} onProject={() => backToProject(selected.id)} onRequests={() => backToProject(selected.id)} />
     })()}
-    {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} onHome={() => go('home')} />}
+    {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} project={user && company ? projects.find(item => item.id === projectId) : undefined} onHome={() => go('home')} />}
     </>}
 
     {/* 오른쪽 아래 AI 도우미는 아직 데모라 로그인 전 화면 목록 미리보기에서만 보여 준다. 실제 분석은 AI 분석 화면에서 한다 */}

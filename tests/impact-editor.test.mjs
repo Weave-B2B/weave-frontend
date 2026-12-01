@@ -166,3 +166,23 @@ test('two-hour edits use quarter MD and retain the server result', async (t) => 
   assert.equal(await f.editor.saveLine('A',0.25),true)
   assert.equal(payload.estimatedMd,0.25)
 })
+
+test('effort edits preserve the applied grade and a same-role grade change keeps effort', async (t) => {
+  let saved = { ...line('A'), roleRateId: 'be-mid' }
+  const writes = []
+  const f = fixture({
+    getSummary: async () => ({ lines: [saved] }),
+    save: async (id, payload) => {
+      writes.push(payload)
+      saved = { ...line(id, payload.estimatedMd), roleRateId: payload.roleRateId, sellingAmount: 876543 }
+      return saved
+    },
+  })
+  t.after(f.editor.start()); await settle()
+  assert.equal(await f.editor.saveLine('A', 1.25), true)
+  assert.equal(writes[0].roleRateId, 'be-mid')
+  assert.equal(await f.editor.saveLine('A', 1.25, { jobRoleId: 'BE', roleRateId: 'be-senior' }), true)
+  assert.equal(writes[1].roleRateId, 'be-senior')
+  assert.equal(writes[1].estimatedMd, 1.25)
+  assert.equal(f.editor.getSnapshot().lines[0].sellingAmount, 876543)
+})

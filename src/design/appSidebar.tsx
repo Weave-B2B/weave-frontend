@@ -35,7 +35,7 @@ export type SidebarMenu = '프로젝트' | '변경 요청' | '제안 기회' | '
 export type AppSidebarProps = {
   /** 선택된 메뉴 */ active?: SidebarMenu
   /** 즐겨찾기에 보일 프로젝트 이름과 이동 */ favorite?: string; onFavorite?: () => void
-  /** 화면별로 열 수 있는 메뉴 (없으면 비활성) */ onAgreement?: () => void; onInvoice?: () => void
+  /** 화면별로 열 수 있는 메뉴 (없으면 비활성) */ onAgreement?: () => void; onInvoice?: () => void; onRequests?: () => void
 }
 
 function Item({ icon, label, active, onClick }: { icon: string | LucideIcon; label: string; active?: boolean; onClick?: () => void }) {
@@ -45,7 +45,7 @@ function Item({ icon, label, active, onClick }: { icon: string | LucideIcon; lab
   </button>
 }
 
-export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoice }: AppSidebarProps) {
+export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoice, onRequests }: AppSidebarProps) {
   const account = useContext(SidebarContext)
   const collapsed = useSidebarCollapsed()
   return <aside className={`wv-sb${collapsed ? ' collapsed' : ''}`} aria-label="사이드바">
@@ -56,7 +56,7 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
     <nav className="wv-sb-nav">
       <div className="wv-sb-group"><p>계약</p>
         <Item icon={folderIcon} label="프로젝트" active={active === '프로젝트'} onClick={account.onProjects} />
-        <Item icon={requestIcon} label="변경 요청" active={active === '변경 요청'} onClick={account.onRequests} />
+        <Item icon={requestIcon} label="변경 요청" active={active === '변경 요청'} onClick={onRequests ?? account.onRequests} />
         <Item icon={opportunityIcon} label="제안 기회" active={active === '제안 기회'} />
         <Item icon={agreementIcon} label="제안 합의" active={active === '제안 합의'} onClick={onAgreement} />
         <Item icon={invoiceIcon} label="청구" active={active === '청구'} onClick={onInvoice} />

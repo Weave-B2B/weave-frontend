@@ -5,6 +5,7 @@ export interface EstimateLineResponse {
   requestItemId: string
   jobRoleId: string
   jobRoleCode: string
+  roleRateId?: string | null
   task: string
   estimatedMd: number
   internalRateSnapshot: number
@@ -239,7 +240,7 @@ export const getAgreementHistory = (reviewVersionId: string, signal?: AbortSigna
 export const recordCustomerResponse = (deliveryRecordId: string, payload: CustomerResponseCreateRequest) =>
   api<CustomerResponseView>(`/api/v1/agreements/deliveries/${encodeURIComponent(deliveryRecordId)}/responses`, jsonBody(payload))
 
-export const addEstimateLine = (reviewId: string, payload: { requestItemId: string; expectedInputHash: string | null; task: string; jobRoleId: string; estimatedMd: number; billable: boolean; reason: string }) =>
+export const addEstimateLine = (reviewId: string, payload: { requestItemId: string; expectedInputHash: string | null; task: string; jobRoleId: string; roleRateId?: string; estimatedMd: number; billable: boolean; reason: string }) =>
   api<EstimateLineResponse>(`/api/v1/estimates/reviews/${encodeURIComponent(reviewId)}/lines`, jsonBody(payload))
 export const listEstimateReviewers = (reviewId: string, signal?: AbortSignal) => api<{ companyMemberId: string; memberName: string; memberEmail: string }[]>(`/api/v1/estimates/reviews/${encodeURIComponent(reviewId)}/reviewers`, { signal })
 export const requestEstimateReview = (proposalId: string, payload: { reviewerMemberId: string; expectedContentHash: string; memo: string }) =>
