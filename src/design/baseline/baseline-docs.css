@@ -425,3 +425,6 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 .wv-bd__head-actions { display: flex; gap: 8px; align-items: center; }
 .wv-bd__check { width: 36px; text-align: center; }
 .wv-bd__reindex-result { display: grid; gap: 4px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--bd-line); border-radius: 6px; }
+
+/* 보관함 상단 버튼 묶음은 남은 공간을 나눠 갖지 않고 오른쪽 끝에 붙인다 (#61) */
+.wv-bd__archive-head > .wv-bd__head-actions { flex: none; margin-left: auto; }
