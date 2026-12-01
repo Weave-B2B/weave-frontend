@@ -87,7 +87,9 @@ body:has(.wv-pd){margin:0}
 .wv-pd-check{flex:none;width:16px;height:16px;margin:2px;accent-color:var(--pd-ink);cursor:pointer}
 
 /* 수신함 카드 */
-.wv-pd-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(0,396px));gap:16px}
+/* Figma: 4열 그리드(gap 16), 열 너비에 맞춰 카드가 늘어난다 */
+.wv-pd-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+@media (max-width:1280px){.wv-pd-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .wv-pd-card{display:flex;flex-direction:column;padding:16px 0;border-radius:12px;background:var(--pd-fill);outline:2px solid transparent}
 .wv-pd-card.active{outline-color:var(--pd-ink)}
 .wv-pd-card-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 24px}
@@ -199,16 +201,14 @@ p.wv-rv-muted{font-size:14px;line-height:20px}
 .wv-ws-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-bottom:24px}
 .wv-ws-chip{display:inline-flex;align-items:center;height:24px;padding:0 8px;border:0;border-radius:4px;background:var(--pd-fill);font-size:12px;line-height:16px;color:var(--pd-sub);cursor:pointer}
 .wv-ws-chip.on{background:#eff7ff;font-weight:500;color:var(--pd-accent)}
-.wv-ws-chip select{border:0;background:none;font:inherit;color:inherit;cursor:pointer}
 .wv-ws-search{display:inline-flex;align-items:center;gap:8px;width:320px;height:40px;padding:0 12px;border:1px solid var(--pd-border);border-radius:4px;background:#fff;color:var(--pd-sub);box-sizing:border-box}
 .wv-ws-search input{flex:1;min-width:0;border:0;outline:0;font:inherit;font-size:13px;color:var(--pd-ink)}
-.wv-ws-messages{display:flex;flex-direction:column;gap:12px;padding:32px 0 24px}
+.wv-ws-messages{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:32px 0 24px}
 .wv-ws-messages h2{font-size:18px;font-weight:600;line-height:24px}
-.wv-ws-message{display:flex;align-items:center;gap:24px;padding:16px 20px;border:1px solid var(--pd-fill);border-radius:8px;background:#fff}
+.wv-ws-message{display:flex;flex-direction:column;align-items:flex-start;gap:24px;padding:16px 20px;border:1px solid var(--pd-fill);border-radius:8px;background:#fff}
 .wv-ws-message>div{display:flex;flex:1;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
 .wv-ws-message small{font-size:12px;line-height:16px;color:var(--pd-muted)}
 .wv-ws-message p{font-size:14px;line-height:20px}
-.wv-ws-message>button{flex:none}
 .wv-ws-dim{position:fixed;inset:0;z-index:40;background:rgba(18,20,26,.32)}
 .wv-ws-drawer{position:absolute;top:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:flex-start;gap:20px;width:min(448px,100vw);padding:24px;border-left:1px solid var(--pd-fill);background:#fff;overflow-y:auto;box-sizing:border-box}
 .wv-ws-drawer>header{display:flex;align-items:center;justify-content:space-between;align-self:stretch}
@@ -242,7 +242,8 @@ p.wv-rv-muted{font-size:14px;line-height:20px}
 .wv-ov-metric p svg{color:var(--pd-soft)}
 .wv-ov-metric strong{font-size:24px;font-weight:600;line-height:32px;color:var(--pd-ink)}
 .wv-ov-metric small{font-size:12px;line-height:16px;color:var(--pd-muted)}
-.wv-ov-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+.wv-ov-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px;align-items:start}
+/* 카드 내용이 적을 때 늘어나 빈 공간이 생기지 않게 높이를 내용에 맞춘다 */
 .wv-ov-card{display:flex;flex-direction:column;gap:8px;padding:20px 24px 24px;border:1px solid var(--pd-fill);border-radius:8px;background:#fff}
 .wv-ov-card>header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:24px}
 .wv-ov-card h2{font-size:16px;font-weight:600;line-height:22px;color:var(--pd-ink)}
@@ -262,3 +263,22 @@ p.wv-rv-muted{font-size:14px;line-height:20px}
 
 @media (max-width:1100px){.wv-ov-metrics{grid-template-columns:1fr 1fr}.wv-ov-metric:nth-child(2n){border-right:0}.wv-ov-grid{grid-template-columns:1fr}}
 @media (max-width:760px){.wv-ov-metrics{grid-template-columns:1fr}.wv-ov-metric{border-right:0}.wv-ov-list>div{grid-template-columns:88px minmax(0,1fr)}}
+
+/* 조회 상태 (Feedback/Content state) — 확인 전 요청은 0건으로 보여 주지 않는다 */
+.wv-cs{display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:702px;padding:24px 16px;border-radius:8px;background:#fff;box-sizing:border-box}
+.wv-cs strong{font-size:14px;font-weight:600;line-height:20px;color:var(--pd-ink)}
+.wv-cs p{font-size:13px;line-height:18px;color:var(--pd-sub)}
+.wv-cs .wv-pd-button{margin-top:8px}
+.wv-rv-card .wv-cs{max-width:none;padding:16px;background:var(--pd-paper)}
+/* 연동 중단 안내 */
+.wv-sync-stopped{display:flex;align-items:center;gap:8px;margin:0 0 16px;padding:10px 16px;border-radius:8px;background:#fffad9;font-size:13px;line-height:18px;color:#665d24}
+/* 요청 목록 Drawer: 출처·예상 영향·항목별 담당자 판단 */
+.wv-pd-drawer-source{font-size:12px;line-height:16px;color:var(--pd-muted)}
+.wv-pd-drawer strong.wv-pd-drawer-label{font-weight:600}
+.wv-pd-drawer-judgments{display:flex;flex-direction:column;gap:4px;align-self:stretch;padding:12px 16px;border-radius:8px;background:var(--pd-paper)}
+.wv-pd-drawer-judgments div{display:flex;justify-content:space-between;gap:12px;font-size:13px;line-height:18px}
+.wv-pd-drawer-judgments dt{color:var(--pd-muted)}.wv-pd-drawer-judgments dd{color:var(--pd-ink)}
+.wv-pd-card-props dt{min-width:0}.wv-pd-card-props dt span{flex:none}
+.wv-pd-card-props dt .text{flex:1;min-width:0;overflow:hidden;color:var(--pd-sub);white-space:nowrap;text-overflow:ellipsis}
+.wv-pd-card-props dd{flex:none}
+.wv-pd-drawer-judgments dt{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.wv-pd-drawer-judgments dd{flex:none}

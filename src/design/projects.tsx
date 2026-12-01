@@ -8,24 +8,29 @@ import { createChangeRequest, getChangeRequest, listChangeRequests, type ChangeR
 import { CircleAlert, Clock, Coins, Inbox } from 'lucide-react'
 import { AppFrame } from './appSidebar'
 import { AppGnb, ProjectHeader, ProjectLnb, ProjectTabs, primaryTabLabel, type PrimaryTab } from './projectShell'
-import { RequestDrawer, RequestInbox, RequestTable, isInbox } from './projectRequests'
+import { RequestDrawer, RequestInbox, RequestTable, itemJudgmentLabel } from './projectRequests'
 import { RequestReview } from './requestReview'
 import { OverviewTab } from './projectOverview'
 import './project-detail.css'
 
 /* ───────── 프로젝트 홈 ───────── */
-const demoSummary = [['확인 필요', 'N건', 'AI 검토: 3건 · 승인: N'], ['처리 중', 'N건', '4개 프로젝트에서 진행 중'], ['고객 협의 중', 'N건', '답변 대기 3건'], ['미청구', 'N만원', '청구 가능 4건']]
-/** 서버 요약 → 카드 문구. 아직 연결되지 않은 값(null)은 숫자 대신 '-'로 보여 준다 */
+const greeting = () => {
+  const hour = Number(new Date().toLocaleString('en-US', { hour: '2-digit', hour12: false, timeZone: 'Asia/Seoul' }))
+  return hour < 12 ? '좋은 아침입니다' : hour < 18 ? '좋은 오후입니다' : '좋은 저녁입니다'
+}
+
+/** 서버 요약 → 카드 문구. 아직 연결되지 않은 값(null)은 숫자 대신 '-', 구분자가 붙지 않게 한다 */
 function summaryCards(summary: ProjectSummary | null): string[][] {
   const pending = '집계 준비 중'
   const count = (value: number | null | undefined) => value === null || value === undefined ? '-' : `${value.toLocaleString('ko-KR')}건`
+  const join = (items: [string, number | null | undefined][]) => items.flatMap(([label, value]) => value === null || value === undefined ? [] : [`${label} ${count(value)}`]).join(' · ')
   const needs = summary?.needsReview, progress = summary?.inProgress, nego = summary?.negotiating
-  const krw = summary?.unbilled.find((item) => item.currency === 'KRW')
+  const krw = summary?.unbilled?.find((item) => item.currency === 'KRW')
   return [
-    ['확인 필요', count(needs?.count), needs?.count === null || !needs ? pending : `AI 검토: ${needs.aiReviewCount ?? '-'}건 · 승인: ${needs.approvalCount ?? '-'}건`],
-    ['처리 중', count(progress?.count), progress?.projectCount === null || !progress ? pending : `${progress.projectCount}개 프로젝트에서 진행 중`],
-    ['고객 협의 중', count(nego?.count), nego?.count === null || !nego ? pending : `답변 대기 ${nego.awaitingReplyCount ?? '-'}건`],
-    ['미청구', krw?.amount === null || !krw ? '-' : `${Math.round(krw.amount / 10000).toLocaleString('ko-KR')}만원`, !krw ? pending : `청구 가능 ${krw.billableCount ?? '-'}건`],
+    ['확인 필요', count(needs?.count), needs?.count === null || !needs ? pending : join([['AI 검토', needs.aiReviewCount], ['승인', needs.approvalCount]]) || pending],
+    ['처리 중', count(progress?.count), progress?.count === null || !progress ? pending : `프로젝트 ${progress.projectCount ?? '-'}개에서 진행 중`],
+    ['고객 협의 중', count(nego?.count), nego?.count === null || !nego ? pending : `답변 대기 ${count(nego.awaitingReplyCount)}`],
+    ['미청구', krw?.amount === null || !krw ? '-' : `${Math.round(krw.amount / 10000).toLocaleString('ko-KR')}만원`, !krw ? pending : `청구 가능 ${count(krw.billableCount)}`],
   ]
 }
 export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCreate, managers, loadSummary, loadList, loadCustomers, toRow, onDownload }: { user: { name: string; email: string; provider: 'google' | 'email' } | null; onProfile: () => void; onLogout: () => void; projects: Project[]; onOpen: (id: string) => void; onCreate: (project: Project, pmCompanyMemberId?: string) => Promise<string | null> | void; managers?: { id: string; name: string }[]; loadSummary?: (mine: boolean, signal?: AbortSignal) => Promise<ProjectSummary>; loadList?: (query: ProjectListQuery, signal?: AbortSignal) => Promise<ProjectListResponse>; loadCustomers?: (scope: ProjectScope, signal?: AbortSignal) => Promise<CustomerListResponse>; toRow?: (item: ProjectListItem) => Project; onDownload?: (query: Omit<ProjectListQuery, 'page' | 'size'>) => Promise<void> }) {
@@ -114,7 +119,7 @@ export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCre
   const resetFilters = () => { setSearch(''); setClient(''); setPeriod(''); setTab('전체') }
   return <main className="wv-page">
     <header className="wv-page-head">
-      <div><h1>Project Overview</h1><p>좋은 아침입니다. 업데이트 날짜</p></div>
+      <div><h1>Project Overview</h1><p>{greeting()} {user?.name ? `${user.name}님` : ''} · {new Date().toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'long' })}</p></div>
       <div className="wv-head-actions">
         <div className="wv-dropdown">
           <button type="button" className="wv-chip-button" aria-haspopup="menu" aria-expanded={scopeOpen} onClick={() => setScopeOpen((open) => !open)}>조회 범위<Slot size={16} /></button>
@@ -126,11 +131,11 @@ export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCre
       </div>
     </header>
     <section className="wv-card wv-metrics" aria-label="요약">
-      {(loadSummary ? summaryCards(summary) : demoSummary).map(([label, value, sub]) => <div key={label}><span className="wv-tag">{label}</span><strong>{value}</strong><small>{sub}</small></div>)}
+      {(loadSummary ? summaryCards(summary) : summaryCards(null)).map(([label, value, sub]) => <div key={label}><span className="wv-tag">{label}</span><strong>{value}</strong><small>{sub}</small></div>)}
     </section>
     <section className="wv-card wv-list">
       <div className="wv-list-toolbar">
-        <div className="wv-list-title"><h2>프로젝트 목록</h2><div className="wv-tabs-small" role="tablist">{([['진행 중', count('진행 중')], ['완료', count('완료')], ['전체', scoped.length]] as const).map(([label, value]) => <button type="button" role="tab" aria-selected={tab === label} key={label} className={tab === label ? 'active' : ''} onClick={() => setTab(label)}>{label} {value}</button>)}</div></div>
+        <div className="wv-list-title"><h2>프로젝트 목록</h2><div className="wv-tabs-small" role="tablist">{([['진행 중', count('진행 중')], ['완료', count('완료')], ['전체', count('전체')]] as const).map(([label, value]) => <button type="button" role="tab" aria-selected={tab === label} key={label} className={tab === label ? 'active' : ''} onClick={() => setTab(label)}>{label} {value}</button>)}</div></div>
         <div className="wv-filters">
           <label className="wv-filter"><span>고객사</span><select aria-label="고객사" value={client} onChange={(event) => setClient(event.target.value)}><option value="">전체</option>{clients.map((value) => <option key={value}>{value}</option>)}</select></label>
           <label className="wv-filter"><span>기간</span><input aria-label="기간" type="month" value={period} onChange={(event) => setPeriod(event.target.value)} /></label>
@@ -141,9 +146,9 @@ export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCre
         <thead><tr>{['프로젝트 명 · 고객사', '담당PM', '계약금액', '기간', '변경 요청 / 확인필요', '누적 변경 영향', '상태'].map((label) => <th key={label}>{label}</th>)}</tr></thead>
         <tbody>{list.map((item) => <tr key={item.id} tabIndex={0} onClick={() => onOpen(item.id)} onKeyDown={(event) => { if (event.key === 'Enter') onOpen(item.id) }}>
           <td><strong>{item.name}</strong><small>{item.client}</small></td>
-          <td><span className="wv-avatar" title={item.manager} aria-label={item.manager} /></td>
-          <td>{item.amount ? won(item.amount) : '000,000,000'}</td>
-          <td className="wv-period"><span>{item.start && item.end ? `${shortDate(item.start)}-${shortDate(item.end)}` : '00.00.00-00.00'}</span>{item.delay && <b>{item.delay}</b>}</td>
+          <td><span className="wv-pm"><span className="wv-avatar" aria-hidden="true" />{item.manager || '-'}</span></td>
+          <td>{item.amount ? won(item.amount) : '-'}</td>
+          <td className="wv-period"><span>{item.start && item.end ? `${shortDate(item.start)}-${shortDate(item.end)}` : '-'}</span>{item.delay && <b>{item.delay}</b>}</td>
           <td>{item.stats ? `${item.stats.requestCount}건 / ${item.stats.needsReview ?? '-'}${item.stats.needsReview === null ? '' : '건'}` : `${item.requests.length}건 / ${item.requests.reduce((sum, request) => sum + request.reviewCount, 0)}건`}</td>
           <td className="wv-impact"><span>{item.impactMd}</span><span>{item.impactAmount}</span></td>
           <td>{item.status}</td>
@@ -192,7 +197,7 @@ export function newProject(values: { name: string; client: string; role?: string
 
 /* 새 프로젝트 생성 — 회사의 역할은 직접 입력(예: SI 업체).
  * managers가 있으면(로그인 후) 담당자는 회사 구성원 중에서 고르고, 그 구성원이 프로젝트 PM이 된다 */
-function CreateProjectModal({ managers, onClose, onCreate }: { managers?: { id: string; name: string }[]; onClose: () => void; onCreate: (project: Project, pmCompanyMemberId?: string) => Promise<string | null> }) {
+export function CreateProjectModal({ managers, onClose, onCreate }: { managers?: { id: string; name: string }[]; onClose: () => void; onCreate: (project: Project, pmCompanyMemberId?: string) => Promise<string | null> }) {
   const [amount, setAmount] = useState('')
   const [start, setStart] = useState('')
   const [busy, setBusy] = useState(false)
@@ -245,16 +250,18 @@ export const toRequest = (item: ChangeRequestListItem, sources?: ChangeRequestSo
     sources: list.map((value) => ({ channel: channelLabel(value.channel), receivedAt: value.receivedAt })),
     date: monthDay(receivedAt || item.createdAt), items: [], itemCount: item.scopeSummary?.totalItems ?? 0,
     reviewCount: item.scopeSummary?.pm ? item.scopeSummary.pm.unclear + item.scopeSummary.pm.unjudged : 0,
+    itemRows: item.items?.map((value) => ({ content: value.content, judgment: itemJudgmentLabel(value.pmStatus) })),
   }
 }
 const statuses: Record<string, string> = { RECEIVED: '접수', IN_REVIEW: '검토 중', REVIEWING: '검토 중', NEGOTIATING: '고객 협의', APPROVED: '승인', CLOSED: '종료', CANCELLED: '취소' }
 export const statusLabel = (code: string | undefined) => code ? statuses[code] || code : '-'
 const signed = (value: number | null | undefined, unit: string) => value === null || value === undefined ? '-' : `${value > 0 ? '+' : ''}${value.toLocaleString('ko-KR')}${unit}`
 
-export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAssistant, onHome, onInbox, openRequestId, onDocs, initialTab }: {
+export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAssistant, onHome, onInbox, openRequestId, openFromInbox = false, onDocs, initialTab }: {
   project: Project; live?: boolean; onChange: (project: Project) => void; onAnalyze: (request: ChangeRequest) => void; onAssistant: (request: ChangeRequest) => void; onHome: () => void
   /** 수신함 "전체 요청 보기": 통합 수신함으로 */ onInbox?: () => void
   /** 통합 수신함에서 고른 요청: 불러오면 바로 원문 검토를 연다 */ openRequestId?: string
+  /** 원문 검토를 통합 수신함에서 열었으면 목록으로·뒤로가 통합 수신함으로 돌아간다 */ openFromInbox?: boolean
   /** 문서 탭: 문서·기준선 최종 디자인(#29) 화면으로 이동한다 (상단바·프로젝트 머리말도 그 화면 것을 쓴다) */ onDocs: () => void
   /** 처음 열 1단 탭 (주소의 ?tab=). 없으면 개요 */ initialTab?: PrimaryTab | null
 }) {
@@ -262,7 +269,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
   const [sub, setSub] = useState<'inbox' | 'list'>('inbox')
   const [drawer, setDrawer] = useState<ChangeRequest | null>(null)
   /** 원문 검토 화면: 연 목록(수신함·요청 목록) 순서대로 이전·다음 요청으로 옮겨 간다 */
-  const [review, setReview] = useState<{ ids: string[]; id: string } | null>(null)
+  const [review, setReview] = useState<{ ids: string[]; id: string; fromInbox?: boolean } | null>(null)
   const [modal, setModal] = useState<null | 'request'>(null)
   const [notice, setNotice] = useState('')
   const hasDocs = project.docs.length > 0
@@ -270,6 +277,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
   const update = (patch: Partial<Project>) => onChange({ ...project, ...patch })
 
   const [liveRequests, setLiveRequests] = useState<ChangeRequest[] | null>(null)
+  const [requestsFailed, setRequestsFailed] = useState(false)
   const requests = live ? liveRequests || [] : project.requests
   const reviewTotal = requests.reduce((sum, request) => sum + request.reviewCount, 0)
   /** 목록 응답에 출처가 있으면(#124) 그대로 쓰고, 구 백엔드면 요청별 상세(원문 출처)를 함께 불러온다 */
@@ -278,6 +286,10 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
     if (list.every((item) => item.sources)) { setLiveRequests(list.map((item) => toRequest(item))); return }
     const details = await Promise.all(list.map((item) => getChangeRequest(project.id, item.changeRequestId).catch(() => null)))
     setLiveRequests(list.map((item, index) => toRequest(item, details[index]?.sources)))
+  }
+  const reloadRequests = () => {
+    setLiveRequests(null); setRequestsFailed(false)
+    loadRequests().catch(() => { setLiveRequests([]); setRequestsFailed(true) })
   }
   /** Drawer 원문: 목록에는 원문이 없어 열 때 상세를 불러온다 */
   const openDrawer = (request: ChangeRequest) => {
@@ -291,9 +303,8 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
   }
   useEffect(() => {
     if (!live) return
-    loadRequests().catch((error) => { setLiveRequests([]); flash(failMessage(error)) })
+    reloadRequests()
   }, [live, project.id])
-  const inbox = requests.filter(isInbox)
   const openReview = (list: ChangeRequest[]) => (request: ChangeRequest) => {
     setDrawer(null); setReview({ ids: list.map((item) => item.id), id: request.id }); window.scrollTo(0, 0)
   }
@@ -302,7 +313,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
   useEffect(() => {
     if (!openRequestId || opened.current === openRequestId || !requests.some((item) => item.id === openRequestId)) return
     opened.current = openRequestId
-    setReview({ ids: requests.map((item) => item.id), id: openRequestId })
+    setReview({ ids: requests.map((item) => item.id), id: openRequestId, fromInbox: openFromInbox })
   }, [openRequestId, requests])
   const loadingRequests = live && !liveRequests
   const metrics = project.stats ? [
@@ -319,12 +330,14 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
 
   if (review && reviewing) {
     const index = review.ids.indexOf(review.id)
+    // 진입 위치로 돌아간다: 통합 수신함 → 통합 수신함, 프로젝트 수신함·요청 목록 → 그 탭 (탭 상태는 그대로 남아 있다)
+    const back = () => { if (review.fromInbox && onInbox) onInbox(); else { setReview(null); setTab('requests') } }
     return <AppFrame sidebar={{ active: '변경 요청', favorite: project.name }}><div className="wv-pd">
       <main className="wv-pd-main">
-        <AppGnb onBack={() => setReview(null)} />
-        <ProjectLnb path={[project.client, '프로젝트', '변경 요청']} />
+        <AppGnb onBack={back} />
+        <ProjectLnb path={reviewing.demo?.crumbs || [project.client, project.name]} />
         <RequestReview request={reviewing} live={live} projectId={project.id} projectName={project.name} client={project.client} statusLabel={statusLabel}
-          position={{ index, total: review.ids.length }} onBack={() => setReview(null)} onAnalyze={() => onAnalyze(reviewing)}
+          position={{ index, total: review.ids.length }} onBack={back} onAnalyze={() => onAnalyze(reviewing)}
           onMove={(step) => { const id = review.ids[index + step]; if (id) { setReview({ ...review, id }); window.scrollTo(0, 0) } }} />
       </main>
     </div></AppFrame>
@@ -340,8 +353,8 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
         subTabs={[{ id: 'inbox', label: '수신함' }, { id: 'list', label: '요청 목록' }]} />
       <section className="wv-pd-content">
       {tab === 'overview' && <OverviewTab key={`${live ? 'live' : 'demo'}:${project.id}`} projectId={project.id} live={live} />}
-      {tab === 'requests' && sub === 'inbox' && <RequestInbox requests={inbox} loading={loadingRequests} activeId={drawer?.id ?? null} onOpen={openReview(inbox)} onAll={onInbox} />}
-      {tab === 'requests' && sub === 'list' && <RequestTable requests={requests} loading={loadingRequests} statusLabel={statusLabel} client={project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} />}
+      {tab === 'requests' && sub === 'inbox' && <RequestInbox requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} activeId={drawer?.id ?? null} onOpen={openReview(requests)} onAll={onInbox} />}
+      {tab === 'requests' && sub === 'list' && <RequestTable requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} statusLabel={statusLabel} client={project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} />}
       <p className="wv-toast" role="status">{notice}</p>
       </section>
     </main>

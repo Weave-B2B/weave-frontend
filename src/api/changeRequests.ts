@@ -7,10 +7,16 @@ export type ChangeRequestListItem = {
   /** Agent1이 만든 목록용 제목 (공백 포함 20자). 분석 전이면 null, 목록 응답에만 있다 */
   aiTitle?: string | null
   needsReanalysis: boolean | null; createdAt: string; reviewVersionId: string | null
-  scopeSummary: { totalItems: number; pm: { unclear: number; unjudged: number } | null; analysisStatus: string | null } | null
+  scopeSummary: {
+    totalItems: number; pm: { unclear: number; unjudged: number } | null; analysisStatus: string | null
+    /** 항목별 최근 담당자 판단·AI 라벨 (검토 버전 항목 순서). 구 백엔드면 없다 */
+    items?: { requestItemId: string; pmStatus: string | null; aiLabel: string | null }[]
+  } | null
   /** 첫 원문 출처·요약과 출처 최대 3건 (#124 백엔드부터, 목록 응답에만 있다) */
   requester?: string | null; channel?: string | null; receivedAt?: string | null; summary?: string | null
   sources?: { channel: string; receivedAt: string }[]
+  /** 현재 검토 버전의 요청 항목(항목 순서)과 최근 담당자 판단 (목록 응답에만 있다) */
+  items?: { requestItemId: string; content: string; pmStatus: string | null; aiLabel: string | null }[]
 }
 export type ChangeRequestSource = { requestSourceId: string; originalText: string; requester: string | null; channel: string; receivedAt: string }
 export type ChangeRequestDetail = Omit<ChangeRequestListItem, 'scopeSummary' | 'sources'> & { sources: ChangeRequestSource[] }

@@ -2,7 +2,6 @@
  * 세 가지 API를 함께 읽어 그린다 — A-06 프로젝트 상세(기본 정보·누적 변경 영향·요청 현황), 변경 요청 목록, 현재 기준선.
  * 다른 파트 집계가 아직 null로 오는 값은 0이 아니라 '-'(집계 준비 중)으로 보여 준다. */
 import { useEffect, useState } from 'react'
-import { CircleAlert, Clock, Coins, Inbox } from 'lucide-react'
 import { getProjectOverview, type ProjectOverviewDetail, type ProjectStatus } from '../api/projects'
 import { listChangeRequests, type ChangeRequestListItem } from '../api/changeRequests'
 import { getCurrentBaseline, type CurrentBaseline } from '../api/documents'
@@ -15,7 +14,6 @@ const date = (value: string | null | undefined) => value ? value.slice(0, 10).re
 const won = (value: number | null | undefined) => value === null || value === undefined ? '-' : `${value.toLocaleString('ko-KR')}원`
 /** 아직 집계되지 않은 값(null)과 실제 0을 구분한다 */
 const counted = (value: number | null | undefined, unit = '건') => value === null || value === undefined ? '-' : `${value.toLocaleString('ko-KR')}${unit}`
-const signed = (value: number | null | undefined, unit: string) => value === null || value === undefined ? '-' : `${value > 0 ? '+' : ''}${value.toLocaleString('ko-KR')}${unit}`
 const days = (start: string | null, end: string | null) => start && end ? Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) : null
 const latest = (list: ChangeRequestListItem[]) => [...list].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 5)
 const declaredTotal = (list: ChangeRequestListItem[]) => list.reduce((sum, item) => sum + (item.scopeSummary?.totalItems || 0), 0)
@@ -74,26 +72,11 @@ export function OverviewTab({ projectId, live }: { projectId: string; live: bool
   if (!data) return <div className="wv-ov"><p className="wv-pd-state">{loading ? '불러오는 중…' : '프로젝트 정보가 없습니다.'}</p></div>
 
   const { detail, requests, baseline } = data
-  const impact = detail.cumulativeImpact
-  const status = detail.requestStatus
   const recent = latest(requests)
   const judged = baseline?.documents.filter((doc) => doc.judgmentRole === 'BASELINE').length ?? null
-  // 집계 전(null)인 값은 0으로 속이지 않되, '-'가 구분자에 붙어 읽히지 않게 항목을 생략한다
-  const parts = (items: [string, number | null | undefined][]) => items.flatMap(([label, value]) => value === null || value === undefined ? [] : [`${label} ${counted(value)}`]).join(' · ')
-  const reviewParts = parts([['내부 검토', status?.internalReview], ['고객 협의', status?.customerNegotiation]])
-  const schedule = impact?.scheduleImpactDays
-  const summary = [
-    { label: '확인 필요', value: counted(status?.needsReview), sub: reviewParts || '내부 검토·고객 협의 집계 준비 중', icon: CircleAlert },
-    { label: '진행 중 요청', value: counted(status?.openCount), sub: `전체 요청 ${counted(status?.totalCount)}`, icon: Inbox },
-    { label: '추가 공수', value: signed(impact?.additionalMd, 'MD'), sub: '확정 요청 누적', icon: Clock },
-    { label: '추가 비용', value: signed(impact?.additionalAmount, '원'), sub: schedule === null || schedule === undefined ? '일정 영향 집계 준비 중' : `일정 영향 ${signed(schedule, '일')}`, icon: Coins },
-  ]
 
   return <div className="wv-ov">
-    <div className="wv-ov-metrics">{summary.map(({ label, value, sub, icon: Icon }) => <div key={label} className="wv-ov-metric">
-      <p><Icon size={14} strokeWidth={1.5} />{label}</p><strong>{value}</strong><small>{sub}</small>
-    </div>)}</div>
-
+    {/* 상단 지표(프로젝트 머리말)와 같은 값을 한 번 더 그리면 두 값이 어긋나 보인다. 개요에는 중복해서 그리지 않는다 */}
     <div className="wv-ov-grid">
       <section className="wv-ov-card" aria-labelledby="wv-ov-basic">
         <header><h2 id="wv-ov-basic">프로젝트 정보</h2><StatusBadge tone={detail.projectStatus === 'COMPLETED' ? 'success' : 'neutral'}>{statusText[detail.projectStatus]}</StatusBadge></header>
@@ -113,7 +96,7 @@ export function OverviewTab({ projectId, live }: { projectId: string; live: bool
           <div><dt>현재 기준선</dt><dd>{baseline ? `V${baseline.baselineVersionNo}` : '-'}<small>{baseline ? `적용일 ${date(baseline.baselineEffectiveDate)}` : '기준선 없음'}</small></dd></div>
           <div><dt>판단 근거 문서</dt><dd>{counted(judged, '개')}<small>{baseline ? `기준선 문서 ${baseline.documents.length}개 중` : ''}</small></dd></div>
           <div><dt>단가표</dt><dd>{detail.currentRateCard ? `V${detail.currentRateCard.rateCardVersionNo}` : '-'}</dd></div>
-          <div><dt>요청 항목</dt><dd>{counted(declaredTotal(requests), '개')}<small>AI가 나눈 항목 합계</small></dd></div>
+          <div><dt>요청 항목</dt><dd>{requests.length ? counted(declaredTotal(requests), '개') : '-'}<small>{requests.length ? 'AI가 나눈 항목 합계' : '등록된 요청 없음'}</small></dd></div>
         </dl>
       </section>
 

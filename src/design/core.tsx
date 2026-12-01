@@ -1,5 +1,6 @@
 /* Figma "Login & Sign up (v0.4)" · "⭐ Projects (확인용)" 화면 공통 모듈 — 타입·공통 UI, 로그인 전 '화면 목록' 미리보기용 데모 데이터 */
 import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react'
+import { demoRequests } from './requestDemoData'
 
 export type Screen =
   | 'login' | 'signup-profile' | 'signup-verify' | 'signup-password'
@@ -19,8 +20,12 @@ export type ChangeRequest = {
   id: string; title: string; channel: string; owner: string; date: string; items: RequestItem[]; reviewCount: number
   /** 실제 연동일 때만: 요청 번호·진행 상태·AI가 뽑은 항목 수 (항목 내용은 AI 분석 화면에서 본다) */
   number?: string; status?: string; itemCount?: number; createdAt?: string; originalText?: string
-  /** 원문 출처 목록(수신함 카드 속성 행)과 최근 AI 범위 분석 상태(null = 분석 전) */
+  /** 원문 출처 목록과 최근 AI 범위 분석 상태(null = 분석 전) */
   sources?: { channel: string; receivedAt: string }[]; analysis?: string | null
+  /** 요청 항목 내용과 판단 문구 (수신함 카드 R-1~ 행, 항목 순서). 비면 항목 분석 전 */
+  itemRows?: { content: string; judgment: string }[]
+  /** 로그인 전 데모: Figma 예시 데이터(requestDemoData) */
+  demo?: import('./requestDemoData').RequestDemo
 }
 export type Project = {
   id: string; name: string; client: string; role: string; manager: string; start: string; end: string; amount: number
@@ -94,19 +99,10 @@ export const initialProjects = (): Project[] => {
     { id: 'd3', title: '모노마켓 견적서', type: '견적서', version: 'V1.0', role: '참고', registered: '09.01' },
     { id: 'd4', title: '고객 검수 회신.eml', type: '승인 증빙', version: '-', role: '참고', registered: '8.31' },
   ]
-  const items: RequestItem[] = [
-    { title: 'R1. 별점(5점) 리뷰 작성', scope: '범위 외', status: '검토 필요' },
-    { title: 'R2. 텍스트 리뷰 작성', scope: '범위 내', status: '내부 검토 중' },
-    { title: 'R3. 작성 리뷰 조회', scope: '판단 보류', status: '검토 필요' },
-  ]
-  const requests: ChangeRequest[] = [
-    { id: 'r1', title: '상품 상세 리뷰 기능 추가 요청', channel: '이메일', owner: '김서윤', date: '10.24', items, reviewCount: 2 },
-    ...['B', 'C', 'D', 'E'].map((key) => ({ id: `r${key}`, title: `원문 ${key}`, channel: '이메일', owner: '김서윤', date: '10.24', items: items.slice(0, 1), reviewCount: 1 })),
-  ]
-  const base = { role: 'SI 업체', manager: '김민준', amount: 0, impactMd: '+24MD', status: '진행 중' as const, baselineNo: 4, docs, requests }
+  const base = { role: 'SI 업체', manager: '김민준', amount: 0, impactMd: '+24MD', status: '진행 중' as const, baselineNo: 4, docs, requests: [] as ChangeRequest[] }
   return [
-    { ...base, id: 'p1', name: '모노마켓 커머스 구축', client: '모노마켓', start: '2026-09-01', end: '2026-11-27', delay: '+78D지연 예상', impactAmount: '+000,000,000', mine: true },
-    { ...base, id: 'p2', name: '모노마켓 구축', client: '모노마켓', start: '2026-09-01', end: '2026-11-27', impactAmount: '+000,000,000', mine: true },
+    { ...base, id: 'p1', name: '모노마켓 커머스 플랫폼 구축', client: '모노마켓', start: '2026-09-10', end: '2026-12-28', delay: '+78D지연 예상', impactAmount: '+000,000,000', mine: true, requests: demoRequests.monomarket() },
+    { ...base, id: 'p2', name: '달빛구독 프로젝트', client: '달빛구독', start: '2026-09-01', end: '2026-11-27', impactAmount: '+000,000,000', mine: true, requests: demoRequests.dalbit() },
     { ...base, id: 'p3', name: '루트픽 구축', client: '루비콘', start: '2026-09-01', end: '2026-11-27', delay: '+78D지연 예상', impactAmount: '+000,000,000', mine: false },
     { ...base, id: 'p4', name: '오브리빙 구축', client: '오브젝트', start: '2026-09-01', end: '2026-11-27', impactAmount: '-000,000,000', mine: false },
     { ...base, id: 'p5', name: '산타리아 구축', client: '산타바바라', start: '2026-09-01', end: '2026-11-27', delay: '+78D지연 예상', impactAmount: '-000,000,000', mine: false },

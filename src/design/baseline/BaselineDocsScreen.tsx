@@ -392,7 +392,9 @@ function BaselineView({ data, source, viewId, panelOpen, canJudge, onCurrent, on
   const no = readonly ? option?.no : data.baseline?.no
   const effective = readonly ? option?.effective : data.baseline?.effective
   const docs = !base ? null : sort ? [...base].sort((a, b) => a.title.localeCompare(b.title, 'ko') * (sort === 'asc' ? 1 : -1)) : base
-  const judged = (base || []).filter((x) => x.role === 'BASELINE').length
+  // 추출에 실패한 문서는 AI가 읽을 내용이 없어 어느 역할로도 쓰이지 않는다 (#142)
+  const unusable = (base || []).filter((x) => x.processing === 'FAILED').length
+  const judged = (base || []).filter((x) => x.role === 'BASELINE' && x.processing !== 'FAILED').length
   return <>
     <h2 className="wv-bd__section">기준선 문서</h2>
     <div className="wv-bd__version">
@@ -413,16 +415,16 @@ function BaselineView({ data, source, viewId, panelOpen, canJudge, onCurrent, on
         </tr></thead>
         <tbody>{!docs ? <tr><td colSpan={5} className="wv-bd__none">불러오는 중…</td></tr> : docs.map((x) => <tr key={x.documentVersionId}>
           <td className="wv-bd__name">{x.title}{busy(x.processing) && <small>{aiState(x.processing)[0]}</small>}{x.processing === 'FAILED' && <small className="is-danger">추출 실패 · AI 근거로 쓰이지 않아요</small>}</td>
-          <td>{docLabel(data.docs, x.documentId, x.type)[1]}</td><td>V{x.versionNo}</td><td><span className="wv-bd__chip">{roleLabel(x.role)}</span></td>
+          <td>{docLabel(data.docs, x.documentId, x.type)[1]}</td><td>V{x.versionNo}</td><td><span className={`wv-bd__chip${x.processing === 'FAILED' ? ' is-danger' : ''}`}>{x.processing === 'FAILED' ? '사용 안 됨 · 추출 실패' : roleLabel(x.role)}</span></td>
           <td><MoreMenu open={menu === x.documentVersionId} onToggle={(open) => setMenu(open ? x.documentVersionId : null)} label={`${x.title} 더보기`} items={[
             { label: '미리보기', onClick: () => onPreview(x) }, { label: '문서 상세', onClick: () => onDetail(x.documentId) },
             ...(readonly || !canJudge ? [] : [
-              ...(x.role === 'BASELINE' || judgeable(x.type) ? [{ label: x.role === 'BASELINE' ? '참고용으로 바꾸기' : '판단 근거로 사용', onClick: () => onRole(x, x.role === 'BASELINE' ? 'REFERENCE' : 'BASELINE') }] : []),
+              ...(x.processing !== 'FAILED' && (x.role === 'BASELINE' || judgeable(x.type)) ? [{ label: x.role === 'BASELINE' ? '참고용으로 바꾸기' : '판단 근거로 사용', onClick: () => onRole(x, x.role === 'BASELINE' ? 'REFERENCE' : 'BASELINE') }] : []),
               { label: '기준선에서 빼기', danger: true, onClick: () => onRemove(x) }]),
           ]} /></td>
         </tr>)}</tbody>
       </table>
-      <p className="wv-bd__summary">판단 근거 {judged} · 참고용 {(base?.length || 0) - judged}</p>
+      <p className="wv-bd__summary">판단 근거 {judged} · 참고용 {(base?.length || 0) - judged - unusable}{unusable ? ` · 사용 안 됨(추출 실패) ${unusable} — 메뉴에서 기준선에서 빼 주세요` : ''}</p>
     </div>
   </>
 }
@@ -643,16 +645,16 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, onPick, onCanc
         const blocked = excluded.includes(doc.documentId), vs = versions[doc.documentId], sel = picked[doc.documentId]
         return <li key={doc.documentId} className={`${open === doc.documentId ? 'is-open' : ''}${sel ? ' is-checked' : ''}`}>
           <div className="wv-bd__saved-head">
-            <input type="checkbox" aria-label={`${doc.title} 선택`} disabled={blocked || !doc.latestVersionId} checked={!!sel} onChange={(e) => check(doc, e.target.checked)} />
-            <span><strong>{doc.title}</strong><small>{sel ? `V${sel.versionNo} 선택` : `V${doc.latestNo ?? '-'}`} · {doc.subtype}{blocked ? ' · 이미 포함됨' : ''}{busy(doc.processing) ? ' · 추출 중' : ''}</small></span>
+            <input type="checkbox" aria-label={`${doc.title} 선택`} disabled={blocked || !doc.latestVersionId || doc.processing === 'FAILED'} checked={!!sel} onChange={(e) => check(doc, e.target.checked)} />
+            <span><strong>{doc.title}</strong><small>{sel ? `V${sel.versionNo} 선택` : `V${doc.latestNo ?? '-'}`} · {doc.subtype}{blocked ? ' · 이미 포함됨' : ''}{busy(doc.processing) ? ' · 추출 중' : ''}{doc.processing === 'FAILED' ? ' · 추출 실패 · 기준선에 넣을 수 없어요' : ''}</small></span>
             <button type="button" onClick={() => { setOpen(open === doc.documentId ? null : doc.documentId); void loadVersions(doc) }} aria-expanded={open === doc.documentId}>버전 보기{open === doc.documentId ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button>
           </div>
           {open === doc.documentId && <div className="wv-bd__versions">
             {vs === undefined ? <p>불러오는 중…</p> : vs === 'error' ? <p className="wv-bd__field-error">버전 목록을 불러오지 못했어요.</p>
               : vs.map((v, index) => <div key={v.id} className="wv-bd__version-row">
-                <label><input type="radio" name={`v-${doc.documentId}`} disabled={blocked} checked={sel?.versionId === v.id}
+                <label><input type="radio" name={`v-${doc.documentId}`} disabled={blocked || v.processing === 'FAILED'} checked={sel?.versionId === v.id}
                   onChange={() => setPicked((p) => ({ ...p, [doc.documentId]: { versionId: v.id, versionNo: v.no, role: p[doc.documentId]?.role || (canJudge && judgeable(doc.type) ? 'BASELINE' : 'REFERENCE') } }))} />
-                  <span><strong>V{v.no}{index === 0 && <em>최신</em>}</strong><small>{dot(v.createdAt)} 등록{v.by ? ` · ${v.by}` : ''}{v.baselineNos.length ? ` · 기준선 V${v.baselineNos.join(', V')}` : ''}{v.note ? ` · ${v.note}` : ''}</small></span></label>
+                  <span><strong>V{v.no}{index === 0 && <em>최신</em>}</strong><small>{dot(v.createdAt)} 등록{v.by ? ` · ${v.by}` : ''}{v.baselineNos.length ? ` · 기준선 V${v.baselineNos.join(', V')}` : ''}{v.note ? ` · ${v.note}` : ''}{v.processing === 'FAILED' ? ' · 추출 실패' : ''}</small></span></label>
                 <button type="button" className="wv-bd__preview-btn" onClick={() => void showPreview(doc, v)}><Eye size={14} />미리보기</button>
               </div>)}
           </div>}
@@ -765,7 +767,7 @@ function DetailView({ doc, data, source, onBack, onNewVersion, onPreview, onComp
           <p className="wv-bd__muted">분류·기준선 포함·계약 효력·AI 근거 활용은 서로 다른 속성입니다. 분류를 계약서로 등록해도 효력이 승인되거나 기준선에 포함되지 않습니다.</p>
         </section>
         <section className="wv-bd__box"><div className="wv-bd__box-head"><h3>버전 기록</h3><small>문서 버전 ≠ 기준선 버전</small>
-          <button type="button" disabled={pair.length < 2 || pair.some((v) => v.processing !== 'READY')} title={pair.some((v) => v.processing !== 'READY') ? '추출이 끝난 버전만 비교할 수 있어요.' : undefined} onClick={() => onCompare(pair)}>선택한 버전 비교 ({pair.length}/{MAX_DIFF_VERSIONS})</button></div>
+          <button type="button" disabled={pair.length < 2 || pair.some((v) => v.processing !== 'READY')} title={pair.some((v) => v.processing !== 'READY') ? '추출이 끝난 버전만 비교할 수 있어요.' : undefined} onClick={() => onCompare(pair)}>{pair.length > 2 ? `선택한 ${pair.length}개 버전 비교` : '선택한 두 버전 비교'}</button></div>
           <table className="wv-bd__table is-flat is-versions"><thead><tr><th>버전</th><th>등록·변경 메모</th><th>포함된 기준선</th><th aria-label="동작" /></tr></thead>
             <tbody>{!versions ? <tr><td colSpan={4} className="wv-bd__none">불러오는 중…</td></tr> : versions.map((v) => <tr key={v.id}>
               <td>V{v.no}</td><td>{dot(v.createdAt)}{v.by ? ` · ${v.by}` : ''}{v.note ? ` · ${v.note}` : ''}{v.effective ? ` · ${dot(v.effective)} 적용` : ''}</td>
@@ -942,16 +944,35 @@ function ReviewHistory({ source, onOpen, onBack }: { source: Source; onOpen: (id
   </>
 }
 
+/** 검토 결과 상태 배지. '담당자 확인 필요'는 아직 확인하지 않은 후보가 있을 때만 붙인다 (QA #47) */
+function ReviewBadges({ review }: { review: DocumentReview }) {
+  if (review.status === 'QUEUED') return <Pill tone="info">진행 중</Pill>
+  if (review.status === 'FAILED') return <Pill tone="danger">실패</Pill>
+  const pending = review.findings.filter((f) => f.handlingStatus === 'UNREVIEWED').length
+  return <>{review.unchecked?.length ? <Pill tone="warn">일부 완료</Pill> : <Pill tone="ok">완료</Pill>}
+    {pending > 0 ? <Pill tone="info">담당자 확인 필요 {pending}</Pill> : review.findings.length ? <Pill tone="ok">모두 확인함</Pill> : <Pill tone="dark">후보 없음</Pill>}</>
+}
+
+/** 검토 결과 요약 카드 — 완료 직후 화면과 기록에서 다시 연 화면이 같은 모양을 쓴다 */
+function ReviewStats({ review }: { review: DocumentReview }) {
+  const unchecked = review.unchecked || []
+  const failedDocs = new Set(unchecked.filter((u) => !u.key).map((u) => u.document_version_id))
+  return <div className="wv-bd__stats">{[['분석 대상 문서', review.targets.length, `합계 ${review.pageCount}쪽`], ['분석 완료', review.targets.length - failedDocs.size, `항목 ${review.coverage?.checked ?? 0}/${review.coverage?.items ?? 0}`],
+    ['미확인', unchecked.length, unchecked.length ? '전체 검증 아님' : '없음'], ['검토 필요 후보', review.findings.length, `확인 전 ${review.findings.filter((f) => f.handlingStatus === 'UNREVIEWED').length}`]].map(([t, v, s]) =>
+    <div key={String(t)} className="wv-bd__box is-tight"><small>{t}</small><strong className="is-big">{v}</strong><small>{s}</small></div>)}</div>
+}
+
 function ReviewDetail({ reviewId, source, canJudge, onBack }: { reviewId: string; source: Source; canJudge: boolean; onBack: () => void }) {
   const { review, setReview, error, start } = useDocumentReview(source)
   const [loadError, setLoadError] = useState('')
   useEffect(() => { source.review.get(reviewId).then(setReview).catch((e) => setLoadError(errorMessage(e))) }, [reviewId, source, setReview])
   return <>
     <Back label="문서 검토 기록" onClick={onBack} />
-    <div className="wv-bd__detail-head"><div><h2>문서 검토 결과</h2>
+    <div className="wv-bd__detail-head"><div><h2>문서 검토 결과 {review && <ReviewBadges review={review} />}</h2>
       <p>{review ? `기준일 ${dot(review.asOf)} · ${review.targets.map((t) => `${t.documentTitle} V${t.documentVersionNo}`).join(' · ')}` : '불러오는 중…'}</p></div>
       {!source.live && <Example />}</div>
     {loadError ? <p className="wv-bd__field-error">{loadError}</p> : <>
+      {review?.status === 'COMPLETED' && <ReviewStats review={review} />}
       <ReviewStatus review={review} error={error} onRetry={() => review && void start(review.targets.map((t) => t.documentVersionId), true)} />
       {review?.status === 'COMPLETED' && <ReviewFindings review={review} source={source} canJudge={canJudge}
         onChanged={(f) => setReview((r) => r && { ...r, findings: r.findings.map((x) => x.findingId === f.findingId ? f : x) })} />}
@@ -1055,15 +1076,11 @@ function AiReview({ step, data, draft, source, canJudge, setStep, onBack }: { st
         <p className="wv-bd__muted">진행률(%)은 표시하지 않아요. 문서별 확인 결과는 검토가 끝나면 표시돼요.</p></section>
     </div>
   </>
-  const unchecked = review?.unchecked || []
-  const failedDocs = new Set(unchecked.filter((u) => !u.key).map((u) => u.document_version_id))
   return <>
-    <div className="wv-bd__detail-head"><div><h2>AI 다중 문서 검토 결과 {review?.status === 'FAILED' ? <Pill tone="danger">실패</Pill> : unchecked.length ? <Pill tone="warn">일부 완료</Pill> : <Pill tone="ok">완료</Pill>}<Pill tone="info">담당자 확인 필요</Pill></h2>
+    <div className="wv-bd__detail-head"><div><h2>AI 다중 문서 검토 결과 {review && <ReviewBadges review={review} />}</h2>
       <p>기준일 {review ? dot(review.asOf) : '-'} · 문서 {review?.targets.length ?? 0}건{source.live ? '' : ' (예시)'}</p></div>
       <button type="button" onClick={() => setStep('confirm')}>검토 대상 다시 선택</button><button type="button" onClick={onBack}>기준선 구성 비교로</button></div>
-    {review && <div className="wv-bd__stats">{[['분석 대상 문서', review.targets.length, `합계 ${review.pageCount}쪽`], ['분석 완료', review.targets.length - failedDocs.size, `항목 ${review.coverage?.checked ?? 0}/${review.coverage?.items ?? 0}`],
-      ['미확인', unchecked.length, unchecked.length ? '전체 검증 아님' : '없음'], ['검토 필요 후보', review.findings.length, `확인 전 ${review.findings.filter((f) => f.handlingStatus === 'UNREVIEWED').length}`]].map(([t, v, s]) =>
-      <div key={String(t)} className="wv-bd__box is-tight"><small>{t}</small><strong className="is-big">{v}</strong><small>{s}</small></div>)}</div>}
+    {review && <ReviewStats review={review} />}
     <ReviewStatus review={review} error={error} onRetry={() => void begin(true)} />
     {review?.status === 'COMPLETED' && <>
       {!!review.findings.length && <div className="wv-bd__bar"><span>문제 종류</span>{Object.entries(review.findings.reduce<Record<string, number>>((a, f) => { a[f.type] = (a[f.type] || 0) + 1; return a }, {})).map(([k, n]) =>
