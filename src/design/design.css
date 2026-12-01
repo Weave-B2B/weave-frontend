@@ -86,6 +86,7 @@
 .wv-project-table td:first-child{padding-left:10px}.wv-project-table td strong{display:block;font-size:12px;font-weight:600;color:var(--ink)}.wv-project-table td small{display:block;margin-top:4px;font-size:11px;color:var(--muted)}
 .wv-project-table td:nth-child(3),.wv-project-table td:nth-child(5),.wv-project-table td:nth-child(7){color:var(--ink)}
 .wv-avatar{display:inline-block;width:22px;height:22px;border-radius:50%;background:#a3a3a3}
+.wv-pm{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}.wv-pm .wv-avatar{width:20px;height:20px}
 .wv-period span{display:block;color:var(--soft)}.wv-period b{display:block;font-weight:400;color:var(--ink)}
 .wv-impact span{display:block;color:var(--ink)}
 .wv-empty{padding:40px 0;text-align:center;font-size:13px;color:var(--muted)}.wv-empty .wv-text{margin-left:8px;color:var(--ink)}
@@ -259,6 +260,9 @@
 
 /* 개발용 화면 목록 */
 .wv-index{position:fixed;left:16px;bottom:16px;z-index:200;font-size:12px}
+/* 사이드바가 있는 화면에서는 워크스페이스 이름과 겹치지 않도록 사이드바 폭(240 / 접힘 64)만큼 띄운다 */
+body:has(.wv-frame) .wv-index{left:256px}
+body:has(.wv-frame.collapsed) .wv-index{left:80px}
 .wv-index-toggle{height:34px;padding:0 14px;border:1px solid var(--line-strong);border-radius:17px;background:#fffffff2;color:var(--sub);box-shadow:0 2px 8px #0000000f}
 .wv-index-panel{position:absolute;left:0;bottom:44px;width:240px;max-height:70vh;overflow-y:auto;padding:12px;background:#fff;border-radius:10px;box-shadow:0 8px 28px #00000024}
 .wv-index-panel section{display:flex;flex-direction:column;margin-bottom:10px}.wv-index-panel h2{margin:4px 6px 4px;font-size:10px;font-weight:600;color:var(--soft)}

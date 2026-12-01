@@ -14,18 +14,23 @@ import { OverviewTab } from './projectOverview'
 import './project-detail.css'
 
 /* ───────── 프로젝트 홈 ───────── */
-const demoSummary = [['확인 필요', 'N건', 'AI 검토: 3건 · 승인: N'], ['처리 중', 'N건', '4개 프로젝트에서 진행 중'], ['고객 협의 중', 'N건', '답변 대기 3건'], ['미청구', 'N만원', '청구 가능 4건']]
-/** 서버 요약 → 카드 문구. 아직 연결되지 않은 값(null)은 숫자 대신 '-'로 보여 준다 */
+const greeting = () => {
+  const hour = Number(new Date().toLocaleString('en-US', { hour: '2-digit', hour12: false, timeZone: 'Asia/Seoul' }))
+  return hour < 12 ? '좋은 아침입니다' : hour < 18 ? '좋은 오후입니다' : '좋은 저녁입니다'
+}
+
+/** 서버 요약 → 카드 문구. 아직 연결되지 않은 값(null)은 숫자 대신 '-', 구분자가 붙지 않게 한다 */
 function summaryCards(summary: ProjectSummary | null): string[][] {
   const pending = '집계 준비 중'
   const count = (value: number | null | undefined) => value === null || value === undefined ? '-' : `${value.toLocaleString('ko-KR')}건`
+  const join = (items: [string, number | null | undefined][]) => items.flatMap(([label, value]) => value === null || value === undefined ? [] : [`${label} ${count(value)}`]).join(' · ')
   const needs = summary?.needsReview, progress = summary?.inProgress, nego = summary?.negotiating
-  const krw = summary?.unbilled.find((item) => item.currency === 'KRW')
+  const krw = summary?.unbilled?.find((item) => item.currency === 'KRW')
   return [
-    ['확인 필요', count(needs?.count), needs?.count === null || !needs ? pending : `AI 검토: ${needs.aiReviewCount ?? '-'}건 · 승인: ${needs.approvalCount ?? '-'}건`],
-    ['처리 중', count(progress?.count), progress?.projectCount === null || !progress ? pending : `${progress.projectCount}개 프로젝트에서 진행 중`],
-    ['고객 협의 중', count(nego?.count), nego?.count === null || !nego ? pending : `답변 대기 ${nego.awaitingReplyCount ?? '-'}건`],
-    ['미청구', krw?.amount === null || !krw ? '-' : `${Math.round(krw.amount / 10000).toLocaleString('ko-KR')}만원`, !krw ? pending : `청구 가능 ${krw.billableCount ?? '-'}건`],
+    ['확인 필요', count(needs?.count), needs?.count === null || !needs ? pending : join([['AI 검토', needs.aiReviewCount], ['승인', needs.approvalCount]]) || pending],
+    ['처리 중', count(progress?.count), progress?.count === null || !progress ? pending : `프로젝트 ${progress.projectCount ?? '-'}개에서 진행 중`],
+    ['고객 협의 중', count(nego?.count), nego?.count === null || !nego ? pending : `답변 대기 ${count(nego.awaitingReplyCount)}`],
+    ['미청구', krw?.amount === null || !krw ? '-' : `${Math.round(krw.amount / 10000).toLocaleString('ko-KR')}만원`, !krw ? pending : `청구 가능 ${count(krw.billableCount)}`],
   ]
 }
 export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCreate, managers, loadSummary, loadList, loadCustomers, toRow, onDownload }: { user: { name: string; email: string; provider: 'google' | 'email' } | null; onProfile: () => void; onLogout: () => void; projects: Project[]; onOpen: (id: string) => void; onCreate: (project: Project, pmCompanyMemberId?: string) => Promise<string | null> | void; managers?: { id: string; name: string }[]; loadSummary?: (mine: boolean, signal?: AbortSignal) => Promise<ProjectSummary>; loadList?: (query: ProjectListQuery, signal?: AbortSignal) => Promise<ProjectListResponse>; loadCustomers?: (scope: ProjectScope, signal?: AbortSignal) => Promise<CustomerListResponse>; toRow?: (item: ProjectListItem) => Project; onDownload?: (query: Omit<ProjectListQuery, 'page' | 'size'>) => Promise<void> }) {
@@ -114,7 +119,7 @@ export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCre
   const resetFilters = () => { setSearch(''); setClient(''); setPeriod(''); setTab('전체') }
   return <main className="wv-page">
     <header className="wv-page-head">
-      <div><h1>Project Overview</h1><p>좋은 아침입니다. 업데이트 날짜</p></div>
+      <div><h1>Project Overview</h1><p>{greeting()} {user?.name ? `${user.name}님` : ''} · {new Date().toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'long' })}</p></div>
       <div className="wv-head-actions">
         <div className="wv-dropdown">
           <button type="button" className="wv-chip-button" aria-haspopup="menu" aria-expanded={scopeOpen} onClick={() => setScopeOpen((open) => !open)}>조회 범위<Slot size={16} /></button>
@@ -126,11 +131,11 @@ export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCre
       </div>
     </header>
     <section className="wv-card wv-metrics" aria-label="요약">
-      {(loadSummary ? summaryCards(summary) : demoSummary).map(([label, value, sub]) => <div key={label}><span className="wv-tag">{label}</span><strong>{value}</strong><small>{sub}</small></div>)}
+      {(loadSummary ? summaryCards(summary) : summaryCards(null)).map(([label, value, sub]) => <div key={label}><span className="wv-tag">{label}</span><strong>{value}</strong><small>{sub}</small></div>)}
     </section>
     <section className="wv-card wv-list">
       <div className="wv-list-toolbar">
-        <div className="wv-list-title"><h2>프로젝트 목록</h2><div className="wv-tabs-small" role="tablist">{([['진행 중', count('진행 중')], ['완료', count('완료')], ['전체', scoped.length]] as const).map(([label, value]) => <button type="button" role="tab" aria-selected={tab === label} key={label} className={tab === label ? 'active' : ''} onClick={() => setTab(label)}>{label} {value}</button>)}</div></div>
+        <div className="wv-list-title"><h2>프로젝트 목록</h2><div className="wv-tabs-small" role="tablist">{([['진행 중', count('진행 중')], ['완료', count('완료')], ['전체', count('전체')]] as const).map(([label, value]) => <button type="button" role="tab" aria-selected={tab === label} key={label} className={tab === label ? 'active' : ''} onClick={() => setTab(label)}>{label} {value}</button>)}</div></div>
         <div className="wv-filters">
           <label className="wv-filter"><span>고객사</span><select aria-label="고객사" value={client} onChange={(event) => setClient(event.target.value)}><option value="">전체</option>{clients.map((value) => <option key={value}>{value}</option>)}</select></label>
           <label className="wv-filter"><span>기간</span><input aria-label="기간" type="month" value={period} onChange={(event) => setPeriod(event.target.value)} /></label>
@@ -141,9 +146,9 @@ export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCre
         <thead><tr>{['프로젝트 명 · 고객사', '담당PM', '계약금액', '기간', '변경 요청 / 확인필요', '누적 변경 영향', '상태'].map((label) => <th key={label}>{label}</th>)}</tr></thead>
         <tbody>{list.map((item) => <tr key={item.id} tabIndex={0} onClick={() => onOpen(item.id)} onKeyDown={(event) => { if (event.key === 'Enter') onOpen(item.id) }}>
           <td><strong>{item.name}</strong><small>{item.client}</small></td>
-          <td><span className="wv-avatar" title={item.manager} aria-label={item.manager} /></td>
-          <td>{item.amount ? won(item.amount) : '000,000,000'}</td>
-          <td className="wv-period"><span>{item.start && item.end ? `${shortDate(item.start)}-${shortDate(item.end)}` : '00.00.00-00.00'}</span>{item.delay && <b>{item.delay}</b>}</td>
+          <td><span className="wv-pm"><span className="wv-avatar" aria-hidden="true" />{item.manager || '-'}</span></td>
+          <td>{item.amount ? won(item.amount) : '-'}</td>
+          <td className="wv-period"><span>{item.start && item.end ? `${shortDate(item.start)}-${shortDate(item.end)}` : '-'}</span>{item.delay && <b>{item.delay}</b>}</td>
           <td>{item.stats ? `${item.stats.requestCount}건 / ${item.stats.needsReview ?? '-'}${item.stats.needsReview === null ? '' : '건'}` : `${item.requests.length}건 / ${item.requests.reduce((sum, request) => sum + request.reviewCount, 0)}건`}</td>
           <td className="wv-impact"><span>{item.impactMd}</span><span>{item.impactAmount}</span></td>
           <td>{item.status}</td>
@@ -192,7 +197,7 @@ export function newProject(values: { name: string; client: string; role?: string
 
 /* 새 프로젝트 생성 — 회사의 역할은 직접 입력(예: SI 업체).
  * managers가 있으면(로그인 후) 담당자는 회사 구성원 중에서 고르고, 그 구성원이 프로젝트 PM이 된다 */
-function CreateProjectModal({ managers, onClose, onCreate }: { managers?: { id: string; name: string }[]; onClose: () => void; onCreate: (project: Project, pmCompanyMemberId?: string) => Promise<string | null> }) {
+export function CreateProjectModal({ managers, onClose, onCreate }: { managers?: { id: string; name: string }[]; onClose: () => void; onCreate: (project: Project, pmCompanyMemberId?: string) => Promise<string | null> }) {
   const [amount, setAmount] = useState('')
   const [start, setStart] = useState('')
   const [busy, setBusy] = useState(false)

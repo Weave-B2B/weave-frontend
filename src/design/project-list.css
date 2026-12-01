@@ -1,0 +1,84 @@
+/* 프로젝트 목록 (Figma 03-프로젝트 홈-목록-개요 · 목록) — 기존 .wv-pd 토큰을 그대로 쓰고 새 요소만 .wv-pl-* 로 한정한다 */
+body:has(.wv-pl){margin:0}
+/* 폰트 정의는 첫 규칙에서 한 번만 (중복 정의 방지) */
+.wv-pl{
+  --pd-ink:#2a3038;--pd-sub:#55616d;--pd-muted:#868b94;--pd-soft:#b0b3ba;--pd-line:#d1d3d8;--pd-border:#eeeff1;--pd-fill:#f3f4f5;--pd-bg:#fafafa;
+  --pd-primary:#0b5196;--pd-accent:#218df9;--pd-danger:#fe5050;--pd-success-bg:#edfaf6;--pd-success:#075445;--pd-paper:#f9f9f7;
+  display:flex;flex:1;min-width:0;min-height:100vh;background:#fff;color:var(--pd-ink);letter-spacing:0;
+  /* .wv-app 밖이라 웹폰트가 상속되지 않는다. month 입력이 monospace로 깨지지 않게 명시한다 */
+  font-family:'Pretendard Variable',Pretendard,'Noto Sans KR',sans-serif;font-size:14px;line-height:1.45
+}
+:where(.wv-pl) button{font:inherit}
+.wv-pl-main{display:flex;flex:1;flex-direction:column;min-width:0;padding:0 32px 40px}
+.wv-pl-head{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;padding:24px 0 20px}
+.wv-pl-title{display:flex;flex-direction:column;gap:6px;min-width:0}
+.wv-pl-title h1{font-size:24px;font-weight:600;line-height:32px}
+.wv-pl-title p{max-width:720px;font-size:13px;line-height:20px;color:var(--pd-muted)}
+.wv-pl-actions{display:flex;flex:none;align-items:center;gap:8px}
+.wv-pl-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px;border:1px solid var(--pd-border);border-radius:6px;background:#fff;color:var(--pd-sub);font-size:13px;font-weight:500;white-space:nowrap;cursor:pointer}
+.wv-pl-button:not(:disabled):hover{background:var(--pd-bg)}
+.wv-pl-button:disabled{color:var(--pd-soft);cursor:default}
+.wv-pl-button.primary{border-color:var(--pd-ink);background:var(--pd-ink);color:#fff}
+.wv-pl-button.primary:hover{background:var(--pd-sub)}
+
+/* 상단 요약 4개 */
+.wv-pl-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--pd-fill);border-radius:10px;overflow:hidden}
+.wv-pl-metric{display:flex;flex-direction:column;gap:6px;min-width:0;padding:18px 20px 16px;border-right:1px solid var(--pd-fill);background:#fff}
+.wv-pl-metric:last-child{border-right:0}
+.wv-pl-metric p{font-size:12px;line-height:16px;color:var(--pd-muted)}
+.wv-pl-metric strong{font-size:24px;font-weight:600;line-height:32px;color:var(--pd-ink)}
+.wv-pl-metric span{font-size:12px;line-height:18px;color:var(--pd-sub);overflow-wrap:anywhere}
+.wv-pl-link{justify-self:start;display:inline-flex;align-items:center;gap:2px;margin-top:4px;padding:0;border:0;background:none;color:var(--pd-primary);font-size:12px;font-weight:500;cursor:pointer}
+.wv-pl-link:hover{text-decoration:underline}
+
+/* 본문: 조건 패널 + 목록 */
+.wv-pl-body{display:grid;grid-template-columns:248px minmax(0,1fr);gap:24px;align-items:start;padding-top:20px}
+.wv-pl-filter{display:flex;flex-direction:column;gap:4px;padding:16px;border:1px solid var(--pd-fill);border-radius:10px;background:var(--pd-paper)}
+.wv-pl-sec{display:flex;align-items:center;justify-content:space-between;width:100%;padding:8px 0;border:0;background:none;color:var(--pd-ink);font-size:13px;font-weight:600;cursor:pointer}
+.wv-pl-sec svg{color:var(--pd-muted)}
+.wv-pl-options{display:flex;flex-direction:column;gap:6px;padding:2px 0 12px}
+.wv-pl-radio{display:flex;align-items:center;gap:8px;font-size:13px;line-height:18px;color:var(--pd-sub);cursor:pointer}
+.wv-pl-radio input{width:14px;height:14px;accent-color:var(--pd-ink);cursor:pointer}
+.wv-pl-period,.wv-pl-search{display:flex;flex-direction:column;gap:6px;padding:2px 0 12px;font-size:12px;color:var(--pd-muted)}
+.wv-pl-period input,.wv-pl-search input{width:100%;min-width:0;height:34px;padding:0 10px;border:1px solid var(--pd-border);border-radius:6px;background:#fff;font:inherit;font-size:13px;color:var(--pd-ink);box-sizing:border-box}
+/* 월 입력은 폭이 좁으면 년/월 분리 스피너로 깨져 보인다. 한 줄 높이를 고정하고 달력 버튼을 안쪽에 둔다 */
+.wv-pl-period input[type=month]{padding-right:6px;text-align:left}
+.wv-pl-period input[type=month]::-webkit-datetime-edit{overflow:hidden}
+.wv-pl-period input[type=month]::-webkit-calendar-picker-indicator{margin-left:0;padding:0;opacity:.6}
+/* 빈 값일 때 브라우저의 '----년 ---' 대신 안내를 보여 준다 */
+.wv-pl-period input[data-empty]::-webkit-datetime-edit{color:transparent}
+.wv-pl-period-hint{margin-top:-2px;font-size:11px;line-height:15px;color:var(--pd-soft)}
+.wv-pl-period input:focus,.wv-pl-search input:focus{outline:2px solid #5eaefe;outline-offset:-1px}
+
+.wv-pl-list{display:flex;flex-direction:column;min-width:0}
+.wv-pl-list-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:12px}
+.wv-pl-list-head h2{font-size:16px;font-weight:600;line-height:24px}
+.wv-pl-list-head h2 small{margin-left:6px;font-size:12px;font-weight:400;color:var(--pd-muted)}
+.wv-pl-list-tools{display:flex;align-items:center;gap:8px}
+.wv-pl-search-inline input{width:240px;height:34px;padding:0 12px;border:1px solid var(--pd-border);border-radius:6px;font:inherit;font-size:13px;color:var(--pd-ink)}
+.wv-pl-search-inline input:focus{outline:2px solid #5eaefe;outline-offset:-1px}
+.wv-pl-scroll{overflow-x:auto;border-top:1px solid var(--pd-fill)}
+.wv-pl-table{width:100%;min-width:920px;border-collapse:collapse;font-size:13px;line-height:18px}
+.wv-pl-table th{padding:10px 12px;text-align:left;font-size:12px;font-weight:500;color:var(--pd-muted);white-space:nowrap;border-bottom:1px solid var(--pd-fill)}
+.wv-pl-table td{padding:14px 12px;vertical-align:top;color:var(--pd-sub);border-bottom:1px solid var(--pd-fill)}
+.wv-pl-table tbody tr{cursor:pointer}
+.wv-pl-table tbody tr:hover td{background:var(--pd-bg)}
+.wv-pl-table tbody tr:focus-visible{outline:2px solid #5eaefe;outline-offset:-2px}
+.wv-pl-table th:first-child,.wv-pl-table td:first-child{padding-left:8px}
+.wv-pl-name strong{display:block;font-size:13px;font-weight:600;color:var(--pd-ink)}
+.wv-pl-name small{display:block;margin-top:4px;font-size:12px;color:var(--pd-muted)}
+.wv-pl-period span{display:block;color:var(--pd-ink)}
+.wv-pl-period small{display:block;margin-top:4px;font-size:12px;color:var(--pd-muted)}
+.wv-pl-period small.late{color:var(--pd-danger)}
+.wv-pl-table td>span{display:block;color:var(--pd-ink)}
+.wv-pl-table td>small{display:block;margin-top:4px;font-size:12px;color:var(--pd-muted)}
+.wv-pl-impact span{font-weight:500}
+.wv-pl-table .wv-pd-tag.neutral{background:var(--pd-fill);color:var(--pd-sub)}
+.wv-pl-notes small{display:inline-block;white-space:nowrap}
+.wv-pl-notes small.attention{padding:2px 6px;border-radius:4px;background:#fffad9;color:#665d24}
+.wv-pl-state{padding:32px 8px;font-size:13px;color:var(--pd-muted)}
+.wv-pl-state .wv-pl-link{margin-left:8px}
+.wv-pl-pager{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding-top:14px;font-size:12px;color:var(--pd-muted)}
+
+@media (max-width:1280px){.wv-pl-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.wv-pl-metric:nth-child(2n){border-right:0}.wv-pl-metric:nth-child(-n+2){border-bottom:1px solid var(--pd-fill)}}
+@media (max-width:980px){.wv-pl-body{grid-template-columns:1fr}.wv-pl-filter{order:2}.wv-pl-list{order:1}.wv-pl-head{flex-direction:column}.wv-pl-search-inline input{width:100%}}

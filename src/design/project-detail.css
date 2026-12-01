@@ -242,7 +242,8 @@ p.wv-rv-muted{font-size:14px;line-height:20px}
 .wv-ov-metric p svg{color:var(--pd-soft)}
 .wv-ov-metric strong{font-size:24px;font-weight:600;line-height:32px;color:var(--pd-ink)}
 .wv-ov-metric small{font-size:12px;line-height:16px;color:var(--pd-muted)}
-.wv-ov-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+.wv-ov-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px;align-items:start}
+/* 카드 내용이 적을 때 늘어나 빈 공간이 생기지 않게 높이를 내용에 맞춘다 */
 .wv-ov-card{display:flex;flex-direction:column;gap:8px;padding:20px 24px 24px;border:1px solid var(--pd-fill);border-radius:8px;background:#fff}
 .wv-ov-card>header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:24px}
 .wv-ov-card h2{font-size:16px;font-weight:600;line-height:22px;color:var(--pd-ink)}
