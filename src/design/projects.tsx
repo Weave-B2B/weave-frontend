@@ -257,11 +257,12 @@ const statuses: Record<string, string> = { RECEIVED: '접수', IN_REVIEW: '검�
 export const statusLabel = (code: string | undefined) => code ? statuses[code] || code : '-'
 const signed = (value: number | null | undefined, unit: string) => value === null || value === undefined ? '-' : `${value > 0 ? '+' : ''}${value.toLocaleString('ko-KR')}${unit}`
 
-export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAssistant, onHome, onInbox, openRequestId, openFromInbox = false, onDocs, initialTab }: {
+export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAssistant, onHome, onInbox, openRequestId, openFromInbox = false, onRequestOpened, onDocs, initialTab }: {
   project: Project; live?: boolean; onChange: (project: Project) => void; onAnalyze: (request: ChangeRequest) => void; onAssistant: (request: ChangeRequest) => void; onHome: () => void
   /** 수신함 "전체 요청 보기": 통합 수신함으로 */ onInbox?: () => void
   /** 통합 수신함에서 고른 요청: 불러오면 바로 원문 검토를 연다 */ openRequestId?: string
   /** 원문 검토를 통합 수신함에서 열었으면 목록으로·뒤로가 통합 수신함으로 돌아간다 */ openFromInbox?: boolean
+  /** 고른 요청을 열었다: 다시 프로젝트 상세로 들어올 때 같은 요청이 또 열리지 않도록 비운다 */ onRequestOpened?: () => void
   /** 문서 탭: 문서·기준선 최종 디자인(#29) 화면으로 이동한다 (상단바·프로젝트 머리말도 그 화면 것을 쓴다) */ onDocs: () => void
   /** 처음 열 1단 탭 (주소의 ?tab=). 없으면 개요 */ initialTab?: PrimaryTab | null
 }) {
@@ -314,6 +315,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
     if (!openRequestId || opened.current === openRequestId || !requests.some((item) => item.id === openRequestId)) return
     opened.current = openRequestId
     setReview({ ids: requests.map((item) => item.id), id: openRequestId, fromInbox: openFromInbox })
+    onRequestOpened?.()
   }, [openRequestId, requests])
   const loadingRequests = live && !liveRequests
   const metrics = project.stats ? [
@@ -334,7 +336,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
     const back = () => { if (review.fromInbox && onInbox) onInbox(); else { setReview(null); setTab('requests') } }
     return <AppFrame sidebar={{ active: '변경 요청', favorite: project.name }}><div className="wv-pd">
       <main className="wv-pd-main">
-        <AppGnb onBack={back} />
+        <AppGnb onBack={back} projectId={project.id} />
         <ProjectLnb path={reviewing.demo?.crumbs || [project.client, project.name]} />
         <RequestReview request={reviewing} live={live} projectId={project.id} projectName={project.name} client={project.client} statusLabel={statusLabel}
           position={{ index, total: review.ids.length }} onBack={back} onAnalyze={() => onAnalyze(reviewing)}
@@ -345,7 +347,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
 
   return <AppFrame sidebar={{ active: '프로젝트', favorite: project.name }}><div className="wv-pd">
     <main className="wv-pd-main">
-      <AppGnb onBack={onHome} />
+      <AppGnb onBack={onHome} projectId={project.id} />
       <ProjectLnb path={[project.client, '프로젝트', primaryTabLabel(tab)]} />
       <ProjectHeader name={project.name} status={project.status} start={project.start} end={project.end} metrics={metrics} />
       <div className="wv-pd-gap" />

@@ -9,7 +9,7 @@ import { NavContext, initialProjects, type ChangeRequest, type Project, type Scr
 import { LoginScreen, OnboardingInvitationScreen, OnboardingInviteScreen, OnboardingProfileScreen, OnboardingProjectsScreen, OnboardingScreen, OnboardingWorkspaceScreen, PasswordNewScreen, PasswordResetScreen, PasswordResetSentScreen, SignupPasswordScreen, SignupProfileScreen, SignupVerifyScreen } from './auth'
 import { ProjectDetail, ProjectHome } from './projects'
 import { ProjectListScreen } from './projectList'
-import { parsePrimaryTab } from './projectShell'
+import { parsePrimaryTab, type PrimaryTab } from './projectShell'
 import { AiAnalysis, AiDrawer, type AiStep, type DrawerMode } from './ai'
 import { LiveRequestDetail } from './analysis/LiveRequestScreens'
 import { LiveImpactProposalScreen } from './analysis/LiveImpactProposalScreen'
@@ -20,13 +20,15 @@ import { Settings } from './settings'
 import { WorkspaceRequests } from './workspaceRequests'
 import { BaselineDocsScreen } from './baseline/BaselineDocsScreen'
 import { SidebarContext } from './appSidebar'
+import { AiActivityContext } from './aiActivity'
 import './design.css'
 
-const screens: { group: string; items: [Screen, string][] }[] = [
+/** 화면 목록. 세 번째 값이 있으면 프로젝트 상세의 그 탭으로 연다 */
+const screens: { group: string; items: [Screen, string, PrimaryTab?][] }[] = [
   { group: '로그인 · 회원가입', items: [['login', '로그인'], ['signup-profile', '회원가입 1 · 이름/이메일'], ['signup-verify', '회원가입 2 · 이메일 인증'], ['signup-password', '회원가입 3 · 비밀번호'], ['password-reset', '비밀번호 재설정'], ['password-reset-sent', '재설정 메일 발송'], ['password-new', '새 비밀번호 설정']] },
   { group: '온보딩', items: [['onboarding', '시작 방법 선택'], ['onboarding-workspace', '워크스페이스 생성'], ['onboarding-profile', '프로필 설정'], ['onboarding-invite', '팀원 초대'], ['onboarding-projects', '첫 프로젝트 등록'], ['onboarding-invitation', '초대 확인']] },
-  { group: '프로젝트', items: [['home', '프로젝트 홈'], ['project', '프로젝트 상세'], ['requests', '변경 요청 (통합 수신함)'], ['ai-analysis', 'AI 분석']] },
-  { group: '최종 디자인', items: [['ai-task-judgment', 'AI 작업 및 판단'], ['impact-estimate', '영향·견적 · 최종 디자인'], ['baseline-docs', '문서·기준선 · 최종 디자인']] },
+  { group: '프로젝트', items: [['home', '프로젝트 홈'], ['project', '프로젝트 상세 · 개요', 'overview'], ['project', '프로젝트 상세 · 변경 요청', 'requests'], ['baseline-docs', '프로젝트 상세 · 문서']] },
+  { group: 'AI 분석', items: [['requests', '변경 요청 (통합 수신함)'], ['ai-task-judgment', 'AI 작업 및 판단'], ['impact-estimate', '영향·견적'], ['ai-analysis', 'AI 분석 (이전 화면)']] },
   { group: '설정', items: [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정'], ['settings-rate-cards', '단가·산정']] },
 ]
 const allScreens = screens.flatMap((group) => group.items.map(([id]) => id)).concat(['settings-integration', 'settings-security'])
@@ -92,6 +94,8 @@ export default function DesignApp() {
   const [openRequestId, setOpenRequestId] = useState<string | undefined>()
   /** 원문 검토를 통합 수신함에서 열었는지 (목록으로·뒤로가 통합 수신함으로 돌아간다) */
   const [openFromInbox, setOpenFromInbox] = useState(false)
+  /** 프로젝트 상세로 새로 들어올 때마다 올린다: 같은 프로젝트여도 화면을 새로 열어 원문 검토·Drawer 상태를 비운다 */
+  const [projectVisit, setProjectVisit] = useState(0)
   const [aiStep, setAiStep] = useState<AiStep>(readStep)
   const [aiSubview, setAiSubview] = useState<AiTaskSubview>(readAiSubview)
   const [target, setTarget] = useState<AnalysisTarget | null>(readTarget)
@@ -108,6 +112,14 @@ export default function DesignApp() {
   const [companies, setCompanies] = useState<CompanyMembership[]>([])
   const company = activeCompanyOf(companies)
   const [indexOpen, setIndexOpen] = useState(false)
+  const indexRef = useRef<HTMLDivElement>(null)
+  // 화면 목록 밖을 누르면 접는다
+  useEffect(() => {
+    if (!indexOpen) return
+    const close = (event: PointerEvent) => { if (!indexRef.current?.contains(event.target as Node)) setIndexOpen(false) }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [indexOpen])
   const [pickingError, setPickingError] = useState('')
   // 로그인 전 '화면 목록'으로 설계 화면을 볼 때는 데모 이름을 보여 준다
   const workspace = company?.companyName || (user ? '' : '픽셀웍스')
@@ -304,7 +316,14 @@ export default function DesignApp() {
     onProjects: () => go('home'), onRequests: () => go('requests'), onSettings: () => go('settings-profile'),
   }), [workspace, company, userName, go])
 
-  return <NavContext.Provider value={nav}><SidebarContext.Provider value={sidebar}><div className="wv-app">
+  // GNB [AI 작업]: 실제 연동 프로젝트의 실행 현황 → 고른 요청의 AI 작업 및 판단으로
+  const liveProjects = companyId ? projects : []
+  const aiActivity = useMemo(() => ({
+    projects: liveProjects.map((item) => ({ id: item.id, name: item.name })),
+    open: (nextProjectId: string, nextRequestId: string, subview: AiTaskSubview) => { setProjectId(nextProjectId); goAiTaskJudgment(nextProjectId, nextRequestId, subview) },
+  }), [liveProjects, companyId])
+
+  return <NavContext.Provider value={nav}><SidebarContext.Provider value={sidebar}><AiActivityContext.Provider value={aiActivity}><div className="wv-app">
     {restoring && !publicScreens.includes(screen) ? <main className="wv-auth-page"><p className="wv-notice" role="status">로그인 상태를 확인하고 있어요…</p></main> : <>
     {screen === 'login' && <LoginScreen onLogin={login} onGoogle={googleAuth} /* 소속 회사 없음 → 온보딩, 있음 → 프로젝트 홈 */ />}
     {screen === 'signup-profile' && <SignupProfileScreen onGoogle={googleAuth} onEmail={startSignup} />}
@@ -322,17 +341,17 @@ export default function DesignApp() {
     {screen === 'home' && (user
       /* 로그인: Figma "프로젝트" 목록 — 요약 4개·조건 패널·6열 표. 모든 값은 서버 결과를 쓴다 */
       ? <ProjectListScreen onRequests={() => go('requests')} managers={managers}
-          onOpen={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); go('project') }}
+          onOpen={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); go('project') }}
           onCreate={(values, pm) => user ? addProject(values, pm) : Promise.resolve(null)}
           onNeedsReview={() => go('requests')} />
       /* 로그인 전(화면 목록 미리보기)은 예시 데이터로 그린 기존 화면 */
-      : <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); go('project') }} managers={managers} onCreate={(created) => setProjects((current) => [created, ...current])} onDownload={downloadProjects} />)}
-    {screen === 'project' && <ProjectDetail key={project.id} project={project} live={!!companyId && projects.some((item) => item.id === project.id)} initialTab={parsePrimaryTab(readQuery().get('tab'))} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')}
-      onInbox={() => go('requests')} openRequestId={openRequestId} openFromInbox={openFromInbox}
+      : <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); go('project') }} managers={managers} onCreate={(created) => setProjects((current) => [created, ...current])} onDownload={downloadProjects} />)}
+    {screen === 'project' && <ProjectDetail key={`${project.id}:${projectVisit}`} project={project} live={!!companyId && projects.some((item) => item.id === project.id)} initialTab={parsePrimaryTab(readQuery().get('tab'))} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')}
+      onInbox={() => go('requests')} openRequestId={openRequestId} openFromInbox={openFromInbox} onRequestOpened={() => setOpenRequestId(undefined)}
       onDocs={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(project.id)}` }} />}
     {screen === 'requests' && <WorkspaceRequests projects={projects} live={!!companyId} onHome={() => go('home')}
-      onOpen={(id, requestId) => { setProjectId(id); setOpenRequestId(requestId); setOpenFromInbox(true); go('project') }}
-      onProject={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setScreen('project'); window.location.hash = '/project?tab=requests'; window.scrollTo(0, 0) }} />}
+      onOpen={(id, requestId) => { setProjectId(id); setOpenRequestId(requestId); setOpenFromInbox(true); setProjectVisit((value) => value + 1); go('project') }}
+      onProject={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); setScreen('project'); window.location.hash = '/project?tab=requests'; window.scrollTo(0, 0) }} />}
     {screen === 'ai-analysis' && (!user ? <AiAnalysis key={`${activeRequest.id}-${aiStep}`} project={project} request={activeRequest} userName={userName.slice(1)} initialStep={aiStep} onChangeBaseline={() => go('project')} />
       : !target ? <main className="wv-page"><p className="wv-empty">분석할 변경 요청을 고르지 않았어요. 프로젝트 상세의 요청 목록에서 'AI 분석 화면에서 보기'를 눌러 주세요.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
       : target.impact ? <LiveImpactProposalScreen key={`${target.requestId}-impact`} projectId={target.projectId} requestId={target.requestId}
@@ -420,10 +439,22 @@ export default function DesignApp() {
     {drawer && <AiDrawer mode={drawer} userName={userName.slice(1)} onClose={() => setDrawer(null)} onAnalyze={(step) => openAnalysis(activeRequest, step)} />}
 
     {/* 개발용 화면 목록: Figma 화면을 바로 열어 보기 위한 도구 */}
-    <div className="wv-index">
+    <div className="wv-index" ref={indexRef}>
       <button type="button" className="wv-index-toggle" aria-expanded={indexOpen} onClick={() => setIndexOpen((open) => !open)}>화면 목록</button>
       {indexOpen && <nav className="wv-index-panel" aria-label="화면 목록">
-        {screens.map((group) => <section key={group.group}><h2>{group.group}</h2>{group.items.map(([id, label]) => <button type="button" key={id} aria-current={screen === id ? 'page' : undefined} className={screen === id ? 'current' : ''} onClick={() => { if (id === 'impact-estimate') openFinalImpact(); else if (id === 'ai-task-judgment') openAiTaskJudgment(); else go(id); setIndexOpen(false) }}>{label}</button>)}</section>)}
+        {screens.map((group) => <section key={group.group}><h2>{group.group}</h2>{group.items.map(([id, label, tab]) => {
+          const current = screen === id && (!tab || (parsePrimaryTab(readQuery().get('tab')) || 'overview') === tab)
+          return <button type="button" key={label} aria-current={current ? 'page' : undefined} className={current ? 'current' : ''} onClick={() => {
+            if (id === 'impact-estimate') openFinalImpact()
+            else if (id === 'ai-task-judgment') openAiTaskJudgment()
+            else if (id === 'project') {
+              // 프로젝트 상세는 고른 탭으로 새로 연다 (이전에 연 원문 검토는 비운다)
+              setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1)
+              setDrawer(null); setScreen('project'); window.location.hash = `/project?tab=${tab || 'overview'}`; window.scrollTo(0, 0)
+            } else go(id)
+            setIndexOpen(false)
+          }}>{label}</button>
+        })}</section>)}
         <section><h2>AI 패널</h2>{([['home', '첫 화면'], ['items', '요청 항목'], ['summary', '요약']] as [DrawerMode, string][]).map(([mode, label]) => <button type="button" key={mode} onClick={() => { if (!appScreen) go('project'); window.setTimeout(() => setDrawer(mode)); setIndexOpen(false) }}>{label}</button>)}</section>
         <section><h2>AI 개발자 화면</h2>{([['신규 요청', '#/analysis'], ['문서 기준', '#/projects'], ['변경 요청', '#/requests']] as const).map(([label, hash]) => <button type="button" key={label} onClick={() => {
           setIndexOpen(false)
@@ -434,5 +465,5 @@ export default function DesignApp() {
         <button type="button" className="wv-index-reset" onClick={() => { setIndexOpen(false); setProjects(initialProjects()); void logout() }}>로그아웃하고 처음으로</button>
       </nav>}
     </div>
-  </div></SidebarContext.Provider></NavContext.Provider>
+  </div></AiActivityContext.Provider></SidebarContext.Provider></NavContext.Provider>
 }

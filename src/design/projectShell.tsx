@@ -1,19 +1,21 @@
 /* Figma "04-요청 수신함-목록" — 공통 틀 (GNB·LNB·헤더·탭; 사이드바는 appSidebar). GNB 액션은 아직 기능이 없어 비활성으로 둔다 */
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
+import { AiActivityPanel } from './aiActivity'
 import {
   AlarmClock, Bell, Calendar, ChevronLeft, ChevronRight, CircleUserRound, Copy, Ellipsis, Link, Plus, Search, Share2, UserPlus, type LucideIcon,
 } from 'lucide-react'
 import { shortDate } from './core'
 
-/** 상단 GNB — 뒤로 가기만 동작. AI 작업 현황은 후속 작업이라 비활성 */
-export function AppGnb({ onBack }: { onBack: () => void }) {
+/** 상단 GNB — 뒤로 가기·AI 작업 현황만 동작. projectId: AI 작업 현황을 그 프로젝트로 한정 */
+export function AppGnb({ onBack, projectId }: { onBack: () => void; projectId?: string }) {
+  const [activity, setActivity] = useState(false)
   return <header className="wv-pd-gnb">
     <div className="wv-pd-row">
       <button type="button" className="wv-pd-icon-button" aria-label="뒤로" onClick={onBack}><ChevronLeft size={20} strokeWidth={1.5} /></button>
       <button type="button" className="wv-pd-icon-button" aria-label="앞으로" disabled><ChevronRight size={20} strokeWidth={1.5} /></button>
     </div>
     <div className="wv-pd-row gap16">
-      <button type="button" className="wv-pd-ai-task" disabled><AlarmClock size={16} strokeWidth={1.5} />AI 작업</button>
+      <button type="button" className="wv-pd-ai-task" aria-haspopup="dialog" onClick={() => setActivity(true)}><AlarmClock size={16} strokeWidth={1.5} />AI 작업</button>
       <button type="button" className="wv-pd-ai" disabled>AI</button>
       <button type="button" className="wv-pd-outline" disabled><Plus size={16} strokeWidth={1.5} />빠른 생성</button>
       <div className="wv-pd-row">
@@ -22,6 +24,7 @@ export function AppGnb({ onBack }: { onBack: () => void }) {
         <button type="button" className="wv-pd-icon-button" aria-label="내 정보" disabled><CircleUserRound size={16} strokeWidth={1.5} /></button>
       </div>
     </div>
+    {activity && <AiActivityPanel projectId={projectId} onClose={() => setActivity(false)} />}
   </header>
 }
 

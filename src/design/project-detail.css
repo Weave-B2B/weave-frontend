@@ -91,6 +91,7 @@ body:has(.wv-pd){margin:0}
 .wv-pd-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
 @media (max-width:1280px){.wv-pd-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .wv-pd-card{display:flex;flex-direction:column;padding:16px 0;border-radius:12px;background:var(--pd-fill);outline:2px solid transparent}
+.wv-pd-card{cursor:pointer}
 .wv-pd-card.active{outline-color:var(--pd-ink)}
 .wv-pd-card-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 24px}
 .wv-pd-card-meta{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:8px 24px 16px}

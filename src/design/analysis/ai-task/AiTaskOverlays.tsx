@@ -413,10 +413,13 @@ export function AiActivityDrawer({
   onClose,
   onOpenRequestSubview,
   onOpenAllRuns,
+  projectNameOf,
 }: {
   open: boolean
   projectName: string
   rows: ProjectRunSummaryRow[]
+  /** 여러 프로젝트를 함께 보여 줄 때 카드별 프로젝트명 */
+  projectNameOf?: (row: ProjectRunSummaryRow) => string
   onClose: () => void
   onOpenRequestSubview: (requestId: string, subview: AiTaskSubview) => void
   onOpenAllRuns: () => void
@@ -440,7 +443,7 @@ export function AiActivityDrawer({
       <div key={row.request.changeRequestId} className="wv-aitask-drawer__card">
         <div className="wv-aitask-drawer__card-top">
           <span className="wv-aitask-drawer__card-meta">
-            {row.request.crNumber} · {projectName} · {runShort}
+            {row.request.crNumber} · {projectNameOf?.(row) || projectName} · {runShort}
           </span>
           <AiStatusBadge label={info.badgeLabel} variant={info.badgeVariant} />
         </div>
