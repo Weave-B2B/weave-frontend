@@ -32,6 +32,33 @@ const subtypeInfo = (code: DocumentSubtype | undefined): [Group, string] | null 
   for (const g of groups) { const hit = g.items.find((i) => i[2] === code); if (hit) return [g.group, hit[0]] }
   return null
 }
+/** 파일 이름으로 분류 추천 (#57). 코드(CTR-·FSP-…)나 단어로 고르고, 못 맞추면 null — 사용자가 고른다.
+ * 순서가 중요하다: '변경계약서'가 '계약서'보다, '변경요청'이 '변경'보다 먼저 맞아야 한다 */
+const autoRules: [RegExp, DocumentSubtype][] = [
+  [/(^|[^a-z])cr[-_ ]|변경\s*요청/i, 'CUSTOMER_MATERIAL'],
+  [/(^|[^a-z])co[-_ ]|변경\s*(계약|합의)/i, 'AMENDMENT'],
+  [/부속\s*합의/, 'SUPPLEMENTARY_AGREEMENT'],
+  [/변경\s*승인/, 'CHANGE_APPROVAL'],
+  [/(^|[^a-z])(qa|acc)[-_ ]|검수/i, 'ACCEPTANCE_CONFIRMATION'],
+  [/산출\s*내역/, 'COST_BREAKDOWN'],
+  [/(^|[^a-z])(quo|est)[-_ ]|견적|quotation|estimate/i, 'QUOTATION'],
+  [/(^|[^a-z])sow[-_ ]|과업/i, 'STATEMENT_OF_WORK'],
+  [/요구\s*사항\s*정의|(^|[^a-z])srs[-_ ]/i, 'REQUIREMENTS_DEFINITION'],
+  [/화면\s*설계|(^|[^a-z])ui[-_ ]/i, 'SCREEN_DESIGN'],
+  [/(^|[^a-z])(fsp|fs|spec)[-_ ]|명세|specification/i, 'FUNCTIONAL_SPEC'],
+  [/(^|[^a-z])min[-_ ]|회의록/i, 'MEETING_MINUTES'],
+  [/업무\s*보고/, 'WORK_REPORT'],
+  [/(^|[^a-z])(ctr|cnt)[-_ ]|계약서|contract/i, 'CONTRACT'],
+]
+const guessCategory = (filename: string): { label: string; type: DocumentType; subtype: DocumentSubtype } | null => {
+  const rule = autoRules.find(([re]) => re.test(filename))
+  if (!rule) return null
+  for (const g of groups) { const hit = g.items.find((i) => i[2] === rule[1]); if (hit) return { label: hit[0], type: hit[1] as DocumentType, subtype: hit[2] as DocumentSubtype } }
+  return null
+}
+/** 버전 표기(-v2.0, _v3, (초안) 등)를 뺀 문서 이름 — 같은 문서의 새 버전인지 볼 때 쓴다 */
+const docStem = (name: string) => name.replace(/\.(pdf|xlsx)$/i, '').replace(/\s*\(.*?\)\s*/g, '').replace(/[-_ ]?v\d+(\.\d+)*$/i, '').trim().toLowerCase()
+
 const typeName: Record<DocumentType, string> = {
   CONTRACT: '계약서', CHANGE_ORDER: '변경계약서', SOW: '과업지시서', FUNCTIONAL_SPEC: '기능명세서', QUOTATION: '견적서',
   APPROVAL_EVIDENCE: '승인 확인서', IMPACT_WORKBOOK: '일정·공수 자료', OTHER: '참고자료',
@@ -66,7 +93,7 @@ type BaseDoc = { documentId: string; documentVersionId: string; title: string; t
 type Baseline = { id: string; no: number; effective: string; docs: BaseDoc[] }
 type BaselineOption = { id: string; no: number; effective: string; count: number; current: boolean }
 type Version = { id: string; no: number; fileObjectId: string; createdAt: string; baselineNos: number[]; effective: string | null; approval: ApprovalStatus; note: string | null; by: string | null; filename: string; processing: string }
-type NewFile = { key: string; file: File; title: string; label: string; type: DocumentType | ''; subtype: DocumentSubtype | null; note: string; workbook: boolean }
+type NewFile = { key: string; file: File; title: string; label: string; type: DocumentType | ''; subtype: DocumentSubtype | null; note: string; workbook: boolean; auto?: boolean }
 type Snapshot = { baseline: Baseline | null; docs: Doc[]; baselines: BaselineOption[] }
 type RegisterResult = { key: string; name: string; workbook: boolean; ok: boolean; message: string }
 
@@ -563,7 +590,10 @@ function NewFiles({ data, versionOf, onClose, onLoad, onRegister }: {
       const workbook = isWorkbook(file)
       if (!(workbook || isPdf(file))) { bad.push(`${file.name}: 지원하지 않는 파일이에요. PDF 또는 일정·공수 자료(XLSX)만 올릴 수 있어요.`); continue }
       if (file.size > (workbook ? MAX_WORKBOOK_BYTES : MAX_FILE_BYTES)) { bad.push(`${file.name}: ${workbook ? '10MB' : '50MB'}를 넘어요.`); continue }
-      ok.push({ key: `${file.name}-${file.size}-${file.lastModified}`, file, title: file.name.replace(/\.(pdf|xlsx)$/i, ''), label: workbook ? '일정·공수 자료' : '', type: workbook ? 'IMPACT_WORKBOOK' : '', subtype: workbook ? 'IMPACT_WORKBOOK' : null, note: '', workbook })
+      const guess = workbook ? null : guessCategory(file.name)
+      ok.push({ key: `${file.name}-${file.size}-${file.lastModified}`, file, title: file.name.replace(/\.(pdf|xlsx)$/i, ''),
+        label: workbook ? '일정·공수 자료' : guess?.label || '', type: workbook ? 'IMPACT_WORKBOOK' : guess?.type || '',
+        subtype: workbook ? 'IMPACT_WORKBOOK' : guess?.subtype || null, note: '', workbook, auto: !!guess })
     }
     setRejected(bad); setResults(null)
     if (ok.some((file) => file.workbook)) setMode('new')
@@ -605,7 +635,14 @@ function NewFiles({ data, versionOf, onClose, onLoad, onRegister }: {
       {mode === 'new' && <div className="wv-bd__file-meta">
         <input value={f.title} aria-label="문서명" placeholder="문서명" onChange={(e) => setFiles((cur) => cur.map((x) => x.key === f.key ? { ...x, title: e.target.value } : x))} />
         <button type="button" className={f.type ? '' : 'is-empty'} disabled={f.workbook} onClick={() => setPicking(f.key)}>{f.workbook ? '금액·견적 · 일정·공수 자료' : f.type ? `${subtypeInfo(f.subtype ?? undefined)?.[0] || groupOf(f.type)} · ${f.label}` : '분류를 선택하세요'}<ChevronDown size={14} /></button>
+        {f.auto && <small className="wv-bd__auto">파일 이름으로 자동 선택 · 맞지 않으면 바꿔 주세요</small>}
       </div>}
+      {mode === 'new' && !f.workbook && (() => {
+        const same = versionTargets.find((x) => docStem(x.title) === docStem(f.file.name) || docStem(x.title) === docStem(f.title))
+        return same && <p className="wv-bd__hint is-suggest">보관함에 같은 문서 <strong>{same.title}</strong>(현재 V{same.latestNo ?? '-'})가 있어요.
+          {files.length === 1 ? <button type="button" onClick={() => { setMode('version'); setTarget(same.documentId) }}>새 버전으로 올리기</button>
+            : ' 새 버전으로 올리려면 이 파일만 남기고 "기존 문서의 새 버전"을 고르세요.'}</p>
+      })()}
     </div>)}
     <p className="wv-bd__label">등록 대상</p>
     <label className={`wv-bd__radio${mode === 'new' ? ' is-checked' : ''}`}><input type="radio" checked={mode === 'new'} onChange={() => setMode('new')} /><span><strong>새 문서로 등록</strong><small>보관함에 별도 문서로 추가합니다.</small></span></label>
@@ -623,7 +660,7 @@ function NewFiles({ data, versionOf, onClose, onLoad, onRegister }: {
       {completed && !canContinueToBaseline ? <button type="button" className="is-primary" onClick={onClose}>완료</button>
         : <button type="button" className="is-primary" disabled={sending || !ready} onClick={() => void submit()}>{sending ? '등록 중…' : results?.some((r) => !r.ok) ? '다시 시도' : `${files.length > 1 ? `${files.length}개 ` : ''}문서 등록`}</button>}
     </div>
-    {picking && <CategoryModal onClose={() => setPicking(null)} onPick={(label, type, subtype) => { setFiles((cur) => cur.map((x) => x.key === picking ? { ...x, label, type, subtype } : x)); setPicking(null) }} />}
+    {picking && <CategoryModal onClose={() => setPicking(null)} onPick={(label, type, subtype) => { setFiles((cur) => cur.map((x) => x.key === picking ? { ...x, label, type, subtype, auto: false } : x)); setPicking(null) }} />}
   </div>
 }
 
