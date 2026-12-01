@@ -20,6 +20,7 @@ import { Settings } from './settings'
 import { WorkspaceRequests } from './workspaceRequests'
 import { BaselineDocsScreen } from './baseline/BaselineDocsScreen'
 import { SidebarContext } from './appSidebar'
+import { AiActivityContext } from './aiActivity'
 import './design.css'
 
 /** 화면 목록. 세 번째 값이 있으면 프로젝트 상세의 그 탭으로 연다 */
@@ -307,7 +308,14 @@ export default function DesignApp() {
     onProjects: () => go('home'), onRequests: () => go('requests'), onSettings: () => go('settings-profile'),
   }), [workspace, company, userName, go])
 
-  return <NavContext.Provider value={nav}><SidebarContext.Provider value={sidebar}><div className="wv-app">
+  // GNB [AI 작업]: 실제 연동 프로젝트의 실행 현황 → 고른 요청의 AI 작업 및 판단으로
+  const liveProjects = companyId ? projects : []
+  const aiActivity = useMemo(() => ({
+    projects: liveProjects.map((item) => ({ id: item.id, name: item.name })),
+    open: (nextProjectId: string, nextRequestId: string, subview: AiTaskSubview) => { setProjectId(nextProjectId); goAiTaskJudgment(nextProjectId, nextRequestId, subview) },
+  }), [liveProjects, companyId])
+
+  return <NavContext.Provider value={nav}><SidebarContext.Provider value={sidebar}><AiActivityContext.Provider value={aiActivity}><div className="wv-app">
     {restoring && !publicScreens.includes(screen) ? <main className="wv-auth-page"><p className="wv-notice" role="status">로그인 상태를 확인하고 있어요…</p></main> : <>
     {screen === 'login' && <LoginScreen onLogin={login} onGoogle={googleAuth} /* 소속 회사 없음 → 온보딩, 있음 → 프로젝트 홈 */ />}
     {screen === 'signup-profile' && <SignupProfileScreen onGoogle={googleAuth} onEmail={startSignup} />}
@@ -449,5 +457,5 @@ export default function DesignApp() {
         <button type="button" className="wv-index-reset" onClick={() => { setIndexOpen(false); setProjects(initialProjects()); void logout() }}>로그아웃하고 처음으로</button>
       </nav>}
     </div>
-  </div></SidebarContext.Provider></NavContext.Provider>
+  </div></AiActivityContext.Provider></SidebarContext.Provider></NavContext.Provider>
 }

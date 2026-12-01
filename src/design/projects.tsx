@@ -336,7 +336,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
     const back = () => { if (review.fromInbox && onInbox) onInbox(); else { setReview(null); setTab('requests') } }
     return <AppFrame sidebar={{ active: '변경 요청', favorite: project.name }}><div className="wv-pd">
       <main className="wv-pd-main">
-        <AppGnb onBack={back} />
+        <AppGnb onBack={back} projectId={project.id} />
         <ProjectLnb path={reviewing.demo?.crumbs || [project.client, project.name]} />
         <RequestReview request={reviewing} live={live} projectId={project.id} projectName={project.name} client={project.client} statusLabel={statusLabel}
           position={{ index, total: review.ids.length }} onBack={back} onAnalyze={() => onAnalyze(reviewing)}
@@ -347,7 +347,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
 
   return <AppFrame sidebar={{ active: '프로젝트', favorite: project.name }}><div className="wv-pd">
     <main className="wv-pd-main">
-      <AppGnb onBack={onHome} />
+      <AppGnb onBack={onHome} projectId={project.id} />
       <ProjectLnb path={[project.client, '프로젝트', primaryTabLabel(tab)]} />
       <ProjectHeader name={project.name} status={project.status} start={project.start} end={project.end} metrics={metrics} />
       <div className="wv-pd-gap" />
