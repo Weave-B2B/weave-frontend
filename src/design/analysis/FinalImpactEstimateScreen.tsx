@@ -24,6 +24,10 @@ export type FinalImpactEstimateProps = {
   onHome: () => void
   onSettings: () => void
   onBack: () => void
+  onRequestInbox: () => void
+  onRequestWorkspace: () => void
+  onRequestReview: () => void
+  onDocuments: () => void
   onRequestAnalysis: () => void
 }
 
@@ -194,7 +198,7 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
     <button type="button" className="wv-text" onClick={props.onHome}>프로젝트 홈으로 →</button>
   </main>
 
-  return <AppFrame sidebar={{ active: view === 'proposal' ? '제안 합의' : view === 'settlement' ? '청구' : '변경 요청', favorite: project.data?.projectName ?? '현재 프로젝트', onFavorite: props.onBack,
+  return <AppFrame sidebar={{ active: view === 'proposal' ? '제안 합의' : view === 'settlement' ? '청구' : '변경 요청', favorite: project.data?.projectName ?? '현재 프로젝트', onFavorite: props.onBack, onRequests: props.onRequestWorkspace,
     onAgreement: () => setView('proposal'), onInvoice: () => setView('settlement') }}><div className="wv-final-impact">
     <div className="wv-final-impact__body">
       <div className="wv-final-impact__toolbar"><div className="wv-final-impact__actions"><button type="button" aria-label="변경 요청 목록으로" onClick={props.onBack}><img src={backIcon} alt="" /></button>
@@ -230,7 +234,7 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
                 : <button type="button" className="is-primary" disabled={disabled || previous || needRate || needInput || !hasLines} onClick={() => setView('proposal')}>제안·합의서 생성</button>}
             </div>
           </header>
-          <nav className="wv-final-impact__tabs" aria-label="변경 요청 검토"><button type="button" onClick={props.onRequestAnalysis}>요청 분석 및 근거</button>
+          <nav className="wv-final-impact__tabs" aria-label="변경 요청 검토"><button type="button" onClick={props.onRequestReview}>요청 분석 및 근거</button>
             <button type="button" aria-current="page" className="is-active">영향 산정 및 견적</button></nav>
           {unanswered.length > 0 && <div className="wv-final-impact__banner is-dark"><strong>확인할 미답변 질문이 {unanswered.length}건 있습니다</strong>
             <p>답변을 받으면 영향을 받는 항목만 다시 검토해 주세요.</p><button type="button" onClick={() => setQuestionsOpen(true)}>질문 보기</button></div>}
@@ -281,7 +285,8 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
         </>}
         {view === 'proposal' && <ImpactProposalDraft key={state.reviewId ?? 'pending'} data={data} title={title} schedule={schedule} canApprove={props.canApprove}
           canUseCurrent={canUseCurrent && !needRate && !needInput} showImpact={() => setView('estimate')} />}
-        {(view === 'budget' || view === 'settlement') && <ProjectFinancialView projectId={props.projectId} requestId={props.requestId} project={project} view={view} setView={setView} onDocuments={props.onBack} />}
+        {(view === 'budget' || view === 'settlement') && <ProjectFinancialView projectId={props.projectId} requestId={props.requestId} project={project} view={view} setView={setView}
+          onProjectBack={props.onBack} onRequestInbox={props.onRequestInbox} onDocuments={props.onDocuments} />}
         {questionsOpen && <ImpactQuestionDraft data={data} projectId={props.projectId} requestId={props.requestId} questions={questions}
           canAnswer={canAnalyze && !disabled} canEdit={canAnalyze && !disabled && state.reviewStatus === 'DRAFT'} onClose={() => setQuestionsOpen(false)} />}
       </main>

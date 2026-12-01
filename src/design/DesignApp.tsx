@@ -326,6 +326,14 @@ export default function DesignApp() {
       projectRole={company.projects?.find((item) => item.projectId === target.projectId)?.projectRole ?? null}
       canApprove={company.canApprove === true}
       onHome={() => go('home')} onSettings={() => go('settings-profile')} onBack={() => backToProject(target.projectId)}
+      onRequestInbox={() => { setOpenRequestId(undefined); backToProject(target.projectId) }}
+      onRequestWorkspace={() => goAiTaskJudgment(target.projectId, target.requestId)}
+      onRequestReview={() => { setOpenRequestId(target.requestId); backToProject(target.projectId) }}
+      onDocuments={() => {
+        setProjectId(target.projectId); setDrawer(null); setScreen('baseline-docs')
+        window.location.hash = `/baseline-docs?project=${encodeURIComponent(target.projectId)}`
+        window.scrollTo(0, 0)
+      }}
       onRequestAnalysis={() => goAnalysis({ ...target, impact: false })} />
       : <main className="wv-page"><h1>영향·견적</h1><p className="wv-empty">{user
         ? "프로젝트와 변경 요청을 먼저 선택해 주세요. 프로젝트 상세의 요청 목록에서 'AI 분석 화면에서 보기'를 누른 뒤 화면 목록에서 다시 들어오세요."
