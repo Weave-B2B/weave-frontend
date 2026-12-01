@@ -5,6 +5,7 @@ import { getCurrentBaseline, listDocuments, type BaselineDetail, type DocumentSu
 import { getEstimateSummary, type EstimateSummaryResponse } from '../../../api/estimateAgreement'
 import { getProjectDetail, type ProjectDetailData } from '../../../api/projects'
 import {
+  answerOrchestration,
   getJudgments,
   getOrchestrationStatus,
   getRequest,
@@ -32,6 +33,7 @@ import { AiTaskSharedShell, type AiTaskSubview, type AiTaskToastState } from './
 import { AiWorkspaceView, type MergedWorkspaceItem } from './AiWorkspaceView'
 import { DynamicExecutionSteps } from './DynamicExecutionSteps'
 import {
+  buildSyntheticViewFromDomain,
   createOrchestrationRunner,
   resolveContractEvidences,
   type ResolvedContractEvidence,
@@ -207,6 +209,23 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
     return () => controller.abort()
   }, [projectId, refreshProjectRuns])
 
+  // 왼쪽 요청 목록의 '항목 N건 · 미확정 M건' 요약은 판단·승인·분석 결과에 따라 바뀌므로 그때마다 다시 불러온다
+  const refreshRequestList = useCallback(async () => {
+    if (!projectId) return
+    try {
+      setRequests(await listChangeRequests(projectId))
+    } catch {
+      /* 목록 갱신 실패는 화면 작업을 막지 않는다. 다음 갱신 때 다시 시도한다 */
+    }
+  }, [projectId])
+
+  const runStatus = runnerSnapshot.view?.status
+  useEffect(() => {
+    if (runStatus && ['waiting_final_review', 'completed', 'waiting', 'waiting_input', 'error'].includes(runStatus)) {
+      void refreshRequestList()
+    }
+  }, [runStatus, refreshRequestList])
+
   // 현재 러너 상태가 바뀔 때 runMap에도 즉시 동기화
   useEffect(() => {
     if (!selectedRequestId) return
@@ -231,6 +250,16 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
       if (signal?.aborted) return
       setScopeAnalysis(scopeResp)
       setEstimateSummary(estResp)
+
+      const synthView = buildSyntheticViewFromDomain(
+        selectedRequestId,
+        reqBundle.review,
+        scopeResp,
+        estResp,
+      )
+      if (synthView) {
+        runner.syncDomainFallback(synthView)
+      }
 
       const reviewItems = reqBundle.review?.items ?? []
       if (reviewItems.length > 0) {
@@ -293,10 +322,11 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
     (autoStart: boolean) => {
       navigateSubview('orchestration')
       if (autoStart && canAnalyze && !runnerSnapshot.busy) {
-        void runner.start()
+        // 이미 1차 분석이 있으면 'AI 재분석'(PM 수정 반영, 영향 산정부터 다시), 없으면 처음 시작
+        void (runnerSnapshot.view ? runner.reanalyze() : runner.start())
       }
     },
-    [canAnalyze, navigateSubview, runner, runnerSnapshot.busy],
+    [canAnalyze, navigateSubview, runner, runnerSnapshot.busy, runnerSnapshot.view],
   )
 
   const handleConfirmItemJudgment = useCallback(
@@ -324,6 +354,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           delete next[item.key]
           return next
         })
+        void refreshRequestList()
         setToast({ kind: 'notice', message: `${item.displayNo} 항목의 담당자 판단을 저장했습니다.` })
         toastTimerRef.current = setTimeout(() => setToast(null), 2200)
       } catch (error) {
@@ -337,7 +368,59 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
         setSavingItemId(null)
       }
     },
-    [projectId, savingItemId],
+    [projectId, refreshRequestList, savingItemId],
+  )
+
+  const handleAnswerQuestion = useCallback(
+    async (questionId: string, answer: string, disposition: 'provided' | 'unknown') => {
+      const currentView = runnerSnapshot.view
+      if (!currentView) return
+      // 초안 모드의 확인 필요 사항(비차단)은 답만 저장하고, 'AI 재분석'을 누를 때 영향 산정에 반영된다
+      const draftQuestion = currentView.questions?.find((q) => q.question_id === questionId)?.blocking === false
+      const submit = (revision: number) => answerOrchestration(projectId, selectedRequestId, {
+        expectedStateRevision: revision,
+        operationId: crypto.randomUUID(),
+        questionId,
+        answer,
+        disposition,
+      })
+      try {
+        let updated
+        try {
+          updated = await submit(currentView.stateRevision)
+        } catch (err) {
+          // AI가 뒤에서 진행하는 사이 상태가 바뀌었으면(409) 최신 상태로 한 번 다시 보낸다
+          if (!(err instanceof ApiError) || err.status !== 409) throw err
+          const latest = await getOrchestrationStatus(projectId, selectedRequestId)
+          if (latest.questions?.find((q) => q.question_id === questionId)?.status !== 'open') throw err
+          updated = await submit(latest.stateRevision)
+        }
+        setToast({
+          kind: 'notice',
+          message: draftQuestion
+            ? '답변을 저장했습니다. AI 재분석을 누르면 영향 산정에 반영됩니다.'
+            : updated.status === 'waiting'
+              ? '답변이 저장되었습니다. 추가 확인이 필요하여 분석이 보류되었습니다.'
+              : '답변이 저장되었습니다. 분석을 재개합니다.',
+          isError: false,
+        })
+        void runner.continueAfterAnswer(updated)
+      } catch (err) {
+        // 답변 저장 후 서버의 후속 분석 요청이 실패했을 수 있다. 중복 제출 전에 서버 상태를 확인한다.
+        const latest = await getOrchestrationStatus(projectId, selectedRequestId).catch(() => null)
+        const savedQuestion = latest?.questions?.find((q) => q.question_id === questionId)
+        if (latest && latest.stateRevision > currentView.stateRevision && savedQuestion && savedQuestion.status !== 'open') {
+          void runner.continueAfterAnswer(latest)
+          return
+        }
+        setToast({
+          kind: 'notice',
+          message: err instanceof Error ? err.message : '답변을 저장하지 못했습니다.',
+          isError: true,
+        })
+      }
+    },
+    [projectId, runner, runnerSnapshot.view, selectedRequestId],
   )
 
   const handleSubmitFinalReview = useCallback(
@@ -349,6 +432,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
       try {
         await runner.submitFinalReview(decision)
         await loadSelectedRequestData()
+        void refreshRequestList()
         setToast({
           kind: 'notice',
           message: decision === 'approve' ? '최종 검토 승인을 확정했습니다.' : '검토 결정을 저장했습니다.',
@@ -365,7 +449,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
         setReviewSubmitting(false)
       }
     },
-    [loadSelectedRequestData, reviewSubmitting, runner],
+    [loadSelectedRequestData, refreshRequestList, reviewSubmitting, runner],
   )
 
   const runSummaryRows: ProjectRunSummaryRow[] = useMemo(
@@ -484,6 +568,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           onConfirmItemJudgment={(item, choice) => void handleConfirmItemJudgment(item, choice)}
           onSubmitFinalReview={(decision) => void handleSubmitFinalReview(decision)}
           reviewSubmitting={reviewSubmitting}
+          onAnswerQuestion={handleAnswerQuestion}
         />
       )}
 
@@ -504,6 +589,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           onRecalculateAnalysis={() => void runner.recalculate()}
           onDismissDelay={() => runner.dismissDelay()}
           onRequestCancelModal={() => setCancelModalOpen(true)}
+          onAnswerQuestion={handleAnswerQuestion}
         />
       )}
 

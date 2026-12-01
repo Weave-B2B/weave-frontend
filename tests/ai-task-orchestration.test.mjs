@@ -10,7 +10,7 @@ const workflow = await server.ssrLoadModule('/src/api/workflow.ts')
 const runnerMod = await server.ssrLoadModule('/src/design/analysis/ai-task/orchestrationRunner.ts')
 const { DynamicExecutionSteps } = await server.ssrLoadModule('/src/design/analysis/ai-task/DynamicExecutionSteps.tsx')
 const { AiOrchestrationView } = await server.ssrLoadModule('/src/design/analysis/ai-task/AiOrchestrationView.tsx')
-const { AiWorkspaceView } = await server.ssrLoadModule('/src/design/analysis/ai-task/AiWorkspaceView.tsx')
+const { AiWorkspaceView, WorkspaceQuestionCard } = await server.ssrLoadModule('/src/design/analysis/ai-task/AiWorkspaceView.tsx')
 
 const originalFetch = globalThis.fetch
 
@@ -30,6 +30,38 @@ function makeAgentStates(a1 = 'NOT_STARTED', a2 = 'NOT_STARTED', a3 = 'NOT_START
     agent3: { status: a3, currentResultId: a3 === 'COMPLETED' ? 'r-a3' : null, resultRevision: a3 === 'COMPLETED' ? 1 : null, stale: false },
   }
 }
+
+test('a question without choices offers a free-text answer', () => {
+  const markup = renderToStaticMarkup(React.createElement(WorkspaceQuestionCard, {
+    question: { question_id: 'q', text: '어떤 규칙인가요?', status: 'open', choices: [] },
+    canAnswer: true, onAnswer: async () => {},
+  }))
+  assert.match(markup, /<textarea/)
+  assert.match(markup, /답변하고 계속/)
+})
+
+test('answer response continues from its latest revision without a duplicate resume', async () => {
+  const revisions = []
+  let resumes = 0
+  const base = { runId: 'answer-run-12345678', action: null, reason: null, agentStates: makeAgentStates('COMPLETED'), estimateSummary: {} }
+  const runner = runnerMod.createOrchestrationRunner('p', 'answer', {
+    useSessionCache: false,
+    api: {
+      startStepMode: async () => ({ ...base, status: 'waiting_input', stateRevision: 3 }),
+      resume: async () => { resumes++; throw new Error('unexpected resume') },
+      step: async (_p, _r, revision) => {
+        revisions.push(revision)
+        return { ...base, status: 'waiting_final_review', stateRevision: 7 }
+      },
+    },
+  })
+  await runner.start()
+  await runner.continueAfterAnswer({ ...base, status: 'ready', stateRevision: 6 })
+  assert.deepEqual(revisions, [6])
+  assert.equal(resumes, 0)
+  assert.equal(runner.getSnapshot().view.status, 'waiting_final_review')
+  runner.dispose()
+})
 
 test('workflow step-mode API sends autoExecute:false and uses extended timeout without breaking legacy APIs', async () => {
   const calls = []
@@ -346,7 +378,49 @@ test('waiting_input pauses cleanly and Workspace/Orchestration render read-only 
     }),
   )
   assert.match(wsMarkup, /VIP 등급 판정 기준이 무엇인가요\?/)
-  assert.match(wsMarkup, /disabled=""[^>]*title="확인 질문 응답·발송창은 디자인 미확정으로 이번 구현 범위에서 제외되었습니다\."[^>]*>질문 보내기/)
+  // onAnswerQuestion 미전달 시 fallback 질문 체크리스트 렌더링
+  assert.match(wsMarkup, /<input type="checkbox" disabled="" aria-label="VIP 등급 판정 기준이 무엇인가요\?"/)
+
+  // 방안 A: onAnswerQuestion 전달 시 활성화된 WorkspaceQuestionCard 인라인 답변 폼 렌더링 검증
+  const wsActiveMarkup = renderToStaticMarkup(
+    React.createElement(AiWorkspaceView, {
+      projectId: 'p',
+      projectName: 'TripBranch',
+      customerName: '관광공사',
+      requests: [],
+      selectedRequestId: 'r-q',
+      requestDetail: null,
+      reviewDetail: null,
+      scopeAnalysis: null,
+      estimateSummary: null,
+      baseline: null,
+      documents: [],
+      judgmentsByItem: {},
+      runnerSnapshot: snap,
+      canAnalyze: true,
+      canApprove: false,
+      companyRole: 'MEMBER',
+      projectRole: null,
+      expandOriginalSignal: 0,
+      openHistorySignal: 0,
+      onSelectRequest() {},
+      onStartOrOpenOrchestration() {},
+      onNavigateSubview() {},
+      onOpenEvidenceOverlay() {},
+      onOpenItemJudgmentOverlay() {},
+      onOpenStrategyOverlay() {},
+      draftChoices: {},
+      savingItemId: null,
+      onConfirmItemJudgment() {},
+      onSubmitFinalReview() {},
+      reviewSubmitting: false,
+      async onAnswerQuestion() {},
+    }),
+  )
+  assert.match(wsActiveMarkup, /Q\. VIP 등급 판정 기준이 무엇인가요\?/)
+  assert.match(wsActiveMarkup, /답변하고 계속/)
+  // 선택지·기타 입력만 둔다. 모르면 답하지 않고 대기한다 ('미확정 처리' 버튼 없음)
+  assert.doesNotMatch(wsActiveMarkup, /미확정 처리/)
   // 일반 구성원(MEMBER, canApprove=false, projectRole=null)은 내부 원가 열람 불가
   assert.match(wsMarkup, /권한 없음/)
   runner.dispose()
@@ -544,6 +618,208 @@ test('server-driven run: start returns running, the screen only polls, and a sta
   await new Promise((r) => setTimeout(r, 80))
   assert.equal(continueCalls, 1)
   assert.equal(runner.getSnapshot().view?.status, 'waiting_input')
+  runner.dispose()
+})
+
+test('AI 재분석: 1차 분석이 있으면 시작이 아니라 재분석을 요청하고 서버 실행이 끝날 때까지 상태를 조회한다', async () => {
+  let reanalyzeCalls = 0
+  let startCalls = 0
+  let statusCalls = 0
+  const view = (status, stateRevision) => ({
+    runId: 'reanalyze-run-1', status, action: null, reason: null, stateRevision,
+    agentStates: makeAgentStates('COMPLETED', 'COMPLETED', status === 'running' ? 'RUNNING' : 'COMPLETED'), estimateSummary: {},
+  })
+  const runner = runnerMod.createOrchestrationRunner('p', 'r-reanalyze', {
+    useSessionCache: false,
+    pollIntervalMs: 10,
+    api: {
+      startStepMode: async () => { startCalls++; return view('running', 1) },
+      reanalyze: async () => { reanalyzeCalls++; return view('running', 20) },
+      getStatus: async () => { statusCalls++; return statusCalls < 3 ? view('running', 21) : view('waiting_final_review', 25) },
+    },
+  })
+  const pending = runner.reanalyze()
+  await new Promise((r) => setTimeout(r, 15))
+  // 재분석 중에는 영향 산정이 처음 분석처럼 진행 중으로 다시 보인다
+  const during = runner.getSnapshot().steps.find((step) => step.key === 'estimate_impact')
+  assert.equal(during?.tone, 'running')
+  await pending
+  await new Promise((r) => setTimeout(r, 80))
+  assert.equal(reanalyzeCalls, 1)
+  assert.equal(startCalls, 0)
+  assert.equal(runner.getSnapshot().view?.status, 'waiting_final_review')
+  runner.dispose()
+})
+
+test('AI 재분석: 최종 검토 대기 결과를 보던 중 재분석을 누르면 영향 산정 이후 단계가 진행 중부터 다시 보인다', async () => {
+  let statusCalls = 0
+  let release
+  const gate = new Promise((r) => { release = r })
+  const view = (status, stateRevision) => ({
+    runId: 'reanalyze-run-2', status, action: null, reason: null, stateRevision,
+    agentStates: makeAgentStates('COMPLETED', 'COMPLETED', status === 'running' ? 'RUNNING' : 'COMPLETED'), estimateSummary: {},
+  })
+  const runner = runnerMod.createOrchestrationRunner('p', 'r-reanalyze-2', {
+    useSessionCache: false,
+    pollIntervalMs: 10,
+    api: {
+      startStepMode: async () => view('running', 1),
+      reanalyze: async () => { await gate; return view('running', 20) },
+      getStatus: async () => { statusCalls++; return statusCalls === 1 ? view('waiting_final_review', 19) : statusCalls < 4 ? view('running', 21) : view('waiting_final_review', 25) },
+    },
+  })
+  await runner.loadInitialStatus()
+  assert.ok(runner.getSnapshot().steps.some((step) => step.key === 'waiting_final_review'))
+  const pending = runner.reanalyze()
+  // 서버 응답 전에도 이전 결과(최종 검토 대기)를 그대로 두지 않는다
+  const before = runner.getSnapshot().steps
+  assert.equal(before.find((step) => step.key === 'estimate_impact')?.tone, 'running')
+  assert.equal(before.some((step) => step.key === 'waiting_final_review'), false)
+  release()
+  await new Promise((r) => setTimeout(r, 15))
+  assert.equal(runner.getSnapshot().steps.find((step) => step.key === 'estimate_impact')?.tone, 'running')
+  await pending
+  await new Promise((r) => setTimeout(r, 80))
+  assert.equal(runner.getSnapshot().view?.status, 'waiting_final_review')
+  assert.ok(runner.getSnapshot().steps.some((step) => step.key === 'waiting_final_review'))
+  runner.dispose()
+})
+
+test('단계 사이 공백: 실행 중인데 다음 에이전트가 아직 시작 전이면 다음 단계를 바로 진행 중으로 보여 준다', () => {
+  const base = { runId: 'gap-run-1', status: 'running', action: null, reason: null, stateRevision: 11, items: [{ item_id: 'i1', text: '항목' }], estimateSummary: {} }
+  const afterA1 = runnerMod.hydrateStepsFromView({ ...base, agentStates: makeAgentStates('COMPLETED', 'NOT_STARTED', 'NOT_STARTED') })
+  assert.deepEqual(afterA1.map((s) => [s.key, s.tone]), [['accepted', 'completed'], ['analyze_request', 'completed'], ['assess_scope', 'running']])
+  const afterA2 = runnerMod.hydrateStepsFromView({ ...base, agentStates: makeAgentStates('COMPLETED', 'COMPLETED', 'NOT_STARTED') })
+  assert.equal(afterA2.at(-1).key, 'estimate_impact')
+  assert.equal(afterA2.at(-1).tone, 'running')
+  // 에이전트가 모두 끝났어도 서버가 초안을 정리하는 동안은 진행 중으로 보인다
+  const afterA3 = runnerMod.hydrateStepsFromView({ ...base, agentStates: makeAgentStates('COMPLETED', 'COMPLETED', 'COMPLETED'), estimateSummary: { estimates: [{}] } })
+  assert.deepEqual(afterA3.slice(-2).map((s) => [s.key, s.tone]), [['estimate_impact', 'completed'], ['draft_documents', 'running']])
+  // 실행이 끝났거나 멈춘 상태에서는 다음 단계를 추정해 붙이지 않는다
+  const held = runnerMod.hydrateStepsFromView({ ...base, status: 'waiting', agentStates: makeAgentStates('COMPLETED', 'NOT_STARTED', 'NOT_STARTED') })
+  assert.equal(held.some((s) => s.tone === 'running'), false)
+})
+
+test('진행 중 표시는 하나만: 끝난 단계가 진행 중으로 남아 두 개가 동시에 돌지 않는다', () => {
+  const base = { runId: 'one-run-1', status: 'running', action: null, reason: null, stateRevision: 12, items: [{ item_id: 'i1', text: '항목' }], estimateSummary: {} }
+  const prev = runnerMod.reconcileStepsWithView([], { ...base, agentStates: makeAgentStates('COMPLETED', 'RUNNING', 'NOT_STARTED') })
+  assert.equal(prev.find((s) => s.key === 'assess_scope').tone, 'running')
+  const next = runnerMod.reconcileStepsWithView(prev, { ...base, agentStates: makeAgentStates('COMPLETED', 'COMPLETED', 'RUNNING') })
+  assert.equal(next.find((s) => s.key === 'assess_scope').tone, 'completed')
+  assert.deepEqual(next.filter((s) => s.tone === 'running').map((s) => s.key), ['estimate_impact'])
+  // 추정으로 붙인 단계는 실행이 멈추면 사라진다
+  const guessed = runnerMod.reconcileStepsWithView([], { ...base, agentStates: makeAgentStates('COMPLETED', 'NOT_STARTED', 'NOT_STARTED') })
+  const held = runnerMod.reconcileStepsWithView(guessed, { ...base, status: 'waiting', reason: '보류', agentStates: makeAgentStates('COMPLETED', 'NOT_STARTED', 'NOT_STARTED') })
+  assert.equal(held.some((s) => s.tone === 'running'), false)
+  assert.equal(held.at(-1).key, 'waiting_hold')
+})
+
+test('근거 재검토: 한 번 끝난 근거 검토가 다시 돌면 별도 단계로 진행되고 끝나면 완료로 바뀐다', () => {
+  const base = { runId: 'retry-run-1', status: 'running', action: null, reason: null, stateRevision: 13, items: [{ item_id: 'i1', text: '항목' }], estimateSummary: {} }
+  const agents = (a2, rev) => { const s = makeAgentStates('COMPLETED', a2, 'NOT_STARTED'); s.agent2.resultRevision = rev; return s }
+  const first = runnerMod.reconcileStepsWithView([], { ...base, agentStates: agents('COMPLETED', 1) })
+  const retry = runnerMod.reconcileStepsWithView(first, { ...base, agentStates: agents('RUNNING', 1) })
+  assert.equal(retry.find((s) => s.key === 'assess_scope').tone, 'completed')
+  assert.deepEqual(retry.filter((s) => s.tone === 'running').map((s) => s.key), ['assess_scope_retry_2'])
+  const done = runnerMod.reconcileStepsWithView(retry, { ...base, agentStates: agents('COMPLETED', 2) })
+  assert.equal(done.find((s) => s.key === 'assess_scope_retry_2').tone, 'completed')
+  assert.deepEqual(done.filter((s) => s.tone === 'running').map((s) => s.key), ['estimate_impact'])
+  // 세 번째 검토도 끝난 재검토 단계를 되살리지 않고 새 단계로 진행한다
+  const third = runnerMod.reconcileStepsWithView(done, { ...base, agentStates: agents('RUNNING', 2) })
+  assert.equal(third.find((s) => s.key === 'assess_scope_retry_2').tone, 'completed')
+  assert.deepEqual(third.filter((s) => s.tone === 'running').map((s) => s.key), ['assess_scope_retry_3'])
+})
+
+test('AI 재분석 순서: 재산정이 끝나면 완료로 남고 초안 정리가 이어지며, 끝난 뒤에도 실행 순서대로 보인다', async () => {
+  const docs = { customer_notice: { body: '안내 초안' } }
+  const view = (status, rev, a3, stale) => {
+    const agentStates = makeAgentStates('COMPLETED', 'COMPLETED', a3)
+    agentStates.agent3.stale = stale
+    return { runId: 'order-run-1', status, action: null, reason: null, stateRevision: rev, agentStates,
+      items: [{ item_id: 'i1', text: '항목' }], estimateSummary: { estimates: [{}] }, documents: docs }
+  }
+  const sequence = [
+    view('waiting_final_review', 10, 'COMPLETED', false),
+    view('running', 12, 'RUNNING', true),
+    { ...view('running', 13, 'COMPLETED', false), documents: {} }, // 산정은 끝났고 초안은 아직 작성 중
+    view('waiting_final_review', 14, 'COMPLETED', false),
+  ]
+  let calls = 0
+  const seen = []
+  const runner = runnerMod.createOrchestrationRunner('p', 'r-order', {
+    useSessionCache: false,
+    pollIntervalMs: 10,
+    api: {
+      startStepMode: async () => sequence[1],
+      reanalyze: async () => view('running', 11, 'COMPLETED', true),
+      getStatus: async () => sequence[Math.min(calls++, sequence.length - 1)],
+    },
+  })
+  await runner.loadInitialStatus()
+  runner.subscribe?.(() => seen.push(runner.getSnapshot().steps.map((s) => `${s.key}:${s.tone}`).join(',')))
+  await runner.reanalyze()
+  await new Promise((r) => setTimeout(r, 80))
+  // 재산정이 끝난 직후: 재산정 완료 + 초안 정리 진행 중이 함께 보인다
+  assert.ok(seen.some((line) => line.includes('estimate_impact:completed,draft_documents:running')), seen.join('\n'))
+  // 진행 중 표시가 두 개인 순간은 없다
+  assert.ok(seen.every((line) => (line.match(/:running/g) ?? []).length <= 1), seen.join('\n'))
+  const keys = runner.getSnapshot().steps.map((s) => s.key)
+  assert.ok(keys.indexOf('estimate_impact') < keys.indexOf('draft_documents'), keys.join(','))
+  assert.equal(keys.at(-1), 'waiting_final_review')
+  runner.dispose()
+})
+
+test('근거 보강 재검토: 영향 산정 뒤에 근거 검토가 다시 돌면 위가 아니라 맨 아래에 진행 중으로 붙는다', () => {
+  const base = { runId: 'loop-run-1', status: 'running', action: null, reason: null, stateRevision: 20, items: [{ item_id: 'i1', text: '항목' }], estimateSummary: {} }
+  const agents = (a2, a2rev, a3) => { const s = makeAgentStates('COMPLETED', a2, a3); s.agent2.resultRevision = a2rev; return s }
+  let steps = runnerMod.reconcileStepsWithView([], { ...base, agentStates: agents('COMPLETED', 1, 'RUNNING') })
+  steps = runnerMod.reconcileStepsWithView(steps, { ...base, agentStates: agents('COMPLETED', 1, 'COMPLETED') })
+  // A3가 근거 보강을 요청해 A2가 다시 실행된다
+  steps = runnerMod.reconcileStepsWithView(steps, { ...base, agentStates: agents('RUNNING', 1, 'COMPLETED') })
+  assert.deepEqual(steps.map((s) => `${s.key}:${s.tone}`).slice(-2), ['estimate_impact:completed', 'assess_scope_retry_2:running'])
+  // 보강 뒤 영향 산정이 다시 돌면 그 단계도 맨 아래로 내려온다
+  steps = runnerMod.reconcileStepsWithView(steps, { ...base, agentStates: agents('COMPLETED', 2, 'RUNNING') })
+  assert.deepEqual(steps.map((s) => `${s.key}:${s.tone}`).slice(-2), ['assess_scope_retry_2:completed', 'estimate_impact:running'])
+})
+
+test('등록 직후 화면: 실행이 아직 없으면 분석 전에 멈추지 않고, 자동 시작된 실행이 생기면 진행 화면으로 이어진다', async () => {
+  let calls = 0
+  const running = { runId: 'auto-run-1', status: 'running', action: null, reason: null, stateRevision: 2,
+    agentStates: makeAgentStates('RUNNING', 'NOT_STARTED', 'NOT_STARTED'), estimateSummary: {} }
+  const runner = runnerMod.createOrchestrationRunner('p', 'r-auto', {
+    useSessionCache: false,
+    pollIntervalMs: 10,
+    api: {
+      getStatus: async () => {
+        calls++
+        if (calls <= 2) throw new ApiError(404, 'GLOBAL_NOT_FOUND', 'Run not found')
+        return running
+      },
+    },
+  })
+  await runner.loadInitialStatus()
+  assert.equal(runner.getSnapshot().notStarted, true)
+  await new Promise((r) => setTimeout(r, 80))
+  assert.equal(runner.getSnapshot().notStarted, false)
+  assert.equal(runner.getSnapshot().view?.runId, 'auto-run-1')
+  assert.equal(runner.getSnapshot().steps.find((s) => s.key === 'analyze_request')?.tone, 'running')
+  runner.dispose()
+})
+
+test('등록 직후 화면: 정해진 시간 안에 실행이 생기지 않으면 상태 조회를 멈춘다', async () => {
+  let calls = 0
+  const runner = runnerMod.createOrchestrationRunner('p', 'r-none', {
+    useSessionCache: false,
+    pollIntervalMs: 10,
+    autoStartWatchMs: 40,
+    api: { getStatus: async () => { calls++; throw new ApiError(404, 'GLOBAL_NOT_FOUND', 'Run not found') } },
+  })
+  await runner.loadInitialStatus()
+  await new Promise((r) => setTimeout(r, 120))
+  const settled = calls
+  await new Promise((r) => setTimeout(r, 60))
+  assert.equal(calls, settled) // 더 이상 조회하지 않는다
+  assert.equal(runner.getSnapshot().notStarted, true)
   runner.dispose()
 })
 
