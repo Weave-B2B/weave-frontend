@@ -363,7 +363,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
 
   let content: ReactNode = <p className="wv-bd__loading">불러오는 중…</p>
   if (data) {
-    if (page.kind === 'archive') content = <ArchiveView data={data} onRegister={() => setPanel({ tab: 'new', target: 'baseline' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
+    if (page.kind === 'archive') content = <ArchiveView data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onRegister={() => setPanel({ tab: 'new', target: 'baseline' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
       onPreview={(x) => void openPreview(x.title, x.subtype, x.documentId, x.latestVersionId)} />
     else if (page.kind === 'detail') content = <DetailView key={page.documentId} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()}
       onBack={() => go({ kind: 'archive' })} onNewVersion={() => setPanel({ tab: 'new', target: 'baseline', versionOf: page.documentId })}
@@ -740,17 +740,41 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, onPick, onCanc
 
 /* 문서 / 보관함 */
 const PAGE_SIZE = 10
-function ArchiveView({ data, onRegister, onDetail, onPreview }: { data: Snapshot; onRegister: () => void; onDetail: (id: string) => void; onPreview: (doc: Doc) => void }) {
+function ArchiveView({ data, source, canJudge, onRegister, onDetail, onPreview, onReindexed }: {
+  data: Snapshot; source: Source; canJudge: boolean; onRegister: () => void; onDetail: (id: string) => void; onPreview: (doc: Doc) => void; onReindexed: () => void
+}) {
   const [query, setQuery] = useState('')
+  // 추출 실패 문서 여러 개 다시 색인 (#59). 최신 버전을 다시 요청한다
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [onlyFailed, setOnlyFailed] = useState(false)
+  const [reindexing, setReindexing] = useState(false)
+  const [reindexResults, setReindexResults] = useState<{ title: string; ok: boolean; message: string }[]>([])
+  const failedDocs = data.docs.filter((x) => x.processing === 'FAILED' && x.latestVersionId)
+  const pickedFailed = failedDocs.filter((x) => picked.has(x.documentId))
+  const togglePick = (id: string) => setPicked((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next })
+  const reindex = async () => {
+    setReindexing(true); setReindexResults([])
+    const out: { title: string; ok: boolean; message: string }[] = []
+    for (const x of pickedFailed) {
+      try { await source.retryIndex(x.documentId, x.latestVersionId!); out.push({ title: x.title, ok: true, message: '다시 색인을 요청했어요.' }) }
+      catch (e) {
+        const notRetryable = e instanceof Error && /NOT_RETRYABLE/.test(errorMessage(e))
+        out.push({ title: x.title, ok: false, message: notRetryable ? '같은 파일로는 다시 해도 실패해요. 파일을 고쳐 새 버전으로 올려 주세요.' : errorMessage(e) })
+      }
+    }
+    setReindexResults(out); setReindexing(false)
+    setPicked((cur) => { const next = new Set(cur); out.forEach((r, i) => { if (r.ok) next.delete(pickedFailed[i].documentId) }); return next })
+    if (out.some((r) => r.ok)) onReindexed()
+  }
   const [group, setGroup] = useState<Group | '전체'>('전체')
   const [scope, setScope] = useState<'all' | 'in'>('all')
   const [grid, setGrid] = useState(false)
   const [page, setPage] = useState(0)
-  const rows = data.docs.filter((x) => (group === '전체' || x.group === group) && (scope === 'all' || x.inBaseline) && `${x.title} ${x.code}`.toLowerCase().includes(query.trim().toLowerCase()))
+  const rows = data.docs.filter((x) => (group === '전체' || x.group === group) && (scope === 'all' || x.inBaseline) && (!onlyFailed || x.processing === 'FAILED') && `${x.title} ${x.code}`.toLowerCase().includes(query.trim().toLowerCase()))
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   const shown = rows.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE)
   useEffect(() => { if (page >= pages) setPage(0) }, [page, pages])
-  const reset = () => { setQuery(''); setGroup('전체'); setScope('all'); setPage(0) }
+  const reset = () => { setQuery(''); setGroup('전체'); setScope('all'); setOnlyFailed(false); setPage(0) }
   const relation = (x: Doc) => x.type === 'IMPACT_WORKBOOK' ? '해당 없음 · 영향 산정 자료' : x.inBaseline ? `현재 기준선 V${data.baseline?.no ?? '-'} 포함${data.baseline?.docs.find((b) => b.documentId === x.documentId)?.role === 'REFERENCE' ? ' · 참고용' : ''}` : '기준선 미포함'
   const approval = (x: Doc): [string, string] => x.type === 'OTHER' || x.type === 'IMPACT_WORKBOOK' ? ['해당 없음', 'muted'] : x.approval === 'APPROVED' ? [x.type === 'CONTRACT' || x.type === 'CHANGE_ORDER' ? '효력 확인됨' : '확인됨', 'ok'] : [x.type === 'CONTRACT' || x.type === 'CHANGE_ORDER' ? '효력 확인 필요' : '확인 필요', 'warn']
   const empty = !data.docs.length ? { title: '문서 보관함이 비어 있어요.', body: '프로젝트 문서를 등록하면 이곳에서 버전과 기준선 포함 여부를 관리할 수 있어요.', action: '문서 등록', run: onRegister }
@@ -759,8 +783,14 @@ function ArchiveView({ data, onRegister, onDetail, onPreview }: { data: Snapshot
   return <>
     <div className="wv-bd__archive-head">
       <div><h2>문서 보관함</h2><p>저장된 문서입니다. 등록만으로 현재 기준선에 적용되지 않습니다.</p></div>
-      <button type="button" className="is-primary" onClick={onRegister}>문서 등록</button>
+      <div className="wv-bd__head-actions">
+        <button type="button" disabled={!canJudge || !pickedFailed.length || reindexing}
+          title={!canJudge ? '프로젝트 PM만 다시 색인할 수 있어요.' : !failedDocs.length ? '추출에 실패한 문서가 없어요.' : !pickedFailed.length ? '목록에서 추출 실패 문서를 선택해 주세요.' : undefined}
+          onClick={() => void reindex()}>{reindexing ? '요청 중…' : `다시 색인${pickedFailed.length ? ` (${pickedFailed.length})` : ''}`}</button>
+        <button type="button" className="is-primary" onClick={onRegister}>문서 등록</button>
+      </div>
     </div>
+    {!!reindexResults.length && <div className="wv-bd__reindex-result">{reindexResults.map((r) => <p key={r.title} className={r.ok ? '' : 'wv-bd__field-error'}><strong>{r.title}</strong> · {r.message}</p>)}</div>}
     <div className="wv-bd__filters">
       <label className="wv-bd__search is-inline"><Search size={16} /><input value={query} placeholder="문서 검색" onChange={(e) => { setQuery(e.target.value); setPage(0) }} /></label>
       <span className="wv-bd__filter-label">분류</span>
@@ -768,6 +798,7 @@ function ArchiveView({ data, onRegister, onDetail, onPreview }: { data: Snapshot
       <span className="wv-bd__gap" />
       <button type="button" className={`wv-bd__fchip${scope === 'all' ? ' is-selected' : ''}`} onClick={() => { setScope('all'); setPage(0) }}>모든 문서</button>
       <button type="button" className={`wv-bd__fchip${scope === 'in' ? ' is-selected' : ''}`} onClick={() => { setScope('in'); setPage(0) }}>현재 기준선 포함</button>
+      {!!failedDocs.length && <button type="button" className={`wv-bd__fchip${onlyFailed ? ' is-selected' : ''}`} onClick={() => { setOnlyFailed(!onlyFailed); setPage(0) }}>추출 실패 {failedDocs.length}</button>}
       <span className="wv-bd__count">문서 {rows.length}건</span>
       <button type="button" className={`wv-bd__icon${!grid ? ' is-selected' : ''}`} aria-label="목록 보기" onClick={() => setGrid(false)}><List size={16} /></button>
       <button type="button" className={`wv-bd__icon${grid ? ' is-selected' : ''}`} aria-label="카드 보기" onClick={() => setGrid(true)}><LayoutGrid size={16} /></button>
@@ -778,8 +809,12 @@ function ArchiveView({ data, onRegister, onDetail, onPreview }: { data: Snapshot
           <div><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill><Pill tone={aiState(x.processing)[1]}>{aiState(x.processing)[0]}</Pill></div>
           <div><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button></div></article>)}</div>
       : <table className="wv-bd__table is-archive">
-          <thead><tr><th>문서</th><th>분류</th><th>버전</th><th>기준선 관계</th><th>승인·효력</th><th>AI 처리</th><th>등록</th><th aria-label="동작" /></tr></thead>
+          <thead><tr><th className="wv-bd__check"><input type="checkbox" aria-label="추출 실패 문서 모두 선택" disabled={!failedDocs.length}
+            checked={!!failedDocs.length && failedDocs.every((x) => picked.has(x.documentId))}
+            onChange={(e) => setPicked(e.target.checked ? new Set(failedDocs.map((x) => x.documentId)) : new Set())} /></th><th>문서</th><th>분류</th><th>버전</th><th>기준선 관계</th><th>승인·효력</th><th>AI 처리</th><th>등록</th><th aria-label="동작" /></tr></thead>
           <tbody>{shown.map((x) => <tr key={x.documentId}>
+            <td className="wv-bd__check"><input type="checkbox" aria-label={`${x.title} 선택`} disabled={x.processing !== 'FAILED'}
+              title={x.processing !== 'FAILED' ? '추출에 실패한 문서만 다시 색인할 수 있어요.' : undefined} checked={picked.has(x.documentId)} onChange={() => togglePick(x.documentId)} /></td>
             <td className="wv-bd__name is-icon"><FileText size={16} /><span>{x.title}<small>{x.code}</small></span></td>
             <td><Pill tone="dark">{x.group}</Pill><small className="wv-bd__sub">{x.subtype}</small></td>
             <td>V{x.latestNo ?? '-'}<small className="wv-bd__sub">버전 {x.versionCount}개</small></td>

@@ -299,10 +299,12 @@ body:has(.wv-bd) { margin: 0; }
 .wv-bd__icon { width: 32px; padding: 0 !important; }
 .wv-bd__icon.is-selected { background: var(--bd-line-weak); color: var(--bd-strong); }
 .wv-bd__table.is-archive :is(th, td):nth-child(n) { width: auto; }
-.wv-bd__table.is-archive :is(th, td):nth-child(1) { width: 22%; }
-.wv-bd__table.is-archive :is(th, td):nth-child(2) { width: 11%; }
-.wv-bd__table.is-archive :is(th, td):nth-child(3) { width: 8%; }
-.wv-bd__table.is-archive :is(th, td):nth-child(4) { width: 17%; white-space: normal; }
+/* 1열은 다시 색인용 선택 칸 (#59) — 나머지 열을 한 칸씩 민다 */
+.wv-bd__table.is-archive :is(th, td):nth-child(1) { width: 40px; }
+.wv-bd__table.is-archive :is(th, td):nth-child(2) { width: 22%; }
+.wv-bd__table.is-archive :is(th, td):nth-child(3) { width: 11%; }
+.wv-bd__table.is-archive :is(th, td):nth-child(4) { width: 8%; }
+.wv-bd__table.is-archive :is(th, td):nth-child(5) { width: 17%; white-space: normal; }
 .wv-bd__table.is-archive :is(th, td):last-child { width: 168px; }
 .wv-bd__table.is-compare :is(th, td):nth-child(4) { width: 14%; }
 .wv-bd__name.is-icon { display: table-cell; }
@@ -420,3 +422,6 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 
 /* 문서 상세 — 추출 실패 이유·다시 색인 (#59) */
 .wv-bd__fail-list { display: grid; gap: 4px; margin-top: 8px; }
+.wv-bd__head-actions { display: flex; gap: 8px; align-items: center; }
+.wv-bd__check { width: 36px; text-align: center; }
+.wv-bd__reindex-result { display: grid; gap: 4px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--bd-line); border-radius: 6px; }
