@@ -82,6 +82,10 @@ export default function DesignApp() {
   const [screen, setScreen] = useState<Screen>(readHash)
   const [projects, setProjects] = useState<Project[]>(initialProjects)
   const [projectId, setProjectId] = useState('p1')
+  // 서버 프로젝트 목록을 받은 회사 ID. 받기 전에는 데모 목록(p1…)이 남아 있어 실제 API에 쓰면 안 된다
+  const [projectsFor, setProjectsFor] = useState<string | null>(null)
+  // 같은 화면 안에서 주소의 project 등 쿼리만 바뀌어도 다시 그리게 한다
+  const [, setHashTick] = useState(0)
   const [request, setRequest] = useState<ChangeRequest | null>(null)
   // 통합 수신함에서 고른 요청 → 프로젝트 상세에서 원문 검토로 바로 연다
   const [openRequestId, setOpenRequestId] = useState<string | undefined>()
@@ -115,6 +119,7 @@ export default function DesignApp() {
       setAiStep(readStep())
       setAiSubview(readAiSubview())
       setTarget(readTarget())
+      setHashTick((n) => n + 1)
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
@@ -198,6 +203,7 @@ export default function DesignApp() {
   const reloadProjects = useCallback(async () => {
     if (!companyId) return
     setProjects((await listProjects()).map(toProject))
+    setProjectsFor(companyId)
   }, [companyId])
   /* 목록 CSV 내보내기 — 화면 조건 그대로 받아 브라우저 다운로드로 저장한다 */
   const downloadProjects = useCallback(async (query: Omit<ProjectListQuery, 'page' | 'size'>) => {
@@ -205,7 +211,8 @@ export default function DesignApp() {
     saveFile(blob, filename || `프로젝트목록_${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).replace(/-/g, '')}.csv`)
   }, [])
   useEffect(() => {
-    if (companyId) void reloadProjects().catch(() => setProjects([]))
+    setProjectsFor(null)
+    if (companyId) void reloadProjects().catch(() => { setProjects([]); setProjectsFor(companyId) })
     else setProjects(user ? [] : initialProjects())
   }, [companyId, reloadProjects, user])
   // 새 프로젝트의 담당 PM 후보: 회사의 활성 구성원 (목록 권한이 없으면 나만)
@@ -375,6 +382,14 @@ export default function DesignApp() {
     {screen === 'baseline-docs' && (() => {
       // 문서·기준선 최종 디자인: #/baseline-docs?project=<ID>. 주소에 없으면 마지막으로 연 프로젝트
       const wanted = readQuery().get('project')
+      // 로그인했으면 서버 목록을 받은 뒤에만 그린다 (데모 ID로 API를 부르지 않게)
+      if (companyId && projectsFor !== companyId) return <main className="wv-page"><p className="wv-empty">프로젝트를 불러오는 중…</p></main>
+      // 주소의 프로젝트에 접근할 수 없으면 다른 프로젝트로 바꾸지 않고 알린다
+      if (companyId && wanted && !projects.some((item) => item.id === wanted)) return <main className="wv-page"><h1>문서·기준선</h1>
+        <p className="wv-empty">이 프로젝트를 열 수 없어요. 프로젝트가 없거나 참여 권한이 없어요.</p>
+        {projects.length > 0 && <div className="wv-head-actions" style={{ flexWrap: 'wrap', marginBottom: 16 }}>{projects.map((item) => <button type="button" key={item.id} className="wv-chip-button"
+          onClick={() => { setProjectId(item.id); window.location.hash = `/baseline-docs?project=${encodeURIComponent(item.id)}` }}>{item.name} 열기</button>)}</div>}
+        <button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
       const selected = projects.find((item) => item.id === wanted) || project
       const live = !!companyId && projects.some((item) => item.id === selected.id)
       return <BaselineDocsScreen key={`${companyId || 'demo'}:${selected.id}`} live={live}
