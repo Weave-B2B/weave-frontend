@@ -68,7 +68,7 @@ type BaselineOption = { id: string; no: number; effective: string; count: number
 type Version = { id: string; no: number; fileObjectId: string; createdAt: string; baselineNos: number[]; effective: string | null; approval: ApprovalStatus; note: string | null; by: string | null; filename: string; processing: string }
 type NewFile = { key: string; file: File; title: string; label: string; type: DocumentType | ''; subtype: DocumentSubtype | null; note: string; workbook: boolean }
 type Snapshot = { baseline: Baseline | null; docs: Doc[]; baselines: BaselineOption[] }
-type RegisterResult = { name: string; ok: boolean; message: string }
+type RegisterResult = { key: string; name: string; workbook: boolean; ok: boolean; message: string }
 
 /* ───────── 데이터 소스: 백엔드 / 미리보기 데모 ───────── */
 type Source = {
@@ -77,7 +77,7 @@ type Source = {
   versions: (documentId: string) => Promise<Version[]>
   baselineDocs: (baselineId: string) => Promise<BaseDoc[]>
   previewUrl: (fileObjectId: string) => Promise<string | null>
-  /** 등록한 문서는 보관함에만 들어간다. 기준선 포함·AI 근거 사용은 따로 정한다 (v1.2 정책) */
+  /** 일반 문서는 보관함에 등록하고, 일정·공수 자료는 Agent 3 전용 입력으로 등록한다. */
   register: (files: NewFile[], target: { mode: 'new' } | { mode: 'version'; documentId: string }) => Promise<RegisterResult[]>
   addToBaseline: (items: { documentVersionId: string; role: JudgmentRole }[]) => Promise<void>
   setRole: (documentVersionId: string, role: JudgmentRole) => Promise<void>
@@ -97,6 +97,7 @@ type Source = {
   }
 }
 
+const workbookRegistered = '일정·공수 자료를 등록했어요. 다음 일정 영향 산정에 사용됩니다.'
 const failedNote = '등록은 완료됐지만 내용을 추출하지 못해 AI 근거로 쓸 수 없습니다. 문서 상세에서 원문을 확인하세요.'
 
 function liveSource(projectId: string): Source {
@@ -130,13 +131,15 @@ function liveSource(projectId: string): Source {
       for (const item of files) {
         try {
           const fileObjectId = await uploadFile(projectId, item.file, item.workbook ? 'IMPACT_WORKBOOK' : 'CONTRACT_DOCUMENT')
-          const values = { fileObjectId, documentApprovalStatus: 'DRAFT' as ApprovalStatus, documentEffectiveDate: null, versionNote: item.note.trim() || null }
+          // 일정 조회는 승인된 STORED 자료만 선택한다. 일반 문서는 보관함 초안으로 등록한다.
+          const approval: ApprovalStatus = item.workbook ? 'APPROVED' : 'DRAFT'
+          const values = { fileObjectId, documentApprovalStatus: approval, documentEffectiveDate: null, versionNote: item.note.trim() || null }
           const created = target.mode === 'version' ? await addDocumentVersion(projectId, target.documentId, values)
             : await createDocumentWithSubtype(projectId, { ...values, documentTitle: item.title.trim(), documentType: item.workbook ? 'IMPACT_WORKBOOK' : item.type as DocumentType,
                 documentSubtype: item.workbook ? 'IMPACT_WORKBOOK' : item.subtype })
-          results.push({ name: item.file.name, ok: true, message: created.processingStatus === 'FAILED' ? failedNote
-            : item.workbook ? '일정·공수 자료로 저장했어요. 계약 판단에는 쓰지 않아요.' : `보관함에 V${created.documentVersionNo}로 등록되었습니다. AI 분석 준비는 추출이 끝난 뒤입니다.` })
-        } catch (error) { results.push({ name: item.file.name, ok: false, message: `오류 상세: ${errorMessage(error)} 다른 파일의 등록 결과는 유지됩니다.` }) }
+          results.push({ key: item.key, name: item.file.name, workbook: item.workbook, ok: true, message: created.processingStatus === 'FAILED' ? failedNote
+            : item.workbook ? workbookRegistered : `보관함에 V${created.documentVersionNo}로 등록되었습니다. AI 분석 준비는 추출이 끝난 뒤입니다.` })
+        } catch (error) { results.push({ key: item.key, name: item.file.name, workbook: item.workbook, ok: false, message: `오류 상세: ${errorMessage(error)} 다른 파일의 등록 결과는 유지됩니다.` }) }
       }
       return results
     },
@@ -195,10 +198,10 @@ function demoSource(): Source {
     register: async (files, target) => {
       await wait()
       return files.map((f, i) => {
-        if (target.mode === 'version') { const x = byId(target.documentId); docs = docs.map((y) => y === x ? { ...y, latestNo: y.latestNo! + 1, versionCount: y.versionCount + 1, latestVersionId: `${y.documentId}-v${y.latestNo! + 1}`, createdAt: today() } : y); return { name: f.file.name, ok: true, message: `${x.title}의 새 버전으로 등록되었습니다.` } }
+        if (target.mode === 'version') { const x = byId(target.documentId); docs = docs.map((y) => y === x ? { ...y, latestNo: y.latestNo! + 1, versionCount: y.versionCount + 1, latestVersionId: `${y.documentId}-v${y.latestNo! + 1}`, createdAt: today() } : y); return { key: f.key, name: f.file.name, workbook: f.workbook, ok: true, message: `${x.title}의 새 버전으로 등록되었습니다.` } }
         const n = 20 + docs.length + i
-        docs = [d(n, f.title.trim(), f.workbook ? 'IMPACT_WORKBOOK' : f.type as DocumentType, 1, f.workbook ? 'STORED' : 'PENDING', 'DRAFT', today(), f.workbook ? undefined : subtypeInfo(f.subtype ?? undefined) || undefined), ...docs]
-        return { name: f.file.name, ok: true, message: '보관함에 등록되었습니다. AI 분석 준비는 추출이 끝난 뒤입니다.' }
+        docs = [d(n, f.title.trim(), f.workbook ? 'IMPACT_WORKBOOK' : f.type as DocumentType, 1, f.workbook ? 'STORED' : 'PENDING', f.workbook ? 'APPROVED' : 'DRAFT', today(), f.workbook ? undefined : subtypeInfo(f.subtype ?? undefined) || undefined), ...docs]
+        return { key: f.key, name: f.file.name, workbook: f.workbook, ok: true, message: f.workbook ? workbookRegistered : '보관함에 등록되었습니다. AI 분석 준비는 추출이 끝난 뒤입니다.' }
       })
     },
     addToBaseline: async (items) => { await wait(); const added = items.map((i) => ({ ...find(i.documentVersionId), role: i.role })); push([...history[0].docs.filter((b) => !added.some((a) => a.documentId === b.documentId)), ...added], today()); sync() },
@@ -449,7 +452,7 @@ function EmptyBaseline({ onAttach, onLoad }: { onAttach: () => void; onLoad: () 
   return <div className="wv-bd__empty-baseline">
     <h2>기준선 문서</h2><p>계약 범위 판단에 사용할 문서를 등록해 주세요.</p>
     <p className="wv-bd__counts">포함 문서 0<b>·</b>판단 근거 0<b>·</b>참고용 0</p>
-    <div className="wv-bd__dropzone is-wide" onClick={onAttach}><strong>파일을 이곳으로 드래그하거나 클릭하여 업로드하세요.</strong><small>PDF · XLSX(일정·공수 자료) · 최대 50MB</small><button type="button"><Plus size={16} />파일 선택</button></div>
+    <div className="wv-bd__dropzone is-wide" onClick={onAttach}><strong>파일을 이곳으로 드래그하거나 클릭하여 업로드하세요.</strong><small>PDF 최대 50MB · 일정·공수 XLSX 최대 10MB</small><button type="button"><Plus size={16} />파일 선택</button></div>
     <div className="wv-bd__row"><button type="button" className="is-primary" onClick={onAttach}>파일 첨부</button><button type="button" onClick={onLoad}>불러오기</button></div>
   </div>
 }
@@ -554,7 +557,7 @@ function NewFiles({ data, versionOf, onClose, onLoad, onRegister }: {
   const [over, setOver] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const add = (list: FileList | null) => {
-    if (!list) return
+    if (!list || sending) return
     const ok: NewFile[] = [], bad: string[] = []
     for (const file of Array.from(list)) {
       const workbook = isWorkbook(file)
@@ -563,32 +566,40 @@ function NewFiles({ data, versionOf, onClose, onLoad, onRegister }: {
       ok.push({ key: `${file.name}-${file.size}-${file.lastModified}`, file, title: file.name.replace(/\.(pdf|xlsx)$/i, ''), label: workbook ? '일정·공수 자료' : '', type: workbook ? 'IMPACT_WORKBOOK' : '', subtype: workbook ? 'IMPACT_WORKBOOK' : null, note: '', workbook })
     }
     setRejected(bad); setResults(null)
+    if (ok.some((file) => file.workbook)) setMode('new')
     setFiles((cur) => [...cur, ...ok.filter((n) => !cur.some((c) => c.key === n.key))])
   }
   const versionTargets = data.docs.filter((x) => x.type !== 'IMPACT_WORKBOOK')
-  const ready = files.length > 0 && (mode === 'version' ? !!target && files.length === 1 : files.every((f) => f.workbook || (f.type && f.title.trim())))
+  const hasWorkbook = files.some((file) => file.workbook)
+  const completed = !!results?.length && results.every((result) => result.ok)
+  const canContinueToBaseline = completed && results.some((result) => !result.workbook)
+  const ready = files.length > 0 && (mode === 'version'
+    ? !hasWorkbook && versionTargets.some((doc) => doc.documentId === target) && files.length === 1
+    : files.every((file) => file.type && file.title.trim()))
   const blocker = !files.length ? '파일과 문서 분류를 선택해야 등록할 수 있습니다.' : mode === 'version' ? (!target ? '연결할 문서를 선택해 주세요.' : files.length > 1 ? '새 버전은 파일 하나씩 등록해요.' : '')
     : files.some((f) => !f.workbook && !f.type) ? '파일마다 문서 분류를 선택해 주세요.' : ''
   const submit = async () => {
-    if (!ready) return
+    if (!ready || sending) return
     setSending(true)
-    const out = await onRegister(files, mode === 'version' ? { mode: 'version', documentId: target } : { mode: 'new' }).catch((e) => files.map((f) => ({ name: f.file.name, ok: false, message: errorMessage(e) })))
-    setSending(false); setResults(out)
-    setFiles((cur) => cur.filter((f) => out.some((r) => !r.ok && r.name === f.file.name)))
+    const out = await onRegister(files, mode === 'version' ? { mode: 'version', documentId: target } : { mode: 'new' }).catch((e) => files.map((f) => ({ key: f.key, name: f.file.name, workbook: f.workbook, ok: false, message: errorMessage(e) })))
+    setSending(false)
+    setResults((previous) => [...(previous ?? []).filter((result) => result.ok), ...out])
+    const failed = new Set(out.filter((result) => !result.ok).map((result) => result.key))
+    setFiles((current) => current.filter((file) => failed.has(file.key)))
   }
   const drop = (event: DragEvent) => { event.preventDefault(); setOver(false); add(event.dataTransfer.files) }
   return <div className="wv-bd__panel-body">
     <p className="wv-bd__label">파일</p>
     <div className={`wv-bd__dropzone is-left${over ? ' is-over' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={drop}>
-      <strong>파일을 드래그하거나 선택하세요.</strong><small>PDF · XLSX(일정·공수 자료) · 최대 50MB</small>
-      <button type="button" onClick={() => input.current?.click()}><Plus size={16} />파일 선택</button>
+      <strong>파일을 드래그하거나 선택하세요.</strong><small>PDF 최대 50MB · 일정·공수 XLSX 최대 10MB</small>
+      <button type="button" disabled={sending} onClick={() => input.current?.click()}><Plus size={16} />파일 선택</button>
       <small>등록 후 추출 상태를 확인할 수 있습니다.</small>
       <input ref={input} type="file" multiple hidden accept=".pdf,.xlsx,application/pdf" onChange={(e) => { add(e.target.files); e.target.value = '' }} />
     </div>
     {rejected.map((m) => <p key={m} className="wv-bd__field-error">{m}</p>)}
     {files.map((f) => <div key={f.key} className="wv-bd__file">
       <FileText size={18} /><span><strong>{f.file.name}</strong><small>{f.workbook ? 'XLSX' : 'PDF'} · {size(f.file.size)} · 등록 대기</small></span>
-      <button type="button" aria-label={`${f.file.name} 빼기`} onClick={() => setFiles((cur) => cur.filter((x) => x.key !== f.key))}><X size={14} /></button>
+      <button type="button" aria-label={`${f.file.name} 빼기`} disabled={sending} onClick={() => setFiles((cur) => cur.filter((x) => x.key !== f.key))}><X size={14} /></button>
       <input className="wv-bd__file-note" value={f.note} maxLength={1000} aria-label={`${f.file.name} 메모`} placeholder="등록·변경 메모 (선택)"
         onChange={(e) => setFiles((cur) => cur.map((x) => x.key === f.key ? { ...x, note: e.target.value } : x))} />
       {mode === 'new' && <div className="wv-bd__file-meta">
@@ -598,16 +609,20 @@ function NewFiles({ data, versionOf, onClose, onLoad, onRegister }: {
     </div>)}
     <p className="wv-bd__label">등록 대상</p>
     <label className={`wv-bd__radio${mode === 'new' ? ' is-checked' : ''}`}><input type="radio" checked={mode === 'new'} onChange={() => setMode('new')} /><span><strong>새 문서로 등록</strong><small>보관함에 별도 문서로 추가합니다.</small></span></label>
-    <label className={`wv-bd__radio${mode === 'version' ? ' is-checked' : ''}`}><input type="radio" checked={mode === 'version'} onChange={() => setMode('version')} disabled={!versionTargets.length} /><span><strong>기존 문서의 새 버전</strong><small>선택한 문서의 버전 기록에 추가합니다.</small></span></label>
+    <label className={`wv-bd__radio${mode === 'version' ? ' is-checked' : ''}`}><input type="radio" checked={mode === 'version'} onChange={() => setMode('version')} disabled={hasWorkbook || !versionTargets.length} /><span><strong>기존 문서의 새 버전</strong><small>선택한 문서의 버전 기록에 추가합니다.</small></span></label>
     {mode === 'version' && <label className="wv-bd__select">연결할 문서<select value={target} onChange={(e) => setTarget(e.target.value)}><option value="">문서 선택</option>
       {versionTargets.map((x) => <option key={x.documentId} value={x.documentId}>{x.title} · 현재 V{x.latestNo ?? '-'}</option>)}</select>
       <small>파일명이 같아도 자동으로 덮어쓰거나 새 버전으로 확정하지 않습니다. 대상 문서와 버전 번호를 확인하세요.</small></label>}
-    <p className="wv-bd__hint">AI 근거 활용은 내용 추출이 끝난 뒤 기준선에 넣을 때 고릅니다.</p>
+    {(hasWorkbook || results?.some((result) => result.workbook)) && <p className="wv-bd__hint">일정·공수 자료는 Agent 3의 일정 영향 산정에만 사용됩니다. 기준선에 포함하거나 임베딩하지 않습니다.</p>}
+    {(files.some((file) => !file.workbook) || results?.some((result) => !result.workbook)) && <p className="wv-bd__hint">PDF의 AI 근거 활용은 내용 추출이 끝난 뒤 기준선에 넣을 때 고릅니다.</p>}
     {results && <div className="wv-bd__results"><p className="wv-bd__label">등록 결과 <span>{results.filter((r) => r.ok).length}건 등록됨{results.some((r) => !r.ok) ? ` · ${results.filter((r) => !r.ok).length}건 실패` : ''}</span></p>
-      {results.map((r) => <p key={r.name} className={r.ok ? '' : 'is-failed'}><strong>{r.name}</strong>{r.message}</p>)}</div>}
+      {results.map((r) => <p key={r.key} className={r.ok ? '' : 'is-failed'}><strong>{r.name}</strong>{r.message}</p>)}</div>}
     {blocker && !results && <p className="wv-bd__muted">{blocker}</p>}
-    <div className="wv-bd__panel-actions"><button type="button" onClick={results?.every((r) => r.ok) ? onLoad : onClose}>{results?.every((r) => r.ok) ? '기준선에 넣기' : '취소'}</button>
-      <button type="button" className="is-primary" disabled={sending || !ready} onClick={() => void submit()}>{sending ? '등록 중…' : results?.some((r) => !r.ok) ? '다시 시도' : `${files.length > 1 ? `${files.length}개 ` : ''}문서 등록`}</button></div>
+    <div className={`wv-bd__panel-actions${completed && !canContinueToBaseline ? ' is-single' : ''}`}>
+      {(!completed || canContinueToBaseline) && <button type="button" onClick={canContinueToBaseline ? onLoad : onClose}>{canContinueToBaseline ? '기준선에 넣기' : '취소'}</button>}
+      {completed && !canContinueToBaseline ? <button type="button" className="is-primary" onClick={onClose}>완료</button>
+        : <button type="button" className="is-primary" disabled={sending || !ready} onClick={() => void submit()}>{sending ? '등록 중…' : results?.some((r) => !r.ok) ? '다시 시도' : `${files.length > 1 ? `${files.length}개 ` : ''}문서 등록`}</button>}
+    </div>
     {picking && <CategoryModal onClose={() => setPicking(null)} onPick={(label, type, subtype) => { setFiles((cur) => cur.map((x) => x.key === picking ? { ...x, label, type, subtype } : x)); setPicking(null) }} />}
   </div>
 }
