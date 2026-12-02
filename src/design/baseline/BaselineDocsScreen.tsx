@@ -102,7 +102,7 @@ const reviewTitle = (r: { targets?: { documentId: string; documentTitle: string;
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
 const isWorkbook = (file: File) => /\.xlsx$/i.test(file.name)
 const isPdf = (file: File) => /\.pdf$/i.test(file.name) || file.type === 'application/pdf'
-const size = (bytes: number) => bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`
+const size = (bytes: number) => bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1)}MB` : bytes === 0 ? '0KB' : `${Math.max(1, Math.round(bytes / 1024))}KB`
 
 /* ───────── 화면 모델 ───────── */
 export type BaselineDocsProject = { id: string; name: string; client: string; start: string; end: string; status: string }
@@ -406,10 +406,12 @@ const pageOf = (view: string | null): Page => {
 }
 /** 문서함 검색 — 이름·코드에 더해, 버전 표기가 붙은 옛 이름(예: FSP-VD-001-v1.0)이나 버전 번호(v1, v1.0)로도 찾는다 (QA 13) */
 const matchDoc = (x: Doc, query: string) => {
-  const q = query.trim().toLowerCase(); if (!q) return true
-  if (`${x.title} ${x.code}`.toLowerCase().includes(q)) return true
-  const ver = /^v?(\d+)(?:\.\d+)*$/.exec(q); if (ver) return (x.latestNo ?? 0) >= Number(ver[1])
-  const m = /[-_ ]?v(\d+)(?:\.\d+)*$/i.exec(q); const stem = docStem(q)
+  // 띄어쓰기·하이픈·밑줄 차이는 무시한다 ("FSP VD" = "FSP-VD"). 버전 번호만 친 검색은 이름 그대로 찾는다 (QA ABC-6)
+  const norm = (t: string) => t.toLowerCase().replace(/[\s_-]+/g, '')
+  const q = norm(query.trim()); if (!q) return true
+  if (norm(`${x.title} ${x.code}`).includes(q) || `${x.title} ${x.code}`.toLowerCase().includes(query.trim().toLowerCase())) return true
+  // 옛 버전 파일 이름(예: FSP-VD-001-v1.0)으로 찾으면 지금 이름이 바뀐 같은 문서를 찾아 준다
+  const m = /[-_ ]?v(\d+)(?:\.\d+)*$/i.exec(query.trim()); const stem = docStem(query.trim())
   return !!m && !!stem && docStem(x.title) === stem && (x.latestNo ?? 0) >= Number(m[1])
 }
 /** 버전이 들어간 기준선 표시 — 휴지통에 있는 기준선은 빼고, 과거 기준선은 최근 2개까지만 (QA N2) */
@@ -429,7 +431,7 @@ const hashWithView = (view: string) => {
 }
 type Panel = { tab: 'new' | 'load'; target: 'baseline' | 'draft'; versionOf?: string } | null
 type Draft = { from: number; items: BaseDoc[]; effective: string; /** 변경안을 시작할 때의 현재 기준선 (저장 때 서버가 그 사이 바뀌었는지 확인) */ baseId?: string | null }
-type Preview = { title: string; label: string; fileObjectId: string } | null
+type Preview = { title: string; label: string; fileObjectId: string; filename?: string } | null
 
 export function BaselineDocsScreen(props: BaselineDocsProps) {
   const source = useMemo(() => props.live ? liveSource(props.project.id) : demoSource(), [props.live, props.project.id])
@@ -475,7 +477,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
   }
   const docTab = page.kind === 'archive' || page.kind === 'detail' || page.kind === 'diff' || page.kind === 'trash'
   const openPreview = async (title: string, label: string, documentId: string, versionId?: string | null) => {
-    try { const list = await source.versions(documentId); const v = list.find((x) => x.id === versionId) || list[0]; if (v) setPreview({ title, label: `V${v.no}${label ? ` · ${label}` : ''}`, fileObjectId: v.fileObjectId }) }
+    try { const list = await source.versions(documentId); const v = list.find((x) => x.id === versionId) || list[0]; if (v) setPreview({ title, label: `V${v.no}${label ? ` · ${label}` : ''}`, fileObjectId: v.fileObjectId, filename: v.filename }) }
     catch (e) { setError(errorMessage(e)) }
   }
 
@@ -483,7 +485,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
   if (data) {
     if (page.kind === 'archive') content = <ArchiveView data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onRegister={() => setPanel({ tab: 'new', target: 'baseline' })} onTrash={() => go({ kind: 'trash' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
       onDelete={(docs) => setDeleting(docs)} onStop={(docs) => void stopDocs(docs)} onPreview={(x) => void openPreview(x.title, x.subtype, x.documentId, x.latestVersionId)}
-      onPreviewVersion={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId })} />
+      onPreviewVersion={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId, filename: v.filename })} />
     else if (page.kind === 'history') content = <HistoryView data={data} canJudge={props.canJudge} onBack={() => go({ kind: 'baseline' })} onOpen={(id) => go({ kind: 'baseline', viewId: id })}
       onTrash={() => go({ kind: 'baselineTrash' })}
       onRevert={adopt}
@@ -492,7 +494,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
     else if (page.kind === 'trash') content = <TrashView source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'archive' })} onChanged={() => void reload()} />
     else if (page.kind === 'detail') content = <DetailView key={page.documentId} onOpenReview={(id) => go({ kind: 'review', reviewId: id })} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onDelete={(doc) => setDeleting([doc])} onStop={(doc) => void stopDocs([doc])}
       onBack={() => go({ kind: 'archive' })} onNewVersion={() => setPanel({ tab: 'new', target: 'baseline', versionOf: page.documentId })}
-      onPreview={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId })} onCompare={(versions) => go({ kind: 'diff', documentId: page.documentId, versions })} />
+      onPreview={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId, filename: v.filename })} onCompare={(versions) => go({ kind: 'diff', documentId: page.documentId, versions })} />
     else if (page.kind === 'diff') content = <DiffView data={data} doc={data.docs.find((x) => x.documentId === page.documentId)} versions={page.versions} source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'detail', documentId: page.documentId })} />
     else if (page.kind === 'reviews') content = <ReviewHistory source={source} onOpen={(id) => go({ kind: 'review', reviewId: id })} onBack={() => go({ kind: 'baseline' })} />
     else if (page.kind === 'review') content = <ReviewDetail key={page.reviewId} reviewId={page.reviewId} source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'reviews' })} />
@@ -807,14 +809,17 @@ function RegisterPanel({ panel, setPanel, data, source, canJudge, excluded, onRe
   panel: NonNullable<Panel>; setPanel: (panel: Panel) => void; data: Snapshot; source: Source; canJudge: boolean; excluded: string[]
   onRegister: (files: NewFile[], target: { mode: 'new' } | { mode: 'version'; documentId: string }) => Promise<RegisterResult[]>; onPicked: (picked: BaseDoc[]) => Promise<void> | void
 }) {
-  useEffect(() => { const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPanel(null) }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey) }, [setPanel])
+  // 등록 중에는 닫지 않는다 — 닫으면 결과를 볼 곳이 없어진다 (QA ABC-5)
+  const [busy, setBusy] = useState(false)
+  const close = useCallback(() => { if (!busy) setPanel(null) }, [busy, setPanel])
+  useEffect(() => { const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey) }, [close])
   return <aside className="wv-bd__panel" aria-label="문서 등록">
     {/* 들어온 곳에 맞는 한 가지만 보여 준다: 문서함 '문서 등록'은 새 파일, 새 기준선 만들기의 '저장된 문서 불러오기'는 보관함 문서 */}
-    <div className="wv-bd__panel-head"><h2>{panel.tab === 'load' ? '저장된 문서 불러오기' : panel.versionOf ? '새 버전 등록' : '새 파일 등록'}</h2><button type="button" aria-label="패널 닫기" onClick={() => setPanel(null)}><X size={18} /></button></div>
+    <div className="wv-bd__panel-head"><h2>{panel.tab === 'load' ? '저장된 문서 불러오기' : panel.versionOf ? '새 버전 등록' : '새 파일 등록'}</h2><button type="button" aria-label="패널 닫기" disabled={busy} title={busy ? '등록이 끝날 때까지 기다려 주세요.' : undefined} onClick={close}><X size={18} /></button></div>
     <p className="wv-bd__panel-note">{panel.tab === 'load'
       ? '문서함에 저장된 문서에서 골라 기준선에 넣어요.'
       : '등록한 문서는 문서함에 추가됩니다. 현재 기준선에는 자동으로 포함되지 않고, 분류를 계약서로 골라도 효력이 승인되지 않습니다.'}</p>
-    {panel.tab === 'new' ? <NewFiles data={data} source={source} versionOf={panel.versionOf} onClose={() => setPanel(null)} onLoad={() => setPanel({ ...panel, tab: 'load' })} onRegister={onRegister} />
+    {panel.tab === 'new' ? <NewFiles data={data} source={source} versionOf={panel.versionOf} onBusy={setBusy} onClose={() => setPanel(null)} onLoad={() => setPanel({ ...panel, tab: 'load' })} onRegister={onRegister} />
       : <LoadDocuments data={data} source={source} canJudge={canJudge} excluded={excluded} draft={panel.target === 'draft'} onPick={onPicked} onCancel={() => setPanel(null)} />}
   </aside>
 }
@@ -829,8 +834,8 @@ function CategoryModal({ onPick, onClose }: { onPick: (label: string, type: Docu
   </Modal>
 }
 
-function NewFiles({ data, source, versionOf, onClose, onLoad, onRegister }: {
-  data: Snapshot; source: Source; versionOf?: string; onClose: () => void; onLoad: () => void
+function NewFiles({ data, source, versionOf, onBusy, onClose, onLoad, onRegister }: {
+  data: Snapshot; source: Source; versionOf?: string; onBusy: (busy: boolean) => void; onClose: () => void; onLoad: () => void
   onRegister: (files: NewFile[], target: { mode: 'new' } | { mode: 'version'; documentId: string }) => Promise<RegisterResult[]>
 }) {
   const [files, setFiles] = useState<NewFile[]>([])
@@ -840,6 +845,7 @@ function NewFiles({ data, source, versionOf, onClose, onLoad, onRegister }: {
   const [results, setResults] = useState<RegisterResult[] | null>(null)
   const [picking, setPicking] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
+  useEffect(() => { onBusy(sending) }, [sending, onBusy])
   const [over, setOver] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const add = (list: FileList | null) => {
@@ -848,6 +854,7 @@ function NewFiles({ data, source, versionOf, onClose, onLoad, onRegister }: {
     for (const file of Array.from(list)) {
       const workbook = isWorkbook(file)
       if (!(workbook || isPdf(file))) { bad.push(`${file.name}: 지원하지 않는 파일이에요. PDF 또는 일정·공수 자료(XLSX)만 올릴 수 있어요.`); continue }
+      if (file.size === 0) { bad.push(`${file.name}: 빈 파일(0바이트)이에요. 내용이 있는 파일을 골라 주세요.`); continue }
       if (file.size > (workbook ? MAX_WORKBOOK_BYTES : MAX_FILE_BYTES)) { bad.push(`${file.name}: ${workbook ? '10MB' : '50MB'}를 넘어요.`); continue }
       const guess = workbook ? null : guessCategory(file.name)
       ok.push({ key: `${file.name}-${file.size}-${file.lastModified}`, file, title: file.name.replace(/\.(pdf|xlsx)$/i, ''),
@@ -1065,6 +1072,9 @@ function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDetail, on
   const [grid, setGrid] = useState(false)
   const [page, setPage] = useState(0)
   const rows = data.docs.filter((x) => (group === '전체' || x.group === group) && (scope === 'all' || x.inBaseline) && (!onlyFailed || x.processing === 'FAILED') && matchDoc(x, query))
+  // 필터·검색으로 가려진 문서는 선택에서 뺀다 (QA ABC-4: 안 보이는 문서가 삭제 대상에 남지 않게)
+  const rowKey = rows.map((x) => x.documentId).join(',')
+  useEffect(() => { const visible = new Set(rowKey.split(',')); setPicked((p) => [...p].every((id) => visible.has(id)) ? p : new Set([...p].filter((id) => visible.has(id)))) }, [rowKey])
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   const shown = rows.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE)
   useEffect(() => { if (page >= pages) setPage(0) }, [page, pages])
@@ -1697,6 +1707,7 @@ function PreviewModal({ preview, source, onClose }: { preview: NonNullable<Previ
   return <Modal label={`${preview.title} 미리보기`} onClose={onClose} className="wv-bd-modal is-preview">
     <div className="wv-bd-modal__head"><h2>{preview.title} <small>{preview.label} 미리보기</small></h2><button type="button" aria-label="닫기" onClick={onClose}><X size={20} /></button></div>
     {url === 'loading' ? <p className="wv-bd-modal__label">불러오는 중…</p> : url === 'error' ? <p className="wv-bd__field-error">문서를 불러오지 못했어요. 접근 권한이 없거나 파일을 찾을 수 없어요.</p>
+      : url && /\.xlsx$/i.test(preview.filename || '') ? <div className="wv-bd-modal__placeholder"><p>엑셀 파일은 화면에서 미리보기를 지원하지 않아요.</p><a className="wv-bd__retry" href={url} download={preview.filename}>파일 내려받기</a></div>
       : url ? <iframe title={`${preview.title} 미리보기`} src={url} /> : <p className="wv-bd-modal__placeholder">실제 서비스에서는 이 영역에 해당 버전의 PDF 원문을 표시합니다.</p>}
   </Modal>
 }
