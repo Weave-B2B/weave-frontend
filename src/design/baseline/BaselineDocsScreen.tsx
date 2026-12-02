@@ -393,7 +393,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
     else if (page.kind === 'compare') content = <CompareView data={data} source={source} draft={draft} targetId={page.targetId} setTarget={(id) => setPage({ kind: 'compare', targetId: id })}
       onBack={() => go({ kind: 'baseline' })} onAi={() => go({ kind: 'ai', step: 'confirm' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
       onPreview={(x) => void openPreview(x.title, docLabel(data.docs, x.documentId, x.type)[1], x.documentId, x.documentVersionId)} />
-    else if (page.kind === 'ai') content = <AiReview step={page.step} data={data} draft={draft} source={source} canJudge={props.canJudge} setStep={(step) => setPage({ kind: 'ai', step })} onBack={() => go({ kind: 'compare', targetId: draft ? 'draft' : data.baselines[1]?.id || '' })} />
+    else if (page.kind === 'ai') content = <AiReview step={page.step} data={data} draft={draft} source={source} canJudge={props.canJudge} setStep={(step) => setPage({ kind: 'ai', step })} onBack={() => go({ kind: 'compare', targetId: draft ? 'draft' : data.baselines[1]?.id || '' })} onOpenReview={(id) => go({ kind: 'review', reviewId: id })} />
     else if (page.kind === 'draft' && draft) content = <DraftView draft={draft} setDraft={setDraft} panelOpen={!!panel} canJudge={props.canJudge}
       onLoad={() => setPanel({ tab: 'load', target: 'draft' })} onAdd={() => setPanel({ tab: 'new', target: 'draft' })} onCancel={() => { setDraft(null); go({ kind: 'baseline' }) }}
       onSave={async () => { if (await run(() => source.saveDraft(draft.items.map((x) => ({ documentVersionId: x.documentVersionId, role: x.role })), draft.effective), `기준선 V${(data.baseline?.no || 0) + 1}을 저장하고 현재 기준으로 적용했어요.`)) { setDraft(null); go({ kind: 'baseline' }) } }} />
@@ -1198,6 +1198,7 @@ function ReviewDetail({ reviewId, source, canJudge, onBack }: { reviewId: string
       {!source.live && <Example />}</div>
     {loadError ? <p className="wv-bd__field-error">{loadError}</p> : <>
       {review?.status === 'COMPLETED' && <ReviewStats review={review} />}
+      {review?.status === 'QUEUED' && <ReviewProgress review={review} error={error} />}
       <ReviewStatus review={review} error={error} onRetry={() => review && void start(review.targets.map((t) => t.documentVersionId), true)} />
       {review?.status === 'COMPLETED' && <ReviewFindings review={review} source={source} canJudge={canJudge}
         onChanged={(f) => setReview((r) => r && { ...r, findings: r.findings.map((x) => x.findingId === f.findingId ? f : x) })} />}
@@ -1259,7 +1260,24 @@ const reviewTypes: [FindingType, string][] = [
   ['MISSING', '한 문서에만 있고 짝이 되는 문서에는 없는 항목'], ['VALUE_MISMATCH', '금액·수량·기간·날짜·조건이 다름'],
   ['EFFECT_APPROVAL', '기준일에 아직 효력이 없는 변경·승인을 현재 내용처럼 씀'], ['PRIOR_JUDGMENT_IMPACT', '기존 AI 판단이 근거로 쓴 항목이 바뀜'],
 ]
-function AiReview({ step, data, draft, source, canJudge, setStep, onBack }: { step: 'confirm' | 'run' | 'result'; data: Snapshot; draft: Draft | null; source: Source; canJudge: boolean; setStep: (s: 'confirm' | 'run' | 'result') => void; onBack: () => void }) {
+/** 나갔다 다시 들어와도 이어 볼 수 있게: 진행 중인 검토와 가장 최근 완료 결과를 알려 준다 */
+function RecentReviews({ source, onOpen }: { source: Source; onOpen: (id: string) => void }) {
+  const [list, setList] = useState<DocumentReviewSummary[]>([])
+  const load = useCallback(() => { source.review.list().then(setList).catch(() => setList([])) }, [source])
+  useEffect(() => { load() }, [load])
+  const running = list.filter((r) => r.status === 'QUEUED')
+  useEffect(() => { if (!running.length) return; const t = setInterval(load, 5000); return () => clearInterval(t) }, [running.length, load])
+  const done = list.find((r) => r.status === 'COMPLETED')
+  if (!running.length && !done) return null
+  return <div className="wv-bd__recent">
+    {running.map((r) => <p key={r.documentReviewId}><Pill tone="info">진행 중</Pill><span>{dot(r.requestedAt)}에 시작한 문서 {r.targetCount}개 검토가 아직 진행 중이에요.</span>
+      <button type="button" onClick={() => onOpen(r.documentReviewId)}>진행 상황 보기</button></p>)}
+    {done && <p><Pill tone="ok">최근 결과</Pill><span>{dot(done.completedAt || done.requestedAt)} 완료 · 문서 {done.targetCount}개 · 후보 {done.findingCount}건</span>
+      <button type="button" onClick={() => onOpen(done.documentReviewId)}>결과 보기</button></p>}
+  </div>
+}
+
+function AiReview({ step, data, draft, source, canJudge, setStep, onBack, onOpenReview }: { step: 'confirm' | 'run' | 'result'; data: Snapshot; draft: Draft | null; source: Source; canJudge: boolean; setStep: (s: 'confirm' | 'run' | 'result') => void; onBack: () => void; onOpenReview: (id: string) => void }) {
   const targets = useMemo(() => data.docs.filter((x) => x.type !== 'IMPACT_WORKBOOK').map((x) => {
     const inBase = data.baseline?.docs.find((b) => b.documentId === x.documentId), inDraft = draft?.items.find((b) => b.documentId === x.documentId)
     const versionId = inDraft?.documentVersionId || inBase?.documentVersionId || x.latestVersionId
@@ -1278,6 +1296,7 @@ function AiReview({ step, data, draft, source, canJudge, setStep, onBack }: { st
     <div className="wv-bd__detail-head"><div><h2>AI 다중 문서 검토 · 검토 대상 확인</h2><p>여러 문서의 변경·불일치·누락·효력 문제 후보를 AI가 찾아요. 결과는 담당자가 확인할 후보이며, 기준선이나 기존 판단을 자동으로 바꾸지 않아요.</p></div>
       {!source.live && <Example />}<button type="button" onClick={onBack}>취소</button>
       <button type="button" className="is-primary" disabled={picked.length < 2 || !canJudge} title={!canJudge ? judgeHint : picked.length < 2 ? '문서를 두 개 이상 골라 주세요.' : undefined} onClick={() => void begin()}>AI 검토 시작</button></div>
+    <RecentReviews source={source} onOpen={onOpenReview} />
     <div className="wv-bd__detail">
       <section className="wv-bd__box"><h3>검토 대상 문서 <small>기준: 현재 기준선 V{data.baseline?.no ?? '-'}{draft ? ` · 변경안 V${draft.from + 1}` : ''} · 선택 {picked.length}/10</small></h3>
         {!targets.length ? <p className="wv-bd__muted">검토할 문서가 없어요.</p> : targets.map((t) => <div key={t.doc.documentId} className="wv-bd__line">
