@@ -1274,7 +1274,8 @@ function DetailView({ doc, data, source, canJudge, onDelete, onStop, onBack, onN
   useEffect(() => { if (doc) source.versions(doc.documentId).then(setVersions).catch(() => setVersions([])) }, [doc, source])
   if (!doc) return <><Back label="문서 보관함" onClick={onBack} /><p className="wv-bd__none">문서를 찾을 수 없어요.</p></>
   const inBase = data.baseline?.docs.find((b) => b.documentId === doc.documentId)
-  const toggle = (id: string) => setPicked((p) => p.includes(id) ? p.filter((x) => x !== id) : [...p.slice(-(MAX_DIFF_VERSIONS - 1)), id])
+  // 최대 개수를 넘기면 앞에 고른 버전을 몰래 빼지 않고 막는다 (QA F R8)
+  const toggle = (id: string) => setPicked((p) => p.includes(id) ? p.filter((x) => x !== id) : p.length >= MAX_DIFF_VERSIONS ? p : [...p, id])
   const pair = versions?.filter((v) => picked.includes(v.id)).sort((a, b) => a.no - b.no) || []
   // 비교 버튼이 꺼진 이유를 버튼 옆에 그대로 보여 준다
   const compareBlock = !versions || versions.length < 2 ? '버전이 1개라 비교할 수 없어요.'
@@ -1309,7 +1310,7 @@ function DetailView({ doc, data, source, canJudge, onDelete, onStop, onBack, onN
             : compareBlock || `V${pair.map((v) => v.no).join(' · V')}을 비교해요. 위의 버튼을 눌러 주세요.`}</p>}
           <table className="wv-bd__table is-flat is-versions"><thead><tr><th className="wv-bd__check" aria-label="비교 선택" /><th>버전</th><th>파일 · 등록·변경 메모</th><th>포함된 기준선</th><th aria-label="동작" /></tr></thead>
             <tbody>{!versions ? <tr><td colSpan={5} className="wv-bd__none">불러오는 중…</td></tr> : versions.map((v) => <tr key={v.id} className={picked.includes(v.id) ? 'is-picked' : undefined}>
-              <td className="wv-bd__check"><input type="checkbox" aria-label={`V${v.no} 비교 선택`} checked={picked.includes(v.id)} onChange={() => toggle(v.id)} disabled={versions.length < 2} title={versions.length < 2 ? '버전이 1개라 비교할 수 없어요.' : undefined} /></td>
+              <td className="wv-bd__check"><input type="checkbox" aria-label={`V${v.no} 비교 선택`} checked={picked.includes(v.id)} onChange={() => toggle(v.id)} disabled={versions.length < 2 || (!picked.includes(v.id) && picked.length >= MAX_DIFF_VERSIONS)} title={!picked.includes(v.id) && picked.length >= MAX_DIFF_VERSIONS ? `한 번에 최대 ${MAX_DIFF_VERSIONS}개 버전까지 비교할 수 있어요. 다른 버전을 먼저 빼 주세요.` : undefined} /></td>
               <td>V{v.no}</td><td><span className="wv-bd__file-name" title={v.filename}>{v.filename}</span><small className="wv-bd__sub">{dot(v.createdAt)}{v.by ? ` · ${v.by}` : ''}{v.note ? ` · ${v.note}` : ''}{v.effective ? ` · ${dot(v.effective)} 적용` : ''}</small></td>
               <td>{baselineLabel(v.baselineNos, data, '포함된 기준선 없음')}</td>
               <td className="wv-bd__actions"><button type="button" onClick={() => onPreview(doc, v)}>미리보기</button>
@@ -1429,13 +1430,17 @@ function ReviewProgress({ review, error }: { review: DocumentReview | null; erro
   useEffect(() => { if (!running) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [running])
   if (review && review.status !== 'QUEUED') return null
   const sec = review ? Math.max(0, Math.round((now - new Date(review.requestedAt).getTime()) / 1000)) : 0
-  const at = error ? -1 : !review ? 0 : reviewStages.findIndex((_, i) => i > 0 && sec < (reviewStages[i + 1]?.[2] ?? Infinity))
+  const SLOW = 180
+  const slow = running && !!review && sec >= SLOW
+  // 늦어지면 단계를 더 넘기지 않는다 (실제로 멈췄는데 진행되는 것처럼 보이지 않게, QA F-8)
+  const at = error ? -1 : !review ? 0 : slow ? 1 : reviewStages.findIndex((_, i) => i > 0 && sec < (reviewStages[i + 1]?.[2] ?? Infinity))
   return <section className="wv-bd__box wv-bd__progress"><h3>진행 과정 {running && <small className="wv-bd__muted">· {sec >= 60 ? `${Math.floor(sec / 60)}분 ${sec % 60}초` : `${sec}초`} 지남</small>}</h3>
     {reviewStages.map(([name, desc], i) => <div key={name} className="wv-bd__line is-step">
       <span className={`wv-bd__step${i < at ? ' is-done' : i === at ? ' is-now' : ''}`}>{i < at ? <Check size={12} /> : i + 1}</span>
       <span><strong>{name}</strong><small>{desc}</small></span>
-      <Pill tone={i < at ? 'ok' : i === at ? 'info' : 'dark'}>{i < at ? '완료' : i === at ? '진행 중' : '대기'}</Pill></div>)}
-    <p className="wv-bd__muted">중간 단계는 걸린 시간으로 짐작한 표시예요. 문서 수에 따라 몇 분 걸릴 수 있고, 화면을 떠나도 검토는 계속돼요.</p>
+      <Pill tone={i < at ? 'ok' : i === at ? (slow ? 'warn' : 'info') : 'dark'}>{i < at ? '완료' : i === at ? (slow ? '응답 대기' : i === 0 ? '진행 중' : '진행 중(예상)') : '대기'}</Pill></div>)}
+    {slow && <p className="wv-bd__warning" role="status">AI 처리가 {Math.floor(sec / 60)}분 넘게 끝나지 않고 있어요. AI 작업 서버가 바쁘거나 멈췄을 수 있어요. 요청은 그대로 남아 있어서 서버가 돌아오면 이어서 처리되고, 끝나면 문서 검토 기록에서 볼 수 있어요. 계속 이러면 담당자에게 알려 주세요.</p>}
+    <p className="wv-bd__muted">"요청 접수" 뒤의 단계는 실제 진행이 아니라 걸린 시간으로 짐작한 표시예요. 문서 수에 따라 몇 분 걸릴 수 있고, 화면을 떠나도 검토는 계속돼요.</p>
   </section>
 }
 
