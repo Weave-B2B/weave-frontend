@@ -471,3 +471,18 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 .wv-bd__table td.wv-bd__ver-cell { white-space: normal; overflow: visible; }
 .wv-bd__ver-cell > span { display: block; }
 .wv-bd__table .wv-bd__ver-cell .wv-bd__ver-toggle { display: block; white-space: nowrap; margin-top: 2px; color: var(--bd-brand); font-size: 12px; cursor: pointer; height: auto; min-height: 0; padding: 0; border: 0; background: none; }
+
+/* 카드 보기: 버전 펼치기 */
+.wv-bd__card-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wv-bd__card-vers { display: grid; gap: 6px; }
+.wv-bd__card-vers .wv-bd__ver-toggle { justify-self: start; }
+.wv-bd__card-vers ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.wv-bd__card-vers li { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px; background: var(--bd-line-weak, #f6f7f9); font-size: 12px; }
+.wv-bd__card-vers li > span { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.wv-bd__card-vers li small { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bd-weak); }
+.wv-bd__cards article > .wv-bd__card-vers { width: 100%; }
+.wv-bd__card-vers li button { flex: none; height: 26px; padding: 0 8px; font-size: 12px; }
+.wv-bd__cards article .wv-bd__card-vers { min-width: 0; box-sizing: border-box; }
+.wv-bd__cards article .wv-bd__card-vers .wv-bd__ver-toggle { flex: none; width: auto; height: auto; padding: 0; border: 0; background: none; color: var(--bd-brand); font-size: 12px; }
+.wv-bd__card-vers li { box-sizing: border-box; min-width: 0; }
+.wv-bd__card-vers li > :not(span) { flex: none; }

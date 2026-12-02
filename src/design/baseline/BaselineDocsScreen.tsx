@@ -799,6 +799,9 @@ function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDetail, on
     if (!versionsOf[x.documentId]) source.versions(x.documentId).then((v) => setVersionsOf((m) => ({ ...m, [x.documentId]: v }))).catch(() => setVersionsOf((m) => ({ ...m, [x.documentId]: 'error' })))
   }
   const allOpen = data.docs.length > 0 && data.docs.filter((x) => x.versionCount > 1).every((x) => expanded.has(x.documentId))
+  const toggleAllVersions = () => {
+    if (allOpen) setExpanded(new Set()); else data.docs.filter((x) => x.versionCount > 1).forEach((x) => { if (!expanded.has(x.documentId)) expand(x) })
+  }
   const [query, setQuery] = useState('')
   // 목록에서 문서를 골라 삭제하거나, 고른 것 중 AI 처리가 끝나지 않은 문서를 다시 색인(추출 실패)·중단(대기)한다 (#59). 다시 색인은 최신 버전을 요청한다
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -875,15 +878,18 @@ function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDetail, on
       <button type="button" className={`wv-bd__icon${grid ? ' is-selected' : ''}`} aria-label="카드 보기" onClick={() => setGrid(true)}><LayoutGrid size={16} /></button>
     </div>
     {!rows.length ? <div className="wv-bd__empty"><div aria-hidden="true" /><h3>{empty.title}</h3><p>{empty.body}</p><button type="button" className="is-primary" onClick={empty.run}>{empty.action}</button></div>
-      : grid ? <><label className="wv-bd__card-all"><input type="checkbox" aria-label="목록의 문서 모두 선택" checked={allPicked(rows)} onChange={(e) => pickAll(rows, e.target.checked)} />목록의 문서 모두 선택</label>
+      : grid ? <><div className="wv-bd__card-bar"><label className="wv-bd__card-all"><input type="checkbox" aria-label="목록의 문서 모두 선택" checked={allPicked(rows)} onChange={(e) => pickAll(rows, e.target.checked)} />목록의 문서 모두 선택</label>
+          {data.docs.some((x) => x.versionCount > 1) && <button type="button" className="is-plain" onClick={toggleAllVersions}>{allOpen ? '모든 버전 접기' : '모든 버전 펼치기'}</button>}</div>
         <div className="wv-bd__cards">{shown.map((x) => <article key={x.documentId} className={picked.has(x.documentId) ? 'is-picked' : ''}>
           <label className="wv-bd__card-check"><input type="checkbox" aria-label={`${x.title} 선택`} checked={picked.has(x.documentId)} onChange={() => togglePick(x.documentId)} /><Pill tone="dark">{x.group}</Pill></label><h3>{x.title}</h3><p>{x.code} · V{x.latestNo ?? '-'} · {dot(x.createdAt)}{x.createdByName ? ` · ${x.createdByName}` : ''}</p><p>{relation(x)}</p>
           <div><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill><Pill tone={aiState(x.processing)[1]}>{aiState(x.processing)[0]}</Pill></div>
+          {x.versionCount > 1 && (() => { const open = expanded.has(x.documentId), vs = versionsOf[x.documentId]
+            return <section className="wv-bd__card-vers"><button type="button" className="wv-bd__ver-toggle" aria-expanded={open} onClick={() => expand(x)}>버전 {x.versionCount}개 {open ? '접기' : '모두 보기'}</button>
+              {open && (!vs ? <p className="wv-bd__muted">버전 불러오는 중…</p> : vs === 'error' ? <p className="wv-bd__field-error">버전을 불러오지 못했어요.</p>
+                : <ul>{vs.map((v) => <li key={v.id}><span><strong>V{v.no}</strong>{v.no === x.latestNo && <Pill tone="info">최신</Pill>}<small>{v.filename} · {dot(v.createdAt)}</small></span>
+                  <Pill tone={aiState(v.processing)[1]}>{aiState(v.processing)[0]}</Pill><button type="button" onClick={() => onPreviewVersion(x, v)}>미리보기</button></li>)}</ul>)}</section> })()}
           <div><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button></div></article>)}</div></>
-      : <>{data.docs.some((x) => x.versionCount > 1) && <div className="wv-bd__ver-all"><button type="button" className="is-plain" onClick={() => {
-          const multi = data.docs.filter((x) => x.versionCount > 1)
-          if (allOpen) setExpanded(new Set()); else multi.forEach((x) => { if (!expanded.has(x.documentId)) expand(x) })
-        }}>{allOpen ? '모든 버전 접기' : '모든 버전 펼치기'}</button></div>}
+      : <>{data.docs.some((x) => x.versionCount > 1) && <div className="wv-bd__ver-all"><button type="button" className="is-plain" onClick={toggleAllVersions}>{allOpen ? '모든 버전 접기' : '모든 버전 펼치기'}</button></div>}
         <table className="wv-bd__table is-archive">
           <thead><tr><th className="wv-bd__check"><input type="checkbox" aria-label="목록의 문서 모두 선택" disabled={!rows.length}
             checked={allPicked(rows)} onChange={(e) => pickAll(rows, e.target.checked)} /></th><th>문서</th><th>분류</th><th>버전</th><th>기준선 관계</th><th>승인·효력</th><th>AI 처리</th><th>등록</th><th aria-label="동작" /></tr></thead>
