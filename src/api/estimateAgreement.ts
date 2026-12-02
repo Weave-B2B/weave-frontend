@@ -1,4 +1,4 @@
-import { api, jsonBody } from './client'
+import { api, apiDownload, jsonBody } from './client'
 
 export interface EstimateLineResponse {
   estimateLineId: string
@@ -245,3 +245,15 @@ export const addEstimateLine = (reviewId: string, payload: { requestItemId: stri
 export const listEstimateReviewers = (reviewId: string, signal?: AbortSignal) => api<{ companyMemberId: string; memberName: string; memberEmail: string }[]>(`/api/v1/estimates/reviews/${encodeURIComponent(reviewId)}/reviewers`, { signal })
 export const requestEstimateReview = (proposalId: string, payload: { reviewerMemberId: string; expectedContentHash: string; memo: string }) =>
   api<InternalApprovalResponse>(`/api/v1/estimates/proposals/${encodeURIComponent(proposalId)}/review-requests`, jsonBody(payload))
+
+
+export type ProposalPdfKind = 'QUOTATION' | 'AGREEMENT_DRAFT'
+
+export async function fetchProposalPdf(proposalId: string, contentHash: string, kind: ProposalPdfKind,
+    approvalId: string | undefined, download: boolean, signal?: AbortSignal) {
+  const query = new URLSearchParams({ expectedContentHash: contentHash, download: String(download) })
+  if (approvalId) query.set('approvalId', approvalId)
+  const file = await apiDownload(`/api/v1/agreements/proposals/${encodeURIComponent(proposalId)}/pdf/${kind}?${query}`, signal)
+  if (file.blob.type !== 'application/pdf') throw new Error('서버가 PDF 파일을 반환하지 않았습니다.')
+  return file
+}
