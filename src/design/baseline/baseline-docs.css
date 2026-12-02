@@ -443,3 +443,11 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 /* 문서 상세 — 버전 비교 안내 */
 .wv-bd__compare-hint { margin: 0 0 8px; padding: 8px 10px; border-radius: 6px; background: #eef5ff; color: var(--bd-strong); font-size: 12px; }
 .wv-bd__compare-hint.is-muted { background: var(--bd-subtle); color: var(--bd-text); }
+
+/* 검토 진행 과정 */
+.wv-bd__progress { margin-top: 12px; }
+.wv-bd__progress h3 small { font-weight: 400; margin-left: 4px; }
+.wv-bd__progress .wv-bd__line.is-step > span:nth-child(2) { display: flex; flex-direction: column; gap: 2px; }
+.wv-bd__progress .wv-bd__step.is-now { animation: wv-bd-pulse 1.4s ease-in-out infinite; }
+@keyframes wv-bd-pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .wv-bd__progress .wv-bd__step.is-now { animation: none; } }

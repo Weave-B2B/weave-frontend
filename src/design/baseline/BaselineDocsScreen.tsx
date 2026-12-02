@@ -1061,10 +1061,34 @@ function ReviewFindings({ review, source, canJudge, onChanged }: { review: Docum
   </div>
 }
 
+/** 검토 진행 과정 — 서버는 대기·완료·실패만 알려 줘서, 중간 단계는 경과 시간으로 짐작해 보여 준다(예상 단계). */
+const reviewStages: [string, string, number][] = [
+  ['요청 접수', '검토할 문서 조합을 등록해요.', 0],
+  ['문서 내용 불러오기', '추출해 둔 문서 내용을 항목 단위로 가져와요.', 3],
+  ['항목 대조', '같은 항목끼리 짝을 지어 추가·삭제·수정을 찾아요.', 10],
+  ['AI 정리', '의미 있는 차이만 골라 설명을 붙여요.', 25],
+  ['결과 저장', '결과를 저장하고 화면에 보여 줘요.', Infinity],
+]
+function ReviewProgress({ review, error }: { review: DocumentReview | null; error: string }) {
+  const [now, setNow] = useState(() => Date.now())
+  const running = !error && (!review || review.status === 'QUEUED')
+  useEffect(() => { if (!running) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [running])
+  if (review && review.status !== 'QUEUED') return null
+  const sec = review ? Math.max(0, Math.round((now - new Date(review.requestedAt).getTime()) / 1000)) : 0
+  const at = error ? -1 : !review ? 0 : reviewStages.findIndex((_, i) => i > 0 && sec < (reviewStages[i + 1]?.[2] ?? Infinity))
+  return <section className="wv-bd__box wv-bd__progress"><h3>진행 과정 {running && <small className="wv-bd__muted">· {sec >= 60 ? `${Math.floor(sec / 60)}분 ${sec % 60}초` : `${sec}초`} 지남</small>}</h3>
+    {reviewStages.map(([name, desc], i) => <div key={name} className="wv-bd__line is-step">
+      <span className={`wv-bd__step${i < at ? ' is-done' : i === at ? ' is-now' : ''}`}>{i < at ? <Check size={12} /> : i + 1}</span>
+      <span><strong>{name}</strong><small>{desc}</small></span>
+      <Pill tone={i < at ? 'ok' : i === at ? 'info' : 'dark'}>{i < at ? '완료' : i === at ? '진행 중' : '대기'}</Pill></div>)}
+    <p className="wv-bd__muted">중간 단계는 걸린 시간으로 짐작한 표시예요. 문서 수에 따라 몇 분 걸릴 수 있고, 화면을 떠나도 검토는 계속돼요.</p>
+  </section>
+}
+
 function ReviewStatus({ review, error, onRetry }: { review: DocumentReview | null; error: string; onRetry: () => void }) {
   if (error) return <p className="wv-bd__field-error">{error} <button type="button" onClick={onRetry}>다시 시도</button></p>
   if (!review) return <p className="wv-bd__muted">검토를 요청하는 중…</p>
-  if (review.status === 'QUEUED') return <p className="wv-bd__muted">AI가 문서를 항목 단위로 대조하고 있어요. 문서 수에 따라 몇 분 걸릴 수 있어요. 화면을 떠나도 검토는 계속돼요.</p>
+  if (review.status === 'QUEUED') return null
   if (review.status === 'FAILED') return <p className="wv-bd__field-error">검토하지 못했어요. {reviewErrors[review.errorCode || ''] || review.errorCode}{review.retryable && <> <button type="button" onClick={onRetry}>다시 검토</button></>}</p>
   const c = review.coverage
   return <>
@@ -1088,6 +1112,7 @@ function DiffView({ doc, versions, source, canJudge, onBack }: { doc?: Doc; vers
     <div className="wv-bd__pair">{versions.map((v, i) => <span key={v.id} className="wv-bd__pair-step">{i > 0 && <ArrowRight size={18} />}
       <div className="wv-bd__box is-tight"><small>{i === 0 ? '가장 이전' : i === versions.length - 1 ? '가장 최근' : '중간 버전'}</small><strong>V{v.no}</strong><small>{v.baselineNos.length ? `기준선 V${v.baselineNos.join(', V')} 포함` : '기준선 미포함'}</small></div></span>)}</div>
     {review?.status === 'COMPLETED' && <div className="wv-bd__bar"><span>비교 결과</span>{Object.entries(counts).map(([k, n]) => <Pill key={k} tone={changeKind[k]?.[1] || findingKind[k as FindingType]?.[1] || 'info'}>{changeKind[k]?.[0] || findingKind[k as FindingType]?.[0]} {n}</Pill>)}{!review.findings.length && <Pill tone="ok">의미 있는 변경 없음</Pill>}</div>}
+    <ReviewProgress review={review} error={error} />
     <ReviewStatus review={review} error={error} onRetry={() => void start(ids, true)} />
     {review?.status === 'COMPLETED' && <ReviewFindings review={review} source={source} canJudge={canJudge}
       onChanged={(f) => setReview((r) => r && { ...r, findings: r.findings.map((x) => x.findingId === f.findingId ? f : x) })} />}
@@ -1267,9 +1292,8 @@ function AiReview({ step, data, draft, source, canJudge, setStep, onBack }: { st
     <div className="wv-bd__detail-head"><div><h2>AI 다중 문서 검토 <Pill tone="info">진행 중</Pill></h2><p>문서 {picked.length}건{review ? ` · ${review.pageCount}쪽` : ''}. 화면을 떠나도 검토는 계속돼요.</p></div>
       <button type="button" onClick={() => setStep('confirm')}>대상 다시 선택</button></div>
     <div className="wv-bd__split">
-      <section className="wv-bd__box"><h3>진행 단계</h3>{['검토 요청', 'AI 대조 (항목 지도·버전 비교·문서 간 대조)', '결과 저장'].map((s, i) => { const at = error ? -1 : !review ? 0 : review.status === 'QUEUED' ? 1 : 2
-        return <div key={s} className="wv-bd__line is-step"><span className={`wv-bd__step${i < at ? ' is-done' : i === at ? ' is-now' : ''}`}>{i < at ? <Check size={12} /> : i + 1}</span><span>{s}</span><Pill tone={i < at ? 'ok' : i === at ? 'info' : 'dark'}>{i < at ? '완료' : i === at ? '진행 중' : '대기'}</Pill></div> })}
-        <ReviewStatus review={review} error={error} onRetry={() => void begin(true)} /></section>
+      <div><ReviewProgress review={review} error={error} />
+        <ReviewStatus review={review} error={error} onRetry={() => void begin(true)} /></div>
       <section className="wv-bd__box"><h3>문서별 상태</h3>{(review?.targets || picked.map((t) => ({ documentVersionId: t.versionId!, documentTitle: t.doc.title, documentVersionNo: t.doc.latestNo, pageCount: null }))).map((t) =>
         <div key={t.documentVersionId} className="wv-bd__line"><span>{t.documentTitle} V{t.documentVersionNo}</span><span>{t.pageCount != null ? `${t.pageCount}쪽` : ''}</span><Pill tone="info">대조 대기·진행</Pill></div>)}
         {!!skipped.length && <p className="wv-bd__muted">추출 미완료로 제외: {skipped.map((t) => t.doc.title).join(', ')}</p>}
