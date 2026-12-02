@@ -996,6 +996,8 @@ const reviewErrors: Record<string, string> = {
 }
 
 /** 검토 요청 → 끝날 때까지 3초마다 조회 */
+const inflightReviews = new Map<string, Promise<DocumentReview>>()
+
 function useDocumentReview(source: Source) {
   const [review, setReview] = useState<DocumentReview | null>(null)
   const [error, setError] = useState('')
@@ -1007,7 +1009,12 @@ function useDocumentReview(source: Source) {
   }, [review, source])
   const start = useCallback(async (ids: string[], force = false) => {
     setError(''); setStarting(true)
-    try { setReview(await source.review.request(ids, force)) } catch (e) { setError(errorMessage(e)) } finally { setStarting(false) }
+    // 같은 문서 조합 요청이 이미 날아가 있으면(개발 모드 StrictMode의 두 번 실행, 버튼 연타) 그 요청을 같이 기다린다.
+    // 서버는 같은 조합을 동시에 두 번 받으면 '이미 진행 중'으로 거절한다.
+    const key = `${[...ids].sort().join(',')}|${force}`
+    let req = inflightReviews.get(key)
+    if (!req) { req = source.review.request(ids, force).finally(() => inflightReviews.delete(key)); inflightReviews.set(key, req) }
+    try { setReview(await req) } catch (e) { setError(errorMessage(e)) } finally { setStarting(false) }
   }, [source])
   return { review, setReview, error, starting, start }
 }
