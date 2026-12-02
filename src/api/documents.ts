@@ -23,7 +23,7 @@ export type BaselineDetail = {
 export type CurrentBaseline = { currentBaseline: BaselineDetail | null; excludedDocuments: unknown[] }
 export type DocumentSummary = {
   documentId: string; documentTitle: string; documentCode: string; documentType: DocumentType; category: DocumentCategory
-  latestVersion: { documentVersionId: string; documentVersionNo: number; documentApprovalStatus: ApprovalStatus; documentEffectiveDate: string | null; processingStatus: ProcessingStatus } | null
+  latestVersion: { documentVersionId: string; documentVersionNo: number; documentApprovalStatus: ApprovalStatus; documentEffectiveDate: string | null; processingStatus: ProcessingStatus; originalFilename?: string | null } | null
   includedInCurrentBaseline: boolean; createdAt: string
 }
 export type BaselineInput = { documentVersionId: string; judgmentRole: JudgmentRole }

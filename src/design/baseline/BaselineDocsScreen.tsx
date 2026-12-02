@@ -56,6 +56,12 @@ const guessCategory = (filename: string): { label: string; type: DocumentType; s
   for (const g of groups) { const hit = g.items.find((i) => i[2] === rule[1]); if (hit) return { label: hit[0], type: hit[1] as DocumentType, subtype: hit[2] as DocumentSubtype } }
   return null
 }
+/** 화면에 보일 문서 이름. 등록 때 이름에 버전(-v1.0 등)이 붙어 있으면 최신 버전의 파일 이름을 보여 준다(새 버전을 올려도 v1 이름이 남지 않게) */
+const shownTitle = (title: string, latestFile?: string | null) => {
+  if (!latestFile || !/[-_ ]?v\d+(\.\d+)*\s*(\(.*\))?$/i.test(title.trim())) return title
+  const file = latestFile.replace(/\.(pdf|xlsx|docx|hwp)$/i, '')
+  return docStem(file) === docStem(title) ? file : title
+}
 /** 버전 표기(-v2.0, _v3, (초안) 등)를 뺀 문서 이름 — 같은 문서의 새 버전인지 볼 때 쓴다 */
 const docStem = (name: string) => name.replace(/\.(pdf|xlsx)$/i, '').replace(/\s*\(.*?\)\s*/g, '').replace(/[-_ ]?v\d+(\.\d+)*$/i, '').trim().toLowerCase()
 
@@ -149,7 +155,7 @@ function liveSource(projectId: string): Source {
       return {
         baseline: current,
         docs: docs.map((raw) => { const d = raw as typeof raw & DocumentSummaryExtra; const info = subtypeInfo(d.documentSubtype)
-          return { documentId: d.documentId, code: d.documentCode, title: d.documentTitle, type: d.documentType, latestVersionId: d.latestVersion?.documentVersionId || null,
+          return { documentId: d.documentId, code: d.documentCode, title: shownTitle(d.documentTitle, d.latestVersion?.originalFilename), type: d.documentType, latestVersionId: d.latestVersion?.documentVersionId || null,
             latestNo: d.latestVersion?.documentVersionNo ?? null, approval: d.latestVersion?.documentApprovalStatus || null, processing: d.latestVersion?.processingStatus || null,
             createdAt: d.createdAt, inBaseline: d.includedInCurrentBaseline, group: info?.[0] || groupOf(d.documentType), subtype: info?.[1] || d.subtypeLabel || typeName[d.documentType],
             versionCount: d.versionCount ?? d.latestVersion?.documentVersionNo ?? 0, createdByName: d.createdByName || null } }),
