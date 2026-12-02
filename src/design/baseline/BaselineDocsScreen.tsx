@@ -360,6 +360,7 @@ type Page =
   | { kind: 'archive' }
   | { kind: 'trash' }
   | { kind: 'baselineTrash' }
+  | { kind: 'history' }
   | { kind: 'detail'; documentId: string }
   | { kind: 'diff'; documentId: string; versions: Version[] }
   | { kind: 'ai'; step: 'confirm' | 'run' | 'result' }
@@ -377,7 +378,6 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
   const [notice, setNotice] = useState('')
   const [panel, setPanel] = useState<Panel>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
-  const [historyOpen, setHistoryOpen] = useState(false)
   const [preview, setPreview] = useState<Preview>(null)
   const [deleting, setDeleting] = useState<Doc[] | null>(null)
 
@@ -409,7 +409,17 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
     if (page.kind === 'archive') content = <ArchiveView data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onRegister={() => setPanel({ tab: 'new', target: 'baseline' })} onTrash={() => go({ kind: 'trash' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
       onDelete={(docs) => setDeleting(docs)} onStop={(docs) => void stopDocs(docs)} onPreview={(x) => void openPreview(x.title, x.subtype, x.documentId, x.latestVersionId)}
       onPreviewVersion={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId })} />
-    else if (page.kind === 'baselineTrash') content = <BaselineTrashView source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'baseline' })} onChanged={() => void reload()} />
+    else if (page.kind === 'history') content = <HistoryView data={data} canJudge={props.canJudge} onBack={() => go({ kind: 'baseline' })} onOpen={(id) => go({ kind: 'baseline', viewId: id })}
+      onTrash={() => go({ kind: 'baselineTrash' })}
+      onRevert={async (b) => {
+        // 되돌리기: 고른 기준선의 문서로 새 변경안을 만든다. 저장하면 새 버전으로 기록되고 지난 기록은 그대로 남는다
+        const items = await source.baselineDocs(b.id)
+        const alive = items.filter((x) => data.docs.some((d) => d.documentId === x.documentId))
+        setDraft({ from: data.baseline?.no || 0, items: alive, effective: today() }); go({ kind: 'draft' })
+        setNotice(`V${b.no} 기준선 내용으로 변경안을 만들었어요. 확인 후 "변경안 저장"을 누르면 새 기준선으로 적용돼요.${alive.length < items.length ? ` 휴지통에 있는 문서 ${items.length - alive.length}개는 빠졌어요.` : ''}`)
+      }}
+      onDelete={async (b) => { await run(() => source.baselineTrash.remove(b.id), `V${b.no} 기준선을 휴지통으로 옮겼어요.`) }} />
+    else if (page.kind === 'baselineTrash') content = <BaselineTrashView source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'history' })} onChanged={() => void reload()} />
     else if (page.kind === 'trash') content = <TrashView source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'archive' })} onChanged={() => void reload()} />
     else if (page.kind === 'detail') content = <DetailView key={page.documentId} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onDelete={(doc) => setDeleting([doc])} onStop={(doc) => void stopDocs([doc])}
       onBack={() => go({ kind: 'archive' })} onNewVersion={() => setPanel({ tab: 'new', target: 'baseline', versionOf: page.documentId })}
@@ -426,7 +436,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
       onSave={async () => { if (await run(() => source.saveDraft(draft.items.map((x) => ({ documentVersionId: x.documentVersionId, role: x.role })), draft.effective), `기준선 V${(data.baseline?.no || 0) + 1}을 저장하고 현재 기준으로 적용했어요.`)) { setDraft(null); go({ kind: 'baseline' }) } }} />
     else if (!data.baseline?.docs.length && !(page.kind === 'baseline' && page.viewId)) content = <EmptyBaseline onAttach={() => setPanel({ tab: 'new', target: 'baseline' })} onLoad={() => setPanel({ tab: 'load', target: 'baseline' })} />
     else content = <BaselineView key={page.kind === 'baseline' ? page.viewId || 'current' : 'current'} data={data} source={source} viewId={page.kind === 'baseline' ? page.viewId : undefined} canJudge={props.canJudge}
-      onCurrent={() => go({ kind: 'baseline' })} onHistory={() => setHistoryOpen(true)} onCompare={() => go({ kind: 'compare', targetId: draft ? 'draft' : data.baselines[1]?.id || '' })}
+      onCurrent={() => go({ kind: 'baseline' })} onHistory={() => go({ kind: 'history' })} onCompare={() => go({ kind: 'compare', targetId: draft ? 'draft' : data.baselines[1]?.id || '' })}
       onNewVersion={() => {
         // 현재 기준선 문서를 그대로 담은 변경안으로 시작하고, 오른쪽에 '저장된 문서 불러오기'를 연다
         if (!draft) setDraft({ from: data.baseline?.no || 0, items: data.baseline?.docs || [], effective: today() })
@@ -458,16 +468,6 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
           }} />}
       </div>
     </main>
-    {historyOpen && data && <HistoryModal data={data} canJudge={props.canJudge} onClose={() => setHistoryOpen(false)} onOpen={(id) => { setHistoryOpen(false); go({ kind: 'baseline', viewId: id }) }}
-      onTrash={() => { setHistoryOpen(false); go({ kind: 'baselineTrash' }) }}
-      onRevert={async (b) => {
-        // 되돌리기: 고른 기준선의 문서로 새 변경안을 만든다. 저장하면 새 버전(V다음)으로 기록되고 지난 기록은 그대로 남는다
-        const items = await source.baselineDocs(b.id)
-        const alive = items.filter((x) => data.docs.some((d) => d.documentId === x.documentId))
-        setDraft({ from: data.baseline?.no || 0, items: alive, effective: today() }); setHistoryOpen(false); go({ kind: 'draft' })
-        setNotice(`V${b.no} 기준선 내용으로 변경안을 만들었어요. 확인 후 "변경안 저장"을 누르면 새 기준선으로 적용돼요.${alive.length < items.length ? ` 휴지통에 있는 문서 ${items.length - alive.length}개는 빠졌어요.` : ''}`)
-      }}
-      onDelete={async (b) => { if (await run(() => source.baselineTrash.remove(b.id), `V${b.no} 기준선을 휴지통으로 옮겼어요.`)) setHistoryOpen(false) }} />}
     {preview && <PreviewModal preview={preview} source={source} onClose={() => setPreview(null)} />}
     {deleting && <DeleteModal docs={deleting} onClose={() => setDeleting(null)}
       onConfirm={async () => {
@@ -535,15 +535,34 @@ function BaselineView({ data, source, viewId, canJudge, onCurrent, onHistory, on
 }
 
 /* 기준선 / 버전 기록 · Overlay */
-function HistoryModal({ data, canJudge, onClose, onOpen, onRevert, onDelete, onTrash }: { data: Snapshot; canJudge: boolean; onClose: () => void; onOpen: (id: string) => void
+/* 기준선 / 버전 기록 — 열람·되돌리기·삭제 */
+function HistoryView({ data, canJudge, onBack, onOpen, onRevert, onDelete, onTrash }: { data: Snapshot; canJudge: boolean; onBack: () => void; onOpen: (id: string) => void
   onRevert: (b: BaselineOption) => Promise<void>; onDelete: (b: BaselineOption) => Promise<void>; onTrash: () => void }) {
   const list = data.baselines.length ? data.baselines : data.baseline ? [{ id: data.baseline.id, no: data.baseline.no, effective: data.baseline.effective, count: data.baseline.docs.length, current: true }] : []
   const [confirm, setConfirm] = useState<{ kind: 'revert' | 'delete'; b: BaselineOption } | null>(null)
   const [busy, setBusy] = useState(false)
   const pmHint = canJudge ? undefined : '프로젝트 PM만 할 수 있어요.'
-  return <Modal label="기준선 버전 기록" onClose={onClose} className="wv-bd-modal is-small">
-    <div className="wv-bd-modal__head"><h2>기준선 버전 기록</h2></div>
-    {confirm ? <>
+  return <>
+    <Back label="기준선" onClick={onBack} />
+    <div className="wv-bd__archive-head">
+      <div><h2>기준선 버전 기록</h2><p>과거 버전은 열람하거나, 그 내용으로 되돌릴 수 있어요. 되돌리면 새 버전으로 적용되고 지난 기록은 그대로 남아요.</p></div>
+      <div className="wv-bd__head-actions"><button type="button" onClick={onTrash}><Trash2 size={14} />기준선 휴지통</button></div>
+    </div>
+    <table className="wv-bd__table is-flat is-history">
+      <thead><tr><th>버전</th><th>적용 기간</th><th>포함 문서</th><th>상태</th><th aria-label="동작" /></tr></thead>
+      <tbody>{!list.length ? <tr><td colSpan={5} className="wv-bd__none">아직 기준선이 없어요.</td></tr> : list.map((b, i) => <tr key={b.id}>
+        <td className="wv-bd__name">V{b.no}</td>
+        <td>{dot(b.effective)}{b.current ? ' ~ 현재' : ` ~ ${dot(list[i - 1]?.effective)}`}</td>
+        <td>{b.count}개</td>
+        <td>{b.current ? <Pill tone="ok">현재 적용</Pill> : <Pill tone="dark">지난 버전</Pill>}</td>
+        <td className="wv-bd__actions">
+          <button type="button" onClick={() => onOpen(b.id)}>{b.current ? '현재 보기' : '열람'}</button>
+          {!b.current && <button type="button" disabled={!canJudge} title={pmHint} onClick={() => setConfirm({ kind: 'revert', b })}>되돌리기</button>}
+          {!b.current && <button type="button" className="is-delete" disabled={!canJudge || !!b.blocked} title={pmHint || b.blocked || undefined} onClick={() => setConfirm({ kind: 'delete', b })}>삭제</button>}
+        </td></tr>)}</tbody>
+    </table>
+    {confirm && <Modal label={confirm.kind === 'revert' ? '기준선 되돌리기' : '기준선 삭제'} onClose={() => setConfirm(null)} className="wv-bd-modal is-small">
+      <div className="wv-bd-modal__head"><h2>{confirm.kind === 'revert' ? '기준선 되돌리기' : '기준선 삭제'}</h2></div>
       <p className="wv-bd-modal__label">{confirm.kind === 'revert' ? `V${confirm.b.no} 기준선으로 되돌릴까요?` : `V${confirm.b.no} 기준선을 휴지통으로 옮길까요?`}</p>
       <p className="wv-bd__muted">{confirm.kind === 'revert'
         ? `V${confirm.b.no}의 문서 ${confirm.b.count}개로 변경안을 만들어요. 저장하면 새 버전으로 적용되고, 지금까지의 기준선 기록은 그대로 남아요.`
@@ -552,20 +571,8 @@ function HistoryModal({ data, canJudge, onClose, onOpen, onRevert, onDelete, onT
         <button type="button" className={confirm.kind === 'delete' ? 'is-delete' : 'is-primary'} disabled={busy}
           onClick={async () => { setBusy(true); try { await (confirm.kind === 'revert' ? onRevert(confirm.b) : onDelete(confirm.b)) } finally { setBusy(false); setConfirm(null) } }}>
           {busy ? '처리 중…' : confirm.kind === 'revert' ? '변경안 만들기' : '휴지통으로 옮기기'}</button></div>
-    </> : <>
-    <p className="wv-bd-modal__label">과거 버전은 열람하거나, 그 내용으로 되돌릴 수 있어요. 되돌리면 새 버전으로 적용돼요.</p>
-    <div className="wv-bd-modal__history">{list.map((b, i) => <div key={b.id}>
-      <span><strong>V{b.no}{b.current && <Pill tone="ok">현재 적용</Pill>}</strong>
-        <small>{dot(b.effective)}{b.current ? '부터 적용' : ` ~ ${dot(list[i - 1]?.effective)} 적용`} · 포함 문서 {b.count}</small></span>
-      <span className="wv-bd__history-actions">
-        <button type="button" className="is-link" onClick={() => onOpen(b.id)}>{b.current ? '현재 보기' : '열람'}</button>
-        {!b.current && <button type="button" className="is-link" disabled={!canJudge} title={pmHint} onClick={() => setConfirm({ kind: 'revert', b })}>되돌리기</button>}
-        {!b.current && <button type="button" className="is-link is-danger" disabled={!canJudge || !!b.blocked} title={pmHint || b.blocked || undefined} onClick={() => setConfirm({ kind: 'delete', b })}>삭제</button>}
-      </span>
-    </div>)}</div>
-    <div className="wv-bd-modal__actions"><button type="button" className="is-plain" onClick={onTrash}><Trash2 size={14} />기준선 휴지통</button><button type="button" onClick={onClose}>닫기</button></div>
-    </>}
-  </Modal>
+    </Modal>}
+  </>
 }
 
 /* 기준선 휴지통 — 복원하거나 완전 삭제한다 (문서는 남는다) */
@@ -595,7 +602,7 @@ function BaselineTrashView({ source, canJudge, onBack, onChanged }: { source: So
   const noneHint = !sel.length ? '기준선을 선택해 주세요.' : undefined
   const purgeHint = pmHint || noneHint || (locked.length ? `판단·합의에 쓰인 기준선은 완전 삭제할 수 없어요: ${locked.map((x) => `V${x.baselineVersionNo}`).join(', ')}` : undefined)
   return <>
-    <Back label="기준선" onClick={onBack} />
+    <Back label="버전 기록" onClick={onBack} />
     <div className="wv-bd__archive-head">
       <div><h2>기준선 휴지통</h2><p>삭제한 기준선이에요. 복원하면 버전 기록으로 돌아가요. 완전 삭제해도 문서는 문서함에 남아요.</p></div>
       <div className="wv-bd__head-actions">

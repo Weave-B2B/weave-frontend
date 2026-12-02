@@ -491,3 +491,8 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 .wv-bd-modal__history span.wv-bd__history-actions { flex-direction: row; align-items: center; gap: 12px; }
 .wv-bd-modal__history { max-height: 60vh; overflow-y: auto; }
 .wv-bd-modal__actions .is-plain { margin-right: auto; display: inline-flex; align-items: center; gap: 4px; }
+
+/* 기준선 버전 기록 목록 */
+.wv-bd__table.is-history :is(th, td):nth-child(1) { width: 96px; }
+.wv-bd__table.is-history :is(th, td):last-child { width: 240px; text-align: right; }
+.wv-bd__table.is-history .wv-bd__actions { justify-content: flex-end; }
