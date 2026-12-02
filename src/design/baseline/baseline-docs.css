@@ -465,6 +465,5 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 .wv-bd__table.is-archive tr.wv-bd__ver-row .wv-bd__name span { padding-left: 8px; }
 
 /* 휴지통 */
-.wv-bd__table.is-trash :is(th, td):nth-child(1) { width: 34%; }
-.wv-bd__table.is-trash :is(th, td):last-child { width: 180px; white-space: nowrap; text-align: right; }
-.wv-bd__table.is-trash .wv-bd__actions { justify-content: flex-end; }
+.wv-bd__table.is-trash :is(th, td):nth-child(2) { width: 34%; }
+.wv-bd__table.is-trash :is(th, td):last-child { width: 140px; white-space: nowrap; }

@@ -935,45 +935,60 @@ function TrashView({ source, canJudge, onBack, onChanged }: { source: Source; ca
   const [list, setList] = useState<TrashDocument[] | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState('')
-  const [purging, setPurging] = useState<TrashDocument | null>(null)
-  const load = useCallback(() => { source.trash.list().then(setList).catch((e) => setError(errorMessage(e))) }, [source])
+  const [busy, setBusy] = useState<'' | 'restore' | 'purge'>('')
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [purging, setPurging] = useState(false)
+  const load = useCallback(() => { source.trash.list().then((l) => { setList(l); setPicked((p) => new Set([...p].filter((id) => l.some((x) => x.documentId === id)))) }).catch((e) => setError(errorMessage(e))) }, [source])
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 4000); return () => clearTimeout(t) }, [notice])
   useEffect(() => { load() }, [load])
-  const act = async (x: TrashDocument, kind: 'restore' | 'purge') => {
-    setBusy(x.documentId); setError('')
-    try {
-      await (kind === 'restore' ? source.trash.restore(x.documentId) : source.trash.purge(x.documentId))
-      setNotice(kind === 'restore' ? `${x.documentTitle}을 문서함으로 복원했어요.` : `${x.documentTitle}을 완전히 삭제했어요.`)
-      load(); onChanged()
-    } catch (e) { setError(errorMessage(e)) } finally { setBusy(''); setPurging(null) }
+  const rows = list || []
+  const sel = rows.filter((x) => picked.has(x.documentId))
+  const locked = sel.filter((x) => x.usedInBaselineHistory)
+  const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const all = rows.length > 0 && rows.every((x) => picked.has(x.documentId))
+  const act = async (kind: 'restore' | 'purge') => {
+    setBusy(kind); setError('')
+    const failed: string[] = []
+    for (const x of sel) { try { await (kind === 'restore' ? source.trash.restore(x.documentId) : source.trash.purge(x.documentId)) } catch (e) { failed.push(`${x.documentTitle}: ${errorMessage(e)}`) } }
+    const done = sel.length - failed.length
+    if (done) setNotice(kind === 'restore' ? `문서 ${done}개를 문서함으로 복원했어요.` : `문서 ${done}개를 완전히 삭제했어요.`)
+    if (failed.length) setError(`${kind === 'restore' ? '복원' : '완전 삭제'}하지 못한 문서가 있어요. ${failed.join(' / ')}`)
+    setBusy(''); setPurging(false); setPicked(new Set()); load(); onChanged()
   }
   const pmHint = canJudge ? undefined : '프로젝트 PM만 복원하거나 완전 삭제할 수 있어요.'
+  const noneHint = !sel.length ? '문서를 선택해 주세요.' : undefined
+  const purgeHint = pmHint || noneHint || (locked.length ? `과거 기준선에 쓰인 문서는 판단 기록을 지키기 위해 완전 삭제할 수 없어요. 선택에서 빼 주세요: ${locked.map((x) => x.documentTitle).join(', ')}` : undefined)
   return <>
     <Back label="문서함" onClick={onBack} />
-    <div className="wv-bd__detail-head"><div><h2>휴지통</h2><p>삭제한 문서예요. 복원하면 문서함으로 돌아가요. 완전 삭제하면 파일과 추출 내용까지 지워지고 되돌릴 수 없어요.</p></div>
-      {!source.live && <Example />}</div>
+    <div className="wv-bd__archive-head">
+      <div><h2>휴지통</h2><p>삭제한 문서예요. 복원하면 문서함으로 돌아가요. 완전 삭제하면 파일과 추출 내용까지 지워지고 되돌릴 수 없어요.</p></div>
+      <div className="wv-bd__head-actions">
+        {!source.live && <Example />}
+        <button type="button" disabled={!!pmHint || !!noneHint || !!busy} title={pmHint || noneHint} onClick={() => void act('restore')}>
+          {busy === 'restore' ? '복원 중…' : `복원${sel.length ? ` (${sel.length})` : ''}`}</button>
+        <button type="button" className="is-delete" disabled={!!purgeHint || !!busy} title={purgeHint} onClick={() => setPurging(true)}>
+          {`완전 삭제${sel.length ? ` (${sel.length})` : ''}`}</button>
+      </div>
+    </div>
     {notice && <p className="wv-bd__toast" role="status">{notice}</p>}
     {error && <p className="wv-bd__field-error">{error}</p>}
+    {!!locked.length && <p className="wv-bd__warning">{purgeHint}</p>}
     <table className="wv-bd__table is-flat is-trash">
-      <thead><tr><th>문서</th><th>분류</th><th>버전</th><th>삭제한 날</th><th aria-label="동작" /></tr></thead>
-      <tbody>{list === null ? <tr><td colSpan={5} className="wv-bd__none">불러오는 중…</td></tr> : !list.length ? <tr><td colSpan={5} className="wv-bd__none">휴지통이 비어 있어요.</td></tr>
-        : list.map((x) => <tr key={x.documentId}>
+      <thead><tr><th className="wv-bd__check"><input type="checkbox" aria-label="휴지통 문서 모두 선택" disabled={!rows.length} checked={all}
+        onChange={(e) => setPicked(e.target.checked ? new Set(rows.map((x) => x.documentId)) : new Set())} /></th><th>문서</th><th>분류</th><th>버전</th><th>삭제한 날</th><th>완전 삭제</th></tr></thead>
+      <tbody>{list === null ? <tr><td colSpan={6} className="wv-bd__none">불러오는 중…</td></tr> : !rows.length ? <tr><td colSpan={6} className="wv-bd__none">휴지통이 비어 있어요.</td></tr>
+        : rows.map((x) => <tr key={x.documentId} className={picked.has(x.documentId) ? 'is-picked' : undefined}>
+          <td className="wv-bd__check"><input type="checkbox" aria-label={`${x.documentTitle} 선택`} checked={picked.has(x.documentId)} onChange={() => toggle(x.documentId)} /></td>
           <td className="wv-bd__name is-icon"><FileText size={16} /><span>{x.documentTitle}<small>{x.documentCode}</small></span></td>
           <td><Pill tone="dark">{groupOf(x.documentType)}</Pill></td><td>버전 {x.versionCount}개</td><td>{dot(x.deletedAt)}</td>
-          <td className="wv-bd__actions">
-            <button type="button" disabled={!canJudge || !!busy} title={pmHint} onClick={() => void act(x, 'restore')}>{busy === x.documentId ? '처리 중…' : '복원'}</button>
-            <button type="button" className="is-delete" disabled={!canJudge || !!busy || x.usedInBaselineHistory}
-              title={pmHint || (x.usedInBaselineHistory ? '과거 기준선에 쓰인 문서라 판단 기록을 지키기 위해 완전 삭제할 수 없어요.' : undefined)}
-              onClick={() => setPurging(x)}>완전 삭제</button></td></tr>)}</tbody>
+          <td>{x.usedInBaselineHistory ? <Pill tone="warn">불가 · 과거 기준선</Pill> : <Pill tone="ok">가능</Pill>}</td></tr>)}</tbody>
     </table>
-    {!!list?.some((x) => x.usedInBaselineHistory) && <p className="wv-bd__muted">과거 기준선에 쓰인 문서는 지난 판단의 근거라 완전 삭제할 수 없어요. 휴지통에 두면 어디에도 쓰이지 않아요.</p>}
-    {purging && <Modal label="완전 삭제" onClose={() => setPurging(null)} className="wv-bd-modal is-small">
+    {purging && <Modal label="완전 삭제" onClose={() => setPurging(false)} className="wv-bd-modal is-small">
       <div className="wv-bd-modal__head"><h2>완전 삭제</h2></div>
-      <p className="wv-bd-modal__label">{purging.documentTitle} ({purging.documentCode})을 완전히 삭제할까요?</p>
-      <p className="wv-bd__warning">버전 {purging.versionCount}개의 원본 파일과 추출 내용이 모두 지워져요. 되돌릴 수 없어요.</p>
-      <div className="wv-bd-modal__actions"><button type="button" onClick={() => setPurging(null)} disabled={!!busy}>취소</button>
-        <button type="button" className="is-delete" disabled={!!busy} onClick={() => void act(purging, 'purge')}>{busy ? '삭제 중…' : '완전 삭제'}</button></div>
+      <p className="wv-bd-modal__label">{sel.length === 1 ? `${sel[0].documentTitle} (${sel[0].documentCode})을 완전히 삭제할까요?` : `선택한 문서 ${sel.length}개를 완전히 삭제할까요?`}</p>
+      <p className="wv-bd__warning">버전 {sel.reduce((n, x) => n + x.versionCount, 0)}개의 원본 파일과 추출 내용이 모두 지워져요. 되돌릴 수 없어요.</p>
+      <div className="wv-bd-modal__actions"><button type="button" onClick={() => setPurging(false)} disabled={!!busy}>취소</button>
+        <button type="button" className="is-delete" disabled={!!busy} onClick={() => void act('purge')}>{busy ? '삭제 중…' : '완전 삭제'}</button></div>
     </Modal>}
   </>
 }
