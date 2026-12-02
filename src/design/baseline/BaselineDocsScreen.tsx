@@ -131,7 +131,7 @@ type Source = {
   duplicateFile: (file: File) => Promise<string | null>
   /** 휴지통 — 삭제한 문서 목록·복원·완전 삭제 */
   trash: { list: () => Promise<TrashDocument[]>; restore: (documentId: string) => Promise<void>; purge: (documentId: string) => Promise<void> }
-  saveDraft: (items: { documentVersionId: string; role: JudgmentRole }[], effective: string, reason?: string) => Promise<void>
+  saveDraft: (items: { documentVersionId: string; role: JudgmentRole }[], effective: string, reason?: string, expectedBaseId?: string | null) => Promise<void>
   /** 색인 상태(실패 이유·재시도 가능 여부)와 다시 색인 (A-21, #59) */
   processing: (documentId: string, versionId: string) => Promise<ProcessingStatusView>
   retryIndex: (documentId: string, versionId: string) => Promise<void>
@@ -208,7 +208,7 @@ function liveSource(projectId: string): Source {
     deleteDocument: (documentId) => deleteDocument(projectId, documentId),
     duplicateFile: (file) => checkDuplicateFile(projectId, file).catch(() => null),
     trash: { list: () => listTrash(projectId), restore: (documentId) => restoreDocument(projectId, documentId), purge: (documentId) => purgeDocument(projectId, documentId) },
-    saveDraft: async (items, effective, reason) => { await createConfirmedBaseline(projectId, items.map((i) => ({ documentVersionId: i.documentVersionId, judgmentRole: i.role })), effective || null, reason) },
+    saveDraft: async (items, effective, reason, expectedBaseId) => { await createConfirmedBaseline(projectId, items.map((i) => ({ documentVersionId: i.documentVersionId, judgmentRole: i.role })), effective || null, reason, expectedBaseId) },
     processing: (documentId, versionId) => getProcessingStatus(projectId, documentId, versionId),
     retryIndex: async (documentId, versionId) => { await retryProcessing(projectId, documentId, versionId) },
     stopIndex: async (documentId, versionId) => { await stopProcessing(projectId, documentId, versionId) },
@@ -419,7 +419,7 @@ const hashWithView = (view: string) => {
   const query = params.toString(); return `${path}${query ? `?${query}` : ''}`
 }
 type Panel = { tab: 'new' | 'load'; target: 'baseline' | 'draft'; versionOf?: string } | null
-type Draft = { from: number; items: BaseDoc[]; effective: string }
+type Draft = { from: number; items: BaseDoc[]; effective: string; /** 변경안을 시작할 때의 현재 기준선 (저장 때 서버가 그 사이 바뀌었는지 확인) */ baseId?: string | null }
 type Preview = { title: string; label: string; fileObjectId: string } | null
 
 export function BaselineDocsScreen(props: BaselineDocsProps) {
@@ -449,14 +449,19 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
   }, [])
   const run = async (action: () => Promise<unknown>, done: string) => { try { await action(); setNotice(done); await reload(); return true } catch (e) { setError(errorMessage(e)); return false } }
   // 기준선 채택: 고른 기준선의 문서 구성을 오늘부터 바로 적용한다. 서버에는 새 버전으로 기록돼 지난 판단의 근거가 바뀌지 않는다
+  const adoptLock = useRef(false)
   const adopt = async (b: { id: string; no: number }) => {
-    if (!data) return
+    if (!data || adoptLock.current) return
+    adoptLock.current = true
+    try {
     const items = await source.baselineDocs(b.id)
     const alive = items.filter((x) => data.docs.some((d) => d.documentId === x.documentId))
     if (!alive.length) { setError(`V${b.no} 기준선의 문서가 모두 휴지통에 있어 채택할 수 없어요.`); return }
     const skipped = items.length - alive.length
-    if (await run(() => source.saveDraft(alive, today(), `V${b.no} 기준선 채택`),
+    if (await run(() => source.saveDraft(alive, today(), `V${b.no} 기준선 채택`, data.baseline?.id ?? null),
       `V${b.no} 기준선을 채택했어요. 오늘부터 현재 기준선으로 적용돼요.${skipped ? ` 휴지통에 있는 문서 ${skipped}개는 빠졌어요.` : ''}`)) go({ kind: 'baseline' })
+    else void reload()
+    } finally { adoptLock.current = false }
   }
   const docTab = page.kind === 'archive' || page.kind === 'detail' || page.kind === 'diff' || page.kind === 'trash'
   const openPreview = async (title: string, label: string, documentId: string, versionId?: string | null) => {
@@ -497,13 +502,13 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
     else if (page.kind === 'ai') content = <AiReview step={page.step} data={data} draft={draft} source={source} canJudge={props.canJudge} setStep={(step) => setPage({ kind: 'ai', step })} onBack={() => go({ kind: 'compare', targetId: draft ? 'draft' : data.baselines[1]?.id || '' })} onOpenReview={(id) => go({ kind: 'review', reviewId: id })} />
     else if (page.kind === 'draft' && draft) content = <DraftView draft={draft} setDraft={setDraft} panelOpen={!!panel} canJudge={props.canJudge}
       onLoad={() => setPanel({ tab: 'load', target: 'draft' })} onAdd={() => setPanel({ tab: 'new', target: 'draft' })} onCancel={() => { setDraft(null); go({ kind: 'baseline' }) }}
-      onSave={async () => { if (await run(() => source.saveDraft(draft.items.map((x) => ({ documentVersionId: x.documentVersionId, role: x.role })), draft.effective), `기준선 V${(data.baseline?.no || 0) + 1}을 저장하고 현재 기준으로 적용했어요.`)) { setDraft(null); go({ kind: 'baseline' }) } }} />
+      onSave={async () => { if (await run(() => source.saveDraft(draft.items.map((x) => ({ documentVersionId: x.documentVersionId, role: x.role })), draft.effective, undefined, draft.baseId), `기준선 V${(data.baseline?.no || 0) + 1}을 저장하고 현재 기준으로 적용했어요.`)) { setDraft(null); go({ kind: 'baseline' }) } else void reload() }} />
     else if (!data.baseline?.docs.length && !(page.kind === 'baseline' && page.viewId)) content = <EmptyBaseline onAttach={() => setPanel({ tab: 'new', target: 'baseline' })} onLoad={() => setPanel({ tab: 'load', target: 'baseline' })} />
     else content = <BaselineView key={page.kind === 'baseline' ? page.viewId || 'current' : 'current'} data={data} source={source} viewId={page.kind === 'baseline' ? page.viewId : undefined} canJudge={props.canJudge}
       onCurrent={() => go({ kind: 'baseline' })} onAdopt={adopt} onHistory={() => go({ kind: 'history' })} onCompare={() => go({ kind: 'compare', targetId: draft ? 'draft' : data.baselines[1]?.id || '' })}
       onNewVersion={() => {
         // 현재 기준선 문서를 그대로 담은 변경안으로 시작하고, 오른쪽에 '저장된 문서 불러오기'를 연다
-        if (!draft) setDraft({ from: data.baseline?.no || 0, items: data.baseline?.docs || [], effective: today() })
+        if (!draft) setDraft({ from: data.baseline?.no || 0, items: data.baseline?.docs || [], effective: today(), baseId: data.baseline?.id ?? null })
         go({ kind: 'draft' }); setPanel({ tab: 'load', target: 'draft' })
       }}
       onRole={(x, role) => run(() => source.setRole(x.documentVersionId, role), `${x.title}을 ${roleLabel(role)}으로 바꿨어요. 새 기준선 버전으로 기록돼요.`)}
@@ -740,6 +745,7 @@ function DraftView({ draft, setDraft, panelOpen, canJudge, onLoad, onAdd, onCanc
   onLoad: () => void; onAdd: () => void; onCancel: () => void; onSave: () => Promise<void>
 }) {
   const [confirmSave, setConfirmSave] = useState(false)
+  const saveLock = useRef(false)
   const [menu, setMenu] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const update = (fn: (items: BaseDoc[]) => BaseDoc[]) => setDraft((d) => d && { ...d, items: fn(d.items) })
@@ -756,7 +762,9 @@ function DraftView({ draft, setDraft, panelOpen, canJudge, onLoad, onAdd, onCanc
       <p className="wv-bd-modal__label">V{draft.from + 1} 변경안을 저장하고 {dot(draft.effective)}부터 현재 기준선으로 적용할까요?</p>
       <p className="wv-bd__muted">포함 문서 {draft.items.length}개. 저장하면 바로 적용되고, 지금 기준선(V{draft.from || '-'})은 이전 기준선으로 남아요.</p>
       <div className="wv-bd-modal__actions"><button type="button" disabled={saving} onClick={() => setConfirmSave(false)}>취소</button>
-        <button type="button" className="is-primary" disabled={saving} onClick={async () => { setSaving(true); try { await onSave() } finally { setSaving(false); setConfirmSave(false) } }}>{saving ? '저장 중…' : '저장하고 적용'}</button></div>
+        <button type="button" className="is-primary" disabled={saving} onClick={async () => {
+          if (saveLock.current) return; saveLock.current = true   // 같은 순간의 연타로 기준선이 여러 개 생기지 않게 (QA E-높음1)
+          setSaving(true); try { await onSave() } finally { saveLock.current = false; setSaving(false); setConfirmSave(false) } }}>{saving ? '저장 중…' : '저장하고 적용'}</button></div>
     </Modal>}
     <div className="wv-bd__draft-bar"><h3>포함할 문서</h3><span>시작 기준선 <b>V{draft.from || '-'}</b></span>
       <button type="button" onClick={onLoad} disabled={panelOpen}>저장된 문서 불러오기</button><button type="button" onClick={onAdd} disabled={panelOpen}>문서 추가</button></div>
