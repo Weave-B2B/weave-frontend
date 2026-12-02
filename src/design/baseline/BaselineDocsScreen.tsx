@@ -412,11 +412,11 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
     else if (page.kind === 'history') content = <HistoryView data={data} canJudge={props.canJudge} onBack={() => go({ kind: 'baseline' })} onOpen={(id) => go({ kind: 'baseline', viewId: id })}
       onTrash={() => go({ kind: 'baselineTrash' })}
       onRevert={async (b) => {
-        // 되돌리기: 고른 기준선의 문서로 새 변경안을 만든다. 저장하면 새 버전으로 기록되고 지난 기록은 그대로 남는다
+        // 기준선 채택: 고른 기준선의 문서로 새 변경안을 만든다. 저장하면 새 버전으로 기록되고 지난 기록은 그대로 남는다
         const items = await source.baselineDocs(b.id)
         const alive = items.filter((x) => data.docs.some((d) => d.documentId === x.documentId))
         setDraft({ from: data.baseline?.no || 0, items: alive, effective: today() }); go({ kind: 'draft' })
-        setNotice(`V${b.no} 기준선 내용으로 변경안을 만들었어요. 확인 후 "변경안 저장"을 누르면 새 기준선으로 적용돼요.${alive.length < items.length ? ` 휴지통에 있는 문서 ${items.length - alive.length}개는 빠졌어요.` : ''}`)
+        setNotice(`V${b.no} 기준선을 채택하는 변경안을 만들었어요. 확인 후 "변경안 저장"을 누르면 새 기준선으로 적용돼요.${alive.length < items.length ? ` 휴지통에 있는 문서 ${items.length - alive.length}개는 빠졌어요.` : ''}`)
       }}
       onDelete={async (b) => { await run(() => source.baselineTrash.remove(b.id), `V${b.no} 기준선을 휴지통으로 옮겼어요.`) }} />
     else if (page.kind === 'baselineTrash') content = <BaselineTrashView source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'history' })} onChanged={() => void reload()} />
@@ -507,7 +507,7 @@ function BaselineView({ data, source, viewId, canJudge, onCurrent, onHistory, on
       <div><p><strong>V{no ?? '-'}</strong>{readonly ? <span className="wv-bd__dot is-muted">과거 기준선 · 열람 전용</span> : <span className="wv-bd__dot">현재 적용</span>}</p>
         <small>{dot(effective)}부터 적용{readonly ? '' : ` · ${hiddenFailed ? '표시' : '포함'} 문서 ${base?.length ?? 0}`}</small></div>
       {readonly ? <button type="button" className="is-primary" onClick={onCurrent}>현재 기준선으로</button> : <>
-        <button type="button" onClick={onHistory}>버전 기록</button>
+        <button type="button" onClick={onHistory}>이전 기준선</button>
         <button type="button" onClick={onCompare} disabled={data.baselines.length < 2} title={data.baselines.length < 2 ? '비교할 다른 기준선이 없어요.' : undefined}>기준선 구성 비교</button>
         <button type="button" className="is-primary" onClick={onNewVersion} disabled={!canJudge} title={canJudge ? undefined : judgeHint}>새 기준선 만들기</button></>}
     </div>
@@ -535,7 +535,7 @@ function BaselineView({ data, source, viewId, canJudge, onCurrent, onHistory, on
 }
 
 /* 기준선 / 버전 기록 · Overlay */
-/* 기준선 / 버전 기록 — 열람·되돌리기·삭제 */
+/* 기준선 / 이전 기준선 — 열람·채택·삭제 */
 function HistoryView({ data, canJudge, onBack, onOpen, onRevert, onDelete, onTrash }: { data: Snapshot; canJudge: boolean; onBack: () => void; onOpen: (id: string) => void
   onRevert: (b: BaselineOption) => Promise<void>; onDelete: (b: BaselineOption) => Promise<void>; onTrash: () => void }) {
   const list = data.baselines.length ? data.baselines : data.baseline ? [{ id: data.baseline.id, no: data.baseline.no, effective: data.baseline.effective, count: data.baseline.docs.length, current: true }] : []
@@ -547,12 +547,14 @@ function HistoryView({ data, canJudge, onBack, onOpen, onRevert, onDelete, onTra
   const locked = sel.filter((b) => b.current || b.blocked)
   const deleteHint = pmHint || (!sel.length ? '삭제할 기준선을 선택해 주세요.' : undefined)
     || (locked.length ? `삭제할 수 없는 기준선이 있어요. 선택에서 빼 주세요: ${locked.map((b) => `V${b.no}(${b.current ? '현재 적용 중' : b.blocked})`).join(', ')}` : undefined)
+  const adoptHint = pmHint || (sel.length !== 1 ? '채택할 기준선을 하나만 선택해 주세요.' : sel[0].current ? '이미 현재 적용 중인 기준선이에요.' : undefined)
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
   return <>
     <Back label="기준선" onClick={onBack} />
     <div className="wv-bd__archive-head">
-      <div><h2>기준선 버전 기록</h2><p>과거 버전은 열람하거나, 그 내용으로 되돌릴 수 있어요. 되돌리면 새 버전으로 적용되고 지난 기록은 그대로 남아요.</p></div>
+      <div><h2>이전 기준선</h2><p>지난 기준선을 열람하거나, 하나를 골라 다시 기준선으로 채택할 수 있어요. 채택하면 그 내용이 새 버전으로 적용되고 지난 기록은 그대로 남아요.</p></div>
       <div className="wv-bd__head-actions">
+        <button type="button" className="is-primary" disabled={!!adoptHint || busy} title={adoptHint} onClick={() => setConfirm({ kind: 'revert', b: sel[0] })}>기준선 채택</button>
         <button type="button" className="is-delete" disabled={!!deleteHint || busy} title={deleteHint} onClick={() => setConfirm({ kind: 'delete' })}>{`삭제${sel.length ? ` (${sel.length})` : ''}`}</button>
         <button type="button" onClick={onTrash}><Trash2 size={14} />기준선 휴지통</button></div>
     </div>
@@ -568,15 +570,14 @@ function HistoryView({ data, canJudge, onBack, onOpen, onRevert, onDelete, onTra
         <td>{b.current ? <Pill tone="ok">현재 적용</Pill> : <Pill tone="dark">지난 버전</Pill>}{!b.current && b.blocked && <small className="wv-bd__sub" title={b.blocked}>삭제 불가</small>}</td>
         <td className="wv-bd__actions">
           <button type="button" onClick={() => onOpen(b.id)}>{b.current ? '현재 보기' : '열람'}</button>
-          {!b.current && <button type="button" disabled={!canJudge} title={pmHint} onClick={() => setConfirm({ kind: 'revert', b })}>되돌리기</button>}
         </td></tr>)}</tbody>
     </table>
-    {confirm && <Modal label={confirm.kind === 'revert' ? '기준선 되돌리기' : '기준선 삭제'} onClose={() => setConfirm(null)} className="wv-bd-modal is-small">
-      <div className="wv-bd-modal__head"><h2>{confirm.kind === 'revert' ? '기준선 되돌리기' : '기준선 삭제'}</h2></div>
-      <p className="wv-bd-modal__label">{confirm.kind === 'revert' ? `V${confirm.b.no} 기준선으로 되돌릴까요?` : `${sel.map((b) => `V${b.no}`).join(', ')} 기준선을 휴지통으로 옮길까요?`}</p>
+    {confirm && <Modal label={confirm.kind === 'revert' ? '기준선 채택' : '기준선 삭제'} onClose={() => setConfirm(null)} className="wv-bd-modal is-small">
+      <div className="wv-bd-modal__head"><h2>{confirm.kind === 'revert' ? '기준선 채택' : '기준선 삭제'}</h2></div>
+      <p className="wv-bd-modal__label">{confirm.kind === 'revert' ? `V${confirm.b.no} 기준선을 다시 채택할까요?` : `${sel.map((b) => `V${b.no}`).join(', ')} 기준선을 휴지통으로 옮길까요?`}</p>
       <p className="wv-bd__muted">{confirm.kind === 'revert'
-        ? `V${confirm.b.no}의 문서 ${confirm.b.count}개로 변경안을 만들어요. 저장하면 새 버전으로 적용되고, 지금까지의 기준선 기록은 그대로 남아요.`
-        : '버전 기록에서 빠져요. 버전 번호는 다시 매기지 않고, 기준선 휴지통에서 복원할 수 있어요.'}</p>
+        ? `V${confirm.b.no}의 문서 ${confirm.b.count}개로 변경안을 만들어요. 확인 후 저장하면 새 버전으로 적용되고, 지금까지의 기준선 기록은 그대로 남아요.`
+        : '이전 기준선 목록에서 빠져요. 버전 번호는 다시 매기지 않고, 기준선 휴지통에서 복원할 수 있어요.'}</p>
       <div className="wv-bd-modal__actions"><button type="button" disabled={busy} onClick={() => setConfirm(null)}>취소</button>
         <button type="button" className={confirm.kind === 'delete' ? 'is-delete' : 'is-primary'} disabled={busy}
           onClick={async () => {
@@ -607,7 +608,7 @@ function BaselineTrashView({ source, canJudge, onBack, onChanged }: { source: So
     const failed: string[] = []
     for (const x of sel) { try { await (kind === 'restore' ? source.baselineTrash.restore(x.baselineId) : source.baselineTrash.purge(x.baselineId)) } catch (e) { failed.push(`V${x.baselineVersionNo}: ${errorMessage(e)}`) } }
     const done = sel.length - failed.length
-    if (done) setNotice(kind === 'restore' ? `기준선 ${done}개를 버전 기록으로 복원했어요.` : `기준선 ${done}개를 완전히 삭제했어요.`)
+    if (done) setNotice(kind === 'restore' ? `기준선 ${done}개를 이전 기준선 목록으로 복원했어요.` : `기준선 ${done}개를 완전히 삭제했어요.`)
     if (failed.length) setError(`처리하지 못한 기준선이 있어요. ${failed.join(' / ')}`)
     setBusy(''); setPurging(false); setPicked(new Set()); load(); onChanged()
   }
@@ -615,9 +616,9 @@ function BaselineTrashView({ source, canJudge, onBack, onChanged }: { source: So
   const noneHint = !sel.length ? '기준선을 선택해 주세요.' : undefined
   const purgeHint = pmHint || noneHint || (locked.length ? `판단·합의에 쓰인 기준선은 완전 삭제할 수 없어요: ${locked.map((x) => `V${x.baselineVersionNo}`).join(', ')}` : undefined)
   return <>
-    <Back label="버전 기록" onClick={onBack} />
+    <Back label="이전 기준선" onClick={onBack} />
     <div className="wv-bd__archive-head">
-      <div><h2>기준선 휴지통</h2><p>삭제한 기준선이에요. 복원하면 버전 기록으로 돌아가요. 완전 삭제해도 문서는 문서함에 남아요.</p></div>
+      <div><h2>기준선 휴지통</h2><p>삭제한 기준선이에요. 복원하면 이전 기준선 목록으로 돌아가요. 완전 삭제해도 문서는 문서함에 남아요.</p></div>
       <div className="wv-bd__head-actions">
         <button type="button" disabled={!!pmHint || !!noneHint || !!busy} title={pmHint || noneHint} onClick={() => void act('restore')}>{busy === 'restore' ? '복원 중…' : `복원${sel.length ? ` (${sel.length})` : ''}`}</button>
         <button type="button" className="is-delete" disabled={!!purgeHint || !!busy} title={purgeHint} onClick={() => setPurging(true)}>{`완전 삭제${sel.length ? ` (${sel.length})` : ''}`}</button>
