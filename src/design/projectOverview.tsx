@@ -40,7 +40,7 @@ const demo = (): Data => ({
   baseline: null,
 })
 
-export function OverviewTab({ projectId, live }: { projectId: string; live: boolean }) {
+export function OverviewTab({ projectId, live, onDetail }: { projectId: string; live: boolean; onDetail?: (detail: ProjectOverviewDetail) => void }) {
   const [data, setData] = useState<Data | null>(live ? null : demo())
   const [loading, setLoading] = useState(live)
   const [error, setError] = useState('')
@@ -57,13 +57,13 @@ export function OverviewTab({ projectId, live }: { projectId: string; live: bool
       getCurrentBaseline(projectId).then((value) => value.currentBaseline).catch(() => null),
     ]).then(([detail, requests, baseline]) => {
       if (controller.signal.aborted) return
-      setData({ detail, requests, baseline }); setLoading(false)
+      setData({ detail, requests, baseline }); onDetail?.(detail); setLoading(false)
     }).catch((reason) => {
       if (controller.signal.aborted) return
       setData(null); setError(errorMessage(reason)); setLoading(false)
     })
     return () => controller.abort()
-  }, [live, projectId, retry])
+  }, [live, projectId, retry, onDetail])
 
   if (error) return <div className="wv-ov" role="alert">
     <p className="wv-pd-state">프로젝트 개요를 불러오지 못했습니다. {error}

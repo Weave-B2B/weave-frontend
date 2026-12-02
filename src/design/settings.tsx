@@ -3,28 +3,29 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { ApiError, errorMessage } from '../api/client'
 import { inviteMember, listMembers, type CompanyMember } from '../api/auth'
 import { Field, Modal, useNav, type Screen } from './core'
+import { useCompanyEmailVerification } from './CompanyEmailVerification'
+import { AccountPasswordSettings, usePasswordSettings } from './AccountPasswordSettings'
 import { RateCardSettings } from './analysis/RateCardSettings'
+import { AccountLogoutButton } from './AccountLogoutButton'
 
 const tabs: [Screen, string][] = [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정'], ['settings-integration', '외부 연동'], ['settings-rate-cards', '단가·산정'], ['settings-security', '보안']]
 
 /** company: 로그인한 사용자의 현재 회사. 없으면(로그인 전 화면 목록) 데모 데이터를 보여 준다 */
-export function Settings({ workspace, userName, email, provider, company, project, onHome }: { project?: { id: string; name: string }; workspace: string; userName: string; email?: string; provider?: 'google' | 'email'; company?: { companyId: string; memberRole: string } | null; onHome: () => void }) {
+export function Settings({ workspace, userName, email, company, project, onHome, onPasswordChanged, onLogout }: { project?: { id: string; name: string }; workspace: string; userName: string; email?: string; provider?: 'google' | 'email'; company?: { companyId: string; memberRole: string } | null; onHome: () => void; onPasswordChanged?: () => void; onLogout?: () => Promise<void> }) {
   const { screen, go } = useNav()
   return <main className="wv-page wv-settings">
     <button type="button" className="wv-back" onClick={onHome}>← 프로젝트 홈</button>
-    <h1 className="wv-settings-title">설정</h1>
+    <div className="cv-settings-heading"><h1 className="wv-settings-title">설정</h1>{email && onLogout && <AccountLogoutButton onLogout={onLogout} />}</div>
     <div className="wv-settings-grid">
       <aside className="wv-settings-side">
         <section><small>프로필</small><div className="wv-profile"><span className="wv-avatar-lg" aria-hidden="true" />{userName}</div></section>
         <section><small>회사 정보</small><span className="wv-logo-box" aria-hidden="true" /><span>{workspace}</span></section>
-        <section><small>요금제</small><strong className="wv-plan">Standard platform</strong><span>NN,000 원 / 월</span><small>사용자 N명 및 부가 서비스 N개 포함</small></section>
-        <section><small>사용자 및 그룹</small><span>활성화된 사용자 N명</span><small>사용자 그룹 N개</small></section>
       </aside>
       <div>
         <nav className="wv-settings-tabs" role="tablist">{tabs.map(([id, label]) => <button type="button" role="tab" aria-selected={screen === id} key={id} className={screen === id ? 'active' : ''} onClick={() => go(id)}>{label}</button>)}</nav>
         <section className="wv-card wv-settings-card">
           {screen === 'settings-rate-cards' && <RateCardSettings key={`${company?.companyId ?? "none"}:${project?.id ?? "none"}`} project={project} canEdit={company?.memberRole === "ADMIN"} onChooseProject={onHome} />}
-          {screen === 'settings-profile' && <ProfileTab userName={userName} email={email} provider={provider} />}
+          {screen === 'settings-profile' && <ProfileTab userName={userName} email={email} onPasswordChanged={() => { onPasswordChanged?.(); go('login') }} />}
           {screen === 'settings-company' && <CompanyTab workspace={workspace} />}
           {screen === 'settings-team' && <TeamTab userName={userName} company={company} />}
           {screen === 'settings-permission' && <PermissionTab />}
@@ -44,13 +45,15 @@ function Upload({ label }: { label: string }) {
   return <label className="wv-upload"><span className="wv-upload-box" aria-hidden="true" /><small>{name || '파일을 이곳으로 드래그하거나 클릭하여 업로드하세요.'}</small><input type="file" accept="image/*" aria-label={label} onChange={(event) => setName(event.target.files?.[0]?.name || '')} /></label>
 }
 
-function ProfileTab({ userName, email, provider }: { userName: string; email?: string; provider?: 'google' | 'email' }) {
+function ProfileTab({ userName, email, onPasswordChanged }: { userName: string; email?: string; onPasswordChanged: () => void }) {
+  const verification = useCompanyEmailVerification()
+  const passwordSettings = usePasswordSettings(Boolean(email))
   return <>
     <h2>기본 정보</h2>
     <Row label="사진"><Upload label="프로필 사진" /></Row>
     <Row label="이름"><input aria-label="성" defaultValue={userName.slice(0, 1)} className="sm" /><input aria-label="이름" defaultValue={userName.slice(1)} className="sm" /></Row>
-    <Row label="사용자 계정"><input aria-label="사용자 계정" defaultValue={email || 'username@comany.com'} className="md" readOnly={provider === 'google'} />{provider === 'google' ? <span className="wv-provider">Google 계정으로 로그인</span> : <><button type="button" className="wv-link-red">이메일 변경</button><button type="button" className="wv-link-muted">SMTP 설정</button></>}</Row>
-    <Row label="비밀번호">{provider === 'google' ? <small className="wv-muted">Google 계정은 Google에서 비밀번호를 관리해요.</small> : <button type="button" className="wv-link-red">비밀번호 변경</button>}</Row>
+    <Row label="사용자 계정"><input aria-label="사용자 계정" defaultValue={email || 'username@comany.com'} className="md" readOnly />{verification?.status && <><span className={`cv-company-state ${verification.status.verified ? 'is-verified' : 'is-unverified'}`}>{verification.status.verified ? '회사 이메일 인증 완료' : '회사 이메일 미인증'}</span><button type="button" className="cv-company-manage" onClick={verification.open}>회사 인증 관리</button></>}{passwordSettings.settings?.provider === 'GOOGLE' && <span className="wv-provider">Google 계정으로 로그인</span>}</Row>
+    <Row label="비밀번호"><AccountPasswordSettings state={passwordSettings} onChanged={onPasswordChanged} /></Row>
     <Row label="직무 / 직책 / 상세"><select aria-label="직무" defaultValue="기획 및 제작" className="sm"><option>기획 및 제작</option><option>개발</option><option>디자인</option></select><select aria-label="직책" defaultValue="리드" className="sm"><option>리드</option><option>매니저</option><option>멤버</option></select><input aria-label="상세 직무" defaultValue="PM (프로젝트 매니저)" className="sm" /></Row>
     <h2 className="wv-gap-top">추가 정보</h2>
     <Row label="연락처"><input aria-label="연락처" placeholder="02-0000-0000" className="sm" /></Row>

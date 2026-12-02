@@ -1,17 +1,20 @@
 /* Figma "⭐ Projects (확인용)" — 프로젝트 홈·상세·문서 기준·요청 목록과 모달 */
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Field, Modal, Slot, shortDate, today, won, type ChangeRequest, type Project } from './core'
+import { getProjectOverview, type ProjectOverviewDetail } from '../api/projects'
 import type { CustomerListResponse, ProjectListItem, ProjectListQuery, ProjectListResponse, ProjectScope, ProjectSummary } from '../api/projects'
 import { isAcceptedFile, uploadFile } from '../api/documents'
 import { ApiError } from '../api/client'
 import { createChangeRequest, getChangeRequest, listChangeRequests, type ChangeRequestListItem, type ChangeRequestSource, type ChannelCode } from '../api/changeRequests'
-import { CircleAlert, Clock, Coins, Inbox } from 'lucide-react'
+import { CircleAlert, Inbox, Files, Calendar } from 'lucide-react'
 import { AppFrame } from './appSidebar'
 import { AppGnb, ProjectHeader, ProjectLnb, ProjectTabs, primaryTabLabel, type PrimaryTab } from './projectShell'
 import { RequestDrawer, RequestInbox, RequestTable, itemJudgmentLabel } from './projectRequests'
 import { RequestReview } from './requestReview'
 import { OverviewTab } from './projectOverview'
 import './project-detail.css'
+import { projectSchedule } from './projectSchedule'
+import { ProjectCreationFlow, type ProjectCreationResult } from './ProjectCreationFlow'
 
 /* ───────── 프로젝트 홈 ───────── */
 const greeting = () => {
@@ -117,6 +120,7 @@ export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCre
     }).catch((error) => setExportError(error instanceof Error ? error.message : '다시 시도해 주세요.')).finally(() => setExporting(false))
   }
   const resetFilters = () => { setSearch(''); setClient(''); setPeriod(''); setTab('전체') }
+  if (creating) return <CreateProjectModal managers={managers} customers={clients} onClose={() => setCreating(false)} onCreate={async (project, pm) => (await onCreate(project, pm)) || null} />
   return <main className="wv-page">
     <header className="wv-page-head">
       <div><h1>Project Overview</h1><p>{greeting()} {user?.name ? `${user.name}님` : ''} · {new Date().toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'long' })}</p></div>
@@ -165,7 +169,6 @@ export function ProjectHome({ user, onProfile, onLogout, projects, onOpen, onCre
         <button type="button" className="wv-text" onClick={() => setPage((value) => Math.min(totalPages - 1, value + 1))} disabled={page + 1 >= totalPages}>다음</button>
       </div>}
     </section>
-    {creating && <CreateProjectModal managers={managers} onClose={() => setCreating(false)} onCreate={async (project, pm) => { const message = await onCreate(project, pm); if (!message) setCreating(false); return message || null }} />}
   </main>
 }
 
@@ -195,40 +198,13 @@ export function newProject(values: { name: string; client: string; role?: string
     amount: values.amount || 0, impactMd: '+0MD', impactAmount: '0', status: '진행 중', mine: true, baselineNo: 1, docs: [], requests: [] }
 }
 
-/* 새 프로젝트 생성 — 회사의 역할은 직접 입력(예: SI 업체).
- * managers가 있으면(로그인 후) 담당자는 회사 구성원 중에서 고르고, 그 구성원이 프로젝트 PM이 된다 */
-export function CreateProjectModal({ managers, onClose, onCreate }: { managers?: { id: string; name: string }[]; onClose: () => void; onCreate: (project: Project, pmCompanyMemberId?: string) => Promise<string | null> }) {
-  const [amount, setAmount] = useState('')
-  const [start, setStart] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const form = event.currentTarget
-    if (!form.reportValidity() || busy) return
-    const data = new FormData(form)
-    const text = (key: string) => String(data.get(key) || '').trim()
-    if (!text('name') || !text('client') || !text('role') || !text('manager')) return
-    const pm = managers?.find((item) => item.id === text('manager'))
-    setBusy(true); setError('')
-    try {
-      const message = await onCreate(newProject({ name: text('name'), client: text('client'), role: text('role'), manager: pm?.name || text('manager'), start: text('start'), end: text('end'), amount: Number(amount) }), pm?.id)
-      if (message) setError(message)
-    } catch (reason) { setError(reason instanceof Error ? reason.message : '프로젝트를 만들지 못했어요.') }
-    finally { setBusy(false) }
-  }
-  return <Modal label="새 프로젝트 생성" onClose={onClose} className="wv-create-modal">
-    <h2 className="wv-modal-title">새 프로젝트 생성</h2>
-    <form className="wv-modal-form" onSubmit={submit}>
-      <Field label="프로젝트명"><input name="name" placeholder="모노마켓 커머스 구축" required maxLength={100} /></Field>
-      <Field label="고객사 / 수행사 이름"><input name="client" placeholder="모노마켓" required maxLength={100} /></Field>
-      <fieldset className="wv-pair"><legend className="wv-field-label">회사의 역할</legend><div><input name="role" aria-label="회사의 역할" placeholder="SI 업체" required maxLength={50} className="strong" />{managers?.length ? <select name="manager" aria-label="담당자명" required defaultValue={managers[0].id} style={{ width: '100%', height: 46, padding: '0 20px', border: '1px solid var(--line-strong)', borderRadius: 6, background: '#fff', fontSize: 13 }}>{managers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select> : <input name="manager" aria-label="담당자명" placeholder="담당자명" required maxLength={50} />}</div></fieldset>
-      <Field label="프로젝트 기간"><span className="wv-date-range"><input name="start" type="date" aria-label="프로젝트 시작일" required value={start} onChange={(event) => setStart(event.target.value)} /><span>-</span><input name="end" type="date" aria-label="프로젝트 종료일" min={start || undefined} required /></span></Field>
-      <Field label="총 계약 금액"><input aria-label="총 계약 금액" inputMode="numeric" placeholder="000,000,000" required value={amount.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} onChange={(event) => setAmount(event.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 15))} /></Field>
-      {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
-      <button className="wv-primary wv-block wv-tall" type="submit" disabled={busy}>프로젝트 생성</button>
-    </form>
-  </Modal>
+/** Existing entry point name is retained; only creation now uses the Figma full-page flow. */
+export function CreateProjectModal({ managers, customers, onClose, onCreate }: {
+  managers?: { id: string; name: string }[]; customers?: string[]; onClose: () => void;
+  onCreate: (project: Project & { contractType?: 'FIXED_PRICE' | 'TIME_AND_MATERIAL'; projectDescription?: string }, pmCompanyMemberId?: string) => Promise<ProjectCreationResult>
+}) {
+  return <ProjectCreationFlow managers={managers} customers={customers} onClose={onClose}
+    onCreate={(values, pm) => onCreate({ ...newProject({ ...values, manager: managers?.find(item => item.id === pm)?.name }), contractType: values.contractType, projectDescription: values.projectDescription }, pm)} />
 }
 
 /* ───────── 프로젝트 상세 ───────── */
@@ -255,7 +231,6 @@ export const toRequest = (item: ChangeRequestListItem, sources?: ChangeRequestSo
 }
 const statuses: Record<string, string> = { RECEIVED: '접수', IN_REVIEW: '검토 중', REVIEWING: '검토 중', NEGOTIATING: '고객 협의', APPROVED: '승인', CLOSED: '종료', CANCELLED: '취소' }
 export const statusLabel = (code: string | undefined) => code ? statuses[code] || code : '-'
-const signed = (value: number | null | undefined, unit: string) => value === null || value === undefined ? '-' : `${value > 0 ? '+' : ''}${value.toLocaleString('ko-KR')}${unit}`
 
 export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAssistant, onHome, onInbox, openRequestId, openFromInbox = false, onRequestOpened, onDocs, initialTab }: {
   project: Project; live?: boolean; onChange: (project: Project) => void; onAnalyze: (request: ChangeRequest) => void; onAssistant: (request: ChangeRequest) => void; onHome: () => void
@@ -267,20 +242,25 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
   /** 처음 열 1단 탭 (주소의 ?tab=). 없으면 개요 */ initialTab?: PrimaryTab | null
 }) {
   const [tab, setTab] = useState<PrimaryTab>(initialTab || 'overview')
+  const [headerDetail, setHeaderDetail] = useState<ProjectOverviewDetail | null>(null)
+  useEffect(() => {
+    if (!live || !initialTab || initialTab === 'overview') return
+    const controller = new AbortController()
+    getProjectOverview(project.id, controller.signal).then(value => { if (!controller.signal.aborted) setHeaderDetail(value) }).catch(() => {})
+    return () => controller.abort()
+  }, [project.id, live, initialTab])
   const [sub, setSub] = useState<'inbox' | 'list'>('inbox')
   const [drawer, setDrawer] = useState<ChangeRequest | null>(null)
   /** 원문 검토 화면: 연 목록(수신함·요청 목록) 순서대로 이전·다음 요청으로 옮겨 간다 */
   const [review, setReview] = useState<{ ids: string[]; id: string; fromInbox?: boolean } | null>(null)
   const [modal, setModal] = useState<null | 'request'>(null)
   const [notice, setNotice] = useState('')
-  const hasDocs = project.docs.length > 0
   const flash = (text: string) => { setNotice(text); window.setTimeout(() => setNotice(''), 2400) }
   const update = (patch: Partial<Project>) => onChange({ ...project, ...patch })
 
   const [liveRequests, setLiveRequests] = useState<ChangeRequest[] | null>(null)
   const [requestsFailed, setRequestsFailed] = useState(false)
   const requests = live ? liveRequests || [] : project.requests
-  const reviewTotal = requests.reduce((sum, request) => sum + request.reviewCount, 0)
   /** 목록 응답에 출처가 있으면(#124) 그대로 쓰고, 구 백엔드면 요청별 상세(원문 출처)를 함께 불러온다 */
   const loadRequests = async () => {
     const list = await listChangeRequests(project.id)
@@ -318,17 +298,17 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
     onRequestOpened?.()
   }, [openRequestId, requests])
   const loadingRequests = live && !liveRequests
-  const metrics = project.stats ? [
-    { label: '확인 필요', value: project.stats.needsReview === null ? '-' : `${project.stats.needsReview}건`, icon: CircleAlert },
-    { label: '전체 요청', value: `${liveRequests?.length ?? project.stats.requestCount}건`, icon: Inbox },
-    { label: '추가 공수', value: signed(project.stats.additionalMd, 'MD'), icon: Clock },
-    { label: '추가 비용', value: signed(project.stats.additionalAmount, '원'), icon: Coins },
-  ] : [
-    { label: '확인 필요', value: hasDocs ? `${reviewTotal ? 3 : 0}건` : '0', icon: CircleAlert },
-    { label: '전체 요청', value: `${requests.length}건`, icon: Inbox },
-    { label: '추가 공수', value: hasDocs ? '+24MD' : '0', icon: Clock },
-    { label: '추가 비용', value: hasDocs ? '+320만원' : '0', icon: Coins },
+  const headerStart = headerDetail ? headerDetail.startDate || '' : project.start
+  const headerEnd = headerDetail ? headerDetail.endDate || '' : project.end
+  const due = projectSchedule(headerStart, headerEnd).remaining
+  const currentBaseline = headerDetail ? headerDetail.currentBaseline?.baselineVersionNo ?? null : project.stats?.currentBaselineVersionNo
+  const metrics = [
+    { label: '열린 변경 요청', value: live ? (headerDetail?.requestStatus?.openCount !== undefined ? `${headerDetail.requestStatus.openCount}건` : project.stats?.openRequestCount === undefined ? '-' : `${project.stats.openRequestCount}건`) : `${requests.length}건`, icon: Inbox },
+    { label: '지금 처리할 일', value: '-', icon: CircleAlert },
+    { label: '현재 기준선', value: live ? (currentBaseline === undefined ? '-' : currentBaseline === null ? '없음' : `V${currentBaseline}`) : project.baselineNo ? `V${project.baselineNo}` : '없음', icon: Files },
+    { label: '마감까지', value: due === null ? '-' : due < 0 ? `${-due}일 지남` : `${due}일`, icon: Calendar },
   ]
+
 
   if (review && reviewing) {
     const index = review.ids.indexOf(review.id)
@@ -348,13 +328,13 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
   return <AppFrame sidebar={{ active: '프로젝트', favorite: project.name }}><div className="wv-pd">
     <main className="wv-pd-main">
       <AppGnb onBack={onHome} projectId={project.id} />
-      <ProjectLnb path={[project.client, '프로젝트', primaryTabLabel(tab)]} />
-      <ProjectHeader name={project.name} status={project.status} start={project.start} end={project.end} metrics={metrics} />
+      <ProjectLnb path={[headerDetail?.customerName || project.client, headerDetail?.contractType === 'TIME_AND_MATERIAL' ? '준위임 계약' : headerDetail?.contractType === 'FIXED_PRICE' ? '도급 계약' : primaryTabLabel(tab)]} />
+      <ProjectHeader name={headerDetail?.projectName || project.name} status={headerDetail ? ({PREPARING:'준비 중',IN_PROGRESS:'진행 중',COMPLETED:'완료',CANCELLED:'취소'}[headerDetail.projectStatus]) : project.status} start={headerStart} end={headerEnd} metrics={metrics} />
       <div className="wv-pd-gap" />
       <ProjectTabs tab={tab} onTab={(next) => { if (next === 'docs') { onDocs(); return } setTab(next); setDrawer(null) }} sub={sub} onSub={(next) => { setSub(next); setDrawer(null) }}
         subTabs={[{ id: 'inbox', label: '수신함' }, { id: 'list', label: '요청 목록' }]} />
       <section className="wv-pd-content">
-      {tab === 'overview' && <OverviewTab key={`${live ? 'live' : 'demo'}:${project.id}`} projectId={project.id} live={live} />}
+      {tab === 'overview' && <OverviewTab key={`${live ? 'live' : 'demo'}:${project.id}`} projectId={project.id} live={live} onDetail={setHeaderDetail} />}
       {tab === 'requests' && sub === 'inbox' && <RequestInbox requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} activeId={drawer?.id ?? null} onOpen={openReview(requests)} onAll={onInbox} />}
       {tab === 'requests' && sub === 'list' && <RequestTable requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} statusLabel={statusLabel} client={project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} />}
       <p className="wv-toast" role="status">{notice}</p>
