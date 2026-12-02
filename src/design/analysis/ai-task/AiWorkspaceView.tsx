@@ -552,23 +552,30 @@ export function AiWorkspaceView({
               {crNumber} · {crTitle}
             </p>
           </div>
-          <button
-            type="button"
-            className="wv-aitask__btn is-primary"
-            disabled={!canAnalyze || runnerSnapshot.busy || view?.status === 'running'}
-            title={!canAnalyze ? '쓰기 권한 필요 (PM 또는 관리자)' : view?.status === 'running'
-              ? 'AI 분석이 진행 중입니다. 끝난 뒤 다시 누르면 그 사이 바꾼 판단·답변이 반영됩니다'
-              : 'Supervisor 단계별 AI 분석을 실행합니다'}
-            onClick={() => onStartOrOpenOrchestration(true)}
-          >
-            {!canAnalyze
-              ? '쓰기 권한 필요'
-              : runnerSnapshot.busy || view?.status === 'running'
-                ? '분석 진행 중…'
-                : view
-                  ? 'AI 재분석 시작'
-                  : 'AI 분석 시작'}
-          </button>
+          {(() => {
+            const isAnalysisActive =
+              runnerSnapshot.busy ||
+              ['accepted', 'running', 'delayed', 'retrying'].includes(runnerSnapshot.variant)
+            return (
+              <button
+                type="button"
+                className="wv-aitask__btn is-primary"
+                disabled={!canAnalyze || isAnalysisActive}
+                title={!canAnalyze ? '쓰기 권한 필요 (PM 또는 관리자)' : isAnalysisActive
+                  ? 'AI 분석이 진행 중입니다. 끝난 뒤 다시 누르면 그 사이 바꾼 판단·답변이 반영됩니다'
+                  : 'Supervisor 단계별 AI 분석을 실행합니다'}
+                onClick={() => onStartOrOpenOrchestration(true)}
+              >
+                {!canAnalyze
+                  ? '쓰기 권한 필요'
+                  : isAnalysisActive
+                    ? '분석 진행 중…'
+                    : view
+                      ? 'AI 재분석 시작'
+                      : 'AI 분석 시작'}
+              </button>
+            )
+          })()}
         </div>
 
         {/* AI 분석 상태 배너 카드 (2184:22172) */}
