@@ -398,9 +398,9 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
       onLoad={() => setPanel({ tab: 'load', target: 'draft' })} onAdd={() => setPanel({ tab: 'new', target: 'draft' })} onCancel={() => { setDraft(null); go({ kind: 'baseline' }) }}
       onSave={async () => { if (await run(() => source.saveDraft(draft.items.map((x) => ({ documentVersionId: x.documentVersionId, role: x.role })), draft.effective), `기준선 V${(data.baseline?.no || 0) + 1}을 저장하고 현재 기준으로 적용했어요.`)) { setDraft(null); go({ kind: 'baseline' }) } }} />
     else if (!data.baseline?.docs.length && !(page.kind === 'baseline' && page.viewId)) content = <EmptyBaseline onAttach={() => setPanel({ tab: 'new', target: 'baseline' })} onLoad={() => setPanel({ tab: 'load', target: 'baseline' })} />
-    else content = <BaselineView key={page.kind === 'baseline' ? page.viewId || 'current' : 'current'} data={data} source={source} viewId={page.kind === 'baseline' ? page.viewId : undefined} panelOpen={!!panel} canJudge={props.canJudge}
+    else content = <BaselineView key={page.kind === 'baseline' ? page.viewId || 'current' : 'current'} data={data} source={source} viewId={page.kind === 'baseline' ? page.viewId : undefined} canJudge={props.canJudge}
       onCurrent={() => go({ kind: 'baseline' })} onHistory={() => setHistoryOpen(true)} onCompare={() => go({ kind: 'compare', targetId: draft ? 'draft' : data.baselines[1]?.id || '' })}
-      onNewVersion={() => draft ? go({ kind: 'draft' }) : setStarting(true)} onTogglePanel={() => setPanel(panel ? null : { tab: 'new', target: 'baseline' })}
+      onNewVersion={() => draft ? go({ kind: 'draft' }) : setStarting(true)}
       onRole={(x, role) => run(() => source.setRole(x.documentVersionId, role), `${x.title}을 ${roleLabel(role)}으로 바꿨어요. 새 기준선 버전으로 기록돼요.`)}
       onRemove={(x) => run(() => source.remove(x.documentVersionId), `${x.title}을 기준선에서 뺐어요. 새 기준선 버전으로 기록돼요.`)}
       onPreview={(x) => void openPreview(x.title, docLabel(data.docs, x.documentId, x.type)[1], x.documentId, x.documentVersionId)} onDetail={(id) => go({ kind: 'detail', documentId: id })} />
@@ -411,7 +411,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
       <Header project={props.project} options={props.projectOptions} onSwitch={props.onSwitch} onHome={props.onHome} onAiJobs={() => go({ kind: 'reviews' })} onRequests={props.onRequests} onOverview={props.onOverview} />
       <div className="wv-bd__subtabs" role="tablist">
         <button type="button" role="tab" aria-selected={!docTab} className={!docTab ? 'is-selected' : ''} onClick={() => go(draft ? { kind: 'draft' } : { kind: 'baseline' })}>기준선</button>
-        <button type="button" role="tab" aria-selected={docTab} className={docTab ? 'is-selected' : ''} onClick={() => go({ kind: 'archive' })}>문서</button>
+        <button type="button" role="tab" aria-selected={docTab} className={docTab ? 'is-selected' : ''} onClick={() => go({ kind: 'archive' })}>문서함</button>
       </div>
       {!props.live && <p className="wv-bd__demo">미리보기 데이터예요. 로그인 후 프로젝트를 고르면 실제 문서와 기준선을 보여 줘요.</p>}
       {error && <p className="wv-bd__error" role="alert">{error}<button type="button" onClick={() => setError('')} aria-label="닫기"><X size={14} /></button></p>}
@@ -444,8 +444,8 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
 }
 
 /* 기준선 기본 (현재 / 과거 기준선 열람) */
-function BaselineView({ data, source, viewId, panelOpen, canJudge, onCurrent, onHistory, onCompare, onNewVersion, onTogglePanel, onRole, onRemove, onPreview, onDetail }: {
-  data: Snapshot; source: Source; viewId?: string; panelOpen: boolean; canJudge: boolean; onCurrent: () => void; onHistory: () => void; onCompare: () => void; onNewVersion: () => void; onTogglePanel: () => void
+function BaselineView({ data, source, viewId, canJudge, onCurrent, onHistory, onCompare, onNewVersion, onRole, onRemove, onPreview, onDetail }: {
+  data: Snapshot; source: Source; viewId?: string; canJudge: boolean; onCurrent: () => void; onHistory: () => void; onCompare: () => void; onNewVersion: () => void
   onRole: (doc: BaseDoc, role: JudgmentRole) => void; onRemove: (doc: BaseDoc) => void; onPreview: (doc: BaseDoc) => void; onDetail: (documentId: string) => void
 }) {
   const option = viewId ? data.baselines.find((b) => b.id === viewId) : undefined
@@ -471,8 +471,7 @@ function BaselineView({ data, source, viewId, panelOpen, canJudge, onCurrent, on
       {readonly ? <button type="button" className="is-primary" onClick={onCurrent}>현재 기준선으로</button> : <>
         <button type="button" onClick={onHistory}>버전 기록</button>
         <button type="button" onClick={onCompare} disabled={data.baselines.length < 2} title={data.baselines.length < 2 ? '비교할 다른 기준선이 없어요.' : undefined}>기준선 구성 비교</button>
-        <button type="button" onClick={onNewVersion} disabled={!canJudge} title={canJudge ? undefined : judgeHint}>새 버전 만들기</button>
-        <button type="button" className="is-primary" onClick={onTogglePanel}>{panelOpen ? '패널 닫기' : '문서 등록'}</button></>}
+        <button type="button" className="is-primary" onClick={onNewVersion} disabled={!canJudge} title={canJudge ? undefined : judgeHint}>새 기준선 만들기</button></>}
     </div>
     <div className="wv-bd__card">
       <div className="wv-bd__card-head"><h3>문서 목록</h3><span>{hiddenFailed ? '표시' : '포함'} 문서 {base?.length ?? '…'}</span></div>
