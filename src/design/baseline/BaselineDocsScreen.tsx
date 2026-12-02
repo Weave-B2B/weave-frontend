@@ -2,7 +2,7 @@
  * 로그인 + 프로젝트가 있으면 백엔드와 연동하고, 로그인 전(화면 목록 미리보기)에는 Figma 예시 데이터로 그린다.
  * 문서 버전 비교·AI 다중 문서 검토는 BE #127 · AI #93 문서 검토 API로 실제 결과를 보여 준다(로그인 전 미리보기는 예시 결과).
  * 기존 프로젝트 상세의 "문서 기준" 탭(design/projects.tsx)은 그대로 두고, 같은 API(api/documents.ts)를 다시 쓴다. */
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { AlarmClock, ArrowLeft, ArrowLeftRight, ArrowRight, Bell, Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, Copy, Eye, FileText, Globe, LayoutGrid, Link2, List, MoreHorizontal, Plus, Search, Star, X } from 'lucide-react'
 import {
   deleteDocument, getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile,
@@ -383,7 +383,8 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
   let content: ReactNode = <p className="wv-bd__loading">불러오는 중…</p>
   if (data) {
     if (page.kind === 'archive') content = <ArchiveView data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onRegister={() => setPanel({ tab: 'new', target: 'baseline' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
-      onDelete={(docs) => setDeleting(docs)} onStop={(docs) => void stopDocs(docs)} onPreview={(x) => void openPreview(x.title, x.subtype, x.documentId, x.latestVersionId)} />
+      onDelete={(docs) => setDeleting(docs)} onStop={(docs) => void stopDocs(docs)} onPreview={(x) => void openPreview(x.title, x.subtype, x.documentId, x.latestVersionId)}
+      onPreviewVersion={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId })} />
     else if (page.kind === 'detail') content = <DetailView key={page.documentId} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onDelete={(doc) => setDeleting([doc])} onStop={(doc) => void stopDocs([doc])}
       onBack={() => go({ kind: 'archive' })} onNewVersion={() => setPanel({ tab: 'new', target: 'baseline', versionOf: page.documentId })}
       onPreview={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId })} onCompare={(versions) => go({ kind: 'diff', documentId: page.documentId, versions })} />
@@ -769,9 +770,18 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, onPick, onCanc
 
 /* 문서 / 보관함 */
 const PAGE_SIZE = 10
-function ArchiveView({ data, source, canJudge, onRegister, onDetail, onPreview, onReindexed, onDelete, onStop }: {
-  data: Snapshot; source: Source; canJudge: boolean; onRegister: () => void; onDetail: (id: string) => void; onPreview: (doc: Doc) => void; onReindexed: () => void; onDelete: (docs: Doc[]) => void; onStop: (docs: Doc[]) => void
+function ArchiveView({ data, source, canJudge, onRegister, onDetail, onPreview, onPreviewVersion, onReindexed, onDelete, onStop }: {
+  data: Snapshot; source: Source; canJudge: boolean; onRegister: () => void; onDetail: (id: string) => void; onPreview: (doc: Doc) => void
+  onPreviewVersion: (doc: Doc, version: Version) => void; onReindexed: () => void; onDelete: (docs: Doc[]) => void; onStop: (docs: Doc[]) => void
 }) {
+  // 버전이 여러 개인 문서는 펼쳐서 올라간 모든 버전(파일)을 본다
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const [versionsOf, setVersionsOf] = useState<Record<string, Version[] | 'error'>>({})
+  const expand = (x: Doc) => {
+    setExpanded((s) => { const n = new Set(s); if (n.has(x.documentId)) n.delete(x.documentId); else n.add(x.documentId); return n })
+    if (!versionsOf[x.documentId]) source.versions(x.documentId).then((v) => setVersionsOf((m) => ({ ...m, [x.documentId]: v }))).catch(() => setVersionsOf((m) => ({ ...m, [x.documentId]: 'error' })))
+  }
+  const allOpen = data.docs.length > 0 && data.docs.filter((x) => x.versionCount > 1).every((x) => expanded.has(x.documentId))
   const [query, setQuery] = useState('')
   // 목록에서 문서를 골라 삭제하거나, 고른 것 중 AI 처리가 끝나지 않은 문서를 다시 색인(추출 실패)·중단(대기)한다 (#59). 다시 색인은 최신 버전을 요청한다
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -852,19 +862,36 @@ function ArchiveView({ data, source, canJudge, onRegister, onDetail, onPreview, 
           <label className="wv-bd__card-check"><input type="checkbox" aria-label={`${x.title} 선택`} checked={picked.has(x.documentId)} onChange={() => togglePick(x.documentId)} /><Pill tone="dark">{x.group}</Pill></label><h3>{x.title}</h3><p>{x.code} · V{x.latestNo ?? '-'} · {dot(x.createdAt)}{x.createdByName ? ` · ${x.createdByName}` : ''}</p><p>{relation(x)}</p>
           <div><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill><Pill tone={aiState(x.processing)[1]}>{aiState(x.processing)[0]}</Pill></div>
           <div><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button></div></article>)}</div></>
-      : <table className="wv-bd__table is-archive">
+      : <>{data.docs.some((x) => x.versionCount > 1) && <div className="wv-bd__ver-all"><button type="button" className="is-plain" onClick={() => {
+          const multi = data.docs.filter((x) => x.versionCount > 1)
+          if (allOpen) setExpanded(new Set()); else multi.forEach((x) => { if (!expanded.has(x.documentId)) expand(x) })
+        }}>{allOpen ? '모든 버전 접기' : '모든 버전 펼치기'}</button></div>}
+        <table className="wv-bd__table is-archive">
           <thead><tr><th className="wv-bd__check"><input type="checkbox" aria-label="목록의 문서 모두 선택" disabled={!rows.length}
             checked={allPicked(rows)} onChange={(e) => pickAll(rows, e.target.checked)} /></th><th>문서</th><th>분류</th><th>버전</th><th>기준선 관계</th><th>승인·효력</th><th>AI 처리</th><th>등록</th><th aria-label="동작" /></tr></thead>
-          <tbody>{shown.map((x) => <tr key={x.documentId}>
+          <tbody>{shown.map((x) => { const open = expanded.has(x.documentId), vs = versionsOf[x.documentId]
+            return <Fragment key={x.documentId}><tr className={open ? 'is-open' : undefined}>
             <td className="wv-bd__check"><input type="checkbox" aria-label={`${x.title} 선택`} checked={picked.has(x.documentId)} onChange={() => togglePick(x.documentId)} /></td>
             <td className="wv-bd__name is-icon"><FileText size={16} /><span>{x.title}<small>{x.code}</small></span></td>
             <td><Pill tone="dark">{x.group}</Pill><small className="wv-bd__sub">{x.subtype}</small></td>
-            <td>V{x.latestNo ?? '-'}<small className="wv-bd__sub">버전 {x.versionCount}개</small></td>
+            <td>V{x.latestNo ?? '-'}{x.versionCount > 1
+              ? <button type="button" className="wv-bd__ver-toggle" aria-expanded={open} onClick={() => expand(x)}>버전 {x.versionCount}개 {open ? '접기' : '모두 보기'}</button>
+              : <small className="wv-bd__sub">버전 1개</small>}</td>
             <td>{relation(x)}</td><td><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill></td><td><Pill tone={aiState(x.processing)[1]}>{aiState(x.processing)[0]}</Pill></td>
             <td>{dot(x.createdAt)}{x.createdByName && <small className="wv-bd__sub">{x.createdByName}</small>}</td>
             <td className="wv-bd__actions"><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button></td>
-          </tr>)}</tbody>
-        </table>}
+          </tr>
+            {open && (!vs ? <tr className="wv-bd__ver-row"><td /><td colSpan={8} className="wv-bd__none">버전 불러오는 중…</td></tr>
+              : vs === 'error' ? <tr className="wv-bd__ver-row"><td /><td colSpan={8} className="wv-bd__field-error">버전을 불러오지 못했어요.</td></tr>
+              : vs.map((v) => <tr key={v.id} className="wv-bd__ver-row"><td />
+                <td className="wv-bd__name"><span>└ V{v.no}{v.no === x.latestNo && <Pill tone="info">최신</Pill>}<small>{v.filename}</small></span></td>
+                <td /><td>V{v.no}</td>
+                <td>{v.baselineNos.length ? v.baselineNos.map((n) => n === data.baseline?.no ? `현재 기준선 V${n}` : `과거 기준선 V${n}`).join(', ') : '기준선 미포함'}</td>
+                <td>{v.effective ? `${dot(v.effective)} 적용` : '—'}</td><td><Pill tone={aiState(v.processing)[1]}>{aiState(v.processing)[0]}</Pill></td>
+                <td>{dot(v.createdAt)}{v.by && <small className="wv-bd__sub">{v.by}</small>}</td>
+                <td className="wv-bd__actions"><button type="button" onClick={() => onPreviewVersion(x, v)}>미리보기</button></td></tr>))}
+          </Fragment> })}</tbody>
+        </table></>}
     {rows.length > PAGE_SIZE && <div className="wv-bd__pager"><span>전체 {rows.length}개 · 현재 {shown.length}개 표시</span>
       <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>이전</button>
       {Array.from({ length: pages }, (_, i) => <button type="button" key={i} className={i === page ? 'is-current' : 'is-plain'} aria-current={i === page ? 'page' : undefined} onClick={() => setPage(i)}>{i + 1}</button>)}

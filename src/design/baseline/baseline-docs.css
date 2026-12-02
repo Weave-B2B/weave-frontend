@@ -456,3 +456,10 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 .wv-bd__recent { display: grid; gap: 6px; margin: 0 0 12px; }
 .wv-bd__recent p { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; border: 1px solid var(--bd-line-weak); border-radius: 8px; flex-wrap: wrap; }
 .wv-bd__recent p > span { flex: 1; min-width: 160px; }
+
+/* 문서함: 버전 펼치기 */
+.wv-bd__ver-toggle { display: block; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--bd-brand); font-size: 12px; cursor: pointer; }
+.wv-bd__ver-toggle:hover { text-decoration: underline; }
+.wv-bd__ver-all { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+.wv-bd__table.is-archive tr.wv-bd__ver-row td { background: var(--bd-line-weak, #f6f7f9); font-size: 13px; }
+.wv-bd__table.is-archive tr.wv-bd__ver-row .wv-bd__name span { padding-left: 8px; }
