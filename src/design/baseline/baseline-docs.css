@@ -467,3 +467,7 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 /* 휴지통 */
 .wv-bd__table.is-trash :is(th, td):nth-child(2) { width: 34%; }
 .wv-bd__table.is-trash :is(th, td):last-child { width: 140px; white-space: nowrap; }
+.wv-bd__table.is-archive :is(th, td):nth-child(4) { width: 128px; }
+.wv-bd__table td.wv-bd__ver-cell { white-space: normal; overflow: visible; }
+.wv-bd__ver-cell > span { display: block; }
+.wv-bd__table .wv-bd__ver-cell .wv-bd__ver-toggle { display: block; white-space: nowrap; margin-top: 2px; color: var(--bd-brand); font-size: 12px; cursor: pointer; height: auto; min-height: 0; padding: 0; border: 0; background: none; }

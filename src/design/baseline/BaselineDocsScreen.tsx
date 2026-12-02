@@ -892,7 +892,7 @@ function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDetail, on
             <td className="wv-bd__check"><input type="checkbox" aria-label={`${x.title} 선택`} checked={picked.has(x.documentId)} onChange={() => togglePick(x.documentId)} /></td>
             <td className="wv-bd__name is-icon"><FileText size={16} /><span>{x.title}<small>{x.code}</small></span></td>
             <td><Pill tone="dark">{x.group}</Pill><small className="wv-bd__sub">{x.subtype}</small></td>
-            <td>V{x.latestNo ?? '-'}{x.versionCount > 1
+            <td className="wv-bd__ver-cell"><span>V{x.latestNo ?? '-'}</span>{x.versionCount > 1
               ? <button type="button" className="wv-bd__ver-toggle" aria-expanded={open} onClick={() => expand(x)}>버전 {x.versionCount}개 {open ? '접기' : '모두 보기'}</button>
               : <small className="wv-bd__sub">버전 1개</small>}</td>
             <td>{relation(x)}</td><td><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill></td><td><Pill tone={aiState(x.processing)[1]}>{aiState(x.processing)[0]}</Pill></td>
