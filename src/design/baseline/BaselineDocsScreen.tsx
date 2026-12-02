@@ -587,7 +587,8 @@ function HistoryView({ data, canJudge, onBack, onOpen, onRevert, onDelete, onTra
         onChange={(e) => setPicked(e.target.checked ? new Set(list.map((b) => b.id)) : new Set())} /></th><th>버전</th><th>적용 기간</th><th>포함 문서</th><th>상태</th><th aria-label="동작" /></tr></thead>
       <tbody>{!list.length ? <tr><td colSpan={6} className="wv-bd__none">아직 기준선이 없어요.</td></tr> : list.map((b, i) => <tr key={b.id} className={picked.has(b.id) ? 'is-picked' : undefined}>
         <td className="wv-bd__check"><input type="checkbox" aria-label={`V${b.no} 선택`} checked={picked.has(b.id)} onChange={() => toggle(b.id)} /></td>
-        <td className="wv-bd__name">V{b.no}{b.reason?.endsWith('기준선 채택') && <small className="wv-bd__sub">{b.reason}</small>}</td>
+        <td className="wv-bd__name">V{b.no}{b.reason?.endsWith('기준선 채택') && (() => { const src = Number(/^V(\d+)/.exec(b.reason!)?.[1]); const gone = !list.some((x) => x.no === src)
+          return <small className="wv-bd__sub" title={gone ? '채택한 원래 기준선은 지금 기준선 휴지통에 있거나 지워졌어요.' : undefined}>{b.reason}{gone ? ' (원본은 휴지통)' : ''}</small> })()}</td>
         <td>{dot(b.effective)}{b.current ? ' ~ 현재' : ` ~ ${dot(list[i - 1]?.effective)}`}</td>
         <td>{b.count}개</td>
         <td>{b.current ? <Pill tone="ok">현재 적용</Pill> : <Pill tone="dark">지난 버전</Pill>}{!b.current && b.blocked && <small className="wv-bd__sub" title={b.blocked}>삭제 불가</small>}</td>
@@ -1019,7 +1020,7 @@ function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDetail, on
                   <Pill tone={aiState(v.processing)[1]}>{aiState(v.processing)[0]}</Pill><button type="button" onClick={() => onPreviewVersion(x, v)}>미리보기</button></li>)}</ul>)}</section> })()}
           <div><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button></div></article>)}</div></>
       : <>{data.docs.some((x) => x.versionCount > 1) && <div className="wv-bd__ver-all"><button type="button" className="is-plain" onClick={toggleAllVersions}>{allOpen ? '모든 버전 접기' : '모든 버전 펼치기'}</button></div>}
-        <table className="wv-bd__table is-archive">
+        <div className="wv-bd__table-wrap"><table className="wv-bd__table is-archive">
           <thead><tr><th className="wv-bd__check"><input type="checkbox" aria-label="목록의 문서 모두 선택" disabled={!rows.length}
             checked={allPicked(rows)} onChange={(e) => pickAll(rows, e.target.checked)} /></th><th>문서</th><th>분류</th><th>버전</th><th>기준선 관계</th><th>승인·효력</th><th>AI 처리</th><th>등록</th><th aria-label="동작" /></tr></thead>
           <tbody>{shown.map((x) => { const open = expanded.has(x.documentId), vs = versionsOf[x.documentId]
@@ -1044,7 +1045,7 @@ function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDetail, on
                 <td>{dot(v.createdAt)}{v.by && <small className="wv-bd__sub">{v.by}</small>}</td>
                 <td className="wv-bd__actions"><button type="button" onClick={() => onPreviewVersion(x, v)}>미리보기</button></td></tr>))}
           </Fragment> })}</tbody>
-        </table></>}
+        </table></div></>}
     {rows.length > PAGE_SIZE && <div className="wv-bd__pager"><span>전체 {rows.length}개 · 현재 {shown.length}개 표시</span>
       <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>이전</button>
       {Array.from({ length: pages }, (_, i) => <button type="button" key={i} className={i === page ? 'is-current' : 'is-plain'} aria-current={i === page ? 'page' : undefined} onClick={() => setPage(i)}>{i + 1}</button>)}
@@ -1198,10 +1199,10 @@ function DetailView({ doc, data, source, canJudge, onDelete, onStop, onBack, onN
             ? '버전이 1개라 비교할 수 없어요. 이 문서의 새 버전을 등록하면(오른쪽 위 "새 버전 등록") 버전끼리 비교할 수 있어요.'
             : pair.length < 2 ? `비교할 버전을 왼쪽 체크박스로 2개 이상 골라 주세요. (선택 ${pair.length}개 / 최대 ${MAX_DIFF_VERSIONS}개)`
             : compareBlock || `V${pair.map((v) => v.no).join(' · V')}을 비교해요. 위의 버튼을 눌러 주세요.`}</p>}
-          <table className="wv-bd__table is-flat is-versions"><thead><tr><th className="wv-bd__check" aria-label="비교 선택" /><th>버전</th><th>등록·변경 메모</th><th>포함된 기준선</th><th aria-label="동작" /></tr></thead>
+          <table className="wv-bd__table is-flat is-versions"><thead><tr><th className="wv-bd__check" aria-label="비교 선택" /><th>버전</th><th>파일 · 등록·변경 메모</th><th>포함된 기준선</th><th aria-label="동작" /></tr></thead>
             <tbody>{!versions ? <tr><td colSpan={5} className="wv-bd__none">불러오는 중…</td></tr> : versions.map((v) => <tr key={v.id} className={picked.includes(v.id) ? 'is-picked' : undefined}>
               <td className="wv-bd__check"><input type="checkbox" aria-label={`V${v.no} 비교 선택`} checked={picked.includes(v.id)} onChange={() => toggle(v.id)} disabled={versions.length < 2} title={versions.length < 2 ? '버전이 1개라 비교할 수 없어요.' : undefined} /></td>
-              <td>V{v.no}</td><td>{dot(v.createdAt)}{v.by ? ` · ${v.by}` : ''}{v.note ? ` · ${v.note}` : ''}{v.effective ? ` · ${dot(v.effective)} 적용` : ''}</td>
+              <td>V{v.no}</td><td><span className="wv-bd__file-name" title={v.filename}>{v.filename}</span><small className="wv-bd__sub">{dot(v.createdAt)}{v.by ? ` · ${v.by}` : ''}{v.note ? ` · ${v.note}` : ''}{v.effective ? ` · ${dot(v.effective)} 적용` : ''}</small></td>
               <td>{v.baselineNos.length ? v.baselineNos.map((n) => n === data.baseline?.no ? `현재 기준선 V${n} 포함` : `과거 기준선 V${n} 포함`).join(', ') : '포함된 기준선 없음'}</td>
               <td className="wv-bd__actions"><button type="button" onClick={() => onPreview(doc, v)}>미리보기</button>
                 {v.processing === 'FAILED' && (() => { const f = failure[v.id], can = f && f !== 'error' && f.retryable === true
@@ -1569,7 +1570,7 @@ function AiReview({ step, data, draft, source, canJudge, setStep, onBack, onOpen
   </>
   return <>
     <div className="wv-bd__detail-head"><div><h2>AI 다중 문서 검토 결과 {review && <ReviewBadges review={review} />}</h2>
-      <p>기준일 {review ? dot(review.asOf) : '-'} · 문서 {review?.targets.length ?? 0}건{source.live ? '' : ' (예시)'}</p></div>
+      <p>기준일 {review ? dot(review.asOf) : '-'} · 문서 {review?.targets.length ?? 0}건{review?.targets.length ? `: ${review.targets.map((t) => `${t.documentTitle} V${t.documentVersionNo}`).join(', ')}` : ''}{source.live ? '' : ' (예시)'}</p></div>
       <button type="button" onClick={() => setStep('confirm')}>검토 대상 다시 선택</button><button type="button" onClick={onBack}>기준선 구성 비교로</button></div>
     {review && <ReviewStats review={review} />}
     <ReviewStatus review={review} error={error} onRetry={() => void begin(true)} />

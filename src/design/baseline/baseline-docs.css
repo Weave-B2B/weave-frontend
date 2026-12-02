@@ -506,3 +506,13 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 .wv-bd__table.is-reviews :is(th, td):nth-child(6) { width: 132px; }
 .wv-bd__table.is-reviews :is(th, td):last-child { width: 104px; text-align: right; }
 .wv-bd__hint.is-warning { color: var(--bd-warn, #9a6700); background: #fff8e6; }
+
+/* QA-1 낮음 항목 */
+.wv-bd__file > .wv-bd__hint { grid-column: 1 / -1; }
+.wv-bd__table-wrap { overflow-x: auto; }
+.wv-bd__table-wrap > .wv-bd__table.is-archive { min-width: 1140px; }
+.wv-bd__file-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bd-strong); }
+.wv-bd__table-wrap > .wv-bd__table.is-archive :is(th, td):nth-child(6) { width: 120px; }
+.wv-bd__table-wrap > .wv-bd__table.is-archive :is(th, td):nth-child(7) { width: 104px; }
+.wv-bd__table-wrap > .wv-bd__table.is-archive :is(th, td):nth-child(8) { width: 112px; }
+.wv-bd__table-wrap > .wv-bd__table.is-archive :is(th, td):nth-child(9) { width: 150px; }
