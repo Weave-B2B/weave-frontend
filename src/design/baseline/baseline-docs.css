@@ -517,3 +517,9 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 .wv-bd__table-wrap > .wv-bd__table.is-archive :is(th, td):nth-child(8) { width: 112px; }
 .wv-bd__table-wrap > .wv-bd__table.is-archive :is(th, td):nth-child(9) { width: 150px; }
 .wv-bd__table.is-reviews :is(th, td):nth-child(1), .wv-bd__table.is-reviews :is(th, td):nth-child(6) { width: 150px; }
+
+/* QA ABC-1: 긴 문서 이름이 등록·불러오기 패널을 옆으로 밀지 않게 */
+.wv-bd__panel { min-width: 0; max-width: 352px; overflow-x: hidden; }
+.wv-bd__panel * { min-width: 0; }
+.wv-bd__panel :is(strong, small, span, label, p) { overflow-wrap: anywhere; }
+@media (max-width: 1200px) { .wv-bd__panel { max-width: none; } }

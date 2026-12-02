@@ -778,6 +778,7 @@ function RegisterPanel({ panel, setPanel, data, source, canJudge, excluded, onRe
   panel: NonNullable<Panel>; setPanel: (panel: Panel) => void; data: Snapshot; source: Source; canJudge: boolean; excluded: string[]
   onRegister: (files: NewFile[], target: { mode: 'new' } | { mode: 'version'; documentId: string }) => Promise<RegisterResult[]>; onPicked: (picked: BaseDoc[]) => Promise<void> | void
 }) {
+  useEffect(() => { const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPanel(null) }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey) }, [setPanel])
   return <aside className="wv-bd__panel" aria-label="문서 등록">
     {/* 들어온 곳에 맞는 한 가지만 보여 준다: 문서함 '문서 등록'은 새 파일, 새 기준선 만들기의 '저장된 문서 불러오기'는 보관함 문서 */}
     <div className="wv-bd__panel-head"><h2>{panel.tab === 'load' ? '저장된 문서 불러오기' : panel.versionOf ? '새 버전 등록' : '새 파일 등록'}</h2><button type="button" aria-label="패널 닫기" onClick={() => setPanel(null)}><X size={18} /></button></div>
@@ -846,11 +847,14 @@ function NewFiles({ data, source, versionOf, onClose, onLoad, onRegister }: {
   const dupeCount = files.filter((f) => dupes[f.key]).length
   const blocker = dupeCount ? `이미 올라간 파일 ${dupeCount}개를 빼 주세요.` : !files.length ? '파일과 문서 분류를 선택해야 등록할 수 있습니다.' : mode === 'version' ? (!target ? '연결할 문서를 선택해 주세요.' : files.length > 1 ? '새 버전은 파일 하나씩 등록해요.' : '')
     : files.some((f) => !f.workbook && !f.type) ? '파일마다 문서 분류를 선택해 주세요.' : ''
+  // 연타 방지: 상태(sending)는 다음 렌더에야 바뀌므로 같은 순간의 두 번째 클릭은 ref로 막는다 (QA ABC-2)
+  const submitting = useRef(false)
   const submit = async () => {
-    if (!ready || sending) return
+    if (!ready || sending || submitting.current) return
+    submitting.current = true
     setSending(true)
     const out = await onRegister(files, mode === 'version' ? { mode: 'version', documentId: target } : { mode: 'new' }).catch((e) => files.map((f) => ({ key: f.key, name: f.file.name, workbook: f.workbook, ok: false, message: errorMessage(e) })))
-    setSending(false)
+    setSending(false); submitting.current = false
     setResults((previous) => [...(previous ?? []).filter((result) => result.ok), ...out])
     const failed = new Set(out.filter((result) => !result.ok).map((result) => result.key))
     setFiles((current) => current.filter((file) => failed.has(file.key)))
