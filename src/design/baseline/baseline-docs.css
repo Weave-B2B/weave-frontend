@@ -438,3 +438,7 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 .wv-bd__card-all { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 12px; color: var(--bd-text); }
 .wv-bd__cards .wv-bd__card-check { display: flex; align-items: center; gap: 8px; }
 .wv-bd__cards article.is-picked { border-color: var(--bd-brand); box-shadow: 0 0 0 1px var(--bd-brand) inset; }
+
+/* 문서 상세 — 버전 비교 안내 */
+.wv-bd__compare-hint { margin: 0 0 8px; padding: 8px 10px; border-radius: 6px; background: #eef5ff; color: var(--bd-strong); font-size: 12px; }
+.wv-bd__compare-hint.is-muted { background: var(--bd-subtle); color: var(--bd-text); }
