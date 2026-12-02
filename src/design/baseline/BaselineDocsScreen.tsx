@@ -374,7 +374,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 4000); return () => clearTimeout(t) }, [notice])
   const go = (next: Page) => { setPage(next); setPanel(null); window.scrollTo(0, 0) }
   const run = async (action: () => Promise<unknown>, done: string) => { try { await action(); setNotice(done); await reload(); return true } catch (e) { setError(errorMessage(e)); return false } }
-  const docTab = page.kind === 'archive' || page.kind === 'detail' || page.kind === 'diff'
+  const docTab = page.kind === 'archive' || page.kind === 'detail' || page.kind === 'diff' || page.kind === 'trash'
   const openPreview = async (title: string, label: string, documentId: string, versionId?: string | null) => {
     try { const list = await source.versions(documentId); const v = list.find((x) => x.id === versionId) || list[0]; if (v) setPreview({ title, label: `V${v.no}${label ? ` · ${label}` : ''}`, fileObjectId: v.fileObjectId }) }
     catch (e) { setError(errorMessage(e)) }
@@ -955,7 +955,7 @@ function TrashView({ source, canJudge, onBack, onChanged }: { source: Source; ca
       {!source.live && <Example />}</div>
     {notice && <p className="wv-bd__toast" role="status">{notice}</p>}
     {error && <p className="wv-bd__field-error">{error}</p>}
-    <table className="wv-bd__table is-flat">
+    <table className="wv-bd__table is-flat is-trash">
       <thead><tr><th>문서</th><th>분류</th><th>버전</th><th>삭제한 날</th><th aria-label="동작" /></tr></thead>
       <tbody>{list === null ? <tr><td colSpan={5} className="wv-bd__none">불러오는 중…</td></tr> : !list.length ? <tr><td colSpan={5} className="wv-bd__none">휴지통이 비어 있어요.</td></tr>
         : list.map((x) => <tr key={x.documentId}>
