@@ -10,7 +10,7 @@ import {
 } from '../../api/documents'
 import { deleteBaseline, listBaselineTrash, restoreBaseline, purgeBaseline, type BaselineSummary, addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, createDocumentWithSubtype, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions, getDocumentReview, handleReviewFinding, getProcessingStatus, listDocumentReviews, listVersionAiJudgments, retryProcessing, stopProcessing, listVersionChunks, parseItemKey, requestDocumentReview,
   type DocumentJudgmentRef, type DocumentReview, type ProcessingStatusView, type DocumentReviewSummary, type DocumentSubtype, type DocumentSummaryExtra, type FindingHandling, type FindingType, type ReviewFinding } from '../../api/baselineDocs'
-import { errorMessage } from '../../api/client'
+import { ApiError, errorMessage } from '../../api/client'
 import { Modal, MoreMenu } from '../core'
 import { AppFrame } from '../appSidebar'
 import './baseline-docs.css'
@@ -82,6 +82,15 @@ const judgeHint = '판단 근거 지정은 PM·관리자만 할 수 있어요.'
 const busy = (status: string | null) => status === 'PENDING' || status === 'PROCESSING'
 const aiState = (status: string | null): [string, string] => ({ READY: ['분석 완료', 'ok'], PENDING: ['추출 대기', 'info'], PROCESSING: ['추출 중', 'info'], FAILED: ['추출 실패', 'danger'], STORED: ['근거 미사용', 'muted'] } as Record<string, [string, string]>)[status || ''] || ['—', 'muted']
 const dot = (value: string | null | undefined) => value ? value.slice(0, 10).replace(/-/g, '.') : '—'
+/** 같은 순간의 연타로 같은 요청이 여러 번 나가지 않게 막는다. 상태(useState)는 다음 렌더에야 바뀌므로 ref로 잠근다 (QA D-4 등) */
+function useOnce() {
+  const lock = useRef(false)
+  return useCallback(async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
+    if (lock.current) return undefined
+    lock.current = true
+    try { return await fn() } finally { lock.current = false }
+  }, [])
+}
 /** 날짜·시각 (예: 2026.12.02 14:05) — 같은 날 기록끼리 구별할 때 */
 const dotTime = (value: string | null | undefined) => { if (!value) return '—'; const d = new Date(value); if (isNaN(d.getTime())) return dot(value)
   const p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}` }
@@ -430,6 +439,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
   const [notice, setNotice] = useState('')
   const [panel, setPanel] = useState<Panel>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
+  const [draftConflict, setDraftConflict] = useState(false)
   const [preview, setPreview] = useState<Preview>(null)
   const [deleting, setDeleting] = useState<Doc[] | null>(null)
 
@@ -502,7 +512,23 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
     else if (page.kind === 'ai') content = <AiReview step={page.step} data={data} draft={draft} source={source} canJudge={props.canJudge} setStep={(step) => setPage({ kind: 'ai', step })} onBack={() => go({ kind: 'compare', targetId: draft ? 'draft' : data.baselines[1]?.id || '' })} onOpenReview={(id) => go({ kind: 'review', reviewId: id })} />
     else if (page.kind === 'draft' && draft) content = <DraftView draft={draft} setDraft={setDraft} panelOpen={!!panel} canJudge={props.canJudge}
       onLoad={() => setPanel({ tab: 'load', target: 'draft' })} onAdd={() => setPanel({ tab: 'new', target: 'draft' })} onCancel={() => { setDraft(null); go({ kind: 'baseline' }) }}
-      onSave={async () => { if (await run(() => source.saveDraft(draft.items.map((x) => ({ documentVersionId: x.documentVersionId, role: x.role })), draft.effective, undefined, draft.baseId), `기준선 V${(data.baseline?.no || 0) + 1}을 저장하고 현재 기준으로 적용했어요.`)) { setDraft(null); go({ kind: 'baseline' }) } else void reload() }} />
+      conflict={draftConflict}
+      onRestart={(keep) => {
+        // 그 사이 바뀐 최신 기준선 위에서 다시 시작. keep이면 지금 변경안의 문서 구성을 그대로 가져간다
+        if (!data.baseline && !keep) { setDraft(null); setDraftConflict(false); go({ kind: 'baseline' }); return }
+        setDraft((d) => d && { from: data.baseline?.no || 0, items: keep ? d.items : data.baseline?.docs || [], effective: d.effective, baseId: data.baseline?.id ?? null })
+        setDraftConflict(false)
+      }}
+      onSave={async () => {
+        try {
+          await source.saveDraft(draft.items.map((x) => ({ documentVersionId: x.documentVersionId, role: x.role })), draft.effective, undefined, draft.baseId)
+          setNotice(`기준선 V${(data.baseline?.no || 0) + 1}을 저장하고 현재 기준으로 적용했어요.`); setDraft(null); setDraftConflict(false); await reload(); go({ kind: 'baseline' })
+        } catch (e) {
+          if (e instanceof ApiError && e.code === 'PROJECT_BASELINE_OUTDATED') setDraftConflict(true)
+          else setError(errorMessage(e))
+          await reload()
+        }
+      }} />
     else if (!data.baseline?.docs.length && !(page.kind === 'baseline' && page.viewId)) content = <EmptyBaseline onAttach={() => setPanel({ tab: 'new', target: 'baseline' })} onLoad={() => setPanel({ tab: 'load', target: 'baseline' })} />
     else content = <BaselineView key={page.kind === 'baseline' ? page.viewId || 'current' : 'current'} data={data} source={source} viewId={page.kind === 'baseline' ? page.viewId : undefined} canJudge={props.canJudge}
       onCurrent={() => go({ kind: 'baseline' })} onAdopt={adopt} onHistory={() => go({ kind: 'history' })} onCompare={() => go({ kind: 'compare', targetId: draft ? 'draft' : data.baselines[1]?.id || '' })}
@@ -684,7 +710,8 @@ function BaselineTrashView({ source, canJudge, onBack, onChanged }: { source: So
   const rows = list || []
   const sel = rows.filter((x) => picked.has(x.baselineId))
   const locked = sel.filter((x) => x.deleteBlockedReason)
-  const act = async (kind: 'restore' | 'purge') => {
+  const once = useOnce()
+  const act = (kind: 'restore' | 'purge') => once(async () => {
     setBusy(kind); setError('')
     const failed: string[] = []
     for (const x of sel) { try { await (kind === 'restore' ? source.baselineTrash.restore(x.baselineId) : source.baselineTrash.purge(x.baselineId)) } catch (e) { failed.push(`V${x.baselineVersionNo}: ${errorMessage(e)}`) } }
@@ -692,7 +719,7 @@ function BaselineTrashView({ source, canJudge, onBack, onChanged }: { source: So
     if (done) setNotice(kind === 'restore' ? `기준선 ${done}개를 이전 기준선 목록으로 복원했어요.` : `기준선 ${done}개를 완전히 삭제했어요.`)
     if (failed.length) setError(`처리하지 못한 기준선이 있어요. ${failed.join(' / ')}`)
     setBusy(''); setPurging(false); setPicked(new Set()); load(); onChanged()
-  }
+  })
   const pmHint = canJudge ? undefined : '프로젝트 PM만 복원하거나 완전 삭제할 수 있어요.'
   const noneHint = !sel.length ? '기준선을 선택해 주세요.' : undefined
   const purgeHint = pmHint || noneHint || (locked.length ? `판단·합의에 쓰인 기준선은 완전 삭제할 수 없어요: ${locked.map((x) => `V${x.baselineVersionNo}`).join(', ')}` : undefined)
@@ -740,9 +767,9 @@ function EmptyBaseline({ onAttach, onLoad }: { onAttach: () => void; onLoad: () 
 /* 새 버전 / 시작 방식 · Modal */
 
 /* 새 버전 / 작성 */
-function DraftView({ draft, setDraft, panelOpen, canJudge, onLoad, onAdd, onCancel, onSave }: {
+function DraftView({ draft, setDraft, panelOpen, canJudge, onLoad, onAdd, onCancel, onSave, conflict, onRestart }: {
   draft: Draft; setDraft: (update: (d: Draft | null) => Draft | null) => void; panelOpen: boolean; canJudge: boolean
-  onLoad: () => void; onAdd: () => void; onCancel: () => void; onSave: () => Promise<void>
+  onLoad: () => void; onAdd: () => void; onCancel: () => void; onSave: () => Promise<void>; conflict: boolean; onRestart: (keep: boolean) => void
 }) {
   const [confirmSave, setConfirmSave] = useState(false)
   const saveLock = useRef(false)
@@ -750,11 +777,15 @@ function DraftView({ draft, setDraft, panelOpen, canJudge, onLoad, onAdd, onCanc
   const [saving, setSaving] = useState(false)
   const update = (fn: (items: BaseDoc[]) => BaseDoc[]) => setDraft((d) => d && { ...d, items: fn(d.items) })
   return <>
+    {conflict && <div className="wv-bd__warning wv-bd__conflict" role="alert">
+      <p><strong>그 사이 현재 기준선이 바뀌었어요.</strong> 다른 탭이나 다른 사람이 새 기준선을 적용해서 이 변경안은 저장할 수 없어요. 최신 기준선 위에서 다시 시작해 주세요.</p>
+      <div className="wv-bd__row"><button type="button" className="is-primary" onClick={() => onRestart(true)}>지금 넣은 문서로 다시 시작</button>
+        <button type="button" onClick={() => onRestart(false)}>최신 기준선 문서로 다시 시작</button></div></div>}
     <div className="wv-bd__draft-head">
       <div><p><strong>V{draft.from + 1} 변경안</strong><span className="wv-bd__dot">작성 중 · 저장 전</span></p><small>현재 적용 V{draft.from || '-'} · "변경안 저장"을 누르면 적용일부터 새 기준선으로 바로 적용돼요.</small></div>
       <label className="wv-bd__date">적용일<input type="date" value={draft.effective} onChange={(e) => { const value = e.target.value; setDraft((d) => d && { ...d, effective: value }) }} /></label>
       <button type="button" onClick={onCancel}>취소</button>
-      <button type="button" className="is-primary" disabled={saving || !draft.items.length || !canJudge} title={!canJudge ? judgeHint : draft.items.length ? undefined : '포함할 문서를 하나 이상 넣어 주세요.'}
+      <button type="button" className="is-primary" disabled={saving || conflict || !draft.items.length || !canJudge} title={conflict ? '최신 기준선으로 다시 시작한 뒤 저장할 수 있어요.' : !canJudge ? judgeHint : draft.items.length ? undefined : '포함할 문서를 하나 이상 넣어 주세요.'}
         onClick={() => setConfirmSave(true)}>{saving ? '저장 중…' : '변경안 저장'}</button>
     </div>
     {confirmSave && <Modal label="변경안 저장" onClose={() => setConfirmSave(false)} className="wv-bd-modal is-small">
@@ -1024,7 +1055,8 @@ function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDetail, on
   const allPicked = (list: Doc[]) => !!list.length && list.every((x) => picked.has(x.documentId))
   const pickAll = (list: Doc[], on: boolean) => setPicked((cur) => { const next = new Set(cur); list.forEach((x) => on ? next.add(x.documentId) : next.delete(x.documentId)); return next })
   const togglePick = (id: string) => setPicked((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next })
-  const reindex = async () => {
+  const once = useOnce()
+  const reindex = () => once(async () => {
     setReindexing(true); setReindexResults([])
     const out: { title: string; ok: boolean; message: string }[] = []
     for (const x of pickedFailed) {
@@ -1037,7 +1069,7 @@ function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDetail, on
     setReindexResults(out); setReindexing(false)
     setPicked((cur) => { const next = new Set(cur); out.forEach((r, i) => { if (r.ok) next.delete(pickedFailed[i].documentId) }); return next })
     if (out.some((r) => r.ok)) onReindexed()
-  }
+  })
   const [group, setGroup] = useState<Group | '전체'>('전체')
   const [scope, setScope] = useState<'all' | 'in'>('all')
   const [grid, setGrid] = useState(false)
@@ -1137,12 +1169,13 @@ function DeleteButton({ doc, canJudge, onDelete, onStop }: { doc: Doc; canJudge:
 }
 function DeleteModal({ docs, onClose, onConfirm }: { docs: Doc[]; onClose: () => void; onConfirm: () => Promise<void> }) {
   const [saving, setSaving] = useState(false)
+  const once = useOnce()
   return <Modal label="문서 삭제" onClose={onClose} className="wv-bd-modal is-small">
     <div className="wv-bd-modal__head"><h2>문서 삭제</h2></div>
     <p className="wv-bd-modal__label">{docs.length === 1 ? `${docs[0].title} (${docs[0].code})을 휴지통으로 옮길까요?` : `선택한 문서 ${docs.length}개를 휴지통으로 옮길까요?`}</p>
     <p className="wv-bd__muted">문서함에서 빠지고 AI 검색·검토·영향 산정에도 쓰이지 않아요. 휴지통에서 언제든 복원할 수 있어요.</p>
     <div className="wv-bd-modal__actions"><button type="button" onClick={onClose} disabled={saving}>취소</button>
-      <button type="button" className="is-delete" disabled={saving} onClick={async () => { setSaving(true); await onConfirm(); setSaving(false) }}>{saving ? '옮기는 중…' : '휴지통으로 옮기기'}</button></div>
+      <button type="button" className="is-delete" disabled={saving} onClick={() => void once(async () => { setSaving(true); try { await onConfirm() } finally { setSaving(false) } })}>{saving ? '옮기는 중…' : '휴지통으로 옮기기'}</button></div>
   </Modal>
 }
 
@@ -1162,7 +1195,8 @@ function TrashView({ source, canJudge, onBack, onChanged }: { source: Source; ca
   const locked = sel.filter((x) => x.usedInBaselineHistory)
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const all = rows.length > 0 && rows.every((x) => picked.has(x.documentId))
-  const act = async (kind: 'restore' | 'purge') => {
+  const once = useOnce()
+  const act = (kind: 'restore' | 'purge') => once(async () => {
     setBusy(kind); setError('')
     const failed: string[] = []
     for (const x of sel) { try { await (kind === 'restore' ? source.trash.restore(x.documentId) : source.trash.purge(x.documentId)) } catch (e) { failed.push(`${x.documentTitle}: ${errorMessage(e)}`) } }
@@ -1170,7 +1204,7 @@ function TrashView({ source, canJudge, onBack, onChanged }: { source: Source; ca
     if (done) setNotice(kind === 'restore' ? `문서 ${done}개를 문서함으로 복원했어요.` : `문서 ${done}개를 완전히 삭제했어요.`)
     if (failed.length) setError(`${kind === 'restore' ? '복원' : '완전 삭제'}하지 못한 문서가 있어요. ${failed.join(' / ')}`)
     setBusy(''); setPurging(false); setPicked(new Set()); load(); onChanged()
-  }
+  })
   const pmHint = canJudge ? undefined : '프로젝트 PM만 복원하거나 완전 삭제할 수 있어요.'
   const noneHint = !sel.length ? '문서를 선택해 주세요.' : undefined
   const purgeHint = pmHint || noneHint || (locked.length ? `과거 기준선에 쓰인 문서는 판단 기록을 지키기 위해 완전 삭제할 수 없어요. 선택에서 빼 주세요: ${locked.map((x) => x.documentTitle).join(', ')}` : undefined)
