@@ -516,3 +516,4 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 .wv-bd__table-wrap > .wv-bd__table.is-archive :is(th, td):nth-child(7) { width: 104px; }
 .wv-bd__table-wrap > .wv-bd__table.is-archive :is(th, td):nth-child(8) { width: 112px; }
 .wv-bd__table-wrap > .wv-bd__table.is-archive :is(th, td):nth-child(9) { width: 150px; }
+.wv-bd__table.is-reviews :is(th, td):nth-child(1), .wv-bd__table.is-reviews :is(th, td):nth-child(6) { width: 150px; }

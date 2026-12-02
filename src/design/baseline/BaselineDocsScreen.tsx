@@ -374,13 +374,53 @@ type Page =
   | { kind: 'ai'; step: 'confirm' | 'run' | 'result' }
   | { kind: 'reviews' }
   | { kind: 'review'; reviewId: string }
+
+/* 화면 이동을 주소(#/baseline-docs?project=…&view=…)에 남겨 브라우저 뒤로·앞으로가 앱 안에서 동작하게 한다 (QA N1) */
+const viewOf = (p: Page): string => p.kind === 'baseline' ? (p.viewId ? `baseline:${p.viewId}` : '')
+  : p.kind === 'compare' ? `compare:${p.targetId}` : p.kind === 'detail' || p.kind === 'diff' ? `detail:${p.documentId}`
+  : p.kind === 'review' ? `review:${p.reviewId}` : p.kind === 'ai' ? 'ai:confirm' : p.kind
+const pageOf = (view: string | null): Page => {
+  const [kind, arg] = (view || '').split(':')
+  switch (kind) {
+    case 'baseline': return { kind: 'baseline', viewId: arg }
+    case 'compare': return arg ? { kind: 'compare', targetId: arg } : { kind: 'baseline' }
+    case 'detail': return arg ? { kind: 'detail', documentId: arg } : { kind: 'archive' }
+    case 'review': return arg ? { kind: 'review', reviewId: arg } : { kind: 'reviews' }
+    case 'ai': return { kind: 'ai', step: 'confirm' }
+    case 'draft': case 'archive': case 'trash': case 'baselineTrash': case 'history': case 'reviews': return { kind } as Page
+    default: return { kind: 'baseline' }
+  }
+}
+/** 문서함 검색 — 이름·코드에 더해, 버전 표기가 붙은 옛 이름(예: FSP-VD-001-v1.0)이나 버전 번호(v1, v1.0)로도 찾는다 (QA 13) */
+const matchDoc = (x: Doc, query: string) => {
+  const q = query.trim().toLowerCase(); if (!q) return true
+  if (`${x.title} ${x.code}`.toLowerCase().includes(q)) return true
+  const ver = /^v?(\d+)(?:\.\d+)*$/.exec(q); if (ver) return (x.latestNo ?? 0) >= Number(ver[1])
+  const m = /[-_ ]?v(\d+)(?:\.\d+)*$/i.exec(q); const stem = docStem(q)
+  return !!m && !!stem && docStem(x.title) === stem && (x.latestNo ?? 0) >= Number(m[1])
+}
+/** 버전이 들어간 기준선 표시 — 휴지통에 있는 기준선은 빼고, 과거 기준선은 최근 2개까지만 (QA N2) */
+const baselineLabel = (nos: number[], data: Snapshot, none: string) => {
+  const live = nos.filter((n) => !data.baselines.length || data.baselines.some((b) => b.no === n)).sort((a, b) => b - a)
+  if (!live.length) return none
+  const cur = live.includes(data.baseline?.no ?? -1) ? `현재 기준선 V${data.baseline!.no}` : ''
+  const past = live.filter((n) => n !== data.baseline?.no)
+  const pastText = past.length ? `과거 V${past.slice(0, 2).join(', V')}${past.length > 2 ? ` 외 ${past.length - 2}개` : ''}` : ''
+  return [cur, pastText].filter(Boolean).join(' · ')
+}
+const readView = () => new URLSearchParams(window.location.hash.split('?')[1] || '').get('view')
+const hashWithView = (view: string) => {
+  const [path, q] = window.location.hash.split('?'); const params = new URLSearchParams(q || '')
+  if (view) params.set('view', view); else params.delete('view')
+  const query = params.toString(); return `${path}${query ? `?${query}` : ''}`
+}
 type Panel = { tab: 'new' | 'load'; target: 'baseline' | 'draft'; versionOf?: string } | null
 type Draft = { from: number; items: BaseDoc[]; effective: string }
 type Preview = { title: string; label: string; fileObjectId: string } | null
 
 export function BaselineDocsScreen(props: BaselineDocsProps) {
   const source = useMemo(() => props.live ? liveSource(props.project.id) : demoSource(), [props.live, props.project.id])
-  const [page, setPage] = useState<Page>({ kind: 'baseline' })
+  const [page, setPage] = useState<Page>(() => pageOf(readView()))
   const [data, setData] = useState<Snapshot | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -394,7 +434,15 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
   const indexing = !!data && data.docs.some((x) => busy(x.processing))
   useEffect(() => { if (!indexing) return; const t = setInterval(() => void reload(), 5000); return () => clearInterval(t) }, [indexing, reload])
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 4000); return () => clearTimeout(t) }, [notice])
-  const go = (next: Page) => { setPage(next); setPanel(null); window.scrollTo(0, 0) }
+  const go = (next: Page) => {
+    setPage(next); setPanel(null); window.scrollTo(0, 0)
+    const hash = hashWithView(viewOf(next)); if (hash !== window.location.hash) window.history.pushState(null, '', hash)
+  }
+  useEffect(() => {
+    const onPop = () => { const v = readView(); setPage((cur) => viewOf(cur) === (v || '') ? cur : pageOf(v)); setPanel(null) }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
   const run = async (action: () => Promise<unknown>, done: string) => { try { await action(); setNotice(done); await reload(); return true } catch (e) { setError(errorMessage(e)); return false } }
   // 기준선 채택: 고른 기준선의 문서 구성을 오늘부터 바로 적용한다. 서버에는 새 버전으로 기록돼 지난 판단의 근거가 바뀌지 않는다
   const adopt = async (b: { id: string; no: number }) => {
@@ -452,7 +500,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
       onNewVersion={() => {
         // 현재 기준선 문서를 그대로 담은 변경안으로 시작하고, 오른쪽에 '저장된 문서 불러오기'를 연다
         if (!draft) setDraft({ from: data.baseline?.no || 0, items: data.baseline?.docs || [], effective: today() })
-        setPage({ kind: 'draft' }); setPanel({ tab: 'load', target: 'draft' }); window.scrollTo(0, 0)
+        go({ kind: 'draft' }); setPanel({ tab: 'load', target: 'draft' })
       }}
       onRole={(x, role) => run(() => source.setRole(x.documentVersionId, role), `${x.title}을 ${roleLabel(role)}으로 바꿨어요. 새 기준선 버전으로 기록돼요.`)}
       onRemove={(x) => run(() => source.remove(x.documentVersionId), `${x.title}을 기준선에서 뺐어요. 새 기준선 버전으로 기록돼요.`)}
@@ -968,7 +1016,7 @@ function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDetail, on
   const [scope, setScope] = useState<'all' | 'in'>('all')
   const [grid, setGrid] = useState(false)
   const [page, setPage] = useState(0)
-  const rows = data.docs.filter((x) => (group === '전체' || x.group === group) && (scope === 'all' || x.inBaseline) && (!onlyFailed || x.processing === 'FAILED') && `${x.title} ${x.code}`.toLowerCase().includes(query.trim().toLowerCase()))
+  const rows = data.docs.filter((x) => (group === '전체' || x.group === group) && (scope === 'all' || x.inBaseline) && (!onlyFailed || x.processing === 'FAILED') && matchDoc(x, query))
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   const shown = rows.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE)
   useEffect(() => { if (page >= pages) setPage(0) }, [page, pages])
@@ -1040,7 +1088,7 @@ function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDetail, on
               : vs.map((v) => <tr key={v.id} className="wv-bd__ver-row"><td />
                 <td className="wv-bd__name"><span>└ V{v.no}{v.no === x.latestNo && <Pill tone="info">최신</Pill>}<small>{v.filename}</small></span></td>
                 <td /><td>V{v.no}</td>
-                <td>{v.baselineNos.length ? v.baselineNos.map((n) => n === data.baseline?.no ? `현재 기준선 V${n}` : `과거 기준선 V${n}`).join(', ') : '기준선 미포함'}</td>
+                <td>{baselineLabel(v.baselineNos, data, '기준선 미포함')}</td>
                 <td>{v.effective ? `${dot(v.effective)} 적용` : '—'}</td><td><Pill tone={aiState(v.processing)[1]}>{aiState(v.processing)[0]}</Pill></td>
                 <td>{dot(v.createdAt)}{v.by && <small className="wv-bd__sub">{v.by}</small>}</td>
                 <td className="wv-bd__actions"><button type="button" onClick={() => onPreviewVersion(x, v)}>미리보기</button></td></tr>))}
@@ -1203,7 +1251,7 @@ function DetailView({ doc, data, source, canJudge, onDelete, onStop, onBack, onN
             <tbody>{!versions ? <tr><td colSpan={5} className="wv-bd__none">불러오는 중…</td></tr> : versions.map((v) => <tr key={v.id} className={picked.includes(v.id) ? 'is-picked' : undefined}>
               <td className="wv-bd__check"><input type="checkbox" aria-label={`V${v.no} 비교 선택`} checked={picked.includes(v.id)} onChange={() => toggle(v.id)} disabled={versions.length < 2} title={versions.length < 2 ? '버전이 1개라 비교할 수 없어요.' : undefined} /></td>
               <td>V{v.no}</td><td><span className="wv-bd__file-name" title={v.filename}>{v.filename}</span><small className="wv-bd__sub">{dot(v.createdAt)}{v.by ? ` · ${v.by}` : ''}{v.note ? ` · ${v.note}` : ''}{v.effective ? ` · ${dot(v.effective)} 적용` : ''}</small></td>
-              <td>{v.baselineNos.length ? v.baselineNos.map((n) => n === data.baseline?.no ? `현재 기준선 V${n} 포함` : `과거 기준선 V${n} 포함`).join(', ') : '포함된 기준선 없음'}</td>
+              <td>{baselineLabel(v.baselineNos, data, '포함된 기준선 없음')}</td>
               <td className="wv-bd__actions"><button type="button" onClick={() => onPreview(doc, v)}>미리보기</button>
                 {v.processing === 'FAILED' && (() => { const f = failure[v.id], can = f && f !== 'error' && f.retryable === true
                   return <button type="button" className="is-primary" disabled={!canJudge || !can || retrying === v.id}
