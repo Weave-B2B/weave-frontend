@@ -97,7 +97,7 @@ type Doc = {
 }
 type BaseDoc = { documentId: string; documentVersionId: string; title: string; type: DocumentType; versionNo: number; role: JudgmentRole; processing: string }
 type Baseline = { id: string; no: number; effective: string; docs: BaseDoc[] }
-type BaselineOption = { id: string; no: number; effective: string; count: number; current: boolean; blocked?: string | null }
+type BaselineOption = { id: string; no: number; effective: string; count: number; current: boolean; blocked?: string | null; reason?: string | null }
 type Version = { id: string; no: number; fileObjectId: string; createdAt: string; baselineNos: number[]; effective: string | null; approval: ApprovalStatus; note: string | null; by: string | null; filename: string; processing: string }
 type NewFile = { key: string; file: File; title: string; label: string; type: DocumentType | ''; subtype: DocumentSubtype | null; note: string; workbook: boolean; auto?: boolean }
 type Snapshot = { baseline: Baseline | null; docs: Doc[]; baselines: BaselineOption[] }
@@ -121,7 +121,7 @@ type Source = {
   deleteDocument: (documentId: string) => Promise<void>
   /** 휴지통 — 삭제한 문서 목록·복원·완전 삭제 */
   trash: { list: () => Promise<TrashDocument[]>; restore: (documentId: string) => Promise<void>; purge: (documentId: string) => Promise<void> }
-  saveDraft: (items: { documentVersionId: string; role: JudgmentRole }[], effective: string) => Promise<void>
+  saveDraft: (items: { documentVersionId: string; role: JudgmentRole }[], effective: string, reason?: string) => Promise<void>
   /** 색인 상태(실패 이유·재시도 가능 여부)와 다시 색인 (A-21, #59) */
   processing: (documentId: string, versionId: string) => Promise<ProcessingStatusView>
   retryIndex: (documentId: string, versionId: string) => Promise<void>
@@ -161,7 +161,7 @@ function liveSource(projectId: string): Source {
             latestNo: d.latestVersion?.documentVersionNo ?? null, approval: d.latestVersion?.documentApprovalStatus || null, processing: d.latestVersion?.processingStatus || null,
             createdAt: d.createdAt, inBaseline: d.includedInCurrentBaseline, group: info?.[0] || groupOf(d.documentType), subtype: info?.[1] || d.subtypeLabel || typeName[d.documentType],
             versionCount: d.versionCount ?? d.latestVersion?.documentVersionNo ?? 0, createdByName: d.createdByName || null } }),
-        baselines: history.map((h) => ({ id: h.baselineId, no: h.baselineVersionNo, effective: h.baselineEffectiveDate, count: h.documentCount, current: h.baselineId === b?.baselineId, blocked: h.deleteBlockedReason ?? null })).sort((x, y) => y.no - x.no),
+        baselines: history.map((h) => ({ id: h.baselineId, no: h.baselineVersionNo, effective: h.baselineEffectiveDate, count: h.documentCount, current: h.baselineId === b?.baselineId, blocked: h.deleteBlockedReason ?? null, reason: h.changeReason })).sort((x, y) => y.no - x.no),
       }
     },
     versions: async (documentId) => (await listDocumentVersions(projectId, documentId))
@@ -197,7 +197,7 @@ function liveSource(projectId: string): Source {
     remove: async (dv) => { if (!current) throw new Error('현재 기준선이 없어요.'); await removeBaselineDocument(projectId, current.id, dv) },
     deleteDocument: (documentId) => deleteDocument(projectId, documentId),
     trash: { list: () => listTrash(projectId), restore: (documentId) => restoreDocument(projectId, documentId), purge: (documentId) => purgeDocument(projectId, documentId) },
-    saveDraft: async (items, effective) => { await createConfirmedBaseline(projectId, items.map((i) => ({ documentVersionId: i.documentVersionId, judgmentRole: i.role })), effective || null) },
+    saveDraft: async (items, effective, reason) => { await createConfirmedBaseline(projectId, items.map((i) => ({ documentVersionId: i.documentVersionId, judgmentRole: i.role })), effective || null, reason) },
     processing: (documentId, versionId) => getProcessingStatus(projectId, documentId, versionId),
     retryIndex: async (documentId, versionId) => { await retryProcessing(projectId, documentId, versionId) },
     stopIndex: async (documentId, versionId) => { await stopProcessing(projectId, documentId, versionId) },
@@ -412,11 +412,13 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
     else if (page.kind === 'history') content = <HistoryView data={data} canJudge={props.canJudge} onBack={() => go({ kind: 'baseline' })} onOpen={(id) => go({ kind: 'baseline', viewId: id })}
       onTrash={() => go({ kind: 'baselineTrash' })}
       onRevert={async (b) => {
-        // 기준선 채택: 고른 기준선의 문서로 새 변경안을 만든다. 저장하면 새 버전으로 기록되고 지난 기록은 그대로 남는다
+        // 기준선 채택: 고른 기준선의 문서 구성을 오늘부터 바로 적용한다. 서버에는 새 버전으로 기록돼 지난 판단의 근거가 바뀌지 않는다
         const items = await source.baselineDocs(b.id)
         const alive = items.filter((x) => data.docs.some((d) => d.documentId === x.documentId))
-        setDraft({ from: data.baseline?.no || 0, items: alive, effective: today() }); go({ kind: 'draft' })
-        setNotice(`V${b.no} 기준선을 채택하는 변경안을 만들었어요. 확인 후 "변경안 저장"을 누르면 새 기준선으로 적용돼요.${alive.length < items.length ? ` 휴지통에 있는 문서 ${items.length - alive.length}개는 빠졌어요.` : ''}`)
+        if (!alive.length) { setError(`V${b.no} 기준선의 문서가 모두 휴지통에 있어 채택할 수 없어요.`); return }
+        const skipped = items.length - alive.length
+        if (await run(() => source.saveDraft(alive, today(), `V${b.no} 기준선 채택`),
+          `V${b.no} 기준선을 채택했어요. 오늘부터 현재 기준선으로 적용돼요.${skipped ? ` 휴지통에 있는 문서 ${skipped}개는 빠졌어요.` : ''}`)) go({ kind: 'baseline' })
       }}
       onDelete={async (b) => { await run(() => source.baselineTrash.remove(b.id), `V${b.no} 기준선을 휴지통으로 옮겼어요.`) }} />
     else if (page.kind === 'baselineTrash') content = <BaselineTrashView source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'history' })} onChanged={() => void reload()} />
@@ -552,7 +554,7 @@ function HistoryView({ data, canJudge, onBack, onOpen, onRevert, onDelete, onTra
   return <>
     <Back label="기준선" onClick={onBack} />
     <div className="wv-bd__archive-head">
-      <div><h2>이전 기준선</h2><p>지난 기준선을 열람하거나, 하나를 골라 다시 기준선으로 채택할 수 있어요. 채택하면 그 내용이 새 버전으로 적용되고 지난 기록은 그대로 남아요.</p></div>
+      <div><h2>이전 기준선</h2><p>지난 기준선을 열람하거나, 하나를 골라 바로 현재 기준선으로 채택할 수 있어요. 버전 번호가 높다고 더 좋은 기준선은 아니에요.</p></div>
       <div className="wv-bd__head-actions">
         <button type="button" className="is-primary" disabled={!!adoptHint || busy} title={adoptHint} onClick={() => setConfirm({ kind: 'revert', b: sel[0] })}>기준선 채택</button>
         <button type="button" className="is-delete" disabled={!!deleteHint || busy} title={deleteHint} onClick={() => setConfirm({ kind: 'delete' })}>{`삭제${sel.length ? ` (${sel.length})` : ''}`}</button>
@@ -564,7 +566,7 @@ function HistoryView({ data, canJudge, onBack, onOpen, onRevert, onDelete, onTra
         onChange={(e) => setPicked(e.target.checked ? new Set(list.map((b) => b.id)) : new Set())} /></th><th>버전</th><th>적용 기간</th><th>포함 문서</th><th>상태</th><th aria-label="동작" /></tr></thead>
       <tbody>{!list.length ? <tr><td colSpan={6} className="wv-bd__none">아직 기준선이 없어요.</td></tr> : list.map((b, i) => <tr key={b.id} className={picked.has(b.id) ? 'is-picked' : undefined}>
         <td className="wv-bd__check"><input type="checkbox" aria-label={`V${b.no} 선택`} checked={picked.has(b.id)} onChange={() => toggle(b.id)} /></td>
-        <td className="wv-bd__name">V{b.no}</td>
+        <td className="wv-bd__name">V{b.no}{b.reason?.endsWith('기준선 채택') && <small className="wv-bd__sub">{b.reason}</small>}</td>
         <td>{dot(b.effective)}{b.current ? ' ~ 현재' : ` ~ ${dot(list[i - 1]?.effective)}`}</td>
         <td>{b.count}개</td>
         <td>{b.current ? <Pill tone="ok">현재 적용</Pill> : <Pill tone="dark">지난 버전</Pill>}{!b.current && b.blocked && <small className="wv-bd__sub" title={b.blocked}>삭제 불가</small>}</td>
@@ -576,7 +578,7 @@ function HistoryView({ data, canJudge, onBack, onOpen, onRevert, onDelete, onTra
       <div className="wv-bd-modal__head"><h2>{confirm.kind === 'revert' ? '기준선 채택' : '기준선 삭제'}</h2></div>
       <p className="wv-bd-modal__label">{confirm.kind === 'revert' ? `V${confirm.b.no} 기준선을 다시 채택할까요?` : `${sel.map((b) => `V${b.no}`).join(', ')} 기준선을 휴지통으로 옮길까요?`}</p>
       <p className="wv-bd__muted">{confirm.kind === 'revert'
-        ? `V${confirm.b.no}의 문서 ${confirm.b.count}개로 변경안을 만들어요. 확인 후 저장하면 새 버전으로 적용되고, 지금까지의 기준선 기록은 그대로 남아요.`
+        ? `V${confirm.b.no}의 문서 ${confirm.b.count}개가 오늘부터 바로 현재 기준선으로 적용돼요. 기록에는 새 번호로 남고(“V${confirm.b.no} 기준선 채택”), 지난 기준선과 판단 기록은 그대로예요.`
         : '이전 기준선 목록에서 빠져요. 버전 번호는 다시 매기지 않고, 기준선 휴지통에서 복원할 수 있어요.'}</p>
       <div className="wv-bd-modal__actions"><button type="button" disabled={busy} onClick={() => setConfirm(null)}>취소</button>
         <button type="button" className={confirm.kind === 'delete' ? 'is-delete' : 'is-primary'} disabled={busy}
@@ -584,7 +586,7 @@ function HistoryView({ data, canJudge, onBack, onOpen, onRevert, onDelete, onTra
             setBusy(true)
             try { if (confirm.kind === 'revert') await onRevert(confirm.b); else { for (const b of sel) await onDelete(b); setPicked(new Set()) } } finally { setBusy(false); setConfirm(null) }
           }}>
-          {busy ? '처리 중…' : confirm.kind === 'revert' ? '변경안 만들기' : '휴지통으로 옮기기'}</button></div>
+          {busy ? '처리 중…' : confirm.kind === 'revert' ? '채택' : '휴지통으로 옮기기'}</button></div>
     </Modal>}
   </>
 }

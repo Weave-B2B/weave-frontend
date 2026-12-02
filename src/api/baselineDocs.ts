@@ -63,8 +63,8 @@ export const getPreviewUrl = (projectId: string, fileObjectId: string) =>
  * confirmBaselineDocuments=true: 판단 근거(BASELINE)로 넣는 버전을 확정본(APPROVED)으로 처리하고,
  * 판단 근거 변경은 PM·관리자, 참고용 추가는 프로젝트 멤버도 가능. 기존 "문서 기준" 탭은 api/documents.ts를 그대로 쓴다. */
 type BaselineCreated = { baselineId: string; baselineVersionNo: number }
-export const createConfirmedBaseline = (projectId: string, documents: BaselineInput[], baselineEffectiveDate: string | null) =>
-  api<BaselineCreated>(`${base(projectId)}/baselines`, jsonBody({ documents, baselineEffectiveDate, confirmBaselineDocuments: true }))
+export const createConfirmedBaseline = (projectId: string, documents: BaselineInput[], baselineEffectiveDate: string | null, changeReason?: string) =>
+  api<BaselineCreated>(`${base(projectId)}/baselines`, jsonBody({ documents, baselineEffectiveDate, confirmBaselineDocuments: true, changeReason: changeReason ?? null }))
 export const addConfirmedBaselineDocuments = (projectId: string, baselineId: string, documents: BaselineInput[]) =>
   api<BaselineCreated>(`${base(projectId)}/baselines/${id(baselineId)}/documents`, jsonBody({ documents, confirmBaselineDocuments: true }))
 export const changeConfirmedBaselineRole = (projectId: string, baselineId: string, documentVersionId: string, judgmentRole: JudgmentRole) =>
