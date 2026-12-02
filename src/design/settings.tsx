@@ -4,6 +4,7 @@ import { ApiError, errorMessage } from '../api/client'
 import { inviteMember, listMembers, type CompanyMember } from '../api/auth'
 import { Field, Modal, useNav, type Screen } from './core'
 import { RateCardSettings } from './analysis/RateCardSettings'
+import { IntegrationSettings } from './integration/IntegrationSettings'
 
 const tabs: [Screen, string][] = [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정'], ['settings-integration', '외부 연동'], ['settings-rate-cards', '단가·산정'], ['settings-security', '보안']]
 
@@ -28,7 +29,8 @@ export function Settings({ workspace, userName, email, provider, company, projec
           {screen === 'settings-company' && <CompanyTab workspace={workspace} />}
           {screen === 'settings-team' && <TeamTab userName={userName} company={company} />}
           {screen === 'settings-permission' && <PermissionTab />}
-          {(screen === 'settings-integration' || screen === 'settings-security') && <p className="wv-empty">Figma에 아직 설계되지 않은 탭이에요.</p>}
+          {screen === 'settings-integration' && <IntegrationSettings companyId={company?.companyId} />}
+          {screen === 'settings-security' && <p className="wv-empty">Figma에 아직 설계되지 않은 탭이에요.</p>}
         </section>
       </div>
     </div>
