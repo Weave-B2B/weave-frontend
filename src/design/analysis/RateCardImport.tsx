@@ -76,7 +76,7 @@ export function RateCardImport({ projectId, canEdit, onRegistered, onClose }: Pr
     <footer><button type="button" disabled={busy} onClick={() => setModal(false)}>취소</button><button type="button" className="wv-rate-card-dialog__primary" disabled={busy} onClick={() => void confirm()}>{busy ? '등록 중…' : '등록 확정'}</button></footer>
   </>
   const form = <section className="wv-rate-import" aria-labelledby={fileOnly ? undefined : "rate-import-title"}>
-    {fileOnly ? <p>이 프로젝트에 적용할 단가표 엑셀 파일(.xlsx)을 선택하세요.</p> : <>
+    {fileOnly ? <p>이 프로젝트의 특약 단가 엑셀 파일(.xlsx)을 선택하세요. 일부 직군·등급만 등록할 수 있으며, 유효한 회사 표준과 통화·1MD 기준 시간이 같아야 합니다.</p> : <>
     <h3 id="rate-import-title">엑셀에서 단가표 등록</h3>
     <p>일정·공수 XLSX를 프로젝트 문서로 등록한 후 단가를 검증합니다. 기준선은 변경하지 않습니다.</p>
     <label>등록된 일정·공수 자료 <select disabled={busy} value={file ? '' : documentId ?? ''} onChange={event => { setFile(null); if (fileInput.current) fileInput.current.value = ''; setDocumentId(event.target.value || null); setPreview(null); setResult(null); setError(''); operationId.current = null }}><option value="">선택하세요</option>{documents.map(doc => <option key={doc.documentId} value={doc.latestVersion!.documentVersionId}>{doc.documentTitle} · v{doc.latestVersion!.documentVersionNo}</option>)}</select></label>
@@ -94,7 +94,7 @@ export function RateCardImport({ projectId, canEdit, onRegistered, onClose }: Pr
       {preview.zeroRateWarnings.map((issue, i) => <p key={`${issue.cell}-${i}`}>{issue.cell} · {issue.message}</p>)}
       <div className="wv-rate-card__scroll"><table><thead><tr><th>직군</th><th>등급</th><th>현재 내부 / 청구</th><th>파일 내부 / 청구</th><th>변경</th></tr></thead><tbody>{preview.roleRates.map(row => <tr key={`${row.jobRoleCode}:${row.grade ?? 'UNSPECIFIED'}`}><td>{row.jobRoleName}</td><td>{gradeLabels[row.grade ?? 'UNSPECIFIED']}</td><td>{money(row.currentInternalRate)} / {money(row.currentSellingRate)}</td><td>{money(row.importedInternalRate)} / {money(row.importedSellingRate)}</td><td>{row.changed ? '변경' : '동일'} {row.note ?? ''}</td></tr>)}</tbody></table></div>
       {preview.zeroRateWarnings.length > 0 && <label><input type="checkbox" checked={zeroConfirmed} onChange={event => setZeroConfirmed(event.target.checked)} /> 0원 단가를 확인했습니다.</label>}
-      <button type="button" disabled={busy || !canEdit || !preview.canRegister || !preview.registerable || (preview.zeroRateWarnings.length > 0 && !zeroConfirmed)} onClick={event => { restoreFocus.current = event.currentTarget; setModal(true) }}>관리자 등록 확인</button>
+      <button type="button" disabled={busy || !canEdit || !preview.canRegister || !preview.registerable || (preview.zeroRateWarnings.length > 0 && !zeroConfirmed)} onClick={event => { restoreFocus.current = event.currentTarget; setModal(true) }}>등록 확인</button>
     </div>}
     {!fileOnly && modal && preview && <Modal label="단가표 등록 확인" onClose={() => { if (!busy) setModal(false) }} className="wv-rate-card-dialog">{confirmation}</Modal>}
   </section>
