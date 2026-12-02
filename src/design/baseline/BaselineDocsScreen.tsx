@@ -1346,7 +1346,7 @@ function ReviewFindings({ review, source, canJudge, onChanged }: { review: Docum
         <div><dt>관련 문서</dt><dd>{docTags(finding).join(' · ') || '—'}</dd></div>
         <div><dt>근거 원문</dt><dd>{finding.itemKeys.length ? <div className="wv-bd__compare">{finding.itemKeys.map((k) => { const p = parseItemKey(k); const t = p && target(p.versionId); const x = p ? texts[p.chunkId] : null
           return <div key={k}><small>{t ? `${t.documentTitle} V${t.documentVersionNo}` : '문서'}{x?.page ? ` · ${x.page}쪽` : ''}</small><p>{p && !(p.chunkId in texts) ? '원문 불러오는 중…' : x ? x.text.slice(0, 400) : '원문 위치를 찾지 못했어요.'}</p></div> })}</div> : '—'}</dd></div>
-        <div><dt>담당자 확인</dt><dd>{handlingLabel[finding.handlingStatus]}{finding.handledAt ? ` · ${dot(finding.handledAt)}` : ''}</dd></div>
+        <div><dt>담당자 확인</dt><dd>{handlingLabel[finding.handlingStatus]}{finding.handledAt ? ` · ${dot(finding.handledAt)}` : ''}{finding.handlingNote ? <small className="wv-bd__sub">{finding.handlingNote}</small> : null}</dd></div>
       </dl>
       <div className="wv-bd__actions">{(['CONFIRMED', 'NO_ISSUE', 'FOLLOW_UP'] as FindingHandling[]).map((s) => <button type="button" key={s} className={finding.handlingStatus === s ? 'is-picked' : 'is-soft'}
         disabled={!canJudge || !!saving} title={canJudge ? undefined : judgeHint} onClick={() => void mark(s)}>{saving === s ? '저장 중…' : handlingLabel[s]}</button>)}</div>
