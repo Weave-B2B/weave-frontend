@@ -5,7 +5,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { AlarmClock, ArrowLeft, ArrowLeftRight, ArrowRight, Bell, Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, Copy, Eye, FileText, Trash2, Globe, LayoutGrid, Link2, List, MoreHorizontal, Plus, Search, Star, X } from 'lucide-react'
 import {
-  deleteDocument, listTrash, restoreDocument, purgeDocument, type TrashDocument, getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile,
+  deleteDocument, checkDuplicateFile, listTrash, restoreDocument, purgeDocument, type TrashDocument, getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile,
   MAX_FILE_BYTES, MAX_WORKBOOK_BYTES, type ApprovalStatus, type DocumentType, type JudgmentRole,
 } from '../../api/documents'
 import { deleteBaseline, listBaselineTrash, restoreBaseline, purgeBaseline, type BaselineSummary, addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, createDocumentWithSubtype, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions, getDocumentReview, handleReviewFinding, getProcessingStatus, listDocumentReviews, listVersionAiJudgments, retryProcessing, stopProcessing, listVersionChunks, parseItemKey, requestDocumentReview,
@@ -127,6 +127,8 @@ type Source = {
   remove: (documentVersionId: string) => Promise<void>
   /** 문서 삭제 — 기준선에서 빼기(remove)와 별개 */
   deleteDocument: (documentId: string) => Promise<void>
+  /** 같은 내용의 파일이 이미 있는지 (등록 전 확인). 중복이면 안내 문구 */
+  duplicateFile: (file: File) => Promise<string | null>
   /** 휴지통 — 삭제한 문서 목록·복원·완전 삭제 */
   trash: { list: () => Promise<TrashDocument[]>; restore: (documentId: string) => Promise<void>; purge: (documentId: string) => Promise<void> }
   saveDraft: (items: { documentVersionId: string; role: JudgmentRole }[], effective: string, reason?: string) => Promise<void>
@@ -204,6 +206,7 @@ function liveSource(projectId: string): Source {
     setRole: async (dv, role) => { if (!current) throw new Error('현재 기준선이 없어요.'); await changeConfirmedBaselineRole(projectId, current.id, dv, role) },
     remove: async (dv) => { if (!current) throw new Error('현재 기준선이 없어요.'); await removeBaselineDocument(projectId, current.id, dv) },
     deleteDocument: (documentId) => deleteDocument(projectId, documentId),
+    duplicateFile: (file) => checkDuplicateFile(projectId, file).catch(() => null),
     trash: { list: () => listTrash(projectId), restore: (documentId) => restoreDocument(projectId, documentId), purge: (documentId) => purgeDocument(projectId, documentId) },
     saveDraft: async (items, effective, reason) => { await createConfirmedBaseline(projectId, items.map((i) => ({ documentVersionId: i.documentVersionId, judgmentRole: i.role })), effective || null, reason) },
     processing: (documentId, versionId) => getProcessingStatus(projectId, documentId, versionId),
@@ -271,6 +274,7 @@ function demoSource(): Source {
     addToBaseline: async (items) => { await wait(); const added = items.map((i) => ({ ...find(i.documentVersionId), role: i.role })); push([...history[0].docs.filter((b) => !added.some((a) => a.documentId === b.documentId)), ...added], today()); sync() },
     setRole: async (dv, role) => { await wait(); push(history[0].docs.map((b) => b.documentVersionId === dv ? { ...b, role } : b), today()); sync() },
     remove: async (dv) => { await wait(); push(history[0].docs.filter((b) => b.documentVersionId !== dv), today()); sync() },
+    duplicateFile: async () => null,
     deleteDocument: async (id) => { await wait(); const x = docs.find((y) => y.documentId === id); if (x) trashed = [{ doc: x, at: new Date().toISOString() }, ...trashed]; docs = docs.filter((y) => y.documentId !== id) },
     trash: {
       list: async () => { await wait(); return trashed.map(({ doc, at }) => ({ documentId: doc.documentId, documentTitle: doc.title, documentCode: doc.code, documentType: doc.type, versionCount: doc.versionCount, deletedAt: at, usedInBaselineHistory: doc.documentId === 'd1' })) },
@@ -484,7 +488,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
     else if (page.kind === 'detail') content = <DetailView key={page.documentId} onOpenReview={(id) => go({ kind: 'review', reviewId: id })} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onDelete={(doc) => setDeleting([doc])} onStop={(doc) => void stopDocs([doc])}
       onBack={() => go({ kind: 'archive' })} onNewVersion={() => setPanel({ tab: 'new', target: 'baseline', versionOf: page.documentId })}
       onPreview={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId })} onCompare={(versions) => go({ kind: 'diff', documentId: page.documentId, versions })} />
-    else if (page.kind === 'diff') content = <DiffView doc={data.docs.find((x) => x.documentId === page.documentId)} versions={page.versions} source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'detail', documentId: page.documentId })} />
+    else if (page.kind === 'diff') content = <DiffView data={data} doc={data.docs.find((x) => x.documentId === page.documentId)} versions={page.versions} source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'detail', documentId: page.documentId })} />
     else if (page.kind === 'reviews') content = <ReviewHistory source={source} onOpen={(id) => go({ kind: 'review', reviewId: id })} onBack={() => go({ kind: 'baseline' })} />
     else if (page.kind === 'review') content = <ReviewDetail key={page.reviewId} reviewId={page.reviewId} source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'reviews' })} />
     else if (page.kind === 'compare') content = <CompareView data={data} source={source} draft={draft} targetId={page.targetId} setTarget={(id) => setPage({ kind: 'compare', targetId: id })}
@@ -780,7 +784,7 @@ function RegisterPanel({ panel, setPanel, data, source, canJudge, excluded, onRe
     <p className="wv-bd__panel-note">{panel.tab === 'load'
       ? '문서함에 저장된 문서에서 골라 기준선에 넣어요.'
       : '등록한 문서는 문서함에 추가됩니다. 현재 기준선에는 자동으로 포함되지 않고, 분류를 계약서로 골라도 효력이 승인되지 않습니다.'}</p>
-    {panel.tab === 'new' ? <NewFiles data={data} versionOf={panel.versionOf} onClose={() => setPanel(null)} onLoad={() => setPanel({ ...panel, tab: 'load' })} onRegister={onRegister} />
+    {panel.tab === 'new' ? <NewFiles data={data} source={source} versionOf={panel.versionOf} onClose={() => setPanel(null)} onLoad={() => setPanel({ ...panel, tab: 'load' })} onRegister={onRegister} />
       : <LoadDocuments data={data} source={source} canJudge={canJudge} excluded={excluded} draft={panel.target === 'draft'} onPick={onPicked} onCancel={() => setPanel(null)} />}
   </aside>
 }
@@ -795,8 +799,8 @@ function CategoryModal({ onPick, onClose }: { onPick: (label: string, type: Docu
   </Modal>
 }
 
-function NewFiles({ data, versionOf, onClose, onLoad, onRegister }: {
-  data: Snapshot; versionOf?: string; onClose: () => void; onLoad: () => void
+function NewFiles({ data, source, versionOf, onClose, onLoad, onRegister }: {
+  data: Snapshot; source: Source; versionOf?: string; onClose: () => void; onLoad: () => void
   onRegister: (files: NewFile[], target: { mode: 'new' } | { mode: 'version'; documentId: string }) => Promise<RegisterResult[]>
 }) {
   const [files, setFiles] = useState<NewFile[]>([])
@@ -831,7 +835,16 @@ function NewFiles({ data, versionOf, onClose, onLoad, onRegister }: {
   const ready = files.length > 0 && (mode === 'version'
     ? !hasWorkbook && versionTargets.some((doc) => doc.documentId === target) && files.length === 1
     : files.every((file) => file.type && file.title.trim()))
-  const blocker = !files.length ? '파일과 문서 분류를 선택해야 등록할 수 있습니다.' : mode === 'version' ? (!target ? '연결할 문서를 선택해 주세요.' : files.length > 1 ? '새 버전은 파일 하나씩 등록해요.' : '')
+  // 파일을 고른 순간 같은 내용의 파일이 이미 있는지 확인한다 (QA M2). 등록 때 서버가 한 번 더 막는다
+  const [dupes, setDupes] = useState<Record<string, string | null>>({})
+  useEffect(() => {
+    files.filter((f) => !(f.key in dupes)).forEach((f) => {
+      setDupes((d) => ({ ...d, [f.key]: null }))
+      void source.duplicateFile(f.file).then((message) => { if (message) setDupes((d) => ({ ...d, [f.key]: message })) })
+    })
+  }, [files, dupes, source])
+  const dupeCount = files.filter((f) => dupes[f.key]).length
+  const blocker = dupeCount ? `이미 올라간 파일 ${dupeCount}개를 빼 주세요.` : !files.length ? '파일과 문서 분류를 선택해야 등록할 수 있습니다.' : mode === 'version' ? (!target ? '연결할 문서를 선택해 주세요.' : files.length > 1 ? '새 버전은 파일 하나씩 등록해요.' : '')
     : files.some((f) => !f.workbook && !f.type) ? '파일마다 문서 분류를 선택해 주세요.' : ''
   const submit = async () => {
     if (!ready || sending) return
@@ -853,8 +866,9 @@ function NewFiles({ data, versionOf, onClose, onLoad, onRegister }: {
     </div>
     {rejected.map((m) => <p key={m} className="wv-bd__field-error">{m}</p>)}
     {files.map((f) => <div key={f.key} className="wv-bd__file">
-      <FileText size={18} /><span><strong>{f.file.name}</strong><small>{f.workbook ? 'XLSX' : 'PDF'} · {size(f.file.size)} · 등록 대기</small></span>
+      <FileText size={18} /><span><strong>{f.file.name}</strong><small>{f.workbook ? 'XLSX' : 'PDF'} · {size(f.file.size)} · {dupes[f.key] ? '이미 올라간 파일' : '등록 대기'}</small></span>
       <button type="button" aria-label={`${f.file.name} 빼기`} disabled={sending} onClick={() => setFiles((cur) => cur.filter((x) => x.key !== f.key))}><X size={14} /></button>
+      {dupes[f.key] && <p className="wv-bd__hint is-warning">{dupes[f.key]} 같은 파일은 다시 올리지 않아요.</p>}
       <input className="wv-bd__file-note" value={f.note} maxLength={1000} aria-label={`${f.file.name} 메모`} placeholder="등록·변경 메모 (선택)"
         onChange={(e) => setFiles((cur) => cur.map((x) => x.key === f.key ? { ...x, note: e.target.value } : x))} />
       {mode === 'new' && <div className="wv-bd__file-meta">
@@ -862,7 +876,7 @@ function NewFiles({ data, versionOf, onClose, onLoad, onRegister }: {
         <button type="button" className={f.type ? '' : 'is-empty'} disabled={f.workbook} onClick={() => setPicking(f.key)}>{f.workbook ? '금액·견적 · 일정·공수 자료' : f.type ? `${subtypeInfo(f.subtype ?? undefined)?.[0] || groupOf(f.type)} · ${f.label}` : '분류를 선택하세요'}<ChevronDown size={14} /></button>
         {f.auto && <small className="wv-bd__auto">파일 이름으로 자동 선택 · 맞지 않으면 바꿔 주세요</small>}
       </div>}
-      {mode === 'new' && !f.workbook && (() => {
+      {mode === 'new' && !f.workbook && !dupes[f.key] && (() => {
         const same = versionTargets.find((x) => docStem(x.title) === docStem(f.file.name) || docStem(x.title) === docStem(f.title))
         return same && <p className="wv-bd__hint is-suggest">보관함에 같은 문서 <strong>{same.title}</strong>(현재 V{same.latestNo ?? '-'})가 있어요.
           {files.length === 1 ? <button type="button" onClick={() => { setMode('version'); setTarget(same.documentId) }}>새 버전으로 올리기</button>
@@ -891,7 +905,7 @@ function NewFiles({ data, versionOf, onClose, onLoad, onRegister }: {
     <div className={`wv-bd__panel-actions${completed && !canContinueToBaseline ? ' is-single' : ''}`}>
       {(!completed || canContinueToBaseline) && <button type="button" onClick={canContinueToBaseline ? onLoad : onClose}>{canContinueToBaseline ? '기준선에 넣기' : '취소'}</button>}
       {completed && !canContinueToBaseline ? <button type="button" className="is-primary" onClick={onClose}>완료</button>
-        : <button type="button" className="is-primary" disabled={sending || !ready} onClick={() => void submit()}>{sending ? '등록 중…' : results?.some((r) => !r.ok) ? '다시 시도' : `${files.length > 1 ? `${files.length}개 ` : ''}문서 등록`}</button>}
+        : <button type="button" className="is-primary" disabled={sending || !ready || !!dupeCount} title={dupeCount ? blocker : undefined} onClick={() => void submit()}>{sending ? '등록 중…' : results?.some((r) => !r.ok) ? '다시 시도' : `${files.length > 1 ? `${files.length}개 ` : ''}문서 등록`}</button>}
     </div>
     {picking && <CategoryModal onClose={() => setPicking(null)} onPick={(label, type, subtype) => { setFiles((cur) => cur.map((x) => x.key === picking ? { ...x, label, type, subtype, auto: false } : x)); setPicking(null) }} />}
   </div>
@@ -939,7 +953,7 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, onPick, onCanc
               : vs.map((v, index) => <div key={v.id} className="wv-bd__version-row">
                 <label><input type="radio" name={`v-${doc.documentId}`} disabled={blocked || v.processing === 'FAILED'} checked={sel?.versionId === v.id}
                   onChange={() => setPicked((p) => ({ ...p, [doc.documentId]: { versionId: v.id, versionNo: v.no, role: p[doc.documentId]?.role || (canJudge && judgeable(doc.type) ? 'BASELINE' : 'REFERENCE') } }))} />
-                  <span><strong>V{v.no}{index === 0 && <em>최신</em>}</strong><small>{dot(v.createdAt)} 등록{v.by ? ` · ${v.by}` : ''}{v.baselineNos.length ? ` · 기준선 V${v.baselineNos.join(', V')}` : ''}{v.note ? ` · ${v.note}` : ''}{v.processing === 'FAILED' ? ' · 추출 실패' : ''}</small></span></label>
+                  <span><strong>V{v.no}{index === 0 && <em>최신</em>}</strong><small>{dot(v.createdAt)} 등록{v.by ? ` · ${v.by}` : ''}{v.baselineNos.length ? ` · ${baselineLabel(v.baselineNos, data, '')}` : ''}{v.note ? ` · ${v.note}` : ''}{v.processing === 'FAILED' ? ' · 추출 실패' : ''}</small></span></label>
                 <button type="button" className="wv-bd__preview-btn" onClick={() => void showPreview(doc, v)}><Eye size={14} />미리보기</button>
               </div>)}
           </div>}
@@ -1393,7 +1407,7 @@ function ReviewStatus({ review, error, onRetry }: { review: DocumentReview | nul
   </>
 }
 
-function DiffView({ doc, versions, source, canJudge, onBack }: { doc?: Doc; versions: Version[]; source: Source; canJudge: boolean; onBack: () => void }) {
+function DiffView({ doc, data, versions, source, canJudge, onBack }: { doc?: Doc; data: Snapshot; versions: Version[]; source: Source; canJudge: boolean; onBack: () => void }) {
   const { review, setReview, error, start } = useDocumentReview(source)
   const ids = useMemo(() => versions.map((v) => v.id), [versions])
   useEffect(() => { void start(ids) }, [ids, start])
@@ -1404,7 +1418,7 @@ function DiffView({ doc, versions, source, canJudge, onBack }: { doc?: Doc; vers
       <p>같은 문서의 버전 {versions.length}개를 항목 단위로 비교하고, AI가 의미 있는 변경만 요약해요. 번호만 바뀐 항목은 변경으로 보지 않아요.</p></div>
       {!source.live && <Example />}</div>
     <div className="wv-bd__pair">{versions.map((v, i) => <span key={v.id} className="wv-bd__pair-step">{i > 0 && <ArrowRight size={18} />}
-      <div className="wv-bd__box is-tight"><small>{i === 0 ? '가장 이전' : i === versions.length - 1 ? '가장 최근' : '중간 버전'}</small><strong>V{v.no}</strong><small>{v.baselineNos.length ? `기준선 V${v.baselineNos.join(', V')} 포함` : '기준선 미포함'}</small></div></span>)}</div>
+      <div className="wv-bd__box is-tight"><small>{i === 0 ? '가장 이전' : i === versions.length - 1 ? '가장 최근' : '중간 버전'}</small><strong>V{v.no}</strong><small>{baselineLabel(v.baselineNos, data, '기준선 미포함')}</small></div></span>)}</div>
     {review?.status === 'COMPLETED' && <div className="wv-bd__bar"><span>비교 결과</span>{Object.entries(counts).map(([k, n]) => <Pill key={k} tone={changeKind[k]?.[1] || findingKind[k as FindingType]?.[1] || 'info'}>{changeKind[k]?.[0] || findingKind[k as FindingType]?.[0]} {n}</Pill>)}{!review.findings.length && <Pill tone="ok">의미 있는 변경 없음</Pill>}</div>}
     <ReviewProgress review={review} error={error} />
     <ReviewStatus review={review} error={error} onRetry={() => void start(ids, true)} />

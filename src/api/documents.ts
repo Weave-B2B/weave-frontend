@@ -40,7 +40,7 @@ export const IMPACT_WORKBOOK_LABEL = '일정·공수 자료'
 export const MAX_WORKBOOK_BYTES = 10_485_760
 export const isAcceptedWorkbookFile = (file: File) => !!file && file.size > 0 && file.size <= MAX_WORKBOOK_BYTES && /\.xlsx$/i.test(file.name)
 
-async function sha256Hex(file: File) {
+export async function sha256Hex(file: File) {
   const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
   return Array.from(new Uint8Array(digest)).map((value) => value.toString(16).padStart(2, '0')).join('')
 }
@@ -82,6 +82,12 @@ export const restoreDocument = (projectId: string, documentId: string) =>
 /** 완전 삭제 — 휴지통 문서만. 되돌릴 수 없다 */
 export const purgeDocument = (projectId: string, documentId: string) =>
   api<void>(`${base(projectId)}/documents/${id(documentId)}/permanent`, { method: 'DELETE' })
+
+/** 같은 내용의 파일이 이 프로젝트에 이미 있는지 — 파일을 고른 순간 확인. 중복이면 안내 문구, 아니면 null */
+export const checkDuplicateFile = async (projectId: string, file: File) => {
+  const r = await api<{ duplicate: boolean; message: string | null }>(`${base(projectId)}/documents/duplicate-check?sha256=${await sha256Hex(file)}`)
+  return r.duplicate ? r.message || '같은 파일이 이미 올라가 있어요.' : null
+}
 
 export const listDocuments = (projectId: string) => allPages<DocumentSummary>(`${base(projectId)}/documents`)
 
