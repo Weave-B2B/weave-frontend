@@ -948,17 +948,17 @@ function DetailView({ doc, data, source, canJudge, onDelete, onStop, onBack, onN
           <p className="wv-bd__muted">분류·기준선 포함·계약 효력·AI 근거 활용은 서로 다른 속성입니다. 분류를 계약서로 등록해도 효력이 승인되거나 기준선에 포함되지 않습니다.</p>
         </section>
         <section className="wv-bd__box"><div className="wv-bd__box-head"><h3>버전 기록</h3><small>문서 버전 ≠ 기준선 버전</small>
-          <button type="button" className={pair.length >= 2 && !compareBlock ? 'is-primary' : ''} disabled={!!compareBlock} title={compareBlock} onClick={() => onCompare(pair)}>{pair.length > 2 ? `선택한 ${pair.length}개 버전 비교` : '선택한 두 버전 비교'}</button></div>
+          <button type="button" className={pair.length >= 2 && !compareBlock ? 'is-primary' : ''} disabled={!!compareBlock} title={compareBlock} onClick={() => onCompare(pair)}>버전 비교</button></div>
           {versions && <p className={`wv-bd__compare-hint${versions.length < 2 ? ' is-muted' : ''}`}>{versions.length < 2
             ? '버전이 1개라 비교할 수 없어요. 이 문서의 새 버전을 등록하면(오른쪽 위 "새 버전 등록") 버전끼리 비교할 수 있어요.'
-            : pair.length < 2 ? `비교할 버전의 "비교 선택"을 2개 이상 눌러 주세요. (선택 ${pair.length}개 / 최대 ${MAX_DIFF_VERSIONS}개)`
+            : pair.length < 2 ? `비교할 버전을 왼쪽 체크박스로 2개 이상 골라 주세요. (선택 ${pair.length}개 / 최대 ${MAX_DIFF_VERSIONS}개)`
             : compareBlock || `V${pair.map((v) => v.no).join(' · V')}을 비교해요. 위의 버튼을 눌러 주세요.`}</p>}
-          <table className="wv-bd__table is-flat is-versions"><thead><tr><th>버전</th><th>등록·변경 메모</th><th>포함된 기준선</th><th aria-label="동작" /></tr></thead>
-            <tbody>{!versions ? <tr><td colSpan={4} className="wv-bd__none">불러오는 중…</td></tr> : versions.map((v) => <tr key={v.id}>
+          <table className="wv-bd__table is-flat is-versions"><thead><tr><th className="wv-bd__check" aria-label="비교 선택" /><th>버전</th><th>등록·변경 메모</th><th>포함된 기준선</th><th aria-label="동작" /></tr></thead>
+            <tbody>{!versions ? <tr><td colSpan={5} className="wv-bd__none">불러오는 중…</td></tr> : versions.map((v) => <tr key={v.id} className={picked.includes(v.id) ? 'is-picked' : undefined}>
+              <td className="wv-bd__check"><input type="checkbox" aria-label={`V${v.no} 비교 선택`} checked={picked.includes(v.id)} onChange={() => toggle(v.id)} disabled={versions.length < 2} title={versions.length < 2 ? '버전이 1개라 비교할 수 없어요.' : undefined} /></td>
               <td>V{v.no}</td><td>{dot(v.createdAt)}{v.by ? ` · ${v.by}` : ''}{v.note ? ` · ${v.note}` : ''}{v.effective ? ` · ${dot(v.effective)} 적용` : ''}</td>
               <td>{v.baselineNos.length ? v.baselineNos.map((n) => n === data.baseline?.no ? `현재 기준선 V${n} 포함` : `과거 기준선 V${n} 포함`).join(', ') : '포함된 기준선 없음'}</td>
-              <td className="wv-bd__actions"><button type="button" className={picked.includes(v.id) ? 'is-picked' : 'is-soft'} onClick={() => toggle(v.id)} disabled={versions.length < 2} title={versions.length < 2 ? '버전이 1개라 비교할 수 없어요.' : undefined}>{picked.includes(v.id) ? '비교 선택됨' : '비교 선택'}</button>
-                <button type="button" onClick={() => onPreview(doc, v)}>미리보기</button>
+              <td className="wv-bd__actions"><button type="button" onClick={() => onPreview(doc, v)}>미리보기</button>
                 {v.processing === 'FAILED' && (() => { const f = failure[v.id], can = f && f !== 'error' && f.retryable === true
                   return <button type="button" className="is-primary" disabled={!canJudge || !can || retrying === v.id}
                     title={!canJudge ? '프로젝트 PM만 다시 색인할 수 있어요.' : f === undefined ? '실패 이유를 확인하는 중이에요.' : can ? undefined : '같은 파일로는 다시 해도 실패해요. 새 버전으로 올려 주세요.'}

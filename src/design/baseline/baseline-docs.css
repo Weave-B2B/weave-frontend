@@ -346,8 +346,9 @@ body:has(.wv-bd) { margin: 0; }
 .wv-bd__info div { display: flex; flex-direction: column; gap: 4px; }
 .wv-bd__info dt { color: var(--bd-weak); font-size: 11px; }
 .wv-bd__info dd { margin: 0; font-size: 13px; }
-.wv-bd__table.is-versions :is(th, td):nth-child(1) { width: 72px; }
-.wv-bd__table.is-versions :is(th, td):last-child { width: 200px; text-align: right; }
+.wv-bd__table.is-versions :is(th, td):nth-child(1) { width: 40px; }
+.wv-bd__table.is-versions :is(th, td):nth-child(2) { width: 72px; }
+.wv-bd__table.is-versions :is(th, td):last-child { width: 160px; text-align: right; }
 .wv-bd__pair { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
 .wv-bd__pair > .wv-bd__box { flex: 0 1 340px; }
 .wv-bd__targets { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
