@@ -138,9 +138,6 @@ body:has(.wv-bd) { margin: 0; }
 .wv-bd__panel-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 16px 8px; }
 .wv-bd__panel-head h2 { font-size: 15px; font-weight: 600; }
 .wv-bd__panel-head button { min-height: 28px; padding: 0 4px; border: 0; }
-.wv-bd__panel-tabs { display: grid; grid-template-columns: 1fr 1fr; margin: 0 16px; border-bottom: 1px solid var(--bd-line-weak); }
-.wv-bd__panel-tabs button { height: 40px; border: 0; border-radius: 0; border-bottom: 2px solid transparent; color: var(--bd-weak); font-size: 12px; }
-.wv-bd__panel-tabs button.is-selected { color: var(--bd-strong); font-weight: 600; border-bottom-color: var(--bd-brand); }
 .wv-bd__panel-body { display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow-y: auto; }
 .wv-bd__label { font-size: 12px; font-weight: 500; color: var(--bd-strong); }
 .wv-bd__files { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

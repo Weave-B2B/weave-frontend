@@ -604,12 +604,11 @@ function RegisterPanel({ panel, setPanel, data, source, canJudge, excluded, onRe
   onRegister: (files: NewFile[], target: { mode: 'new' } | { mode: 'version'; documentId: string }) => Promise<RegisterResult[]>; onPicked: (picked: BaseDoc[]) => Promise<void> | void
 }) {
   return <aside className="wv-bd__panel" aria-label="문서 등록">
-    <div className="wv-bd__panel-head"><h2>{panel.tab === 'load' && panel.target === 'draft' ? '저장된 문서 불러오기' : '문서 등록'}</h2><button type="button" aria-label="패널 닫기" onClick={() => setPanel(null)}><X size={18} /></button></div>
-    <p className="wv-bd__panel-note">등록한 문서는 보관함에 추가됩니다. 현재 기준선에는 자동으로 포함되지 않고, 분류를 계약서로 골라도 효력이 승인되지 않습니다.</p>
-    <div className="wv-bd__panel-tabs" role="tablist">
-      <button type="button" role="tab" aria-selected={panel.tab === 'new'} className={panel.tab === 'new' ? 'is-selected' : ''} onClick={() => setPanel({ ...panel, tab: 'new' })}>새 파일 등록</button>
-      <button type="button" role="tab" aria-selected={panel.tab === 'load'} className={panel.tab === 'load' ? 'is-selected' : ''} onClick={() => setPanel({ ...panel, tab: 'load' })}>저장된 문서 불러오기</button>
-    </div>
+    {/* 들어온 곳에 맞는 한 가지만 보여 준다: 문서함 '문서 등록'은 새 파일, 새 기준선 만들기의 '저장된 문서 불러오기'는 보관함 문서 */}
+    <div className="wv-bd__panel-head"><h2>{panel.tab === 'load' ? '저장된 문서 불러오기' : panel.versionOf ? '새 버전 등록' : '새 파일 등록'}</h2><button type="button" aria-label="패널 닫기" onClick={() => setPanel(null)}><X size={18} /></button></div>
+    <p className="wv-bd__panel-note">{panel.tab === 'load'
+      ? '문서함에 저장된 문서에서 골라 기준선에 넣어요.'
+      : '등록한 문서는 문서함에 추가됩니다. 현재 기준선에는 자동으로 포함되지 않고, 분류를 계약서로 골라도 효력이 승인되지 않습니다.'}</p>
     {panel.tab === 'new' ? <NewFiles data={data} versionOf={panel.versionOf} onClose={() => setPanel(null)} onLoad={() => setPanel({ ...panel, tab: 'load' })} onRegister={onRegister} />
       : <LoadDocuments data={data} source={source} canJudge={canJudge} excluded={excluded} draft={panel.target === 'draft'} onPick={onPicked} onCancel={() => setPanel(null)} />}
   </aside>
