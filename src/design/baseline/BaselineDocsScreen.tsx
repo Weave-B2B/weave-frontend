@@ -440,7 +440,9 @@ function BaselineView({ data, source, viewId, panelOpen, canJudge, onCurrent, on
   const [sort, setSort] = useState<'asc' | 'desc' | null>(null)
   const [menu, setMenu] = useState<string | null>(null)
   const readonly = !!viewId && !option?.current
-  const base = readonly ? past : data.baseline?.docs || []
+  const storedBase = readonly ? past : data.baseline?.docs || []
+  const base = readonly ? storedBase : storedBase?.filter((x) => x.processing !== 'FAILED') ?? null
+  const hiddenFailed = readonly ? 0 : (storedBase || []).filter((x) => x.processing === 'FAILED').length
   const no = readonly ? option?.no : data.baseline?.no
   const effective = readonly ? option?.effective : data.baseline?.effective
   const docs = !base ? null : sort ? [...base].sort((a, b) => a.title.localeCompare(b.title, 'ko') * (sort === 'asc' ? 1 : -1)) : base
@@ -451,7 +453,7 @@ function BaselineView({ data, source, viewId, panelOpen, canJudge, onCurrent, on
     <h2 className="wv-bd__section">기준선 문서</h2>
     <div className="wv-bd__version">
       <div><p><strong>V{no ?? '-'}</strong>{readonly ? <span className="wv-bd__dot is-muted">과거 기준선 · 열람 전용</span> : <span className="wv-bd__dot">현재 적용</span>}</p>
-        <small>{dot(effective)}부터 적용{readonly ? '' : ` · 포함 문서 ${base?.length ?? 0}`}</small></div>
+        <small>{dot(effective)}부터 적용{readonly ? '' : ` · ${hiddenFailed ? '표시' : '포함'} 문서 ${base?.length ?? 0}`}</small></div>
       {readonly ? <button type="button" className="is-primary" onClick={onCurrent}>현재 기준선으로</button> : <>
         <button type="button" onClick={onHistory}>버전 기록</button>
         <button type="button" onClick={onCompare} disabled={data.baselines.length < 2} title={data.baselines.length < 2 ? '비교할 다른 기준선이 없어요.' : undefined}>기준선 구성 비교</button>
@@ -459,13 +461,13 @@ function BaselineView({ data, source, viewId, panelOpen, canJudge, onCurrent, on
         <button type="button" className="is-primary" onClick={onTogglePanel}>{panelOpen ? '패널 닫기' : '문서 등록'}</button></>}
     </div>
     <div className="wv-bd__card">
-      <div className="wv-bd__card-head"><h3>문서 목록</h3><span>포함 문서 {base?.length ?? '…'}</span></div>
+      <div className="wv-bd__card-head"><h3>문서 목록</h3><span>{hiddenFailed ? '표시' : '포함'} 문서 {base?.length ?? '…'}</span></div>
       <table className="wv-bd__table">
         <thead><tr>
           <th><button type="button" className="wv-bd__sort" onClick={() => setSort(sort === 'asc' ? 'desc' : 'asc')} aria-label="문서 이름순 정렬">문서 <ChevronsUpDown size={14} /></button></th>
           <th>문서 유형</th><th>문서 버전</th><th>AI 사용 방식</th><th aria-label="동작" />
         </tr></thead>
-        <tbody>{!docs ? <tr><td colSpan={5} className="wv-bd__none">불러오는 중…</td></tr> : docs.map((x) => <tr key={x.documentVersionId}>
+        <tbody>{!docs ? <tr><td colSpan={5} className="wv-bd__none">불러오는 중…</td></tr> : docs.length === 0 ? <tr><td colSpan={5} className="wv-bd__none">{hiddenFailed ? '표시할 문서가 없어요. 문서 탭에서 추출 상태를 확인해 주세요.' : '포함된 문서가 없어요.'}</td></tr> : docs.map((x) => <tr key={x.documentVersionId}>
           <td className="wv-bd__name">{x.title}{busy(x.processing) && <small>{aiState(x.processing)[0]}</small>}{x.processing === 'FAILED' && <small className="is-danger">추출 실패 · AI 근거로 쓰이지 않아요</small>}</td>
           <td>{docLabel(data.docs, x.documentId, x.type)[1]}</td><td>V{x.versionNo}</td><td><span className={`wv-bd__chip${x.processing === 'FAILED' ? ' is-danger' : ''}`}>{x.processing === 'FAILED' ? '사용 안 됨 · 추출 실패' : roleLabel(x.role)}</span></td>
           <td><MoreMenu open={menu === x.documentVersionId} onToggle={(open) => setMenu(open ? x.documentVersionId : null)} label={`${x.title} 더보기`} items={[
@@ -476,7 +478,7 @@ function BaselineView({ data, source, viewId, panelOpen, canJudge, onCurrent, on
           ]} /></td>
         </tr>)}</tbody>
       </table>
-      <p className="wv-bd__summary">판단 근거 {judged} · 참고용 {(base?.length || 0) - judged - unusable}{unusable ? ` · 사용 안 됨(추출 실패) ${unusable} — 메뉴에서 기준선에서 빼 주세요` : ''}</p>
+      <p className="wv-bd__summary">판단 근거 {judged} · 참고용 {(base?.length || 0) - judged - unusable}{unusable ? ` · 사용 안 됨(추출 실패) ${unusable}` : ''}{hiddenFailed ? ` · 추출 실패 ${hiddenFailed}개는 목록에서 숨김 (문서 탭에서 확인)` : ''}</p>
     </div>
   </>
 }
