@@ -878,3 +878,67 @@ test('resolveContractEvidences matches backend documentVersionId UUID to real ba
   assert.equal(resolved[0].pageNumber, 14)
   assert.equal(resolved[0].verified, true)
 })
+
+test('Agent 3 완료·초안 생성 후에도 open 질문과 함께 status=running이면 진행 중 대신 확인 질문 대기로 표시한다', async () => {
+  const view = {
+    runId: 'wait-q-run-1',
+    status: 'running',
+    action: null,
+    reason: null,
+    stateRevision: 39,
+    agentStates: makeAgentStates('COMPLETED', 'COMPLETED', 'COMPLETED'),
+    documents: { email: { body: '안내 초안' } },
+    questions: [{ question_id: 'q1', text: '승인 여부?', status: 'open', choices: ['예', '아니요'] }],
+    estimateSummary: {},
+  }
+  const runner = runnerMod.createOrchestrationRunner('p', 'r-wait-q', {
+    useSessionCache: false,
+    pollIntervalMs: 10,
+    api: { getStatus: async () => view },
+  })
+  await runner.loadInitialStatus()
+  const snap = runner.getSnapshot()
+  assert.equal(snap.variant, 'needs_info')
+  assert.equal(snap.steps.some((s) => s.key === 'finalize_review'), false)
+  const waitStep = snap.steps.find((s) => s.key === 'waiting_input')
+  assert.equal(waitStep?.title, '담당자 확인 질문 대기')
+  assert.equal(waitStep?.tone, 'warning')
+  runner.dispose()
+})
+
+test('질문이 없어도 Agent 3 완료·초안 생성 후 동일 리비전 running이 지속되면 확인·판단 대기로 전환하고 폴링을 멈춘다', async () => {
+  let polls = 0
+  const view = {
+    runId: 'wait-hold-run-1',
+    status: 'running',
+    action: null,
+    reason: null,
+    stateRevision: 45,
+    agentStates: makeAgentStates('COMPLETED', 'COMPLETED', 'COMPLETED'),
+    documents: { email: { body: '안내 초안' } },
+    questions: [{ question_id: 'q1', text: '승인 여부?', status: 'answered', choices: ['예', '아니요'] }],
+    estimateSummary: {},
+  }
+  const runner = runnerMod.createOrchestrationRunner('p', 'r-wait-hold', {
+    useSessionCache: false,
+    pollIntervalMs: 10,
+    api: {
+      getStatus: async () => {
+        polls += 1
+        return view
+      },
+    },
+  })
+  await runner.loadInitialStatus()
+  await new Promise((r) => setTimeout(r, 80))
+  const pollsAtStop = polls
+  await new Promise((r) => setTimeout(r, 50))
+  const snap = runner.getSnapshot()
+  assert.equal(snap.variant, 'needs_info')
+  assert.equal(snap.steps.some((s) => s.key === 'finalize_review'), false)
+  const waitStep = snap.steps.find((s) => s.key === 'waiting_input')
+  assert.equal(waitStep?.title, '담당자 확인·판단 대기')
+  assert.equal(waitStep?.tone, 'warning')
+  assert.equal(polls, pollsAtStop)
+  runner.dispose()
+})
