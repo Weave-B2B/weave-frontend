@@ -539,37 +539,50 @@ function BaselineView({ data, source, viewId, canJudge, onCurrent, onHistory, on
 function HistoryView({ data, canJudge, onBack, onOpen, onRevert, onDelete, onTrash }: { data: Snapshot; canJudge: boolean; onBack: () => void; onOpen: (id: string) => void
   onRevert: (b: BaselineOption) => Promise<void>; onDelete: (b: BaselineOption) => Promise<void>; onTrash: () => void }) {
   const list = data.baselines.length ? data.baselines : data.baseline ? [{ id: data.baseline.id, no: data.baseline.no, effective: data.baseline.effective, count: data.baseline.docs.length, current: true }] : []
-  const [confirm, setConfirm] = useState<{ kind: 'revert' | 'delete'; b: BaselineOption } | null>(null)
+  const [confirm, setConfirm] = useState<{ kind: 'revert'; b: BaselineOption } | { kind: 'delete' } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
   const pmHint = canJudge ? undefined : '프로젝트 PM만 할 수 있어요.'
+  const sel = list.filter((b) => picked.has(b.id))
+  const locked = sel.filter((b) => b.current || b.blocked)
+  const deleteHint = pmHint || (!sel.length ? '삭제할 기준선을 선택해 주세요.' : undefined)
+    || (locked.length ? `삭제할 수 없는 기준선이 있어요. 선택에서 빼 주세요: ${locked.map((b) => `V${b.no}(${b.current ? '현재 적용 중' : b.blocked})`).join(', ')}` : undefined)
+  const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
   return <>
     <Back label="기준선" onClick={onBack} />
     <div className="wv-bd__archive-head">
       <div><h2>기준선 버전 기록</h2><p>과거 버전은 열람하거나, 그 내용으로 되돌릴 수 있어요. 되돌리면 새 버전으로 적용되고 지난 기록은 그대로 남아요.</p></div>
-      <div className="wv-bd__head-actions"><button type="button" onClick={onTrash}><Trash2 size={14} />기준선 휴지통</button></div>
+      <div className="wv-bd__head-actions">
+        <button type="button" className="is-delete" disabled={!!deleteHint || busy} title={deleteHint} onClick={() => setConfirm({ kind: 'delete' })}>{`삭제${sel.length ? ` (${sel.length})` : ''}`}</button>
+        <button type="button" onClick={onTrash}><Trash2 size={14} />기준선 휴지통</button></div>
     </div>
+    {!!locked.length && <p className="wv-bd__warning">{deleteHint}</p>}
     <table className="wv-bd__table is-flat is-history">
-      <thead><tr><th>버전</th><th>적용 기간</th><th>포함 문서</th><th>상태</th><th aria-label="동작" /></tr></thead>
-      <tbody>{!list.length ? <tr><td colSpan={5} className="wv-bd__none">아직 기준선이 없어요.</td></tr> : list.map((b, i) => <tr key={b.id}>
+      <thead><tr><th className="wv-bd__check"><input type="checkbox" aria-label="기준선 모두 선택" disabled={!list.length} checked={list.length > 0 && list.every((b) => picked.has(b.id))}
+        onChange={(e) => setPicked(e.target.checked ? new Set(list.map((b) => b.id)) : new Set())} /></th><th>버전</th><th>적용 기간</th><th>포함 문서</th><th>상태</th><th aria-label="동작" /></tr></thead>
+      <tbody>{!list.length ? <tr><td colSpan={6} className="wv-bd__none">아직 기준선이 없어요.</td></tr> : list.map((b, i) => <tr key={b.id} className={picked.has(b.id) ? 'is-picked' : undefined}>
+        <td className="wv-bd__check"><input type="checkbox" aria-label={`V${b.no} 선택`} checked={picked.has(b.id)} onChange={() => toggle(b.id)} /></td>
         <td className="wv-bd__name">V{b.no}</td>
         <td>{dot(b.effective)}{b.current ? ' ~ 현재' : ` ~ ${dot(list[i - 1]?.effective)}`}</td>
         <td>{b.count}개</td>
-        <td>{b.current ? <Pill tone="ok">현재 적용</Pill> : <Pill tone="dark">지난 버전</Pill>}</td>
+        <td>{b.current ? <Pill tone="ok">현재 적용</Pill> : <Pill tone="dark">지난 버전</Pill>}{!b.current && b.blocked && <small className="wv-bd__sub" title={b.blocked}>삭제 불가</small>}</td>
         <td className="wv-bd__actions">
           <button type="button" onClick={() => onOpen(b.id)}>{b.current ? '현재 보기' : '열람'}</button>
           {!b.current && <button type="button" disabled={!canJudge} title={pmHint} onClick={() => setConfirm({ kind: 'revert', b })}>되돌리기</button>}
-          {!b.current && <button type="button" className="is-delete" disabled={!canJudge || !!b.blocked} title={pmHint || b.blocked || undefined} onClick={() => setConfirm({ kind: 'delete', b })}>삭제</button>}
         </td></tr>)}</tbody>
     </table>
     {confirm && <Modal label={confirm.kind === 'revert' ? '기준선 되돌리기' : '기준선 삭제'} onClose={() => setConfirm(null)} className="wv-bd-modal is-small">
       <div className="wv-bd-modal__head"><h2>{confirm.kind === 'revert' ? '기준선 되돌리기' : '기준선 삭제'}</h2></div>
-      <p className="wv-bd-modal__label">{confirm.kind === 'revert' ? `V${confirm.b.no} 기준선으로 되돌릴까요?` : `V${confirm.b.no} 기준선을 휴지통으로 옮길까요?`}</p>
+      <p className="wv-bd-modal__label">{confirm.kind === 'revert' ? `V${confirm.b.no} 기준선으로 되돌릴까요?` : `${sel.map((b) => `V${b.no}`).join(', ')} 기준선을 휴지통으로 옮길까요?`}</p>
       <p className="wv-bd__muted">{confirm.kind === 'revert'
         ? `V${confirm.b.no}의 문서 ${confirm.b.count}개로 변경안을 만들어요. 저장하면 새 버전으로 적용되고, 지금까지의 기준선 기록은 그대로 남아요.`
         : '버전 기록에서 빠져요. 버전 번호는 다시 매기지 않고, 기준선 휴지통에서 복원할 수 있어요.'}</p>
       <div className="wv-bd-modal__actions"><button type="button" disabled={busy} onClick={() => setConfirm(null)}>취소</button>
         <button type="button" className={confirm.kind === 'delete' ? 'is-delete' : 'is-primary'} disabled={busy}
-          onClick={async () => { setBusy(true); try { await (confirm.kind === 'revert' ? onRevert(confirm.b) : onDelete(confirm.b)) } finally { setBusy(false); setConfirm(null) } }}>
+          onClick={async () => {
+            setBusy(true)
+            try { if (confirm.kind === 'revert') await onRevert(confirm.b); else { for (const b of sel) await onDelete(b); setPicked(new Set()) } } finally { setBusy(false); setConfirm(null) }
+          }}>
           {busy ? '처리 중…' : confirm.kind === 'revert' ? '변경안 만들기' : '휴지통으로 옮기기'}</button></div>
     </Modal>}
   </>
