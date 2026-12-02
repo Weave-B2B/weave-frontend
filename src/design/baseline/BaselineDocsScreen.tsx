@@ -368,7 +368,6 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
   const [notice, setNotice] = useState('')
   const [panel, setPanel] = useState<Panel>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
-  const [starting, setStarting] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [preview, setPreview] = useState<Preview>(null)
   const [deleting, setDeleting] = useState<Doc[] | null>(null)
@@ -418,7 +417,11 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
     else if (!data.baseline?.docs.length && !(page.kind === 'baseline' && page.viewId)) content = <EmptyBaseline onAttach={() => setPanel({ tab: 'new', target: 'baseline' })} onLoad={() => setPanel({ tab: 'load', target: 'baseline' })} />
     else content = <BaselineView key={page.kind === 'baseline' ? page.viewId || 'current' : 'current'} data={data} source={source} viewId={page.kind === 'baseline' ? page.viewId : undefined} canJudge={props.canJudge}
       onCurrent={() => go({ kind: 'baseline' })} onHistory={() => setHistoryOpen(true)} onCompare={() => go({ kind: 'compare', targetId: draft ? 'draft' : data.baselines[1]?.id || '' })}
-      onNewVersion={() => draft ? go({ kind: 'draft' }) : setStarting(true)}
+      onNewVersion={() => {
+        // 현재 기준선 문서를 그대로 담은 변경안으로 시작하고, 오른쪽에 '저장된 문서 불러오기'를 연다
+        if (!draft) setDraft({ from: data.baseline?.no || 0, items: data.baseline?.docs || [], effective: today() })
+        setPage({ kind: 'draft' }); setPanel({ tab: 'load', target: 'draft' }); window.scrollTo(0, 0)
+      }}
       onRole={(x, role) => run(() => source.setRole(x.documentVersionId, role), `${x.title}을 ${roleLabel(role)}으로 바꿨어요. 새 기준선 버전으로 기록돼요.`)}
       onRemove={(x) => run(() => source.remove(x.documentVersionId), `${x.title}을 기준선에서 뺐어요. 새 기준선 버전으로 기록돼요.`)}
       onPreview={(x) => void openPreview(x.title, docLabel(data.docs, x.documentId, x.type)[1], x.documentId, x.documentVersionId)} onDetail={(id) => go({ kind: 'detail', documentId: id })} />
@@ -445,8 +448,6 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
           }} />}
       </div>
     </main>
-    {starting && data && <StartDraftModal data={data} source={source} onClose={() => setStarting(false)}
-      onStart={(items) => { setDraft({ from: data.baseline?.no || 0, items, effective: today() }); setStarting(false); go({ kind: 'draft' }) }} />}
     {historyOpen && data && <HistoryModal data={data} onClose={() => setHistoryOpen(false)} onOpen={(id) => { setHistoryOpen(false); go({ kind: 'baseline', viewId: id }) }} />}
     {preview && <PreviewModal preview={preview} source={source} onClose={() => setPreview(null)} />}
     {deleting && <DeleteModal docs={deleting} onClose={() => setDeleting(null)}
@@ -540,32 +541,6 @@ function EmptyBaseline({ onAttach, onLoad }: { onAttach: () => void; onLoad: () 
 }
 
 /* 새 버전 / 시작 방식 · Modal */
-function StartDraftModal({ data, source, onClose, onStart }: { data: Snapshot; source: Source; onClose: () => void; onStart: (items: BaseDoc[]) => void }) {
-  const options = data.baselines.length ? data.baselines : data.baseline ? [{ id: data.baseline.id, no: data.baseline.no, effective: data.baseline.effective, count: data.baseline.docs.length, current: true }] : []
-  const [from, setFrom] = useState(options[0]?.id || '')
-  const [docs, setDocs] = useState<BaseDoc[] | null>(null)
-  const [picked, setPicked] = useState<Set<string>>(new Set())
-  useEffect(() => {
-    if (!from) { setDocs([]); return }
-    setDocs(null)
-    source.baselineDocs(from).then((list) => { setDocs(list); setPicked(new Set(list.map((x) => x.documentVersionId))) }).catch(() => setDocs([]))
-  }, [from, source])
-  const option = options.find((o) => o.id === from)
-  return <Modal label="새 기준선 변경안 만들기" onClose={onClose} className="wv-bd-modal">
-    <div className="wv-bd-modal__head"><h2>새 기준선 변경안 만들기</h2><button type="button" aria-label="닫기" onClick={onClose}><X size={20} /></button></div>
-    <label className="wv-bd-modal__label" htmlFor="wv-bd-from">가져올 기준선</label>
-    <div className="wv-bd-modal__from"><select id="wv-bd-from" value={from} onChange={(e) => setFrom(e.target.value)}>
-      {options.map((o) => <option key={o.id} value={o.id}>V{o.no} · {dot(o.effective)}부터</option>)}</select>
-      {option?.current && <span className="wv-bd__dot">현재 적용</span>}</div>
-    <p className="wv-bd-modal__label">{option?.current ? '현재 적용 기준선' : `V${option?.no ?? ''} 기준선`} · 포함 문서 {docs?.length ?? '…'}개</p>
-    <div className="wv-bd-modal__list">{docs === null ? <p>불러오는 중…</p> : !docs.length ? <p>포함 문서가 없어요. 빈 변경안으로 시작해요.</p>
-      : docs.map((x) => <label key={x.documentVersionId}><input type="checkbox" checked={picked.has(x.documentVersionId)} onChange={(e) => {
-          const next = new Set(picked); if (e.target.checked) next.add(x.documentVersionId); else next.delete(x.documentVersionId); setPicked(next)
-        }} /><span><strong>{x.title} · V{x.versionNo}</strong><small>{roleLabel(x.role)}</small></span></label>)}</div>
-    <div className="wv-bd-modal__actions"><button type="button" onClick={onClose}>취소</button>
-      <button type="button" className="is-primary" disabled={docs === null} onClick={() => onStart((docs || []).filter((x) => picked.has(x.documentVersionId)))}>변경안 작성 시작</button></div>
-  </Modal>
-}
 
 /* 새 버전 / 작성 */
 function DraftView({ draft, setDraft, panelOpen, canJudge, onLoad, onAdd, onCancel, onSave }: {
