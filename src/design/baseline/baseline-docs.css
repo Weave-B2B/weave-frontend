@@ -433,3 +433,8 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 
 /* 보관함 상단 버튼 묶음은 남은 공간을 나눠 갖지 않고 오른쪽 끝에 붙인다 (#61) */
 .wv-bd__archive-head > .wv-bd__head-actions { flex: none; margin-left: auto; }
+
+/* 카드 보기 선택 칸 (문서함) */
+.wv-bd__card-all { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 12px; color: var(--bd-text); }
+.wv-bd__cards .wv-bd__card-check { display: flex; align-items: center; gap: 8px; }
+.wv-bd__cards article.is-picked { border-color: var(--bd-brand); box-shadow: 0 0 0 1px var(--bd-brand) inset; }

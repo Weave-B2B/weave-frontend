@@ -787,6 +787,8 @@ function ArchiveView({ data, source, canJudge, onRegister, onDetail, onPreview, 
   const deleteHint = !canJudge ? '문서 삭제는 PM·관리자만 할 수 있어요.' : !pickedAll.length ? '목록에서 삭제할 문서를 선택해 주세요.'
     : pickedPending.length ? '처리 대기 중인 문서는 먼저 중단한 뒤 삭제할 수 있어요.'
     : pickedInBaseline.length ? `현재 기준선에 포함된 문서는 삭제할 수 없어요. 기준선에서 먼저 빼 주세요: ${pickedInBaseline.map((x) => x.title).join(', ')}` : undefined
+  const allPicked = (list: Doc[]) => !!list.length && list.every((x) => picked.has(x.documentId))
+  const pickAll = (list: Doc[], on: boolean) => setPicked((cur) => { const next = new Set(cur); list.forEach((x) => on ? next.add(x.documentId) : next.delete(x.documentId)); return next })
   const togglePick = (id: string) => setPicked((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const reindex = async () => {
     setReindexing(true); setReindexResults([])
@@ -845,14 +847,14 @@ function ArchiveView({ data, source, canJudge, onRegister, onDetail, onPreview, 
       <button type="button" className={`wv-bd__icon${grid ? ' is-selected' : ''}`} aria-label="카드 보기" onClick={() => setGrid(true)}><LayoutGrid size={16} /></button>
     </div>
     {!rows.length ? <div className="wv-bd__empty"><div aria-hidden="true" /><h3>{empty.title}</h3><p>{empty.body}</p><button type="button" className="is-primary" onClick={empty.run}>{empty.action}</button></div>
-      : grid ? <div className="wv-bd__cards">{shown.map((x) => <article key={x.documentId}>
-          <Pill tone="dark">{x.group}</Pill><h3>{x.title}</h3><p>{x.code} · V{x.latestNo ?? '-'} · {dot(x.createdAt)}{x.createdByName ? ` · ${x.createdByName}` : ''}</p><p>{relation(x)}</p>
+      : grid ? <><label className="wv-bd__card-all"><input type="checkbox" aria-label="목록의 문서 모두 선택" checked={allPicked(rows)} onChange={(e) => pickAll(rows, e.target.checked)} />목록의 문서 모두 선택</label>
+        <div className="wv-bd__cards">{shown.map((x) => <article key={x.documentId} className={picked.has(x.documentId) ? 'is-picked' : ''}>
+          <label className="wv-bd__card-check"><input type="checkbox" aria-label={`${x.title} 선택`} checked={picked.has(x.documentId)} onChange={() => togglePick(x.documentId)} /><Pill tone="dark">{x.group}</Pill></label><h3>{x.title}</h3><p>{x.code} · V{x.latestNo ?? '-'} · {dot(x.createdAt)}{x.createdByName ? ` · ${x.createdByName}` : ''}</p><p>{relation(x)}</p>
           <div><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill><Pill tone={aiState(x.processing)[1]}>{aiState(x.processing)[0]}</Pill></div>
-          <div><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button><DeleteButton doc={x} canJudge={canJudge} onDelete={(doc) => onDelete([doc])} onStop={(doc) => onStop([doc])} /></div></article>)}</div>
+          <div><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button></div></article>)}</div></>
       : <table className="wv-bd__table is-archive">
           <thead><tr><th className="wv-bd__check"><input type="checkbox" aria-label="목록의 문서 모두 선택" disabled={!rows.length}
-            checked={!!rows.length && rows.every((x) => picked.has(x.documentId))}
-            onChange={(e) => setPicked((cur) => { const next = new Set(cur); rows.forEach((x) => e.target.checked ? next.add(x.documentId) : next.delete(x.documentId)); return next })} /></th><th>문서</th><th>분류</th><th>버전</th><th>기준선 관계</th><th>승인·효력</th><th>AI 처리</th><th>등록</th><th aria-label="동작" /></tr></thead>
+            checked={allPicked(rows)} onChange={(e) => pickAll(rows, e.target.checked)} /></th><th>문서</th><th>분류</th><th>버전</th><th>기준선 관계</th><th>승인·효력</th><th>AI 처리</th><th>등록</th><th aria-label="동작" /></tr></thead>
           <tbody>{shown.map((x) => <tr key={x.documentId}>
             <td className="wv-bd__check"><input type="checkbox" aria-label={`${x.title} 선택`} checked={picked.has(x.documentId)} onChange={() => togglePick(x.documentId)} /></td>
             <td className="wv-bd__name is-icon"><FileText size={16} /><span>{x.title}<small>{x.code}</small></span></td>
