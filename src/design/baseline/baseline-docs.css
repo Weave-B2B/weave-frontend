@@ -496,3 +496,13 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 .wv-bd__table.is-history :is(th, td):nth-child(2) { width: 96px; }
 .wv-bd__table.is-history :is(th, td):last-child { width: 180px; text-align: right; }
 .wv-bd__table.is-history .wv-bd__actions { justify-content: flex-end; }
+
+/* 문서 검토 기록 */
+.wv-bd__table.is-reviews :is(th, td):nth-child(1) { width: 132px; }
+.wv-bd__table.is-reviews :is(th, td):nth-child(2) { width: 84px; }
+.wv-bd__table.is-reviews :is(th, td):nth-child(3) { width: auto; }
+.wv-bd__table.is-reviews :is(th, td):nth-child(4) { width: 96px; }
+.wv-bd__table.is-reviews :is(th, td):nth-child(5) { width: 64px; }
+.wv-bd__table.is-reviews :is(th, td):nth-child(6) { width: 132px; }
+.wv-bd__table.is-reviews :is(th, td):last-child { width: 104px; text-align: right; }
+.wv-bd__hint.is-warning { color: var(--bd-warn, #9a6700); background: #fff8e6; }
