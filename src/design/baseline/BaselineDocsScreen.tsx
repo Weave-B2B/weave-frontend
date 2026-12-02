@@ -479,17 +479,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
     catch (e) { setError(errorMessage(e)) }
   }
 
-  // 추출 대기 중인 색인 중단 — 중단되면 추출 실패(다시 색인 가능)가 되고, 그때부터 삭제할 수 있다
-  const stopDocs = async (docs: Doc[]) => {
-    const failed: string[] = []
-    for (const doc of docs) { try { await source.stopIndex(doc.documentId, doc.latestVersionId!) } catch (e) { failed.push(`${doc.title}: ${errorMessage(e)}`) } }
-    await reload()
-    if (failed.length) setError(`중단하지 못한 문서가 있어요. ${failed.join(' / ')}`)
-    const done = docs.length - failed.length
-    if (done) setNotice(docs.length === 1 ? `${docs[0].title}의 색인을 중단했어요.` : `문서 ${done}개의 색인을 중단했어요.`)
-  }
-
-  let content: ReactNode = <p className="wv-bd__loading">불러오는 중…</p>
+  let content: ReactNode = error && !data ? <p className="wv-bd__loading">문서·기준선을 불러오지 못했어요. 위의 "다시 불러오기"를 눌러 주세요.</p> : <p className="wv-bd__loading">불러오는 중…</p>
   if (data) {
     if (page.kind === 'archive') content = <ArchiveView data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onRegister={() => setPanel({ tab: 'new', target: 'baseline' })} onTrash={() => go({ kind: 'trash' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
       onDelete={(docs) => setDeleting(docs)} onStop={(docs) => void stopDocs(docs)} onPreview={(x) => void openPreview(x.title, x.subtype, x.documentId, x.latestVersionId)}
@@ -550,7 +540,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
         <button type="button" role="tab" aria-selected={docTab} className={docTab ? 'is-selected' : ''} onClick={() => go({ kind: 'archive' })}>문서함</button>
       </div>
       {!props.live && <p className="wv-bd__demo">미리보기 데이터예요. 로그인 후 프로젝트를 고르면 실제 문서와 기준선을 보여 줘요.</p>}
-      {error && <p className="wv-bd__error" role="alert">{error}<button type="button" onClick={() => setError('')} aria-label="닫기"><X size={14} /></button></p>}
+      {error && <p className="wv-bd__error" role="alert">{error}<button type="button" className="wv-bd__retry" onClick={() => { setError(''); void reload() }}>다시 불러오기</button><button type="button" onClick={() => setError('')} aria-label="닫기"><X size={14} /></button></p>}
       {notice && <p className="wv-bd__toast" role="status">{notice}</p>}
       <div className={`wv-bd__body${panel ? ' has-panel' : ''}`}>
         <section className="wv-bd__content">{content}</section>
@@ -1462,6 +1452,8 @@ function DiffView({ doc, data, versions, source, canJudge, onBack }: { doc?: Doc
   const { review, setReview, error, start } = useDocumentReview(source)
   const ids = useMemo(() => versions.map((v) => v.id), [versions])
   useEffect(() => { void start(ids) }, [ids, start])
+  // 결과가 정해지면 주소를 그 검토로 바꿔 둔다 — 새로고침해도 같은 결과(또는 진행 상황)가 다시 열린다 (QA G-3)
+  useEffect(() => { if (review?.documentReviewId) window.history.replaceState(null, '', hashWithView(`review:${review.documentReviewId}`)) }, [review?.documentReviewId])
   const counts = review?.findings.reduce<Record<string, number>>((a, f) => { const k = f.change || f.type; a[k] = (a[k] || 0) + 1; return a }, {}) || {}
   return <>
     <Back label="돌아가기" onClick={onBack} />
@@ -1651,6 +1643,8 @@ function AiReview({ step, data, draft, source, canJudge, setStep, onBack, onOpen
   const picked = targets.filter((t) => included.has(t.doc.documentId) && t.ready && t.versionId)
   const skipped = targets.filter((t) => included.has(t.doc.documentId) && !t.ready)
   useEffect(() => { if (step === 'run' && review && review.status !== 'QUEUED') setStep('result') }, [step, review, setStep])
+  // 결과가 정해지면 주소를 그 검토로 바꿔 둔다 — 새로고침해도 같은 결과(또는 진행 상황)가 다시 열린다 (QA G-3)
+  useEffect(() => { if (review?.documentReviewId) window.history.replaceState(null, '', hashWithView(`review:${review.documentReviewId}`)) }, [review?.documentReviewId])
   const begin = async (force = false) => { setStep('run'); await start(picked.map((t) => t.versionId!), force) }
   const toggle = (id: string) => setIncluded((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else if (n.size < 10) n.add(id); return n })
   if (step === 'confirm') return <>
