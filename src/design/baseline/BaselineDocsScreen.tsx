@@ -556,9 +556,9 @@ function HistoryView({ data, canJudge, onBack, onOpen, onRevert, onDelete, onTra
     <div className="wv-bd__archive-head">
       <div><h2>이전 기준선</h2><p>지난 기준선을 열람하거나, 하나를 골라 바로 현재 기준선으로 채택할 수 있어요. 버전 번호가 높다고 더 좋은 기준선은 아니에요.</p></div>
       <div className="wv-bd__head-actions">
-        <button type="button" className="is-primary" disabled={!!adoptHint || busy} title={adoptHint} onClick={() => setConfirm({ kind: 'revert', b: sel[0] })}>기준선 채택</button>
         <button type="button" className="is-delete" disabled={!!deleteHint || busy} title={deleteHint} onClick={() => setConfirm({ kind: 'delete' })}>{`삭제${sel.length ? ` (${sel.length})` : ''}`}</button>
-        <button type="button" onClick={onTrash}><Trash2 size={14} />기준선 휴지통</button></div>
+        <button type="button" onClick={onTrash}><Trash2 size={14} />기준선 휴지통</button>
+        <button type="button" className="is-primary" disabled={!!adoptHint || busy} title={adoptHint} onClick={() => setConfirm({ kind: 'revert', b: sel[0] })}>기준선 채택</button></div>
     </div>
     {!!locked.length && <p className="wv-bd__warning">{deleteHint}</p>}
     <table className="wv-bd__table is-flat is-history">
