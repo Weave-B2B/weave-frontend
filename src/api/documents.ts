@@ -74,6 +74,15 @@ export const createDocument = (projectId: string, values: {
 export const deleteDocument = (projectId: string, documentId: string) =>
   api<void>(`${base(projectId)}/documents/${id(documentId)}`, { method: 'DELETE' })
 
+/** 휴지통 문서. usedInBaselineHistory면 과거 기준선 기록 때문에 완전 삭제할 수 없다 */
+export type TrashDocument = { documentId: string; documentTitle: string; documentCode: string; documentType: DocumentType; versionCount: number; deletedAt: string; usedInBaselineHistory: boolean }
+export const listTrash = (projectId: string) => api<TrashDocument[]>(`${base(projectId)}/documents/trash`)
+export const restoreDocument = (projectId: string, documentId: string) =>
+  api<void>(`${base(projectId)}/documents/${id(documentId)}/restore`, { method: 'POST' })
+/** 완전 삭제 — 휴지통 문서만. 되돌릴 수 없다 */
+export const purgeDocument = (projectId: string, documentId: string) =>
+  api<void>(`${base(projectId)}/documents/${id(documentId)}/permanent`, { method: 'DELETE' })
+
 export const listDocuments = (projectId: string) => allPages<DocumentSummary>(`${base(projectId)}/documents`)
 
 export const getCurrentBaseline = (projectId: string) => api<CurrentBaseline>(`${base(projectId)}/baselines/current`)

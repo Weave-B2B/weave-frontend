@@ -3,9 +3,9 @@
  * 문서 버전 비교·AI 다중 문서 검토는 BE #127 · AI #93 문서 검토 API로 실제 결과를 보여 준다(로그인 전 미리보기는 예시 결과).
  * 기존 프로젝트 상세의 "문서 기준" 탭(design/projects.tsx)은 그대로 두고, 같은 API(api/documents.ts)를 다시 쓴다. */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import { AlarmClock, ArrowLeft, ArrowLeftRight, ArrowRight, Bell, Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, Copy, Eye, FileText, Globe, LayoutGrid, Link2, List, MoreHorizontal, Plus, Search, Star, X } from 'lucide-react'
+import { AlarmClock, ArrowLeft, ArrowLeftRight, ArrowRight, Bell, Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, Copy, Eye, FileText, Trash2, Globe, LayoutGrid, Link2, List, MoreHorizontal, Plus, Search, Star, X } from 'lucide-react'
 import {
-  deleteDocument, getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile,
+  deleteDocument, listTrash, restoreDocument, purgeDocument, type TrashDocument, getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile,
   MAX_FILE_BYTES, MAX_WORKBOOK_BYTES, type ApprovalStatus, type DocumentType, type JudgmentRole,
 } from '../../api/documents'
 import { addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, createDocumentWithSubtype, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions, getDocumentReview, handleReviewFinding, getProcessingStatus, listDocumentReviews, listVersionAiJudgments, retryProcessing, stopProcessing, listVersionChunks, parseItemKey, requestDocumentReview,
@@ -111,6 +111,8 @@ type Source = {
   remove: (documentVersionId: string) => Promise<void>
   /** 문서 삭제 — 기준선에서 빼기(remove)와 별개 */
   deleteDocument: (documentId: string) => Promise<void>
+  /** 휴지통 — 삭제한 문서 목록·복원·완전 삭제 */
+  trash: { list: () => Promise<TrashDocument[]>; restore: (documentId: string) => Promise<void>; purge: (documentId: string) => Promise<void> }
   saveDraft: (items: { documentVersionId: string; role: JudgmentRole }[], effective: string) => Promise<void>
   /** 색인 상태(실패 이유·재시도 가능 여부)와 다시 색인 (A-21, #59) */
   processing: (documentId: string, versionId: string) => Promise<ProcessingStatusView>
@@ -185,6 +187,7 @@ function liveSource(projectId: string): Source {
     setRole: async (dv, role) => { if (!current) throw new Error('현재 기준선이 없어요.'); await changeConfirmedBaselineRole(projectId, current.id, dv, role) },
     remove: async (dv) => { if (!current) throw new Error('현재 기준선이 없어요.'); await removeBaselineDocument(projectId, current.id, dv) },
     deleteDocument: (documentId) => deleteDocument(projectId, documentId),
+    trash: { list: () => listTrash(projectId), restore: (documentId) => restoreDocument(projectId, documentId), purge: (documentId) => purgeDocument(projectId, documentId) },
     saveDraft: async (items, effective) => { await createConfirmedBaseline(projectId, items.map((i) => ({ documentVersionId: i.documentVersionId, judgmentRole: i.role })), effective || null) },
     processing: (documentId, versionId) => getProcessingStatus(projectId, documentId, versionId),
     retryIndex: async (documentId, versionId) => { await retryProcessing(projectId, documentId, versionId) },
@@ -211,6 +214,7 @@ function demoSource(): Source {
     d(5, '견적서 (초기 제안)', 'QUOTATION', 1, 'STORED', 'DRAFT', '2026-09-08'), d(3, '킥오프 회의록', 'OTHER', 1, 'READY', 'APPROVED', '2026-09-12', ['회의·보고', '회의록']),
     d(6, '운영 정책 문서', 'OTHER', 1, 'FAILED', 'DRAFT', '2026-10-21'),
   ]
+  let trashed: { doc: Doc; at: string }[] = []
   const vers: Record<string, Version[]> = { d1: [
     { id: 'd1-v3', no: 3, fileObjectId: 'f', createdAt: '2026-11-04', baselineNos: [2], effective: '2026-11-07', approval: 'APPROVED', note: '결제 알림 조항 개정', by: '김민준', filename: '계약서.pdf', processing: 'READY' },
     { id: 'd1-v2', no: 2, fileObjectId: 'f', createdAt: '2026-10-15', baselineNos: [1], effective: '2026-10-15', approval: 'APPROVED', note: '일정 조항 수정', by: '김민준', filename: '계약서.pdf', processing: 'READY' },
@@ -245,7 +249,12 @@ function demoSource(): Source {
     addToBaseline: async (items) => { await wait(); const added = items.map((i) => ({ ...find(i.documentVersionId), role: i.role })); push([...history[0].docs.filter((b) => !added.some((a) => a.documentId === b.documentId)), ...added], today()); sync() },
     setRole: async (dv, role) => { await wait(); push(history[0].docs.map((b) => b.documentVersionId === dv ? { ...b, role } : b), today()); sync() },
     remove: async (dv) => { await wait(); push(history[0].docs.filter((b) => b.documentVersionId !== dv), today()); sync() },
-    deleteDocument: async (id) => { await wait(); docs = docs.filter((x) => x.documentId !== id) },
+    deleteDocument: async (id) => { await wait(); const x = docs.find((y) => y.documentId === id); if (x) trashed = [{ doc: x, at: new Date().toISOString() }, ...trashed]; docs = docs.filter((y) => y.documentId !== id) },
+    trash: {
+      list: async () => { await wait(); return trashed.map(({ doc, at }) => ({ documentId: doc.documentId, documentTitle: doc.title, documentCode: doc.code, documentType: doc.type, versionCount: doc.versionCount, deletedAt: at, usedInBaselineHistory: doc.documentId === 'd1' })) },
+      restore: async (id) => { await wait(); const t = trashed.find((x) => x.doc.documentId === id); if (t) docs = [...docs, t.doc]; trashed = trashed.filter((x) => x.doc.documentId !== id) },
+      purge: async (id) => { await wait(); trashed = trashed.filter((x) => x.doc.documentId !== id) },
+    },
     saveDraft: async (items, effective) => { await wait(); push(items.map((i) => ({ ...(history[0].docs.find((b) => b.documentVersionId === i.documentVersionId) || find(i.documentVersionId)), role: i.role })), effective || today()); sync() },
     processing: async (_, versionId) => ({ documentVersionId: versionId, processingStatus: 'FAILED', failedStage: 'EXTRACT', errorCode: 'EXTRACT_FAILED',
       errorMessage: '[예시] 원본을 읽는 중 일시적인 오류가 났어요.', retryable: true, requestedAt: today(), completedAt: today() }),
@@ -335,6 +344,7 @@ type Page =
   | { kind: 'compare'; targetId: string | 'draft' }
   | { kind: 'draft' }
   | { kind: 'archive' }
+  | { kind: 'trash' }
   | { kind: 'detail'; documentId: string }
   | { kind: 'diff'; documentId: string; versions: Version[] }
   | { kind: 'ai'; step: 'confirm' | 'run' | 'result' }
@@ -382,9 +392,10 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
 
   let content: ReactNode = <p className="wv-bd__loading">불러오는 중…</p>
   if (data) {
-    if (page.kind === 'archive') content = <ArchiveView data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onRegister={() => setPanel({ tab: 'new', target: 'baseline' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
+    if (page.kind === 'archive') content = <ArchiveView data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onRegister={() => setPanel({ tab: 'new', target: 'baseline' })} onTrash={() => go({ kind: 'trash' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
       onDelete={(docs) => setDeleting(docs)} onStop={(docs) => void stopDocs(docs)} onPreview={(x) => void openPreview(x.title, x.subtype, x.documentId, x.latestVersionId)}
       onPreviewVersion={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId })} />
+    else if (page.kind === 'trash') content = <TrashView source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'archive' })} onChanged={() => void reload()} />
     else if (page.kind === 'detail') content = <DetailView key={page.documentId} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onDelete={(doc) => setDeleting([doc])} onStop={(doc) => void stopDocs([doc])}
       onBack={() => go({ kind: 'archive' })} onNewVersion={() => setPanel({ tab: 'new', target: 'baseline', versionOf: page.documentId })}
       onPreview={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId })} onCompare={(versions) => go({ kind: 'diff', documentId: page.documentId, versions })} />
@@ -439,7 +450,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
         const done = deleting.length - failed.length
         setDeleting(null); await reload()
         if (failed.length) setError(`삭제하지 못한 문서가 있어요. ${failed.join(' / ')}`)
-        if (done) { setNotice(deleting.length === 1 ? `${deleting[0].title}을 삭제했어요.` : `문서 ${done}개를 삭제했어요.`); if (page.kind !== 'archive') go({ kind: 'archive' }) }
+        if (done) { setNotice(deleting.length === 1 ? `${deleting[0].title}을 휴지통으로 옮겼어요.` : `문서 ${done}개를 휴지통으로 옮겼어요.`); if (page.kind !== 'archive') go({ kind: 'archive' }) }
       }} />}
   </div></AppFrame>
 }
@@ -770,8 +781,8 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, onPick, onCanc
 
 /* 문서 / 보관함 */
 const PAGE_SIZE = 10
-function ArchiveView({ data, source, canJudge, onRegister, onDetail, onPreview, onPreviewVersion, onReindexed, onDelete, onStop }: {
-  data: Snapshot; source: Source; canJudge: boolean; onRegister: () => void; onDetail: (id: string) => void; onPreview: (doc: Doc) => void
+function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDetail, onPreview, onPreviewVersion, onReindexed, onDelete, onStop }: {
+  data: Snapshot; source: Source; canJudge: boolean; onRegister: () => void; onTrash: () => void; onDetail: (id: string) => void; onPreview: (doc: Doc) => void
   onPreviewVersion: (doc: Doc, version: Version) => void; onReindexed: () => void; onDelete: (docs: Doc[]) => void; onStop: (docs: Doc[]) => void
 }) {
   // 버전이 여러 개인 문서는 펼쳐서 올라간 모든 버전(파일)을 본다
@@ -840,6 +851,7 @@ function ArchiveView({ data, source, canJudge, onRegister, onDetail, onPreview, 
           onClick={() => void reindex()}>{reindexing ? '요청 중…' : `다시 색인${pickedDocs.length ? ` (${pickedDocs.length})` : ''}`}</button>
         <button type="button" className="is-delete" disabled={!!deleteHint || reindexing} title={deleteHint}
           onClick={() => onDelete(pickedAll)}>{`삭제${pickedAll.length ? ` (${pickedAll.length})` : ''}`}</button>
+        <button type="button" onClick={onTrash}><Trash2 size={14} />휴지통</button>
         <button type="button" className="is-primary" onClick={onRegister}>문서 등록</button>
       </div>
     </div>
@@ -911,10 +923,59 @@ function DeleteModal({ docs, onClose, onConfirm }: { docs: Doc[]; onClose: () =>
   const [saving, setSaving] = useState(false)
   return <Modal label="문서 삭제" onClose={onClose} className="wv-bd-modal is-small">
     <div className="wv-bd-modal__head"><h2>문서 삭제</h2></div>
-    <p className="wv-bd-modal__label">{docs.length === 1 ? `${docs[0].title} (${docs[0].code})을 삭제할까요?` : `선택한 문서 ${docs.length}개를 삭제할까요?`}</p>
+    <p className="wv-bd-modal__label">{docs.length === 1 ? `${docs[0].title} (${docs[0].code})을 휴지통으로 옮길까요?` : `선택한 문서 ${docs.length}개를 휴지통으로 옮길까요?`}</p>
+    <p className="wv-bd__muted">문서함에서 빠지고 AI 검색·검토·영향 산정에도 쓰이지 않아요. 휴지통에서 언제든 복원할 수 있어요.</p>
     <div className="wv-bd-modal__actions"><button type="button" onClick={onClose} disabled={saving}>취소</button>
-      <button type="button" className="is-delete" disabled={saving} onClick={async () => { setSaving(true); await onConfirm(); setSaving(false) }}>{saving ? '삭제 중…' : '삭제'}</button></div>
+      <button type="button" className="is-delete" disabled={saving} onClick={async () => { setSaving(true); await onConfirm(); setSaving(false) }}>{saving ? '옮기는 중…' : '휴지통으로 옮기기'}</button></div>
   </Modal>
+}
+
+/* 문서함 / 휴지통 — 복원하거나 완전 삭제한다 */
+function TrashView({ source, canJudge, onBack, onChanged }: { source: Source; canJudge: boolean; onBack: () => void; onChanged: () => void }) {
+  const [list, setList] = useState<TrashDocument[] | null>(null)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState('')
+  const [purging, setPurging] = useState<TrashDocument | null>(null)
+  const load = useCallback(() => { source.trash.list().then(setList).catch((e) => setError(errorMessage(e))) }, [source])
+  useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 4000); return () => clearTimeout(t) }, [notice])
+  useEffect(() => { load() }, [load])
+  const act = async (x: TrashDocument, kind: 'restore' | 'purge') => {
+    setBusy(x.documentId); setError('')
+    try {
+      await (kind === 'restore' ? source.trash.restore(x.documentId) : source.trash.purge(x.documentId))
+      setNotice(kind === 'restore' ? `${x.documentTitle}을 문서함으로 복원했어요.` : `${x.documentTitle}을 완전히 삭제했어요.`)
+      load(); onChanged()
+    } catch (e) { setError(errorMessage(e)) } finally { setBusy(''); setPurging(null) }
+  }
+  const pmHint = canJudge ? undefined : '프로젝트 PM만 복원하거나 완전 삭제할 수 있어요.'
+  return <>
+    <Back label="문서함" onClick={onBack} />
+    <div className="wv-bd__detail-head"><div><h2>휴지통</h2><p>삭제한 문서예요. 복원하면 문서함으로 돌아가요. 완전 삭제하면 파일과 추출 내용까지 지워지고 되돌릴 수 없어요.</p></div>
+      {!source.live && <Example />}</div>
+    {notice && <p className="wv-bd__toast" role="status">{notice}</p>}
+    {error && <p className="wv-bd__field-error">{error}</p>}
+    <table className="wv-bd__table is-flat">
+      <thead><tr><th>문서</th><th>분류</th><th>버전</th><th>삭제한 날</th><th aria-label="동작" /></tr></thead>
+      <tbody>{list === null ? <tr><td colSpan={5} className="wv-bd__none">불러오는 중…</td></tr> : !list.length ? <tr><td colSpan={5} className="wv-bd__none">휴지통이 비어 있어요.</td></tr>
+        : list.map((x) => <tr key={x.documentId}>
+          <td className="wv-bd__name is-icon"><FileText size={16} /><span>{x.documentTitle}<small>{x.documentCode}</small></span></td>
+          <td><Pill tone="dark">{groupOf(x.documentType)}</Pill></td><td>버전 {x.versionCount}개</td><td>{dot(x.deletedAt)}</td>
+          <td className="wv-bd__actions">
+            <button type="button" disabled={!canJudge || !!busy} title={pmHint} onClick={() => void act(x, 'restore')}>{busy === x.documentId ? '처리 중…' : '복원'}</button>
+            <button type="button" className="is-delete" disabled={!canJudge || !!busy || x.usedInBaselineHistory}
+              title={pmHint || (x.usedInBaselineHistory ? '과거 기준선에 쓰인 문서라 판단 기록을 지키기 위해 완전 삭제할 수 없어요.' : undefined)}
+              onClick={() => setPurging(x)}>완전 삭제</button></td></tr>)}</tbody>
+    </table>
+    {!!list?.some((x) => x.usedInBaselineHistory) && <p className="wv-bd__muted">과거 기준선에 쓰인 문서는 지난 판단의 근거라 완전 삭제할 수 없어요. 휴지통에 두면 어디에도 쓰이지 않아요.</p>}
+    {purging && <Modal label="완전 삭제" onClose={() => setPurging(null)} className="wv-bd-modal is-small">
+      <div className="wv-bd-modal__head"><h2>완전 삭제</h2></div>
+      <p className="wv-bd-modal__label">{purging.documentTitle} ({purging.documentCode})을 완전히 삭제할까요?</p>
+      <p className="wv-bd__warning">버전 {purging.versionCount}개의 원본 파일과 추출 내용이 모두 지워져요. 되돌릴 수 없어요.</p>
+      <div className="wv-bd-modal__actions"><button type="button" onClick={() => setPurging(null)} disabled={!!busy}>취소</button>
+        <button type="button" className="is-delete" disabled={!!busy} onClick={() => void act(purging, 'purge')}>{busy ? '삭제 중…' : '완전 삭제'}</button></div>
+    </Modal>}
+  </>
 }
 
 /* 문서 / 상세 / 버전 기록 */
