@@ -610,7 +610,7 @@ function BaselineView({ data, source, viewId, canJudge, onCurrent, onHistory, on
         {adoptAsk && <Modal label="기준선 채택" onClose={() => setAdoptAsk(false)} className="wv-bd-modal is-small">
           <div className="wv-bd-modal__head"><h2>기준선 채택</h2></div>
           <p className="wv-bd-modal__label">V{no} 기준선을 다시 채택할까요?</p>
-          <p className="wv-bd__muted">V{no}의 문서 {base?.length ?? 0}개가 오늘부터 바로 현재 기준선으로 적용돼요. 기록에는 새 번호로 남고, 지난 기준선과 판단 기록은 그대로예요.</p>
+          <p className="wv-bd__muted">V{no}의 문서 {(base || []).filter((x) => data.docs.some((d) => d.documentId === x.documentId)).length}개가 오늘부터 바로 현재 기준선으로 적용돼요. 기록에는 새 번호로 남고, 지난 기준선과 판단 기록은 그대로예요.</p>
           {(() => { const gone = (base || []).filter((x) => !data.docs.some((d) => d.documentId === x.documentId)); return gone.length > 0 && <p className="wv-bd__warning">{gone.length === (base || []).length ? '이 기준선의 문서가 모두 휴지통에 있어 채택할 수 없어요. 휴지통에서 먼저 복원해 주세요.' : `휴지통에 있는 문서 ${gone.length}개(${gone.map((x) => x.title).join(', ')})는 빼고 채택돼요.`}</p> })()}
           <div className="wv-bd-modal__actions"><button type="button" disabled={adopting} onClick={() => setAdoptAsk(false)}>취소</button>
             <button type="button" className="is-primary" disabled={adopting} onClick={async () => { setAdopting(true); try { await onAdopt({ id: viewId!, no: no! }) } finally { setAdopting(false); setAdoptAsk(false) } }}>{adopting ? '처리 중…' : '채택'}</button></div>
@@ -692,7 +692,7 @@ function HistoryView({ data, source, canJudge, onBack, onOpen, onRevert, onDelet
       <div className="wv-bd-modal__head"><h2>{confirm.kind === 'revert' ? '기준선 채택' : '기준선 삭제'}</h2></div>
       <p className="wv-bd-modal__label">{confirm.kind === 'revert' ? `V${confirm.b.no} 기준선을 다시 채택할까요?` : `${sel.map((b) => `V${b.no}`).join(', ')} 기준선을 휴지통으로 옮길까요?`}</p>
       <p className="wv-bd__muted">{confirm.kind === 'revert'
-        ? `V${confirm.b.no}의 문서 ${confirm.b.count}개가 오늘부터 바로 현재 기준선으로 적용돼요. 기록에는 새 번호로 남고(“V${confirm.b.no} 기준선 채택”), 지난 기준선과 판단 기록은 그대로예요.`
+        ? `V${confirm.b.no}의 문서 ${revertGone ? revertGone.total - revertGone.gone.length : confirm.b.count}개가 오늘부터 바로 현재 기준선으로 적용돼요. 기록에는 새 번호로 남고(“V${confirm.b.no} 기준선 채택”), 지난 기준선과 판단 기록은 그대로예요.`
         : '이전 기준선 목록에서 빠져요. 버전 번호는 다시 매기지 않고, 기준선 휴지통에서 복원할 수 있어요.'}</p>
       {confirm.kind === 'revert' && revertGone && revertGone.gone.length > 0 && <p className="wv-bd__warning">{revertGone.gone.length === revertGone.total ? '이 기준선의 문서가 모두 휴지통에 있어 채택할 수 없어요. 휴지통에서 먼저 복원해 주세요.' : `휴지통에 있는 문서 ${revertGone.gone.length}개(${revertGone.gone.join(', ')})는 빼고 채택돼요.`}</p>}
       <div className="wv-bd-modal__actions"><button type="button" disabled={busy} onClick={() => setConfirm(null)}>취소</button>
@@ -747,7 +747,7 @@ function BaselineTrashView({ source, canJudge, onBack, onChanged }: { source: So
     <table className="wv-bd__table is-flat is-trash">
       <thead><tr><th className="wv-bd__check"><input type="checkbox" aria-label="기준선 모두 선택" disabled={!rows.length} checked={rows.length > 0 && rows.every((x) => picked.has(x.baselineId))}
         onChange={(e) => setPicked(e.target.checked ? new Set(rows.map((x) => x.baselineId)) : new Set())} /></th><th>기준선</th><th>적용일</th><th>포함 문서</th><th>삭제한 날</th><th>완전 삭제</th></tr></thead>
-      <tbody>{list === null ? <tr><td colSpan={6} className="wv-bd__none">불러오는 중…</td></tr> : !rows.length ? <tr><td colSpan={6} className="wv-bd__none">휴지통이 비어 있어요.</td></tr>
+      <tbody>{list === null ? <tr><td colSpan={6} className="wv-bd__none">{error ? <>휴지통을 불러오지 못했어요. <button type="button" className="wv-bd__retry" onClick={() => { setError(''); load() }}>다시 불러오기</button></> : '불러오는 중…'}</td></tr> : !rows.length ? <tr><td colSpan={6} className="wv-bd__none">휴지통이 비어 있어요.</td></tr>
         : rows.map((x) => <tr key={x.baselineId} className={picked.has(x.baselineId) ? 'is-picked' : undefined}>
           <td className="wv-bd__check"><input type="checkbox" aria-label={`V${x.baselineVersionNo} 선택`} checked={picked.has(x.baselineId)}
             onChange={() => setPicked((p) => { const n = new Set(p); if (n.has(x.baselineId)) n.delete(x.baselineId); else n.add(x.baselineId); return n })} /></td>
@@ -1254,7 +1254,7 @@ function TrashView({ source, canJudge, onBack, onChanged }: { source: Source; ca
     <table className="wv-bd__table is-flat is-trash">
       <thead><tr><th className="wv-bd__check"><input type="checkbox" aria-label="휴지통 문서 모두 선택" disabled={!rows.length} checked={all}
         onChange={(e) => setPicked(e.target.checked ? new Set(rows.map((x) => x.documentId)) : new Set())} /></th><th>문서</th><th>분류</th><th>버전</th><th>삭제한 날</th><th>완전 삭제</th></tr></thead>
-      <tbody>{list === null ? <tr><td colSpan={6} className="wv-bd__none">불러오는 중…</td></tr> : !rows.length ? <tr><td colSpan={6} className="wv-bd__none">휴지통이 비어 있어요.</td></tr>
+      <tbody>{list === null ? <tr><td colSpan={6} className="wv-bd__none">{error ? <>휴지통을 불러오지 못했어요. <button type="button" className="wv-bd__retry" onClick={() => { setError(''); load() }}>다시 불러오기</button></> : '불러오는 중…'}</td></tr> : !rows.length ? <tr><td colSpan={6} className="wv-bd__none">휴지통이 비어 있어요.</td></tr>
         : rows.map((x) => <tr key={x.documentId} className={picked.has(x.documentId) ? 'is-picked' : undefined}>
           <td className="wv-bd__check"><input type="checkbox" aria-label={`${x.documentTitle} 선택`} checked={picked.has(x.documentId)} onChange={() => toggle(x.documentId)} /></td>
           <td className="wv-bd__name is-icon"><FileText size={16} /><span>{x.documentTitle}<small>{x.documentCode}</small></span></td>
