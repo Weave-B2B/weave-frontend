@@ -483,3 +483,11 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 .wv-bd__cards article .wv-bd__card-vers .wv-bd__ver-toggle { flex: none; width: auto; height: auto; padding: 0; border: 0; background: none; color: var(--bd-brand); font-size: 12px; }
 .wv-bd__card-vers li { box-sizing: border-box; min-width: 0; }
 .wv-bd__card-vers li > :not(span) { flex: none; }
+
+/* 기준선 버전 기록: 열람·되돌리기·삭제 */
+.wv-bd__history-actions { display: inline-flex; gap: 10px; flex: none; }
+.wv-bd__history-actions .is-link.is-danger { color: var(--bd-danger, #d1242f); }
+.wv-bd__history-actions .is-link:disabled { color: var(--bd-weak); cursor: not-allowed; }
+.wv-bd-modal__history span.wv-bd__history-actions { flex-direction: row; align-items: center; gap: 12px; }
+.wv-bd-modal__history { max-height: 60vh; overflow-y: auto; }
+.wv-bd-modal__actions .is-plain { margin-right: auto; display: inline-flex; align-items: center; gap: 4px; }

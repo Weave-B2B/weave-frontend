@@ -8,7 +8,7 @@ import {
   deleteDocument, listTrash, restoreDocument, purgeDocument, type TrashDocument, getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile,
   MAX_FILE_BYTES, MAX_WORKBOOK_BYTES, type ApprovalStatus, type DocumentType, type JudgmentRole,
 } from '../../api/documents'
-import { addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, createDocumentWithSubtype, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions, getDocumentReview, handleReviewFinding, getProcessingStatus, listDocumentReviews, listVersionAiJudgments, retryProcessing, stopProcessing, listVersionChunks, parseItemKey, requestDocumentReview,
+import { deleteBaseline, listBaselineTrash, restoreBaseline, purgeBaseline, type BaselineSummary, addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, createDocumentWithSubtype, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions, getDocumentReview, handleReviewFinding, getProcessingStatus, listDocumentReviews, listVersionAiJudgments, retryProcessing, stopProcessing, listVersionChunks, parseItemKey, requestDocumentReview,
   type DocumentJudgmentRef, type DocumentReview, type ProcessingStatusView, type DocumentReviewSummary, type DocumentSubtype, type DocumentSummaryExtra, type FindingHandling, type FindingType, type ReviewFinding } from '../../api/baselineDocs'
 import { errorMessage } from '../../api/client'
 import { Modal, MoreMenu } from '../core'
@@ -97,7 +97,7 @@ type Doc = {
 }
 type BaseDoc = { documentId: string; documentVersionId: string; title: string; type: DocumentType; versionNo: number; role: JudgmentRole; processing: string }
 type Baseline = { id: string; no: number; effective: string; docs: BaseDoc[] }
-type BaselineOption = { id: string; no: number; effective: string; count: number; current: boolean }
+type BaselineOption = { id: string; no: number; effective: string; count: number; current: boolean; blocked?: string | null }
 type Version = { id: string; no: number; fileObjectId: string; createdAt: string; baselineNos: number[]; effective: string | null; approval: ApprovalStatus; note: string | null; by: string | null; filename: string; processing: string }
 type NewFile = { key: string; file: File; title: string; label: string; type: DocumentType | ''; subtype: DocumentSubtype | null; note: string; workbook: boolean; auto?: boolean }
 type Snapshot = { baseline: Baseline | null; docs: Doc[]; baselines: BaselineOption[] }
@@ -109,6 +109,8 @@ type Source = {
   load: () => Promise<Snapshot>
   versions: (documentId: string) => Promise<Version[]>
   baselineDocs: (baselineId: string) => Promise<BaseDoc[]>
+  /** 기준선 휴지통 */
+  baselineTrash: { list: () => Promise<BaselineSummary[]>; remove: (id: string) => Promise<void>; restore: (id: string) => Promise<void>; purge: (id: string) => Promise<void> }
   previewUrl: (fileObjectId: string) => Promise<string | null>
   /** 일반 문서는 보관함에 등록하고, 일정·공수 자료는 Agent 3 전용 입력으로 등록한다. */
   register: (files: NewFile[], target: { mode: 'new' } | { mode: 'version'; documentId: string }) => Promise<RegisterResult[]>
@@ -159,13 +161,14 @@ function liveSource(projectId: string): Source {
             latestNo: d.latestVersion?.documentVersionNo ?? null, approval: d.latestVersion?.documentApprovalStatus || null, processing: d.latestVersion?.processingStatus || null,
             createdAt: d.createdAt, inBaseline: d.includedInCurrentBaseline, group: info?.[0] || groupOf(d.documentType), subtype: info?.[1] || d.subtypeLabel || typeName[d.documentType],
             versionCount: d.versionCount ?? d.latestVersion?.documentVersionNo ?? 0, createdByName: d.createdByName || null } }),
-        baselines: history.map((h) => ({ id: h.baselineId, no: h.baselineVersionNo, effective: h.baselineEffectiveDate, count: h.documentCount, current: h.baselineId === b?.baselineId })).sort((x, y) => y.no - x.no),
+        baselines: history.map((h) => ({ id: h.baselineId, no: h.baselineVersionNo, effective: h.baselineEffectiveDate, count: h.documentCount, current: h.baselineId === b?.baselineId, blocked: h.deleteBlockedReason ?? null })).sort((x, y) => y.no - x.no),
       }
     },
     versions: async (documentId) => (await listDocumentVersions(projectId, documentId))
       .map((v) => ({ id: v.documentVersionId, no: v.documentVersionNo, fileObjectId: v.fileObjectId, createdAt: v.createdAt, baselineNos: v.includedBaselineVersionNos || [], effective: v.documentEffectiveDate, approval: v.documentApprovalStatus,
         note: v.versionNote || null, by: v.createdByName || null, filename: v.originalFilename, processing: v.processingStatus }))
       .sort((x, y) => y.no - x.no),
+    baselineTrash: { list: () => listBaselineTrash(projectId), remove: (id) => deleteBaseline(projectId, id), restore: (id) => restoreBaseline(projectId, id), purge: (id) => purgeBaseline(projectId, id) },
     baselineDocs: async (baselineId) => baselineId === current?.id ? current.docs : (await getBaseline(projectId, baselineId)).documents.map(toBase),
     previewUrl: async (fileObjectId) => (await getPreviewUrl(projectId, fileObjectId)).downloadUrl,
     register: async (files, target) => {
@@ -242,6 +245,11 @@ function demoSource(): Source {
       baselines: history.map((h, i) => ({ id: h.id, no: h.no, effective: h.effective, count: h.docs.length, current: i === 0 })) } },
     versions: async (id) => { await wait(); const x = byId(id); return vers[id] || Array.from({ length: x.latestNo! }, (_, i) => ({ id: `${id}-v${x.latestNo! - i}`, no: x.latestNo! - i, fileObjectId: 'f', createdAt: x.createdAt, baselineNos: i === 0 && x.inBaseline ? [history[0].no] : [], effective: null, approval: x.approval || 'DRAFT', note: null, by: x.createdByName, filename: `${x.title}.pdf`, processing: i === 0 ? x.processing || 'READY' : 'READY' })) },
     baselineDocs: async (id) => { await wait(); return [...(history.find((h) => h.id === id)?.docs || [])] },
+    baselineTrash: {
+      list: async () => { await wait(); return [] },
+      remove: async () => { await wait(); throw new Error('미리보기에서는 기준선을 삭제할 수 없어요.') },
+      restore: async () => { await wait() }, purge: async () => { await wait() },
+    },
     previewUrl: async () => null,
     register: async (files, target) => {
       await wait()
@@ -351,6 +359,7 @@ type Page =
   | { kind: 'draft' }
   | { kind: 'archive' }
   | { kind: 'trash' }
+  | { kind: 'baselineTrash' }
   | { kind: 'detail'; documentId: string }
   | { kind: 'diff'; documentId: string; versions: Version[] }
   | { kind: 'ai'; step: 'confirm' | 'run' | 'result' }
@@ -400,6 +409,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
     if (page.kind === 'archive') content = <ArchiveView data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onRegister={() => setPanel({ tab: 'new', target: 'baseline' })} onTrash={() => go({ kind: 'trash' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
       onDelete={(docs) => setDeleting(docs)} onStop={(docs) => void stopDocs(docs)} onPreview={(x) => void openPreview(x.title, x.subtype, x.documentId, x.latestVersionId)}
       onPreviewVersion={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId })} />
+    else if (page.kind === 'baselineTrash') content = <BaselineTrashView source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'baseline' })} onChanged={() => void reload()} />
     else if (page.kind === 'trash') content = <TrashView source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'archive' })} onChanged={() => void reload()} />
     else if (page.kind === 'detail') content = <DetailView key={page.documentId} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onDelete={(doc) => setDeleting([doc])} onStop={(doc) => void stopDocs([doc])}
       onBack={() => go({ kind: 'archive' })} onNewVersion={() => setPanel({ tab: 'new', target: 'baseline', versionOf: page.documentId })}
@@ -448,7 +458,16 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
           }} />}
       </div>
     </main>
-    {historyOpen && data && <HistoryModal data={data} onClose={() => setHistoryOpen(false)} onOpen={(id) => { setHistoryOpen(false); go({ kind: 'baseline', viewId: id }) }} />}
+    {historyOpen && data && <HistoryModal data={data} canJudge={props.canJudge} onClose={() => setHistoryOpen(false)} onOpen={(id) => { setHistoryOpen(false); go({ kind: 'baseline', viewId: id }) }}
+      onTrash={() => { setHistoryOpen(false); go({ kind: 'baselineTrash' }) }}
+      onRevert={async (b) => {
+        // 되돌리기: 고른 기준선의 문서로 새 변경안을 만든다. 저장하면 새 버전(V다음)으로 기록되고 지난 기록은 그대로 남는다
+        const items = await source.baselineDocs(b.id)
+        const alive = items.filter((x) => data.docs.some((d) => d.documentId === x.documentId))
+        setDraft({ from: data.baseline?.no || 0, items: alive, effective: today() }); setHistoryOpen(false); go({ kind: 'draft' })
+        setNotice(`V${b.no} 기준선 내용으로 변경안을 만들었어요. 확인 후 "변경안 저장"을 누르면 새 기준선으로 적용돼요.${alive.length < items.length ? ` 휴지통에 있는 문서 ${items.length - alive.length}개는 빠졌어요.` : ''}`)
+      }}
+      onDelete={async (b) => { if (await run(() => source.baselineTrash.remove(b.id), `V${b.no} 기준선을 휴지통으로 옮겼어요.`)) setHistoryOpen(false) }} />}
     {preview && <PreviewModal preview={preview} source={source} onClose={() => setPreview(null)} />}
     {deleting && <DeleteModal docs={deleting} onClose={() => setDeleting(null)}
       onConfirm={async () => {
@@ -516,18 +535,94 @@ function BaselineView({ data, source, viewId, canJudge, onCurrent, onHistory, on
 }
 
 /* 기준선 / 버전 기록 · Overlay */
-function HistoryModal({ data, onClose, onOpen }: { data: Snapshot; onClose: () => void; onOpen: (id: string) => void }) {
+function HistoryModal({ data, canJudge, onClose, onOpen, onRevert, onDelete, onTrash }: { data: Snapshot; canJudge: boolean; onClose: () => void; onOpen: (id: string) => void
+  onRevert: (b: BaselineOption) => Promise<void>; onDelete: (b: BaselineOption) => Promise<void>; onTrash: () => void }) {
   const list = data.baselines.length ? data.baselines : data.baseline ? [{ id: data.baseline.id, no: data.baseline.no, effective: data.baseline.effective, count: data.baseline.docs.length, current: true }] : []
+  const [confirm, setConfirm] = useState<{ kind: 'revert' | 'delete'; b: BaselineOption } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const pmHint = canJudge ? undefined : '프로젝트 PM만 할 수 있어요.'
   return <Modal label="기준선 버전 기록" onClose={onClose} className="wv-bd-modal is-small">
     <div className="wv-bd-modal__head"><h2>기준선 버전 기록</h2></div>
-    <p className="wv-bd-modal__label">과거 버전은 조회만 할 수 있으며, 현재 적용 기준선은 바뀌지 않습니다.</p>
+    {confirm ? <>
+      <p className="wv-bd-modal__label">{confirm.kind === 'revert' ? `V${confirm.b.no} 기준선으로 되돌릴까요?` : `V${confirm.b.no} 기준선을 휴지통으로 옮길까요?`}</p>
+      <p className="wv-bd__muted">{confirm.kind === 'revert'
+        ? `V${confirm.b.no}의 문서 ${confirm.b.count}개로 변경안을 만들어요. 저장하면 새 버전으로 적용되고, 지금까지의 기준선 기록은 그대로 남아요.`
+        : '버전 기록에서 빠져요. 버전 번호는 다시 매기지 않고, 기준선 휴지통에서 복원할 수 있어요.'}</p>
+      <div className="wv-bd-modal__actions"><button type="button" disabled={busy} onClick={() => setConfirm(null)}>취소</button>
+        <button type="button" className={confirm.kind === 'delete' ? 'is-delete' : 'is-primary'} disabled={busy}
+          onClick={async () => { setBusy(true); try { await (confirm.kind === 'revert' ? onRevert(confirm.b) : onDelete(confirm.b)) } finally { setBusy(false); setConfirm(null) } }}>
+          {busy ? '처리 중…' : confirm.kind === 'revert' ? '변경안 만들기' : '휴지통으로 옮기기'}</button></div>
+    </> : <>
+    <p className="wv-bd-modal__label">과거 버전은 열람하거나, 그 내용으로 되돌릴 수 있어요. 되돌리면 새 버전으로 적용돼요.</p>
     <div className="wv-bd-modal__history">{list.map((b, i) => <div key={b.id}>
       <span><strong>V{b.no}{b.current && <Pill tone="ok">현재 적용</Pill>}</strong>
         <small>{dot(b.effective)}{b.current ? '부터 적용' : ` ~ ${dot(list[i - 1]?.effective)} 적용`} · 포함 문서 {b.count}</small></span>
-      <button type="button" className="is-link" onClick={() => onOpen(b.id)}>{b.current ? '현재 보기' : '열람'}</button>
+      <span className="wv-bd__history-actions">
+        <button type="button" className="is-link" onClick={() => onOpen(b.id)}>{b.current ? '현재 보기' : '열람'}</button>
+        {!b.current && <button type="button" className="is-link" disabled={!canJudge} title={pmHint} onClick={() => setConfirm({ kind: 'revert', b })}>되돌리기</button>}
+        {!b.current && <button type="button" className="is-link is-danger" disabled={!canJudge || !!b.blocked} title={pmHint || b.blocked || undefined} onClick={() => setConfirm({ kind: 'delete', b })}>삭제</button>}
+      </span>
     </div>)}</div>
-    <div className="wv-bd-modal__actions"><button type="button" onClick={onClose}>닫기</button></div>
+    <div className="wv-bd-modal__actions"><button type="button" className="is-plain" onClick={onTrash}><Trash2 size={14} />기준선 휴지통</button><button type="button" onClick={onClose}>닫기</button></div>
+    </>}
   </Modal>
+}
+
+/* 기준선 휴지통 — 복원하거나 완전 삭제한다 (문서는 남는다) */
+function BaselineTrashView({ source, canJudge, onBack, onChanged }: { source: Source; canJudge: boolean; onBack: () => void; onChanged: () => void }) {
+  const [list, setList] = useState<BaselineSummary[] | null>(null)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState<'' | 'restore' | 'purge'>('')
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [purging, setPurging] = useState(false)
+  const load = useCallback(() => { source.baselineTrash.list().then((l) => { setList(l); setPicked((p) => new Set([...p].filter((id) => l.some((x) => x.baselineId === id)))) }).catch((e) => setError(errorMessage(e))) }, [source])
+  useEffect(() => { load() }, [load])
+  useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 4000); return () => clearTimeout(t) }, [notice])
+  const rows = list || []
+  const sel = rows.filter((x) => picked.has(x.baselineId))
+  const locked = sel.filter((x) => x.deleteBlockedReason)
+  const act = async (kind: 'restore' | 'purge') => {
+    setBusy(kind); setError('')
+    const failed: string[] = []
+    for (const x of sel) { try { await (kind === 'restore' ? source.baselineTrash.restore(x.baselineId) : source.baselineTrash.purge(x.baselineId)) } catch (e) { failed.push(`V${x.baselineVersionNo}: ${errorMessage(e)}`) } }
+    const done = sel.length - failed.length
+    if (done) setNotice(kind === 'restore' ? `기준선 ${done}개를 버전 기록으로 복원했어요.` : `기준선 ${done}개를 완전히 삭제했어요.`)
+    if (failed.length) setError(`처리하지 못한 기준선이 있어요. ${failed.join(' / ')}`)
+    setBusy(''); setPurging(false); setPicked(new Set()); load(); onChanged()
+  }
+  const pmHint = canJudge ? undefined : '프로젝트 PM만 복원하거나 완전 삭제할 수 있어요.'
+  const noneHint = !sel.length ? '기준선을 선택해 주세요.' : undefined
+  const purgeHint = pmHint || noneHint || (locked.length ? `판단·합의에 쓰인 기준선은 완전 삭제할 수 없어요: ${locked.map((x) => `V${x.baselineVersionNo}`).join(', ')}` : undefined)
+  return <>
+    <Back label="기준선" onClick={onBack} />
+    <div className="wv-bd__archive-head">
+      <div><h2>기준선 휴지통</h2><p>삭제한 기준선이에요. 복원하면 버전 기록으로 돌아가요. 완전 삭제해도 문서는 문서함에 남아요.</p></div>
+      <div className="wv-bd__head-actions">
+        <button type="button" disabled={!!pmHint || !!noneHint || !!busy} title={pmHint || noneHint} onClick={() => void act('restore')}>{busy === 'restore' ? '복원 중…' : `복원${sel.length ? ` (${sel.length})` : ''}`}</button>
+        <button type="button" className="is-delete" disabled={!!purgeHint || !!busy} title={purgeHint} onClick={() => setPurging(true)}>{`완전 삭제${sel.length ? ` (${sel.length})` : ''}`}</button>
+      </div>
+    </div>
+    {notice && <p className="wv-bd__toast" role="status">{notice}</p>}
+    {error && <p className="wv-bd__field-error">{error}</p>}
+    <table className="wv-bd__table is-flat is-trash">
+      <thead><tr><th className="wv-bd__check"><input type="checkbox" aria-label="기준선 모두 선택" disabled={!rows.length} checked={rows.length > 0 && rows.every((x) => picked.has(x.baselineId))}
+        onChange={(e) => setPicked(e.target.checked ? new Set(rows.map((x) => x.baselineId)) : new Set())} /></th><th>기준선</th><th>적용일</th><th>포함 문서</th><th>삭제한 날</th><th>완전 삭제</th></tr></thead>
+      <tbody>{list === null ? <tr><td colSpan={6} className="wv-bd__none">불러오는 중…</td></tr> : !rows.length ? <tr><td colSpan={6} className="wv-bd__none">휴지통이 비어 있어요.</td></tr>
+        : rows.map((x) => <tr key={x.baselineId} className={picked.has(x.baselineId) ? 'is-picked' : undefined}>
+          <td className="wv-bd__check"><input type="checkbox" aria-label={`V${x.baselineVersionNo} 선택`} checked={picked.has(x.baselineId)}
+            onChange={() => setPicked((p) => { const n = new Set(p); if (n.has(x.baselineId)) n.delete(x.baselineId); else n.add(x.baselineId); return n })} /></td>
+          <td className="wv-bd__name">V{x.baselineVersionNo}</td><td>{dot(x.baselineEffectiveDate)}</td><td>{x.documentCount}개</td><td>{x.deletedAt ? dot(x.deletedAt) : '—'}</td>
+          <td>{x.deleteBlockedReason ? <Pill tone="warn">불가 · 판단에 쓰임</Pill> : <Pill tone="ok">가능</Pill>}</td></tr>)}</tbody>
+    </table>
+    {purging && <Modal label="기준선 완전 삭제" onClose={() => setPurging(false)} className="wv-bd-modal is-small">
+      <div className="wv-bd-modal__head"><h2>기준선 완전 삭제</h2></div>
+      <p className="wv-bd-modal__label">{sel.map((x) => `V${x.baselineVersionNo}`).join(', ')} 기준선을 완전히 삭제할까요?</p>
+      <p className="wv-bd__warning">기준선 기록이 지워지고 되돌릴 수 없어요. 문서는 문서함에 남아요.</p>
+      <div className="wv-bd-modal__actions"><button type="button" onClick={() => setPurging(false)} disabled={!!busy}>취소</button>
+        <button type="button" className="is-delete" disabled={!!busy} onClick={() => void act('purge')}>{busy ? '삭제 중…' : '완전 삭제'}</button></div>
+    </Modal>}
+  </>
 }
 
 /* 기준선 / 등록 문서 없음 */

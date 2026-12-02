@@ -26,6 +26,8 @@ export const createDocumentWithSubtype = (projectId: string, values: {
 export type BaselineSummary = {
   baselineId: string; baselineVersionNo: number; baselineStatus: string; baselineEffectiveDate: string
   changeReason: string | null; documentCount: number; createdAt: string
+  /** 삭제할 수 없는 이유 (null이면 삭제 가능) · 휴지통에 넣은 시각 */
+  deleteBlockedReason?: string | null; deletedAt?: string | null
 }
 
 const base = (projectId: string) => `/api/v1/projects/${encodeURIComponent(projectId)}`
@@ -37,6 +39,12 @@ export const listDocumentVersions = (projectId: string, documentId: string) =>
 
 /** 기준선 이력 */
 export const listBaselines = (projectId: string) => allPages<BaselineSummary>(`${base(projectId)}/baselines`)
+
+/** 기준선 휴지통 — 현재·최근·판단에 쓰인 기준선은 서버가 거절한다 */
+export const deleteBaseline = (projectId: string, baselineId: string) => api<void>(`${base(projectId)}/baselines/${encodeURIComponent(baselineId)}`, { method: 'DELETE' })
+export const listBaselineTrash = (projectId: string) => api<BaselineSummary[]>(`${base(projectId)}/baselines/trash`)
+export const restoreBaseline = (projectId: string, baselineId: string) => api<void>(`${base(projectId)}/baselines/${encodeURIComponent(baselineId)}/restore`, { method: 'POST' })
+export const purgeBaseline = (projectId: string, baselineId: string) => api<void>(`${base(projectId)}/baselines/${encodeURIComponent(baselineId)}/permanent`, { method: 'DELETE' })
 
 export const getBaseline = (projectId: string, baselineId: string) =>
   api<BaselineDetail>(`${base(projectId)}/baselines/${id(baselineId)}`)
