@@ -196,3 +196,29 @@ body:has(.wv-final-impact) { margin: 0; }
   .wv-final-impact__tabs { overflow-x: auto; }
   .wv-final-impact__tabs button { flex: 0 0 auto; white-space: nowrap; }
 }
+
+.wv-proposal-pdf__document {
+  border-top: 1px solid #eaedf0;
+  margin-top: 14px;
+  padding-top: 12px;
+}
+.wv-proposal-pdf__document h3 {
+  font-size: 14px;
+  margin: 0 0 8px;
+}
+.wv-proposal-pdf__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.wv-proposal-pdf__modal.wv-final-impact-dialog {
+  width: min(900px, calc(100vw - 32px));
+}
+.wv-proposal-pdf__modal iframe {
+  display: block;
+  width: 100%;
+  height: min(72dvh, 760px);
+  margin-top: 12px;
+  border: 1px solid #eaedf0;
+  border-radius: 6px;
+}

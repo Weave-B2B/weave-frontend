@@ -94,7 +94,7 @@ export async function allPages<T>(path: string, signal?: AbortSignal): Promise<T
  * 파일 다운로드(CSV 등) — JSON api()와 같은 인증·회사 헤더와 401 재발급 흐름을 쓴다.
  * 성공하면 파일 본문과 서버가 준 파일 이름을 돌려주고, 실패는 api()와 같은 ApiError로 알린다.
  */
-export async function apiDownload(path: string): Promise<{ blob: Blob; filename: string | null }> {
+export async function apiDownload(path: string, signal?: AbortSignal): Promise<{ blob: Blob; filename: string | null }> {
   const run = async () => {
     const headers = new Headers({ Accept: '*/*' })
     if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
@@ -104,7 +104,7 @@ export async function apiDownload(path: string): Promise<{ blob: Blob; filename:
       headers.set('X-Dev-Member-Id', context.memberId)
       headers.set('X-Dev-Member-Role', context.role)
     }
-    const response = await fetch(path, { headers, credentials: 'include' })
+    const response = await fetch(path, { headers, credentials: 'include', signal })
     if (!response.ok) {
       const text = await response.text().catch(() => '')
       let error: { code?: string; message?: string; retryable?: boolean } | null = null
@@ -119,7 +119,7 @@ export async function apiDownload(path: string): Promise<{ blob: Blob; filename:
     // auth API 자체(로그인·재발급 등)는 재시도하지 않는다. 로그인 전(토큰 없음)이면 그대로 돌려준다
     if (!(error instanceof ApiError) || error.status !== 401 || !accessToken || !refreshHandler || path.startsWith('/api/v1/auth/')) throw error
     const token = await refreshHandler().catch(() => null)
-    if (!token) throw error
+    if (!token || signal?.aborted) throw error
     return run()
   }
 }

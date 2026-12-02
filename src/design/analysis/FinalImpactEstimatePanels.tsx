@@ -3,6 +3,7 @@ import * as agreement from '../../api/estimateAgreement'
 import { errorMessage } from '../../api/client'
 import { answerOrchestration, reviewOrchestration, saveReviewQuestions, type OrchestrationView, type ReviewQuestionDto, type ReviewQuestionInput } from '../../api/workflow'
 import { Modal } from '../core'
+import { ProposalPdfPanel } from './ProposalPdfPanel'
 import { amount, numeric, percent } from './FinalImpactEstimateScreen'
 import type { FinalImpactData } from './useFinalImpactEstimate'
 import { registrationMissing, proposalIsStale, kstToday } from './impactViewState'
@@ -144,7 +145,12 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
       <section className="wv-final-impact__panel"><div className="wv-final-impact__section-head"><h2>산정 연결</h2><span className="wv-final-impact__badge">{stale?'재검토':'잠정'}</span></div><p>검토 v{data.state.request?.review?.reviewVersionNo??'—'} 기준입니다. 산정이 바뀌면 이 견적서에 재검토 필요가 표시됩니다.</p><button className="is-plain" onClick={showImpact}>영향 산정 보기</button>
       {data.state.reviewStatus!=='FROZEN'&&<p role="status">총괄의 최종 검토를 완료한 후 견적서를 저장할 수 있습니다.</p>}</section>
       <section className="wv-final-impact__panel"><h2>등록 전 확인</h2><dl className="wv-final-impact__values"><div><dt>청구 대상 항목 반영</dt><dd>{stale?'재검토':'완료'}</dd></div><div><dt>고객 확인 질문</dt><dd>{(data.state.request?.review?.questions??[]).some(q=>!q.retired&&q.questionStatus==='OPEN')?'답변 대기':'확인됨'}</dd></div><div><dt>내부 원가·마진 제외</dt><dd>완료</dd></div><div><dt>필수 항목 입력</dt><dd>{missing.length?`${missing.length}개 누락`:'완료'}</dd></div></dl></section>
-      <section className="wv-final-impact__panel"><h2>진행 상태</h2><dl className="wv-final-impact__values"><div><dt>견적서</dt><dd>{proposal?'초안 저장됨':'초안'}</dd></div><div><dt>내부 확인</dt><dd>{stale?'재검토 필요':pending?'확인 대기':approved?'승인 완료':'미요청'}</dd></div><div><dt>고객 협의</dt><dd>{proposal?.status==='DELIVERED'?'전달 기록 있음':'미전달'}</dd></div></dl><p>내부 확인과 고객 발송은 별개 단계입니다. 견적서를 저장해도 고객 합의로 기록되지 않습니다.</p><button disabled>고객 발송 준비</button><p>내부 확인 완료 후 고객 협의 화면에서 전달 기록을 등록합니다.</p></section>
+      <section className="wv-final-impact__panel"><h2>진행 상태</h2><dl className="wv-final-impact__values"><div><dt>견적서</dt><dd>{proposal?'초안 저장됨':'초안'}</dd></div><div><dt>내부 확인</dt><dd>{stale?'재검토 필요':pending?'확인 대기':approved?'승인 완료':'미요청'}</dd></div><div><dt>고객 협의</dt><dd>{proposal?.status==='DELIVERED'?'전달 기록 있음':'미전달'}</dd></div></dl><p>내부 확인과 고객 발송은 별개 단계입니다. 견적서를 저장해도 고객 합의로 기록되지 않습니다.</p></section>
+      <ProposalPdfPanel key={JSON.stringify([proposal?.proposalVersionId, proposal?.contentHash, approved, stale, canUseCurrent, !!draft])}
+        proposalId={proposal?.proposalVersionId} contentHash={proposal?.contentHash}
+        approvalId={approved ? approval?.internalApprovalId : undefined}
+        blockedReason={stale || !canUseCurrent ? '최신 산정을 견적서에 반영한 뒤 다시 확인해 주세요.'
+          : draft || !proposal ? '초안을 저장하면 저장된 내용으로 미리 볼 수 있습니다.' : undefined} />
     </aside></div>
     {dialog==='compare'&&<Modal label="영향 산정 변경 비교" className="wv-final-impact-dialog" onClose={()=>setDialog(null)}><h2>영향 산정 변경 비교</h2><p>기존 제안 금액 {amount(proposal?.proposedAmount,snapshot?.currency)}</p><p>현재 제안 금액 {amount(price,snapshot?.currency)}</p><p>현재 산정을 반영하면 기존 내부 확인은 무효화됩니다.</p><div className="wv-final-impact-dialog__actions"><button onClick={()=>setDialog(null)}>닫기</button><button disabled={!writable} onClick={()=>{void data.act('최신 산정 반영',async()=>{await persist();return '현재 산정을 반영했습니다. 내부 확인을 다시 요청해 주세요.'}).then(ok=>{if(ok){setDraft(null);setDialog(null)}})}}>현재 산정 반영</button></div></Modal>}
     {dialog==='review'&&<Modal label="내부 확인 요청" className="wv-final-impact-dialog is-review-request" onClose={()=>{if(!data.busy)closeReview()}}><div className="wv-final-impact__section-head"><h2>내부 확인을 요청할까요?</h2><button type="button" aria-label="내부 확인 요청 닫기" disabled={data.busy} onClick={closeReview}>×</button></div><dl className="wv-final-impact__values"><div><dt>견적서</dt><dd>{values.title}</dd></div><div><dt>제안 금액 (VAT 별도)</dt><dd>{amount(price,snapshot?.currency)}</dd></div></dl><form onSubmit={requestReview}>
