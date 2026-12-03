@@ -1,6 +1,6 @@
 /* Figma "04-요청 수신함-목록" — 변경 요청 수신함 카드, 요청 목록(표·카드), 검색·필터, 요청 검토 Drawer, 조회 상태 */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, Ellipsis, EllipsisVertical, LayoutGrid, List, Star } from 'lucide-react'
+import { ChevronDown, Ellipsis, EllipsisVertical, LayoutGrid, List, Star, Trash2 } from 'lucide-react'
 import type { ChangeRequest } from './core'
 import { favoriteKey, favoritesFirst, toggleFavorite, useRequestFavorites } from './requestFavorites'
 
@@ -88,7 +88,7 @@ export function useDemoKeys(enabled: boolean, handlers: Record<string, () => voi
   }, [enabled])
 }
 
-const confirmDelete = (count: number) => window.confirm(count > 1 ? `선택한 요청 ${count}건을 삭제할까요?` : '요청을 삭제할까요?')
+const confirmDelete = (count: number) => window.confirm(count > 1 ? `선택한 요청 ${count}건을 휴지통으로 옮길까요?` : '요청을 휴지통으로 옮길까요?')
 
 /* ───────── 수신함 카드 (Requests/Inbox item) ───────── */
 export function InboxCard({ request, active, checked, onCheck, onOpen, onDelete, favorite = false, onFavorite }: {
@@ -235,10 +235,11 @@ function MoreMenu({ label, onDelete, vertical = false, cell = false }: { label: 
 
 const byNumber = (a: ChangeRequest, b: ChangeRequest) => (a.number || '').localeCompare(b.number || '', 'ko', { numeric: true }) || (a.createdAt || '').localeCompare(b.createdAt || '')
 
-export function RequestTable({ requests, loading, failed, onRetry, statusLabel, onOpen, onReview, activeId, onCreate, onDelete, client, demo }: {
+export function RequestTable({ requests, loading, failed, onRetry, statusLabel, onOpen, onReview, activeId, onCreate, onDelete, onTrash, client, demo }: {
   requests: ChangeRequest[]; loading: boolean; failed: boolean; onRetry: () => void; statusLabel: (code?: string) => string
   onOpen: (request: ChangeRequest) => void; onReview: (request: ChangeRequest) => void; activeId: string | null; onCreate: () => void; client: string; demo: boolean
   /** 요청 삭제 (한 건·선택한 여러 건). 끝나면 성공한 id를 돌려준다 */ onDelete: (ids: string[]) => Promise<string[]>
+  /** 휴지통 화면으로 */ onTrash: () => void
 }) {
   const [ascending, setAscending] = useState(true)
   const [view, setView] = useState<'list' | 'card'>('list')
@@ -288,6 +289,7 @@ export function RequestTable({ requests, loading, failed, onRetry, statusLabel, 
         <button type="button" aria-label="카드형 보기" aria-pressed={view === 'card'} onClick={() => setView('card')}><LayoutGrid size={16} strokeWidth={2} /></button>
       </span>
       {view === 'list' && selected.length > 0 && <button type="button" className="wv-pd-button danger" disabled={deleting} onClick={() => void remove(selected)}>선택 삭제 ({selected.length})</button>}
+      <button type="button" className="wv-pd-button" onClick={onTrash}><Trash2 size={14} strokeWidth={1.5} />휴지통</button>
       <button type="button" className="wv-pd-button primary" onClick={onCreate}>변경 요청 등록</button>
     </div>
     {view === 'list' ? <div className="wv-pd-table" role="table" aria-label="요청 목록">
@@ -317,6 +319,72 @@ export function RequestTable({ requests, loading, failed, onRetry, statusLabel, 
       {rows.map((request) => <ListCard key={request.id} request={request} client={client} statusLabel={statusLabel} active={activeId === request.id} onOpen={() => onOpen(request)} onReview={() => onReview(request)} />)}
     </div>}
     {state && <ContentState state={state} onRetry={override ? () => setOverride(null) : failed ? onRetry : () => setFilter({ query: '', onlyUnlinked: false })} />}
+  </>
+}
+
+/* ───────── 요청 휴지통 — 복원하거나 완전 삭제한다 (문서함 휴지통과 같은 동작) ───────── */
+export type TrashRequest = { id: string; number: string; title: string; channel: string; requester: string; deletedAt: string; locked: boolean }
+/** 복원·완전 삭제는 여러 건을 한 번에 처리하고 성공한 id를 돌려준다 */
+export type RequestTrashSource = { list: () => Promise<TrashRequest[]>; restore: (ids: string[]) => Promise<string[]>; purge: (ids: string[]) => Promise<string[]> }
+
+export function RequestTrash({ source, onBack, onChanged }: { source: RequestTrashSource; onBack: () => void; onChanged: () => void }) {
+  const [list, setList] = useState<TrashRequest[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState<'' | 'restore' | 'purge'>('')
+  const [picked, setPicked] = useState<string[]>([])
+  const load = () => {
+    setFailed(false)
+    source.list().then((rows) => { setList(rows); setPicked((current) => current.filter((id) => rows.some((row) => row.id === id))) })
+      .catch(() => { setList(null); setFailed(true) })
+  }
+  useEffect(load, [source])
+  useEffect(() => { if (!notice) return; const timer = window.setTimeout(() => setNotice(''), 4000); return () => window.clearTimeout(timer) }, [notice])
+  const rows = list || []
+  const selected = rows.filter((row) => picked.includes(row.id))
+  const locked = selected.filter((row) => row.locked)
+  const all = rows.length > 0 && rows.every((row) => picked.includes(row.id))
+  const toggle = (id: string) => setPicked((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
+  const act = async (kind: 'restore' | 'purge') => {
+    if (busy || !selected.length) return
+    if (kind === 'purge' && !window.confirm(selected.length > 1 ? `선택한 요청 ${selected.length}건을 완전히 삭제할까요? 되돌릴 수 없어요.` : `${selected[0].number} 요청을 완전히 삭제할까요? 되돌릴 수 없어요.`)) return
+    setBusy(kind)
+    const ids = selected.map((row) => row.id)
+    const done = await (kind === 'restore' ? source.restore(ids) : source.purge(ids)).catch(() => [] as string[])
+    const failedCount = ids.length - done.length
+    const label = kind === 'restore' ? '복원' : '완전 삭제'
+    setNotice([done.length ? (kind === 'restore' ? `요청 ${done.length}건을 요청 목록으로 복원했어요.` : `요청 ${done.length}건을 완전히 삭제했어요.`) : '', failedCount ? `${failedCount}건을 ${label}하지 못했어요.` : ''].filter(Boolean).join(' '))
+    setBusy(''); setPicked([]); load(); if (done.length) onChanged()
+  }
+  const purgeHint = !selected.length ? undefined : locked.length ? `제안·합의에 쓰인 요청은 완전 삭제할 수 없어요: ${locked.map((row) => row.number).join(', ')}` : undefined
+  return <>
+    <div className="wv-pd-section">
+      <button type="button" className="wv-pd-button" onClick={onBack}>요청 목록</button>
+      <h2>휴지통</h2>
+      <span className="wv-rv-spacer" />
+      <button type="button" className="wv-pd-button" disabled={!selected.length || !!busy} onClick={() => void act('restore')}>{busy === 'restore' ? '복원 중…' : `복원${selected.length ? ` (${selected.length})` : ''}`}</button>
+      <button type="button" className="wv-pd-button danger" disabled={!selected.length || !!purgeHint || !!busy} title={purgeHint} onClick={() => void act('purge')}>{busy === 'purge' ? '삭제 중…' : `완전 삭제${selected.length ? ` (${selected.length})` : ''}`}</button>
+    </div>
+    {notice && <p className="wv-toast" role="status">{notice}</p>}
+    {purgeHint && <p className="wv-pd-trash-warning" role="alert">{purgeHint}</p>}
+    {failed ? <ContentState state={{ kind: 'Error', title: '휴지통을 불러오지 못했습니다', description: '다시 시도' }} onRetry={load} />
+      : list === null ? <ContentState state={{ kind: 'Loading', title: '휴지통을 불러오고 있습니다', description: '' }} />
+      : !rows.length ? <ContentState state={{ kind: 'Empty', title: '휴지통이 비어 있습니다', description: '' }} />
+      : <div className="wv-pd-table" role="table" aria-label="요청 휴지통">
+        <div className="wv-pd-tr head" role="row">
+          <input type="checkbox" className="wv-pd-check" aria-label="휴지통 요청 모두 선택" checked={all} onChange={() => setPicked(all ? [] : rows.map((row) => row.id))} />
+          <span role="columnheader" className="w72">요청 ID</span><span role="columnheader" className="w200">요청 요약</span><span role="columnheader" className="w140">수신 출처</span>
+          <span role="columnheader" className="w120 sub">삭제한 날</span><span role="columnheader" className="grow sub">완전 삭제</span>
+        </div>
+        {rows.map((row) => <div key={row.id} role="row" className="wv-pd-tr" onClick={() => toggle(row.id)}>
+          <input type="checkbox" className="wv-pd-check" aria-label={`${row.title} 선택`} checked={picked.includes(row.id)} onClick={(event) => event.stopPropagation()} onChange={() => toggle(row.id)} />
+          <span role="cell" className="w72 ink">{row.number || '-'}</span>
+          <span role="cell" className="w200 ink">{row.title}</span>
+          <span role="cell" className="w140 ink">{[row.channel, row.requester].filter(Boolean).join(' · ') || '-'}</span>
+          <span role="cell" className="w120">{row.deletedAt ? row.deletedAt.slice(2, 10).replace(/-/g, '.') : '-'}</span>
+          <span role="cell" className="grow"><StatusBadge tone={row.locked ? 'warn' : 'success'}>{row.locked ? '불가 · 제안·합의' : '가능'}</StatusBadge></span>
+        </div>)}
+      </div>}
   </>
 }
 

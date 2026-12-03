@@ -36,9 +36,20 @@ export async function listChangeRequests(projectId: string) {
 export const getChangeRequest = (projectId: string, changeRequestId: string) =>
   api<ChangeRequestDetail>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}`)
 
-/** 변경 요청 삭제 */
+/** 변경 요청 삭제 — 휴지통으로 옮긴다 (PM) */
 export const deleteChangeRequest = (projectId: string, changeRequestId: string) =>
   api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}`, { method: 'DELETE' })
+/** 휴지통 요청. usedInProposal이면 제안·합의 기록 때문에 완전 삭제할 수 없다 */
+export type ChangeRequestTrashItem = {
+  changeRequestId: string; crNumber: string; title: string; aiTitle: string | null
+  requester: string | null; channel: string | null; receivedAt: string | null; deletedAt: string; usedInProposal: boolean
+}
+export const listRequestTrash = (projectId: string) => api<ChangeRequestTrashItem[]>(`${base(projectId)}/trash`)
+export const restoreChangeRequest = (projectId: string, changeRequestId: string) =>
+  api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}/restore`, { method: 'POST' })
+/** 완전 삭제 — 휴지통 요청만. 되돌릴 수 없다 */
+export const purgeChangeRequest = (projectId: string, changeRequestId: string) =>
+  api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}/permanent`, { method: 'DELETE' })
 
 export type ChannelCode = 'EMAIL' | 'MEETING' | 'PHONE' | 'MESSENGER' | 'OTHER'
 export const createChangeRequest = (projectId: string, values: {

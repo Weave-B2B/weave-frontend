@@ -131,6 +131,7 @@ body:has(.wv-pd){margin:0}
 .wv-dropdown-menu.wv-pd-row-menu{position:fixed;transform:translateX(-100%);min-width:96px}
 .wv-dropdown-menu button.danger{color:var(--pd-danger)}
 .wv-pd-button.danger{border-color:var(--pd-danger);color:var(--pd-danger)}.wv-pd-button.danger:disabled{opacity:.5}
+.wv-pd-trash-warning{margin:8px 0 0;font-size:13px;color:var(--pd-danger)}
 .wv-pd-tr .stack{display:flex;flex-direction:column}
 .wv-pd-tr .stack span{overflow:hidden;text-overflow:ellipsis}
 
