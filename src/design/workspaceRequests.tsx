@@ -5,10 +5,10 @@ import { Search, X } from 'lucide-react'
 import type { ChangeRequest, Project } from './core'
 import { AppFrame } from './appSidebar'
 import { AppGnb, ProjectLnb } from './projectShell'
-import { ContentState, InboxCard, STATE_TEXT, StatusBadge, SyncStoppedBanner, useDemoKeys, type ViewState } from './projectRequests'
+import { ContentState, InboxCard, confirmDelete, STATE_TEXT, StatusBadge, SyncStoppedBanner, useDemoKeys, type ViewState } from './projectRequests'
 import { toRequest } from './projects'
 import { demoCollectedMessage as sample } from './requestDemoData'
-import { listWorkspaceRequests } from '../api/changeRequests'
+import { deleteChangeRequest, listWorkspaceRequests } from '../api/changeRequests'
 import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from './requestFavorites'
 
 type Row = { request: ChangeRequest; projectId: string }
@@ -30,6 +30,9 @@ export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject }:
   const [checked, setChecked] = useState<string[]>([])
   const [message, setMessage] = useState(false)
   const [override, setOverride] = useState<{ state: ViewState | null; banner: boolean }>({ state: null, banner: false })
+  const [notice, setNotice] = useState('')
+  /** 데모에서 지운 요청 (화면에서만 뺀다) */
+  const [removed, setRemoved] = useState<string[]>([])
 
   // 검색어는 입력이 멈춘 뒤 서버에 보낸다
   useEffect(() => { const timer = window.setTimeout(() => setQuery(keyword), 300); return () => window.clearTimeout(timer) }, [keyword])
@@ -51,10 +54,12 @@ export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject }:
   const demo = useMemo<Row[]>(() => {
     const word = query.trim().toLowerCase()
     const list = projects.flatMap((project) => project.requests.map((request) => ({ request, projectId: project.id })))
+      .filter(({ request, projectId }) => !removed.includes(`${projectId}:${request.id}`))
       .filter(({ request }) => !word || [request.title, request.number, request.owner, request.originalText].some((value) => value?.toLowerCase().includes(word)))
     return newest ? list : [...list].reverse()
-  }, [projects, query, newest])
-  const demoCounts = useMemo(() => Object.fromEntries(projects.map((project) => [project.id, project.requests.length])), [projects])
+  }, [projects, query, newest, removed])
+  const demoCounts = useMemo(() => Object.fromEntries(projects.map((project) => [project.id,
+    project.requests.filter((request) => !removed.includes(`${project.id}:${request.id}`)).length])), [projects, removed])
   const overrides = useFavoriteOverrides()
   /** 즐겨찾기를 앞으로, 각 그룹 안은 수신순 정렬을 따른다 */
   const shown = useMemo(() => favoritesFirst(live ? rows || [] : demo, (row) => isFavorite(overrides, row.projectId, row.request)), [live, rows, demo, overrides])
@@ -68,6 +73,19 @@ export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject }:
   })
   const state: ViewState | null = override.state || (live && !rows ? STATE_TEXT.loading : failed ? STATE_TEXT.error
     : !shown.length ? query.trim() ? STATE_TEXT.noResults : STATE_TEXT.emptyAll : null)
+  /** 카드 메뉴 삭제 = 휴지통으로 옮기기 (분석 진행 중이면 중단 확인) */
+  const remove = async ({ request, projectId }: Row) => {
+    if (!confirmDelete([request])) return
+    const key = `${projectId}:${request.id}`
+    const flash = (text: string) => { setNotice(text); window.setTimeout(() => setNotice(''), 2400) }
+    if (live) {
+      try { await deleteChangeRequest(projectId, request.id) } catch { flash('휴지통으로 옮기지 못했어요.'); return }
+      setRows((current) => current?.filter((row) => !(row.projectId === projectId && row.request.id === request.id)) ?? current)
+      setCounts((current) => ({ ...current, [projectId]: Math.max(0, (current[projectId] || 1) - 1) }))
+    } else setRemoved((current) => [...current, key])
+    setChecked((current) => current.filter((item) => item !== key))
+    flash('요청 1건을 휴지통으로 옮겼어요.')
+  }
   const toggleCheck = (id: string) => setChecked((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
 
   return <AppFrame sidebar={{ active: '변경 요청' }}><div className="wv-pd">
@@ -92,9 +110,11 @@ export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject }:
         </div>
         {override.banner && <SyncStoppedBanner />}
         {state ? <ContentState state={state} onRetry={override.state ? () => setOverride({ state: null, banner: false }) : () => setReload((value) => value + 1)} />
-          : <div className="wv-pd-cards">{shown.map(({ request, projectId }) => <InboxCard key={`${projectId}:${request.id}`} request={request} active={false}
+          : <div className="wv-pd-cards">{shown.map((row) => { const { request, projectId } = row; return <InboxCard key={`${projectId}:${request.id}`} request={request} active={false}
             checked={checked.includes(`${projectId}:${request.id}`)} onCheck={() => toggleCheck(`${projectId}:${request.id}`)} onOpen={() => onOpen(projectId, request.id)}
-            favorite={isFavorite(overrides, projectId, request)} onFavorite={() => toggleFavorite(projectId, request, isFavorite(overrides, projectId, request), live)} />)}</div>}
+            favorite={isFavorite(overrides, projectId, request)} onFavorite={() => toggleFavorite(projectId, request, isFavorite(overrides, projectId, request), live)}
+            onDelete={() => void remove(row)} /> })}</div>}
+        {notice && <p className="wv-toast" role="status">{notice}</p>}
       </section>
     </main>
     {message && <MessageDrawer onClose={() => setMessage(false)} />}

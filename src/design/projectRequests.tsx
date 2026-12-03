@@ -90,7 +90,7 @@ export function useDemoKeys(enabled: boolean, handlers: Record<string, () => voi
 
 /** 삭제 확인. AI 분석이 진행 중인 요청이 있으면 중단하고 삭제할지 묻는다 (서버가 삭제하며 분석을 멈춘다) */
 const isAnalyzing = (request: ChangeRequest) => request.runStatus === 'QUEUED' || request.runStatus === 'RUNNING'
-const confirmDelete = (targets: ChangeRequest[]) => {
+export const confirmDelete = (targets: ChangeRequest[]) => {
   const analyzing = targets.filter(isAnalyzing).length
   if (analyzing) return window.confirm(targets.length > 1
     ? `선택한 요청 ${targets.length}건 중 ${analyzing}건은 분석 진행 중입니다. 중단하고 삭제하시겠습니까?`
