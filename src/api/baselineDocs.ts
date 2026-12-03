@@ -26,6 +26,8 @@ export const createDocumentWithSubtype = (projectId: string, values: {
 export type BaselineSummary = {
   baselineId: string; baselineVersionNo: number; baselineStatus: string; baselineEffectiveDate: string
   changeReason: string | null; documentCount: number; createdAt: string
+  /** 삭제할 수 없는 이유 (null이면 삭제 가능) · 휴지통에 넣은 시각 */
+  deleteBlockedReason?: string | null; deletedAt?: string | null
 }
 
 const base = (projectId: string) => `/api/v1/projects/${encodeURIComponent(projectId)}`
@@ -37,6 +39,12 @@ export const listDocumentVersions = (projectId: string, documentId: string) =>
 
 /** 기준선 이력 */
 export const listBaselines = (projectId: string) => allPages<BaselineSummary>(`${base(projectId)}/baselines`)
+
+/** 기준선 휴지통 — 현재·최근·판단에 쓰인 기준선은 서버가 거절한다 */
+export const deleteBaseline = (projectId: string, baselineId: string) => api<void>(`${base(projectId)}/baselines/${encodeURIComponent(baselineId)}`, { method: 'DELETE' })
+export const listBaselineTrash = (projectId: string) => api<BaselineSummary[]>(`${base(projectId)}/baselines/trash`)
+export const restoreBaseline = (projectId: string, baselineId: string) => api<void>(`${base(projectId)}/baselines/${encodeURIComponent(baselineId)}/restore`, { method: 'POST' })
+export const purgeBaseline = (projectId: string, baselineId: string) => api<void>(`${base(projectId)}/baselines/${encodeURIComponent(baselineId)}/permanent`, { method: 'DELETE' })
 
 export const getBaseline = (projectId: string, baselineId: string) =>
   api<BaselineDetail>(`${base(projectId)}/baselines/${id(baselineId)}`)
@@ -55,8 +63,9 @@ export const getPreviewUrl = (projectId: string, fileObjectId: string) =>
  * confirmBaselineDocuments=true: 판단 근거(BASELINE)로 넣는 버전을 확정본(APPROVED)으로 처리하고,
  * 판단 근거 변경은 PM·관리자, 참고용 추가는 프로젝트 멤버도 가능. 기존 "문서 기준" 탭은 api/documents.ts를 그대로 쓴다. */
 type BaselineCreated = { baselineId: string; baselineVersionNo: number }
-export const createConfirmedBaseline = (projectId: string, documents: BaselineInput[], baselineEffectiveDate: string | null) =>
-  api<BaselineCreated>(`${base(projectId)}/baselines`, jsonBody({ documents, baselineEffectiveDate, confirmBaselineDocuments: true }))
+/** expectedCurrentBaselineId: 화면이 본 현재 기준선. 그 사이 바뀌었으면 서버가 거절(PROJECT_BASELINE_OUTDATED)해 앞선 변경을 덮지 않는다 */
+export const createConfirmedBaseline = (projectId: string, documents: BaselineInput[], baselineEffectiveDate: string | null, changeReason?: string, expectedCurrentBaselineId?: string | null) =>
+  api<BaselineCreated>(`${base(projectId)}/baselines`, jsonBody({ documents, baselineEffectiveDate, confirmBaselineDocuments: true, changeReason: changeReason ?? null, expectedCurrentBaselineId: expectedCurrentBaselineId ?? null }))
 export const addConfirmedBaselineDocuments = (projectId: string, baselineId: string, documents: BaselineInput[]) =>
   api<BaselineCreated>(`${base(projectId)}/baselines/${id(baselineId)}/documents`, jsonBody({ documents, confirmBaselineDocuments: true }))
 export const changeConfirmedBaselineRole = (projectId: string, baselineId: string, documentVersionId: string, judgmentRole: JudgmentRole) =>
@@ -103,7 +112,7 @@ export const listVersionChunks = (projectId: string, documentId: string, documen
     `/api/v1/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(documentVersionId)}/chunks`)
 /** "문서버전ID@v번호#청크ID" → 부분 */
 export const parseItemKey = (key: string) => { const m = /^([^@]+)@v(\d+)#(.+)$/.exec(key); return m ? { versionId: m[1], versionNo: Number(m[2]), chunkId: m[3] } : null }
-export type DocumentReviewSummary = { documentReviewId: string; status: DocumentReview['status']; needsReReview: boolean; targetCount: number; findingCount: number; requestedAt: string; completedAt: string | null }
+export type DocumentReviewSummary = { documentReviewId: string; status: DocumentReview['status']; needsReReview: boolean; targetCount: number; findingCount: number; requestedAt: string; completedAt: string | null; targets?: ReviewTarget[] }
 /** 프로젝트의 최근 문서 검토 20건 (최근 순) */
 export const listDocumentReviews = (projectId: string) => api<DocumentReviewSummary[]>(reviews(projectId))
 
