@@ -492,8 +492,6 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
     return list[0] ?? null
   }, [runnerSnapshot.view, reviewDetail, scopeAnalysis, baseline, documents])
 
-  const representativeDbItem = reviewDetail?.items?.[0] ?? null
-
   if (accessDenied) {
     return (
       <main className="wv-page">
@@ -635,9 +633,15 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
         <ItemJudgmentOverlay
           itemLabel={`${itemOverlayTarget.item.displayNo} · ${itemOverlayTarget.item.text}`}
           currentChoice={itemOverlayTarget.currentChoice}
-          onSelect={(choice) =>
-            setDraftChoices((prev) => ({ ...prev, [itemOverlayTarget.item.key]: choice }))
+          canConfirm={Boolean(canAnalyze && itemOverlayTarget.item.requestItemId && !savingItemId)}
+          disabledReason={
+            !canAnalyze
+              ? '쓰기 권한(PM 또는 관리자)이 있어야 판단을 확정할 수 있습니다.'
+              : !itemOverlayTarget.item.requestItemId
+                ? '검토 버전에 등록된 요청 항목이 있을 때 판단을 저장할 수 있습니다.'
+                : undefined
           }
+          onConfirm={(choice) => void handleConfirmItemJudgment(itemOverlayTarget.item, choice)}
           onClose={() => setItemOverlayTarget(null)}
         />
       )}
@@ -645,36 +649,6 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
       {strategyOverlayOpen && (
         <StrategyComparisonOverlay
           requestHeader={`${crNumber} · ${customerName || projectName}`}
-          currentSavedStatus={
-            representativeDbItem && judgmentsByItem[representativeDbItem.requestItemId]?.[0]
-              ? `확정 · ${PM_SCOPE_LABELS[judgmentsByItem[representativeDbItem.requestItemId][0].scopeStatus]}`
-              : '담당자 판단 · 미확정'
-          }
-          hasLinkedEvidence={Boolean(chatPrimaryEvidence || (baseline && baseline.documents.length > 0))}
-          canSaveRepresentativeItem={Boolean(canAnalyze && representativeDbItem)}
-          onSaveChoice={
-            representativeDbItem
-              ? (choice) =>
-                  void handleConfirmItemJudgment(
-                    {
-                      key: representativeDbItem.requestItemId,
-                      displayNo: 'R1',
-                      text: representativeDbItem.content,
-                      itemType: representativeDbItem.itemType,
-                      intent: null,
-                      requestItemId: representativeDbItem.requestItemId,
-                      orchestrationItemId: null,
-                      aiLabel: null,
-                      rationale: null,
-                      evidenceLevel: null,
-                      missingInfo: [],
-                      uncertainties: [],
-                      evidences: [],
-                    },
-                    choice,
-                  )
-              : undefined
-          }
           onClose={() => setStrategyOverlayOpen(false)}
         />
       )}

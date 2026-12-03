@@ -20,51 +20,85 @@ export const PM_SCOPE_LABELS: Record<PmScopeChoice, string> = {
   UNCLEAR: '보류 · 추가 확인 필요',
 }
 
-/** 2184:22443 — AI 작업 / 항목 판단 선택 · Overlay (440px) */
+/** 2184:22443 — AI 작업 / 항목 판단 선택 · Overlay (440px)
+ *  1단계: 판단 선택 → 2단계: "확정하시겠습니까?" 확인 → 확정 시 서버 저장(onConfirm) */
 export function ItemJudgmentOverlay({
   itemLabel,
   currentChoice,
-  onSelect,
+  canConfirm,
+  disabledReason,
+  onConfirm,
   onClose,
 }: {
   itemLabel: string
   currentChoice: PmScopeChoice | null
-  onSelect: (choice: PmScopeChoice) => void
+  canConfirm: boolean
+  disabledReason?: string
+  onConfirm: (choice: PmScopeChoice) => void
   onClose: () => void
 }) {
+  const [pending, setPending] = useState<PmScopeChoice | null>(null)
+
   return (
     <Modal label="담당자 판단 선택" className="wv-aitask-overlay wv-aitask-overlay--item" onClose={onClose}>
-      <h2 className="wv-aitask-overlay__title">담당자 판단 선택</h2>
+      <h2 className="wv-aitask-overlay__title">{pending ? '판단 확정' : '담당자 판단 선택'}</h2>
       <div className="wv-aitask-overlay__meta-row">
         <span className="wv-aitask-overlay__caption">선택 항목</span>
         <strong className="wv-aitask-overlay__target">{itemLabel}</strong>
       </div>
 
-      <div className="wv-aitask-overlay__choice-stack">
-        {(['IN_SCOPE', 'OUT_OF_SCOPE', 'UNCLEAR'] as PmScopeChoice[]).map((choice) => (
-          <button
-            key={choice}
-            type="button"
-            className={`wv-aitask__btn is-secondary is-size-40 is-full${currentChoice === choice ? ' is-active-choice' : ''}`}
-            onClick={() => {
-              onSelect(choice)
-              onClose()
-            }}
-          >
-            {PM_SCOPE_LABELS[choice]}
-          </button>
-        ))}
-      </div>
+      {pending ? (
+        <>
+          <p className="wv-aitask-overlay__confirm-text" role="alertdialog">
+            <strong>&apos;{PM_SCOPE_LABELS[pending]}&apos;</strong>(으)로 판단을 확정하시겠습니까?
+          </p>
+          <p className="wv-aitask-overlay__notice">
+            확정하면 서버에 저장됩니다. AI 제안이 자동으로 확정되지 않으며, 담당자 판단은 내부 승인이나 고객 합의와 다릅니다.
+          </p>
+          {!canConfirm && disabledReason && <p className="wv-aitask-overlay__notice">{disabledReason}</p>}
+          <div className="wv-aitask-overlay__foot-right">
+            <button type="button" className="wv-aitask__btn is-secondary" onClick={() => setPending(null)}>
+              다시 선택
+            </button>
+            <button
+              type="button"
+              className="wv-aitask__btn is-primary"
+              disabled={!canConfirm}
+              onClick={() => {
+                onConfirm(pending)
+                onClose()
+              }}
+            >
+              확정
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="wv-aitask-overlay__choice-stack">
+            {(['IN_SCOPE', 'OUT_OF_SCOPE', 'UNCLEAR'] as PmScopeChoice[]).map((choice) => (
+              <button
+                key={choice}
+                type="button"
+                className={`wv-aitask__btn is-secondary is-size-40 is-full${currentChoice === choice ? ' is-active-choice' : ''}`}
+                onClick={() => setPending(choice)}
+              >
+                {PM_SCOPE_LABELS[choice]}
+              </button>
+            ))}
+          </div>
 
-      <p className="wv-aitask-overlay__notice">
-        선택한 판단은 항목의 &apos;판단 확정&apos;을 눌러야 저장됩니다. AI 제안이 자동으로 확정되지 않으며, 담당자 판단은 내부 승인이나 고객 합의와 다릅니다.
-      </p>
+          <p className="wv-aitask-overlay__notice">
+            항목을 선택하면 확정 여부를 한 번 더 확인합니다. AI 제안이 자동으로 확정되지 않으며, 담당자 판단은 내부 승인이나 고객 합의와 다릅니다.
+          </p>
 
-      <div className="wv-aitask-overlay__foot-right">
-        <button type="button" className="wv-aitask__btn is-secondary" onClick={onClose}>
-          취소
-        </button>
-      </div>
+          <div className="wv-aitask-overlay__foot-right">
+            <button type="button" className="wv-aitask__btn is-secondary" onClick={onClose}>
+              취소
+            </button>
+          </div>
+        </>
+      )}
     </Modal>
   )
 }
@@ -76,90 +110,28 @@ const STRATEGY_OPTIONS = [
   { id: 'separate_opp', label: '별도 제안 기회 · B9 정책 보류' },
 ] as const
 
-/** 2184:22416 — AI 작업 / 판단 / 판단과 전략 비교 · Overlay (440px) */
+/** 2184:22416 — AI 작업 / 대응 전략 비교 · Overlay (440px)
+ *  담당자 판단(항목별)은 워크스페이스의 '판단 선택'에서 처리하므로 여기서는 전략 비교 시안만 다룬다. */
 export function StrategyComparisonOverlay({
   requestHeader,
-  currentSavedStatus,
-  hasLinkedEvidence,
-  canSaveRepresentativeItem,
-  onSaveChoice,
   onClose,
 }: {
   requestHeader: string
-  currentSavedStatus: string
-  hasLinkedEvidence: boolean
-  canSaveRepresentativeItem: boolean
-  onSaveChoice?: (choice: PmScopeChoice) => void
   onClose: () => void
 }) {
-  const [selectedScope, setSelectedScope] = useState<PmScopeChoice | null>(null)
   const [selectedStrategy, setSelectedStrategy] = useState<string | null>(null)
 
   return (
-    <Modal label="판단과 전략 비교" className="wv-aitask-overlay wv-aitask-overlay--strategy" onClose={onClose}>
+    <Modal label="대응 전략 비교" className="wv-aitask-overlay wv-aitask-overlay--strategy" onClose={onClose}>
       <p className="wv-aitask-overlay__req-head">{requestHeader}</p>
-      <div className="wv-aitask-overlay__section">
-        <div className="wv-aitask-overlay__row-between">
-          <strong className="wv-aitask-overlay__subtitle">담당자 판단</strong>
-          <span className="wv-aitask-overlay__caption">{currentSavedStatus}</span>
-        </div>
-
-        <div className="wv-aitask-overlay__scope-grid">
-          {(
-            [
-              ['IN_SCOPE', '기존 범위 내 가능'],
-              ['OUT_OF_SCOPE', '범위 밖 가능성'],
-              ['UNCLEAR', '판단 보류'],
-            ] as const
-          ).map(([choice, label]) => (
-            <button
-              key={choice}
-              type="button"
-              className={`wv-aitask__btn is-secondary${selectedScope === choice ? ' is-active-choice' : ''}`}
-              onClick={() => setSelectedScope(choice)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {!hasLinkedEvidence && (
-          <div className="wv-aitask-overlay__unlinked-box">
-            <p>근거 미연결 · 보류를 저장할 수 있습니다. 범위 확정 기준은 계약 근거 확인이 필요합니다.</p>
-          </div>
-        )}
-
-        {onSaveChoice && (
-          <div className="wv-aitask-overlay__save-row">
-            <button
-              type="button"
-              className="wv-aitask__btn is-primary"
-              disabled={!selectedScope || !canSaveRepresentativeItem}
-              title={
-                canSaveRepresentativeItem
-                  ? '선택한 판단을 대표 검토 항목에 저장합니다'
-                  : '검토 버전에 등록된 요청 항목이 있을 때 개별 판단 저장이 가능합니다'
-              }
-              onClick={() => {
-                if (selectedScope) {
-                  onSaveChoice(selectedScope)
-                  onClose()
-                }
-              }}
-            >
-              선택 저장
-            </button>
-            {!canSaveRepresentativeItem && (
-              <span className="wv-aitask-overlay__caption">개별 요청 항목 등록 전 상태입니다</span>
-            )}
-          </div>
-        )}
-      </div>
-
+      <p className="wv-aitask-overlay__preview-note" role="note">
+        <strong>참고용 화면입니다.</strong> 여기서 전략을 선택해도 영향 산정(공수·납기·원가)에는 적용되지 않으며, 저장되지도
+        않습니다. 영향 산정 기능 고도화 시 연동할 예정입니다.
+      </p>
       <div className="wv-aitask-overlay__section">
         <div className="wv-aitask-overlay__row-between">
           <strong className="wv-aitask-overlay__subtitle">대응 전략 비교 · 시안</strong>
-          <AiStatusBadge label="시안 · 서버 미저장" variant="neutral" />
+          <AiStatusBadge label="준비 중 · 영향 산정 미반영" variant="neutral" />
         </div>
         <div className="wv-aitask-overlay__strategy-stack">
           {STRATEGY_OPTIONS.map((opt) => (
@@ -175,8 +147,8 @@ export function StrategyComparisonOverlay({
         </div>
         <p className="wv-aitask-overlay__caption">
           {selectedStrategy
-            ? `비교 선택(로컬 참고용): ${STRATEGY_OPTIONS.find((o) => o.id === selectedStrategy)?.label} — 대응 전략 확정 API는 정책 보류 범위입니다.`
-            : '전략 미선택 · 대응 전략 비교 시안은 검토 참고용이며 백엔드에 자동 저장되지 않습니다.'}
+            ? `비교용 선택: ${STRATEGY_OPTIONS.find((o) => o.id === selectedStrategy)?.label} — 영향 산정에는 반영되지 않습니다.`
+            : '전략을 눌러 비교해 볼 수 있습니다. 선택 내용은 영향 산정에 반영되지 않습니다.'}
         </p>
       </div>
 
@@ -248,7 +220,7 @@ export function EvidencePreviewOverlay({
 
   const locationParts = [
     evidence.baselineLabel,
-    `${evidence.documentTitle} ${evidence.versionLabel}`,
+    `${evidence.documentLabel} (${evidence.documentTitle} ${evidence.versionLabel})`,
     evidence.pageNumber != null ? `인용 위치 ${evidence.pageNumber}쪽` : null,
     evidence.sectionLabel ? `조항 ${evidence.sectionLabel}` : null,
     evidence.documentCode || '문서 코드 미지정',
@@ -265,7 +237,7 @@ export function EvidencePreviewOverlay({
       </div>
 
       <h2 className="wv-aitask-overlay__doc-title">
-        {evidence.documentTitle} {evidence.versionLabel}
+        {evidence.documentLabel}
         {evidence.pageNumber != null ? ` · ${evidence.pageNumber}쪽` : ''}
         {evidence.sectionLabel ? ` · ${evidence.sectionLabel}` : ''}
       </h2>
