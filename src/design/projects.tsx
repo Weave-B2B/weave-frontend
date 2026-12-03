@@ -222,7 +222,7 @@ export const toRequest = (item: ChangeRequestListItem, sources?: ChangeRequestSo
   return {
     id: item.changeRequestId, number: item.crNumber, title: item.aiTitle || item.title, status: item.progressStatus,
     channel: channelLabel(source?.channel || item.channel || undefined), owner: source?.requester || item.requester || '미지정',
-    createdAt: item.createdAt, originalText: source?.originalText, analysis: item.scopeSummary?.analysisStatus ?? null,
+    createdAt: item.createdAt, originalText: source?.originalText, analysis: item.scopeSummary?.analysisStatus ?? null, runStatus: item.analysisRunStatus ?? null,
     sources: list.map((value) => ({ channel: channelLabel(value.channel), receivedAt: value.receivedAt })),
     date: monthDay(receivedAt || item.createdAt), items: [], itemCount: item.scopeSummary?.totalItems ?? 0,
     reviewCount: item.scopeSummary?.pm ? item.scopeSummary.pm.unclear + item.scopeSummary.pm.unjudged : 0,

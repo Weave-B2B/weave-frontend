@@ -88,7 +88,15 @@ export function useDemoKeys(enabled: boolean, handlers: Record<string, () => voi
   }, [enabled])
 }
 
-const confirmDelete = (count: number) => window.confirm(count > 1 ? `선택한 요청 ${count}건을 휴지통으로 옮길까요?` : '요청을 휴지통으로 옮길까요?')
+/** 삭제 확인. AI 분석이 진행 중인 요청이 있으면 중단하고 삭제할지 묻는다 (서버가 삭제하며 분석을 멈춘다) */
+const isAnalyzing = (request: ChangeRequest) => request.runStatus === 'QUEUED' || request.runStatus === 'RUNNING'
+const confirmDelete = (targets: ChangeRequest[]) => {
+  const analyzing = targets.filter(isAnalyzing).length
+  if (analyzing) return window.confirm(targets.length > 1
+    ? `선택한 요청 ${targets.length}건 중 ${analyzing}건은 분석 진행 중입니다. 중단하고 삭제하시겠습니까?`
+    : '분석 진행 중입니다. 중단하고 삭제하시겠습니까?')
+  return window.confirm(targets.length > 1 ? `선택한 요청 ${targets.length}건을 휴지통으로 옮길까요?` : '요청을 휴지통으로 옮길까요?')
+}
 
 /* ───────── 수신함 카드 (Requests/Inbox item) ───────── */
 export function InboxCard({ request, active, checked, onCheck, onOpen, onDelete, favorite = false, onFavorite }: {
@@ -142,7 +150,7 @@ export function RequestInbox({ projectId, requests, loading, failed, onRetry, on
   const keyOf = (request: ChangeRequest) => favoriteKey(projectId, request.id)
   const cards = useMemo(() => favoritesFirst(requests, (request) => favorites.has(keyOf(request))), [requests, favorites, projectId])
   const remove = async (id: string) => {
-    if (!confirmDelete(1)) return
+    if (!confirmDelete(requests.filter((request) => request.id === id))) return
     const done = await onDelete([id])
     setChecked((current) => current.filter((item) => !done.includes(item)))
   }
@@ -269,7 +277,7 @@ export function RequestTable({ requests, loading, failed, onRetry, statusLabel, 
   const [deleting, setDeleting] = useState(false)
   const remove = async (ids: string[]) => {
     if (!ids.length || deleting) return
-    if (!confirmDelete(ids.length)) return
+    if (!confirmDelete(requests.filter((request) => ids.includes(request.id)))) return
     setDeleting(true)
     try {
       const done = await onDelete(ids)
