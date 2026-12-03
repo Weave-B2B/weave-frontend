@@ -24,7 +24,7 @@ export function Settings({ workspace, userName, email, provider, company, projec
       <div>
         <nav className="wv-settings-tabs" role="tablist">{tabs.map(([id, label]) => <button type="button" role="tab" aria-selected={screen === id} key={id} className={screen === id ? 'active' : ''} onClick={() => go(id)}>{label}</button>)}</nav>
         <section className="wv-card wv-settings-card">
-          {screen === 'settings-rate-cards' && <RateCardSettings key={`${company?.companyId ?? "none"}:${project?.id ?? "none"}`} project={project} canEdit={company?.memberRole === "ADMIN"} onChooseProject={onHome} />}
+          {screen === 'settings-rate-cards' && <RateCardSettings key={`${company?.companyId ?? "none"}:${project?.id ?? "none"}`} project={project} canEdit={canManage(company?.memberRole)} onChooseProject={onHome} />}
           {screen === 'settings-profile' && <ProfileTab userName={userName} email={email} provider={provider} />}
           {screen === 'settings-company' && <CompanyTab workspace={workspace} />}
           {screen === 'settings-team' && <TeamTab userName={userName} company={company} />}
