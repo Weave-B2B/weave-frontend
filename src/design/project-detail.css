@@ -126,6 +126,7 @@ body:has(.wv-pd){margin:0}
 .wv-pd-tr .w112 .wv-pd-button{min-width:0;padding:0 8px}
 .wv-pd-tr .w20{width:20px}.wv-pd-tr>span.w20{margin-left:8px;overflow:visible}
 .wv-pd-more{position:relative;display:inline-flex}
+.wv-pd-icon20.star:not(:disabled){cursor:pointer}.wv-pd-icon20.star[aria-pressed=true]{color:#f5b301}.wv-pd-icon20.star[aria-pressed=true] svg{fill:currentColor}
 .wv-pd-icon20.more{cursor:pointer;border-radius:4px}.wv-pd-icon20.more:hover,.wv-pd-icon20.more[aria-expanded=true]{background:var(--pd-fill);color:var(--pd-ink)}
 .wv-dropdown-menu.wv-pd-row-menu{position:fixed;transform:translateX(-100%);min-width:96px}
 .wv-dropdown-menu button.danger{color:var(--pd-danger)}

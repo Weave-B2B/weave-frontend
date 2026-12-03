@@ -348,7 +348,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
         subTabs={[{ id: 'inbox', label: '수신함' }, { id: 'list', label: '요청 목록' }]} />
       <section className="wv-pd-content">
       {tab === 'overview' && <OverviewTab key={`${live ? 'live' : 'demo'}:${project.id}`} projectId={project.id} live={live} onDetail={setHeaderDetail} />}
-      {tab === 'requests' && sub === 'inbox' && <RequestInbox requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} activeId={drawer?.id ?? null} onOpen={openReview(requests)} onAll={onInbox} onDelete={deleteRequests} />}
+      {tab === 'requests' && sub === 'inbox' && <RequestInbox projectId={project.id} requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} activeId={drawer?.id ?? null} onOpen={openReview(requests)} onAll={onInbox} onDelete={deleteRequests} />}
       {tab === 'requests' && sub === 'list' && <RequestTable requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} statusLabel={statusLabel} client={project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} onDelete={deleteRequests} />}
       <p className="wv-toast" role="status">{notice}</p>
       </section>

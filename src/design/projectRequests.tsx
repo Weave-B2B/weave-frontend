@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, Ellipsis, EllipsisVertical, LayoutGrid, List, Star } from 'lucide-react'
 import type { ChangeRequest } from './core'
+import { favoriteKey, favoritesFirst, toggleFavorite, useRequestFavorites } from './requestFavorites'
 
 /* 상태 뱃지 — ai(Info)·warn(Warning)·neutral(Neutral)·success(Success)·danger(Error) */
 export type BadgeTone = 'ai' | 'warn' | 'neutral' | 'success' | 'danger'
@@ -90,8 +91,9 @@ export function useDemoKeys(enabled: boolean, handlers: Record<string, () => voi
 const confirmDelete = (count: number) => window.confirm(count > 1 ? `선택한 요청 ${count}건을 삭제할까요?` : '요청을 삭제할까요?')
 
 /* ───────── 수신함 카드 (Requests/Inbox item) ───────── */
-export function InboxCard({ request, active, checked, onCheck, onOpen, onDelete }: {
+export function InboxCard({ request, active, checked, onCheck, onOpen, onDelete, favorite = false, onFavorite }: {
   request: ChangeRequest; active: boolean; checked: boolean; onCheck: () => void; onOpen: () => void
+  /** 즐겨찾기 상태와 전환. onFavorite가 없으면 별 버튼을 비활성으로 둔다 */ favorite?: boolean; onFavorite?: () => void
   /** 더보기 메뉴의 삭제. 없으면 메뉴 버튼을 비활성으로 둔다 */ onDelete?: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -102,7 +104,7 @@ export function InboxCard({ request, active, checked, onCheck, onOpen, onDelete 
     <div className="wv-pd-card-top">
       <span className="wv-pd-row gap8">
         <input type="checkbox" className="wv-pd-check" aria-label={`${request.title} 선택`} checked={checked} onChange={onCheck} />
-        <button type="button" className="wv-pd-icon20" aria-label="즐겨찾기" disabled><Star size={16} strokeWidth={1.5} /></button>
+        <button type="button" className="wv-pd-icon20 star" aria-label="즐겨찾기" aria-pressed={favorite} disabled={!onFavorite} onClick={onFavorite}><Star size={16} strokeWidth={1.5} /></button>
       </span>
       {onDelete ? <MoreMenu label={request.title} onDelete={onDelete} />
         : <button type="button" className="wv-pd-icon20" aria-label="요청 메뉴" disabled><Ellipsis size={16} strokeWidth={1.5} /></button>}
@@ -128,14 +130,17 @@ export function InboxCard({ request, active, checked, onCheck, onOpen, onDelete 
 type Override = { state: ViewState | null; banner: boolean }
 const NO_OVERRIDE: Override = { state: null, banner: false }
 
-export function RequestInbox({ requests, loading, failed, onRetry, onOpen, activeId, onAll, onDelete, demo }: {
-  requests: ChangeRequest[]; loading: boolean; failed: boolean; onRetry: () => void; onOpen: (request: ChangeRequest) => void; activeId: string | null
+export function RequestInbox({ projectId, requests, loading, failed, onRetry, onOpen, activeId, onAll, onDelete, demo }: {
+  projectId: string; requests: ChangeRequest[]; loading: boolean; failed: boolean; onRetry: () => void; onOpen: (request: ChangeRequest) => void; activeId: string | null
   onAll?: () => void; demo: boolean
   /** 요청 삭제. 끝나면 성공한 id를 돌려준다 */ onDelete: (ids: string[]) => Promise<string[]>
 }) {
   const [checked, setChecked] = useState<string[]>([])
   const [override, setOverride] = useState<Override>(NO_OVERRIDE)
   const toggle = (id: string) => setChecked((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
+  const favorites = useRequestFavorites()
+  const keyOf = (request: ChangeRequest) => favoriteKey(projectId, request.id)
+  const cards = useMemo(() => favoritesFirst(requests, (request) => favorites.has(keyOf(request))), [requests, favorites, projectId])
   const remove = async (id: string) => {
     if (!confirmDelete(1)) return
     const done = await onDelete([id])
@@ -155,7 +160,7 @@ export function RequestInbox({ requests, loading, failed, onRetry, onOpen, activ
     </div>
     {override.banner && <SyncStoppedBanner />}
     {state ? <ContentState state={state} onRetry={override.state ? () => setOverride(NO_OVERRIDE) : onRetry} /> : <div className="wv-pd-cards">
-      {requests.map((request) => <InboxCard key={request.id} request={request} active={activeId === request.id} checked={checked.includes(request.id)} onCheck={() => toggle(request.id)} onOpen={() => onOpen(request)} onDelete={() => void remove(request.id)} />)}
+      {cards.map((request) => <InboxCard key={request.id} request={request} favorite={favorites.has(keyOf(request))} onFavorite={() => toggleFavorite(keyOf(request))} active={activeId === request.id} checked={checked.includes(request.id)} onCheck={() => toggle(request.id)} onOpen={() => onOpen(request)} onDelete={() => void remove(request.id)} />)}
     </div>}
   </>
 }

@@ -9,6 +9,7 @@ import { ContentState, InboxCard, STATE_TEXT, StatusBadge, SyncStoppedBanner, us
 import { toRequest } from './projects'
 import { demoCollectedMessage as sample } from './requestDemoData'
 import { listWorkspaceRequests } from '../api/changeRequests'
+import { favoriteKey, favoritesFirst, toggleFavorite, useRequestFavorites } from './requestFavorites'
 
 type Row = { request: ChangeRequest; projectId: string }
 const SCOPE = '전체 담당 프로젝트'
@@ -54,7 +55,9 @@ export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject }:
     return newest ? list : [...list].reverse()
   }, [projects, query, newest])
   const demoCounts = useMemo(() => Object.fromEntries(projects.map((project) => [project.id, project.requests.length])), [projects])
-  const shown = live ? rows || [] : demo
+  const favorites = useRequestFavorites()
+  /** 즐겨찾기를 앞으로, 각 그룹 안은 수신순 정렬을 따른다 */
+  const shown = useMemo(() => favoritesFirst(live ? rows || [] : demo, (row) => favorites.has(favoriteKey(row.projectId, row.request.id))), [live, rows, demo, favorites])
   const scopeCounts = live ? counts : demoCounts
   const chips = projects.filter((project) => scopeCounts[project.id])
 
@@ -90,7 +93,8 @@ export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject }:
         {override.banner && <SyncStoppedBanner />}
         {state ? <ContentState state={state} onRetry={override.state ? () => setOverride({ state: null, banner: false }) : () => setReload((value) => value + 1)} />
           : <div className="wv-pd-cards">{shown.map(({ request, projectId }) => <InboxCard key={`${projectId}:${request.id}`} request={request} active={false}
-            checked={checked.includes(`${projectId}:${request.id}`)} onCheck={() => toggleCheck(`${projectId}:${request.id}`)} onOpen={() => onOpen(projectId, request.id)} />)}</div>}
+            checked={checked.includes(`${projectId}:${request.id}`)} onCheck={() => toggleCheck(`${projectId}:${request.id}`)} onOpen={() => onOpen(projectId, request.id)}
+            favorite={favorites.has(favoriteKey(projectId, request.id))} onFavorite={() => toggleFavorite(favoriteKey(projectId, request.id))} />)}</div>}
       </section>
     </main>
     {message && <MessageDrawer onClose={() => setMessage(false)} />}
