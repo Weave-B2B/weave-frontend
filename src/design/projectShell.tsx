@@ -2,14 +2,15 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import { AiActivityPanel } from './aiActivity'
 import {
-  AlarmClock, Bell, Calendar, ChevronLeft, ChevronRight, CircleUserRound, Copy, Ellipsis, Link, Plus, Search, Share2, UserPlus, type LucideIcon,
+  AlarmClock, Bell, ChevronLeft, ChevronRight, CircleUserRound, Copy, Ellipsis, Link, Plus, Search, Share2, UserPlus, type LucideIcon,
 } from 'lucide-react'
-import { shortDate } from './core'
+import { ProjectTimeline } from './ProjectTimeline'
+import { CompanyVerificationNotice } from './CompanyEmailVerification'
 
 /** 상단 GNB — 뒤로 가기·AI 작업 현황만 동작. projectId: AI 작업 현황을 그 프로젝트로 한정 */
 export function AppGnb({ onBack, projectId }: { onBack: () => void; projectId?: string }) {
   const [activity, setActivity] = useState(false)
-  return <header className="wv-pd-gnb">
+  return <><header className="wv-pd-gnb">
     <div className="wv-pd-row">
       <button type="button" className="wv-pd-icon-button" aria-label="뒤로" onClick={onBack}><ChevronLeft size={20} strokeWidth={1.5} /></button>
       <button type="button" className="wv-pd-icon-button" aria-label="앞으로" disabled><ChevronRight size={20} strokeWidth={1.5} /></button>
@@ -25,7 +26,7 @@ export function AppGnb({ onBack, projectId }: { onBack: () => void; projectId?: 
       </div>
     </div>
     {activity && <AiActivityPanel projectId={projectId} onClose={() => setActivity(false)} />}
-  </header>
+  </header><CompanyVerificationNotice /></>
 }
 
 /** plain: 워크스페이스 화면 — 썸네일·복사·공유 도구 없이 경로만 */
@@ -48,15 +49,10 @@ export function ProjectLnb({ path, plain = false }: { path: string[]; plain?: bo
 
 const statusBadge: Record<string, string> = { '준비 중': '준비', '진행 중': '진행', '완료': '완료', '취소': '취소' }
 export function ProjectHeader({ name, status, start, end, metrics }: { name: string; status: string; start: string; end: string; metrics: { label: string; value: string; icon: LucideIcon }[] }) {
-  const days = end ? Math.ceil((new Date(end).getTime() - Date.now()) / 86_400_000) : null
-  const progress = start && end ? Math.min(100, Math.max(0, (Date.now() - new Date(start).getTime()) / (new Date(end).getTime() - new Date(start).getTime()) * 100)) : 0
   return <section className="wv-pd-header">
     <div className="wv-pd-project">
       <div className="wv-pd-title"><h1>{name}</h1><span className="wv-pd-badge">{statusBadge[status] || status}</span></div>
-      <div className="wv-pd-timeline">
-        <div className="wv-pd-date"><span><Calendar size={14} strokeWidth={1.5} />{start ? shortDate(start) : '-'} ~ {end ? shortDate(end) : '-'}</span>{days !== null && <small>{days >= 0 ? `D-${days}` : `D+${-days}`}</small>}</div>
-        <i><b style={{ width: `${progress}%` }} /></i>
-      </div>
+      <ProjectTimeline start={start} end={end} />
     </div>
     <div className="wv-pd-summary" aria-label="프로젝트 현황">
       {metrics.map(({ label, value, icon: Icon }) => <div key={label}>

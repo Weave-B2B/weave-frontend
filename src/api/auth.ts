@@ -146,3 +146,15 @@ export function loadGoogleIdentity(): Promise<GoogleId> {
 }
 export function setGoogleCredentialHandler(handler: ((idToken: string) => void) | null) { credentialHandler = handler }
 export function disableGoogleAutoSelect() { window.google?.accounts?.id?.disableAutoSelect() }
+
+
+/** 실제 계정의 로그인 제공자와 비밀번호 변경 가능 여부. 브라우저의 provider 기록을 신뢰하지 않는다. */
+export type PasswordSettings = { provider: 'PASSWORD' | 'GOOGLE' | 'EXTERNAL'; passwordChangeAllowed: boolean }
+export const getPasswordSettings = (signal?: AbortSignal) => api<PasswordSettings>('/api/v1/users/me/password', { signal })
+export async function changeAccountPassword(values: { currentPassword: string; newPassword: string; newPasswordConfirmation: string }) {
+  await api<void>('/api/v1/users/me/password', jsonBody(values))
+  // 서버가 모든 세션을 폐기하고 refresh cookie도 만료시킨 뒤에만 메모리를 비운다.
+  accessToken = null
+  companyId = null
+  apply()
+}

@@ -9,6 +9,9 @@ export type ProjectListItem = {
   expectedDelayDays: number | null; changeRequestCount: number; needsReviewCount: number | null
   cumulativeImpact: { additionalMd: number | null; additionalAmount: number | null; scheduleImpactDays: number | null } | null
   projectStatus: ProjectStatus; myProjectRole: string | null
+  contractType?: 'FIXED_PRICE' | 'TIME_AND_MATERIAL'
+  openChangeRequestCount?: number
+  currentBaseline?: { baselineId:string;baselineVersionNo:number;baselineEffectiveDate:string } | null
 }
 
 /** 회사의 전체 프로젝트 (내 프로젝트 여부는 myProjectRole로 구분). 목록 화면이 필터를 직접 하므로 모든 페이지를 받는다 */
@@ -59,6 +62,7 @@ export type ProjectDetailData = {
   projectId: string; projectName: string; customerName: string; contractType: string | null
   contractAmount: number | null; projectCurrency: string
   startDate?: string | null; endDate?: string | null
+  projectDescription?: string | null
   currentBaseline: { baselineVersionNo: number } | null
   currentRateCard: { rateCardVersionId: string; rateCardVersionNo: number } | null
   rateCardIssue?: RateCardIssue | null
@@ -74,7 +78,7 @@ export type ProjectOverviewDetail = {
   projectId: string; projectName: string; customerName: string; companyRoleName: string | null
   /** 담당 PM (프로젝트 멤버 중 PM) */ projectManagers: { companyMemberId: string; memberName: string }[]
   contractAmount: number | null; contractType: string; projectStatus: ProjectStatus; startDate: string | null; endDate: string | null
-  projectCurrency: string; createdAt: string
+  projectCurrency: string; createdAt: string; projectDescription?: string | null
   currentBaseline: { baselineId: string; baselineVersionNo: number; baselineEffectiveDate: string } | null
   currentRateCard: { rateCardVersionId: string; rateCardVersionNo: number } | null
   rateCardIssue?: RateCardIssue | null
@@ -97,11 +101,12 @@ export const getEstimateRateCard = (id: string, versionId: string, signal?: Abor
 /** 프로젝트 생성. 담당 PM을 비우면 만든 사람이 PM이 된다 (OWNER·관리자·PM만 생성 가능) */
 export const createProject = (values: {
   projectName: string; customerName: string; companyRoleName?: string; startDate?: string; endDate?: string
-  contractAmount?: number; pmCompanyMemberId?: string
+  contractAmount?: number; pmCompanyMemberId?: string; contractType?: 'FIXED_PRICE' | 'TIME_AND_MATERIAL'; projectDescription?: string
 }) => api<{ projectId: string; projectStatus: ProjectStatus }>('/api/v1/projects', jsonBody({
   projectName: values.projectName, customerName: values.customerName, companyRoleName: values.companyRoleName || null,
   startDate: values.startDate || null, endDate: values.endDate || null, contractAmount: values.contractAmount ?? null,
   pmCompanyMemberId: values.pmCompanyMemberId || null,
+  contractType: values.contractType || 'FIXED_PRICE', projectDescription: values.projectDescription?.trim() || null,
 }))
 
 /** 프로젝트 홈 상단 요약 카드. 다른 파트 기능이 아직 연결되지 않은 값은 null (0과 구분) */

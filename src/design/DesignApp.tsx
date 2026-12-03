@@ -2,7 +2,7 @@
  * 로그인 전 왼쪽 아래 '화면 목록'으로 여는 화면은 Figma 확인용 데모 데이터를 보여 준다.
  * AI 분석: #/ai-analysis?project=<프로젝트 ID>&request=<변경 요청 ID>[&view=impact] (새로고침해도 같은 요청을 연다) */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ApiError, saveFile } from '../api/client'
+import { ApiError, errorMessage, saveFile } from '../api/client'
 import { type CompanyMembership, type Invitation, type LoginResponse, type MyProfile, acceptInvitation, activeCompanyOf, confirmEmailVerification, createWorkspace, inviteMember, listInvitations, listMembers, confirmPasswordReset, disableGoogleAutoSelect, loginWithGoogle, loginWithPassword, logout as apiLogout, registerWithPassword, requestEmailVerification, requestPasswordReset, restoreSession } from '../api/auth'
 import { createProject, exportProjects, listProjects, type ProjectListItem, type ProjectListQuery } from '../api/projects'
 import { NavContext, initialProjects, type ChangeRequest, type Project, type Screen } from './core'
@@ -22,6 +22,8 @@ import { BaselineDocsScreen } from './baseline/BaselineDocsScreen'
 import { SidebarContext } from './appSidebar'
 import { AiActivityContext } from './aiActivity'
 import './design.css'
+import { CompanyEmailVerification } from './CompanyEmailVerification'
+import { ProjectAccessNotice } from './ProjectAccessNotice'
 
 /** 화면 목록. 세 번째 값이 있으면 프로젝트 상세의 그 탭으로 연다 */
 const screens: { group: string; items: [Screen, string, PrimaryTab?][] }[] = [
@@ -72,8 +74,8 @@ const toProject = (item: ProjectListItem): Project => {
     delay: item.expectedDelayDays ? `+${item.expectedDelayDays}일` : undefined,
     impactMd: `+${Number(impact?.additionalMd || 0)}MD`, impactAmount: Number(impact?.additionalAmount || 0).toLocaleString('ko-KR'),
     status: item.projectStatus === 'COMPLETED' ? '완료' : item.projectStatus === 'CANCELLED' ? '취소' : item.projectStatus === 'PREPARING' ? '준비 중' : '진행 중', mine: item.myProjectRole !== null,
-    baselineNo: 1, docs: [], requests: [],
-    stats: { requestCount: item.changeRequestCount, needsReview: item.needsReviewCount, additionalMd: impact?.additionalMd ?? null,
+    baselineNo: item.currentBaseline?.baselineVersionNo ?? 0, docs: [], requests: [],
+    stats: { requestCount: item.changeRequestCount, openRequestCount: item.openChangeRequestCount, currentBaselineVersionNo: item.currentBaseline?.baselineVersionNo ?? (item.currentBaseline === null ? null : undefined), needsReview: item.needsReviewCount, additionalMd: impact?.additionalMd ?? null,
       additionalAmount: impact?.additionalAmount ?? null, scheduleDays: impact?.scheduleImpactDays ?? null },
   }
 }
@@ -237,16 +239,17 @@ export default function DesignApp() {
       .then((members) => setManagers([me, ...members.filter((member) => member.memberStatus.toUpperCase() === 'ACTIVE' && member.companyMemberId !== me.id).map((member) => ({ id: member.companyMemberId, name: member.memberName }))]))
       .catch(() => setManagers([me]))
   }, [company])
-  const addProject = (values: { name: string; client: string; role?: string; start?: string; end?: string; amount?: number }, pmCompanyMemberId?: string) => attempt(async () => {
-    if (!companyId) throw new ApiError(400, 'NO_WORKSPACE', '먼저 워크스페이스를 만들어 주세요.')
+  const createProjectForFlow = async (values: { name: string; client: string; role?: string; start?: string; end?: string; amount?: number; contractType?: 'FIXED_PRICE' | 'TIME_AND_MATERIAL'; projectDescription?: string }, pmCompanyMemberId?: string) => {
+    if (!companyId) return '먼저 워크스페이스를 만들어 주세요.'
     try {
-      await createProject({ projectName: values.name, customerName: values.client, companyRoleName: values.role, startDate: values.start, endDate: values.end, contractAmount: values.amount, pmCompanyMemberId })
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 403) throw new ApiError(403, error.code, '프로젝트는 워크스페이스 소유자·관리자·PM만 만들 수 있어요.')
-      throw error
-    }
-    await reloadProjects()
-  })
+      const created = await createProject({ projectName: values.name, customerName: values.client, companyRoleName: values.role, startDate: values.start, endDate: values.end, contractAmount: values.amount, pmCompanyMemberId, contractType: values.contractType, projectDescription: values.projectDescription })
+      // POST succeeded: a failed list refresh must never offer a second creation as a retry.
+      let listRefreshFailed = false
+      try { await reloadProjects() } catch { listRefreshFailed = true }
+      return { projectId: created.projectId, listRefreshFailed }
+    } catch (error) { return errorMessage(error) }
+  }
+  const addProject = async (...args: Parameters<typeof createProjectForFlow>) => { const result = await createProjectForFlow(...args); return typeof result === 'string' ? result : null }
   const joinInvitation = (invitation: Invitation) => attempt(async () => { joinCompany(await acceptInvitation(invitation.companyMemberId)); go('home') })
   const finishOnboarding = () => go('home')
   // 프로젝트가 0개일 수 있다 (워크스페이스가 없거나 막 만든 경우). 상세·AI 화면이 비어 있는 값을 읽지 않도록 데모 프로젝트로 대신한다
@@ -324,6 +327,8 @@ export default function DesignApp() {
   }), [liveProjects, companyId])
 
   return <NavContext.Provider value={nav}><SidebarContext.Provider value={sidebar}><AiActivityContext.Provider value={aiActivity}><div className="wv-app">
+    <CompanyEmailVerification companyId={!restoring && user ? (companyId ?? null) : null} userName={userName} workspace={workspace} onLogout={logout}>
+    <ProjectAccessNotice inline={screen === 'project'} projectId={!restoring && user && company && ['project','baseline-docs','ai-analysis','ai-task-judgment','impact-estimate'].includes(screen) ? (screen === 'project' ? project.id : readQuery().get('project') || target?.projectId || null) : null}>
     {restoring && !publicScreens.includes(screen) ? <main className="wv-auth-page"><p className="wv-notice" role="status">로그인 상태를 확인하고 있어요…</p></main> : <>
     {screen === 'login' && <LoginScreen onLogin={login} onGoogle={googleAuth} /* 소속 회사 없음 → 온보딩, 있음 → 프로젝트 홈 */ />}
     {screen === 'signup-profile' && <SignupProfileScreen onGoogle={googleAuth} onEmail={startSignup} />}
@@ -342,7 +347,7 @@ export default function DesignApp() {
       /* 로그인: Figma "프로젝트" 목록 — 요약 4개·조건 패널·6열 표. 모든 값은 서버 결과를 쓴다 */
       ? <ProjectListScreen onRequests={() => go('requests')} managers={managers}
           onOpen={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); go('project') }}
-          onCreate={(values, pm) => user ? addProject(values, pm) : Promise.resolve(null)}
+          onCreate={(values, pm) => user ? createProjectForFlow(values, pm) : Promise.resolve(null)}
           onNeedsReview={() => go('requests')} />
       /* 로그인 전(화면 목록 미리보기)은 예시 데이터로 그린 기존 화면 */
       : <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); go('project') }} managers={managers} onCreate={(created) => setProjects((current) => [created, ...current])} onDownload={downloadProjects} />)}
@@ -431,8 +436,11 @@ export default function DesignApp() {
         /* #42: 「개요」 탭 — 프로젝트 상세를 개요로 열고 주소에 탭을 남긴다 */
         onOverview={() => { setProjectId(selected.id); setScreen('project'); window.location.hash = `/project?tab=overview`; window.scrollTo(0, 0) }} />
     })()}
-    {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} project={user && company ? projects.find(item => item.id === projectId) : undefined} onHome={() => go('home')} />}
+    {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} project={user && company ? projects.find(item => item.id === projectId) : undefined} onHome={() => go('home')} onLogout={logout} onPasswordChanged={() => { disableGoogleAutoSelect(); impactSelection.current = null; setUser(null); setCompanies([]); go('login') }} />}
     </>}
+
+    </ProjectAccessNotice>
+    </CompanyEmailVerification>
 
     {/* 오른쪽 아래 AI 도우미는 아직 데모라 로그인 전 화면 목록 미리보기에서만 보여 준다. 실제 분석은 AI 분석 화면에서 한다 */}
     {appScreen && !user && <button type="button" className="wv-ai-fab" onClick={() => setDrawer(screen === 'ai-analysis' ? 'summary' : 'home')}>AI</button>}
