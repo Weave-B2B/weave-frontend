@@ -331,11 +331,15 @@ export function RequestTable({ requests, loading, failed, onRetry, statusLabel, 
 }
 
 /* ───────── 요청 휴지통 — 복원하거나 완전 삭제한다 (문서함 휴지통과 같은 동작) ───────── */
+const PURGE_DENIED = '권한이 없습니다. 담당 PM 또는 관리자만 완전 삭제할 수 있습니다.'
 export type TrashRequest = { id: string; number: string; title: string; channel: string; requester: string; deletedAt: string; locked: boolean }
 /** 복원·완전 삭제는 여러 건을 한 번에 처리하고 성공한 id를 돌려준다 */
 export type RequestTrashSource = { list: () => Promise<TrashRequest[]>; restore: (ids: string[]) => Promise<string[]>; purge: (ids: string[]) => Promise<string[]> }
 
-export function RequestTrash({ source, onBack, onChanged }: { source: RequestTrashSource; onBack: () => void; onChanged: () => void }) {
+export function RequestTrash({ source, canPurge, onBack, onChanged }: {
+  source: RequestTrashSource; onBack: () => void; onChanged: () => void
+  /** 완전 삭제 권한 (프로젝트 PM·회사 관리자). 없으면 버튼은 보이되 누르면 안내한다 */ canPurge: boolean
+}) {
   const [list, setList] = useState<TrashRequest[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [notice, setNotice] = useState('')
@@ -355,6 +359,7 @@ export function RequestTrash({ source, onBack, onChanged }: { source: RequestTra
   const toggle = (id: string) => setPicked((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
   const act = async (kind: 'restore' | 'purge') => {
     if (busy || !selected.length) return
+    if (kind === 'purge' && !canPurge) { window.alert(PURGE_DENIED); return }
     if (kind === 'purge' && !window.confirm(selected.length > 1 ? `선택한 요청 ${selected.length}건을 완전히 삭제할까요? 되돌릴 수 없어요.` : `${selected[0].number} 요청을 완전히 삭제할까요? 되돌릴 수 없어요.`)) return
     setBusy(kind)
     const ids = selected.map((row) => row.id)
