@@ -57,6 +57,7 @@ export const getCustomers = (scope: ProjectScope = 'ALL', signal?: AbortSignal) 
 export const exportProjects = (values: Omit<ProjectListQuery, 'page' | 'size'> = {}) =>
   apiDownload(`/api/v1/projects/export${queryOf({ ...values })}`)
 
+export type RateCardIssue = { code: string; message: string }
 export type ProjectDetailData = {
   projectId: string; projectName: string; customerName: string; contractType: string | null
   contractAmount: number | null; projectCurrency: string
@@ -64,6 +65,7 @@ export type ProjectDetailData = {
   projectDescription?: string | null
   currentBaseline: { baselineVersionNo: number } | null
   currentRateCard: { rateCardVersionId: string; rateCardVersionNo: number } | null
+  rateCardIssue?: RateCardIssue | null
   summary: { agreedAmount: number | null; billedAmount: number | null; pendingBillingAmount: number | null } | null
 }
 export type RoleRateGrade = 'UNSPECIFIED' | 'JUNIOR' | 'MID' | 'SENIOR'
@@ -79,6 +81,7 @@ export type ProjectOverviewDetail = {
   projectCurrency: string; createdAt: string; projectDescription?: string | null
   currentBaseline: { baselineId: string; baselineVersionNo: number; baselineEffectiveDate: string } | null
   currentRateCard: { rateCardVersionId: string; rateCardVersionNo: number } | null
+  rateCardIssue?: RateCardIssue | null
   /** 누적 변경 영향 (추가 공수·추가 비용·일정 영향) */
   cumulativeImpact: { additionalMd: number | null; additionalAmount: number | null; scheduleImpactDays: number | null } | null
   /** 요청 현황 — 상태별 건수는 B·E 연결 전에는 null */
