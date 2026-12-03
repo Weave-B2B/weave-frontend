@@ -485,6 +485,16 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
     } finally { adoptLock.current = false }
   }
   const docTab = page.kind === 'archive' || page.kind === 'detail' || page.kind === 'diff' || page.kind === 'trash'
+  // 추출 대기 중인 색인 중단 — 중단되면 추출 실패(다시 색인 가능)가 되고, 그때부터 삭제할 수 있다
+  const stopDocs = async (docs: Doc[]) => {
+    const failed: string[] = []
+    for (const doc of docs) { try { await source.stopIndex(doc.documentId, doc.latestVersionId!) } catch (e) { failed.push(`${doc.title}: ${errorMessage(e)}`) } }
+    await reload()
+    if (failed.length) setError(`중단하지 못한 문서가 있어요. ${failed.join(' / ')}`)
+    const done = docs.length - failed.length
+    if (done) setNotice(docs.length === 1 ? `${docs[0].title}의 색인을 중단했어요.` : `문서 ${done}개의 색인을 중단했어요.`)
+  }
+
   const openPreview = async (title: string, label: string, documentId: string, versionId?: string | null) => {
     try { const list = await source.versions(documentId); const v = list.find((x) => x.id === versionId) || list[0]; if (v) setPreview({ title, label: `V${v.no}${label ? ` · ${label}` : ''}`, fileObjectId: v.fileObjectId, filename: v.filename }) }
     catch (e) { setError(errorMessage(e)) }
@@ -1073,6 +1083,7 @@ function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDetail, on
   const pickedAll = data.docs.filter((x) => picked.has(x.documentId))
   const pickedDocs = pickedAll.filter(incomplete)                       // 다시 색인 대상
   const pickedPending = pickedDocs.filter((x) => x.processing === 'PENDING')  // 중단 대상
+  const pickedFailed = pickedDocs.filter((x) => x.processing === 'FAILED')    // 다시 색인 대상
   const pickedInBaseline = pickedAll.filter((x) => x.inBaseline)        // 이 문서가 있으면 삭제할 수 없다
   const deleteHint = !canJudge ? '문서 삭제는 PM·관리자만 할 수 있어요.' : !pickedAll.length ? '목록에서 삭제할 문서를 선택해 주세요.'
     : pickedPending.length ? '처리 대기 중인 문서는 먼저 중단한 뒤 삭제할 수 있어요.'
@@ -1119,9 +1130,9 @@ function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDetail, on
         {!!pickedPending.length && <button type="button" disabled={!canJudge || reindexing}
           title={!canJudge ? '프로젝트 PM만 중단할 수 있어요.' : undefined}
           onClick={() => onStop(pickedPending)}>{`중단 (${pickedPending.length})`}</button>}
-        <button type="button" disabled={!canJudge || !pickedDocs.length || reindexing}
-          title={!canJudge ? '프로젝트 PM만 다시 색인할 수 있어요.' : !pickedDocs.length ? '선택한 문서 중 AI 처리가 끝나지 않은 문서(대기·추출 실패)만 다시 색인해요.' : undefined}
-          onClick={() => void reindex()}>{reindexing ? '요청 중…' : `다시 색인${pickedDocs.length ? ` (${pickedDocs.length})` : ''}`}</button>
+        <button type="button" disabled={!canJudge || !pickedFailed.length || reindexing}
+          title={!canJudge ? '프로젝트 PM만 다시 색인할 수 있어요.' : !pickedFailed.length ? '선택한 문서 중 추출에 실패한 문서만 다시 색인해요. 대기 중인 문서는 중단할 수 있어요.' : undefined}
+          onClick={() => void reindex()}>{reindexing ? '요청 중…' : `다시 색인${pickedFailed.length ? ` (${pickedFailed.length})` : ''}`}</button>
         <button type="button" className="is-delete" disabled={!!deleteHint || reindexing} title={deleteHint}
           onClick={() => onDelete(pickedAll)}>{`삭제${pickedAll.length ? ` (${pickedAll.length})` : ''}`}</button>
         <button type="button" onClick={onTrash}><Trash2 size={14} />휴지통</button>
