@@ -203,7 +203,11 @@ function hasPartialEvidenceWarning(view: OrchestrationView | null): boolean {
 }
 
 /** 콜드 진입(GET /status) 시 실제 실행된 단계만 복원한다. NOT_STARTED / SKIPPED 단계는 절대 미리 추가하지 않는다. */
-export function hydrateStepsFromView(view: OrchestrationView, nowLabel = '방금'): ExecutionStepItem[] {
+export function hydrateStepsFromView(
+  view: OrchestrationView,
+  nowLabel = '방금',
+  awaitingInputFallback = false,
+): ExecutionStepItem[] {
   const steps: ExecutionStepItem[] = [
     {
       key: 'accepted',
@@ -370,19 +374,55 @@ export function hydrateStepsFromView(view: OrchestrationView, nowLabel = '방금
     }
   }
 
-  appendNextPendingStep(steps, view, nowLabel)
-  appendTerminalStepFromView(steps, view, nowLabel)
+  appendNextPendingStep(steps, view, nowLabel, awaitingInputFallback)
+  appendTerminalStepFromView(steps, view, nowLabel, awaitingInputFallback)
   return steps
 }
 
 const isActiveTone = (tone: ExecutionStepItem['tone']) => tone === 'running' || tone === 'delayed'
 
+const hasOpenQuestions = (view: OrchestrationView | null | undefined): boolean =>
+  Boolean(view?.questions?.some((q) => q.status === 'open'))
+
+const hasDraftDocuments = (view: OrchestrationView | null | undefined): boolean =>
+  Object.keys(view?.documents ?? {}).some((k) => Boolean(view?.documents?.[k]?.body?.trim()))
+
+/**
+ * 모든 에이전트(A1·A2·A3)가 끝나고 초안까지 생성됐는데도 서버 status가 'running'(action=null)으로 남은 상태.
+ * (예: 질문 답변 대기 또는 Agent 3 still requires input으로 final-review-requests가 보류된 경우)
+ */
+function isCompletedPipelineStillRunning(view: OrchestrationView | null | undefined): boolean {
+  if (!view || view.status !== 'running' || view.action !== null) return false
+  const a1 = view.agentStates?.agent1?.status
+  const a2 = view.agentStates?.agent2?.status
+  const a3 = view.agentStates?.agent3
+  return (
+    a1 === 'COMPLETED' &&
+    (a2 === 'COMPLETED' || a2 === 'SKIPPED') &&
+    a3?.status === 'COMPLETED' &&
+    !a3.stale &&
+    hasDraftDocuments(view)
+  )
+}
+
+function effectiveViewStatus(view: OrchestrationView, awaitingInputFallback = false): string {
+  if (view.status === 'running' && isCompletedPipelineStillRunning(view) && (hasOpenQuestions(view) || awaitingInputFallback)) {
+    return 'waiting_input'
+  }
+  return view.status
+}
+
 /**
  * 서버는 다음 에이전트를 워커가 집어 RUNNING으로 바꿀 때까지 잠시 비어 있다.
  * 실행이 진행 중인데 진행 중 단계가 없으면 다음 단계를 바로 '진행 중'으로 붙여, 끝난 것처럼 보이지 않게 한다.
  */
-function appendNextPendingStep(steps: ExecutionStepItem[], view: OrchestrationView, nowLabel: string) {
-  if (view.status !== 'running' || steps.some((s) => isActiveTone(s.tone))) return
+function appendNextPendingStep(
+  steps: ExecutionStepItem[],
+  view: OrchestrationView,
+  nowLabel: string,
+  awaitingInputFallback = false,
+) {
+  if (effectiveViewStatus(view, awaitingInputFallback) !== 'running' || steps.some((s) => isActiveTone(s.tone))) return
   const a1 = view.agentStates?.agent1?.status
   const a2 = view.agentStates?.agent2?.status
   const a3 = view.agentStates?.agent3
@@ -397,8 +437,7 @@ function appendNextPendingStep(steps: ExecutionStepItem[], view: OrchestrationVi
     steps.push(pending('estimate_impact', '영향·공수·일정 산정', '단가표 및 일정 기준에 따라 공수·금액·일정을 계산하고 있습니다'))
   } else if (a3?.status === 'COMPLETED' && !a3.stale) {
     // 에이전트는 모두 끝났고 서버가 초안·최종 검토를 정리하는 중
-    const hasDocs = Object.keys(view.documents ?? {}).some((k) => Boolean(view.documents?.[k]?.body?.trim()))
-    steps.push(hasDocs
+    steps.push(hasDraftDocuments(view)
       ? pending('finalize_review', '분석 결과 정리', '최종 검토에 올릴 결과를 정리하고 있습니다')
       : pending('draft_documents', '검토 결과 및 안내 초안 정리', '고객 안내 및 협의 문서 초안을 정리하고 있습니다'))
   }
@@ -408,8 +447,13 @@ function appendNextPendingStep(steps: ExecutionStepItem[], view: OrchestrationVi
  * 화면 단계를 서버 상태에 맞춘다. 진행 중 표시는 서버가 지금 진행 중이라고 한 단계 하나만 남긴다.
  * (끝난 단계가 진행 중으로 남아 두 개가 동시에 도는 문제 방지)
  */
-export function reconcileStepsWithView(base: ExecutionStepItem[], view: OrchestrationView, nowLabel = '방금'): ExecutionStepItem[] {
-  const hydrated = hydrateStepsFromView(view, nowLabel)
+export function reconcileStepsWithView(
+  base: ExecutionStepItem[],
+  view: OrchestrationView,
+  nowLabel = '방금',
+  awaitingInputFallback = false,
+): ExecutionStepItem[] {
+  const hydrated = hydrateStepsFromView(view, nowLabel, awaitingInputFallback)
   let steps = [...base]
   for (const h of hydrated) {
     let item = h
@@ -458,7 +502,12 @@ function sortSteps(steps: ExecutionStepItem[]) {
   return [...steps.filter((s) => !TERMINAL_STEP_KEYS.has(s.key)), ...steps.filter((s) => TERMINAL_STEP_KEYS.has(s.key))]
 }
 
-function appendTerminalStepFromView(steps: ExecutionStepItem[], view: OrchestrationView, nowLabel: string) {
+function appendTerminalStepFromView(
+  steps: ExecutionStepItem[],
+  view: OrchestrationView,
+  nowLabel: string,
+  awaitingInputFallback = false,
+) {
   const upsert = (item: ExecutionStepItem) => {
     const index = steps.findIndex((s) => s.key === item.key)
     if (index >= 0) steps[index] = item
@@ -469,14 +518,17 @@ function appendTerminalStepFromView(steps: ExecutionStepItem[], view: Orchestrat
     if (idx >= 0) steps.splice(idx, 1)
   }
 
-  if (view.status === 'waiting_input') {
+  if (effectiveViewStatus(view, awaitingInputFallback) === 'waiting_input') {
     const openCount = (view.questions ?? []).filter((q) => q.status === 'open').length
+    const hasQuestions = openCount > 0 || (view.status === 'waiting_input' && (view.questions?.length ?? 0) > 0)
     upsert({
       key: 'waiting_input',
-      title: '담당자 확인 질문 대기',
-      summary: `확인 필요 질문 ${openCount || (view.questions?.length ?? 1)}건 · 담당자 답변 대기 중`,
+      title: hasQuestions ? '담당자 확인 질문 대기' : '담당자 확인·판단 대기',
+      summary: hasQuestions
+        ? `확인 필요 질문 ${openCount || (view.questions?.length ?? 1)}건 · 담당자 답변 대기 중`
+        : '항목별 판단·공수 정보를 확정한 뒤 AI 재분석을 실행해 주세요',
       tone: 'warning',
-      badgeLabel: '정보 필요',
+      badgeLabel: hasQuestions ? '정보 필요' : '확인 필요',
       badgeVariant: 'warning',
       updatedAt: nowLabel,
     })
@@ -549,7 +601,12 @@ export function deriveScreenVariant(state: {
 }): OrchestrationScreenVariant {
   if (state.cancelledByUser) return 'cancelled'
   if (state.errorDetail || state.view?.status === 'error') return 'failed'
-  const isActivelyRunning = state.busy || state.view?.status === 'running'
+  const waitingInputFallback = Boolean(
+    state.view &&
+      isCompletedPipelineStillRunning(state.view) &&
+      (hasOpenQuestions(state.view) || state.steps.some((s) => s.key === 'waiting_input')),
+  )
+  const isActivelyRunning = state.busy || (state.view?.status === 'running' && !waitingInputFallback)
   if (isActivelyRunning) {
     if (state.elapsedSec * 1000 >= state.delayThresholdMs && !state.delayDismissed) {
       return 'delayed'
@@ -560,7 +617,7 @@ export function deriveScreenVariant(state: {
     return 'running'
   }
   if (state.notStarted && !state.view) return 'idle'
-  if (state.view?.status === 'waiting_input' || state.view?.status === 'waiting') return 'needs_info'
+  if (state.view?.status === 'waiting_input' || state.view?.status === 'waiting' || waitingInputFallback) return 'needs_info'
   if (hasPartialEvidenceWarning(state.view)) return 'partial_failure'
   if (state.view?.status === 'waiting_final_review' || state.view?.status === 'completed') return 'completed'
   if (state.view?.status === 'ready') return 'accepted'
@@ -1092,6 +1149,7 @@ export function createOrchestrationRunner(
     // 큐 지연·서버 재시작으로 리비전이 오래 그대로면 이어 실행을 한 번 다시 요청한다.
     let lastRevision = snapshot.view?.stateRevision ?? -1
     let lastChangeAtMs = nowFn().getTime()
+    let settledRunningPolls = 0
     pollTimer = setInterval(() => {
       if (disposed || runEpoch !== epoch || snapshot.cancelledByUser) {
         stopPolling()
@@ -1101,6 +1159,20 @@ export function createOrchestrationRunner(
         .getStatus(projectId, requestId, activeController?.signal)
         .then((latest) => {
           if (disposed || runEpoch !== epoch) return
+          const settledPipeline = isCompletedPipelineStillRunning(latest)
+          if (settledPipeline && latest.stateRevision === lastRevision) {
+            settledRunningPolls += 1
+          } else {
+            settledRunningPolls = settledPipeline ? 1 : 0
+          }
+          const awaitingInputFallback = settledPipeline && (hasOpenQuestions(latest) || settledRunningPolls >= 3)
+          if (awaitingInputFallback) {
+            stopPolling()
+            const timeLabel = formatTimeStamp(nowFn())
+            const steps = reconcileStepsWithView(snapshot.steps, latest, timeLabel, true)
+            emit({ view: latest, notStarted: false, steps, endedAt: timeLabel })
+            return
+          }
           applyPolledStatus(latest)
           if (latest.status !== 'running') {
             stopPolling()
@@ -1184,6 +1256,7 @@ export function createOrchestrationRunner(
             }
           : null
 
+      const immediateWaitingInput = isCompletedPipelineStillRunning(view) && hasOpenQuestions(view)
       emit({
         loadingInitial: false,
         notStarted: false,
@@ -1191,10 +1264,12 @@ export function createOrchestrationRunner(
         steps: mergedSteps,
         errorDetail,
         startedAt: snapshot.startedAt || timeLabel,
-        endedAt: ['waiting_final_review', 'completed', 'error'].includes(view.status) ? snapshot.endedAt || timeLabel : null,
+        endedAt: ['waiting_final_review', 'completed', 'error'].includes(view.status) || immediateWaitingInput
+          ? snapshot.endedAt || timeLabel
+          : null,
       })
 
-      if (view.status === 'running') {
+      if (view.status === 'running' && !immediateWaitingInput) {
         startBackgroundRunningWatch(loadEpoch)
       }
       return view
