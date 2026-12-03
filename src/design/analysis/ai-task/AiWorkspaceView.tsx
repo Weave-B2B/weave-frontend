@@ -142,7 +142,6 @@ export function AiWorkspaceView({
   onOpenStrategyOverlay,
   draftChoices,
   savingItemId,
-  onConfirmItemJudgment,
   onSubmitFinalReview,
   reviewSubmitting,
   onAnswerQuestion,
@@ -257,8 +256,6 @@ export function AiWorkspaceView({
   }, [mergedItems, selectedItemKey])
 
   const selectedItem = mergedItems.find((item) => item.key === selectedItemKey) || mergedItems[0] || null
-  const primaryEvidence = selectedItem?.evidences[0] || null
-  const anyEvidenceCount = mergedItems.reduce((sum, item) => sum + item.evidences.length, 0)
 
   const view = runnerSnapshot.view
   const canViewCosts = canMemberViewCosts({ canApprove, companyRole, projectRole })
@@ -720,7 +717,7 @@ export function AiWorkspaceView({
                       >
                         <div className="wv-aitask-ws__clause-meta">
                           <span>
-                            {ev.documentTitle} {ev.versionLabel}
+                            {ev.documentLabel}
                             {ev.pageNumber != null ? ` · ${ev.pageNumber}p` : ''}
                             {ev.sectionLabel ? ` · ${ev.sectionLabel}` : ''}
                           </span>
@@ -750,37 +747,6 @@ export function AiWorkspaceView({
           </div>
         </section>
 
-        {/* 근거 · AI 분석 요약 비교 바 (2184:22339) */}
-        {selectedItem && (
-          <section className="wv-aitask__card wv-aitask-ws__compare-bar" aria-label="계약 근거 및 AI 분석 비교">
-            <div className="wv-aitask-ws__compare-info">
-              <span className="wv-aitask__muted-caption">계약 근거 요약</span>
-              <strong>
-                {primaryEvidence
-                  ? `${primaryEvidence.documentTitle} ${primaryEvidence.versionLabel}${primaryEvidence.pageNumber != null ? ` · ${primaryEvidence.pageNumber}p` : ''}`
-                  : '연결된 인용 근거 없음'}
-              </strong>
-              <p>{primaryEvidence?.quote || selectedItem.rationale || '근거 확인 전입니다.'}</p>
-            </div>
-            <div className="wv-aitask-ws__compare-right">
-              <div className="wv-aitask-ws__compare-ai">
-                <span className="wv-aitask__muted-caption">AI 분석 제안</span>
-                <strong>{aiScopeText(selectedItem.aiLabel).main}</strong>
-              </div>
-              <button
-                type="button"
-                className="wv-aitask__btn is-secondary"
-                disabled={!primaryEvidence}
-                onClick={() => {
-                  if (primaryEvidence) onOpenEvidenceOverlay(primaryEvidence)
-                }}
-              >
-                근거 확인
-              </button>
-            </div>
-          </section>
-        )}
-
         {/* 항목별 담당자 판단 테이블 (2184:22257) */}
         <section
           ref={judgmentSectionRef}
@@ -790,7 +756,7 @@ export function AiWorkspaceView({
           <header className="wv-aitask-ws__judgment-head">
             <div>
               <h2>항목별 담당자 판단</h2>
-              <p>판단을 선택한 뒤 &apos;판단 확정&apos;을 눌러야 저장됩니다. 담당자 판단은 내부 승인이나 고객 합의와 다릅니다.</p>
+              <p>&apos;판단 선택&apos;에서 판단을 고르고 확인 창에서 &apos;확정&apos;을 눌러야 저장됩니다. 담당자 판단은 내부 승인이나 고객 합의와 다릅니다.</p>
             </div>
             <div className="wv-aitask-ws__judgment-head-actions">
               <button
@@ -805,7 +771,7 @@ export function AiWorkspaceView({
                 className="wv-aitask__btn is-secondary"
                 onClick={onOpenStrategyOverlay}
               >
-                판단·전략 비교
+                대응 전략 비교
               </button>
             </div>
           </header>
@@ -819,23 +785,23 @@ export function AiWorkspaceView({
                 const latestSaved = history[0] ?? null
                 const draftChoice = draftChoices[item.key] ?? null
                 const firstEv = item.evidences[0] ?? null
-                const canPersistRow = Boolean(canAnalyze && item.requestItemId && draftChoice && savingItemId !== item.requestItemId)
 
                 return (
                   <div key={item.key} className="wv-aitask-ws__judgment-row">
                     <div className="wv-aitask-ws__jcol-item">
                       <strong>
-                        {item.displayNo} · {item.text}
+                        <em className="wv-aitask-ws__jno">{item.displayNo}</em>
+                        {item.text}
                       </strong>
                       <span>
                         AI 제안: {aiScopeText(item.aiLabel).main} ·{' '}
                         {firstEv
-                          ? `근거 ${firstEv.documentTitle} ${firstEv.versionLabel}${firstEv.pageNumber != null ? ` (${firstEv.pageNumber}p)` : ''}`
+                          ? `근거 ${firstEv.documentLabel}${firstEv.pageNumber != null ? ` ${firstEv.pageNumber}p` : ''}`
                           : '추가 근거 확인 필요'}
                       </span>
                     </div>
 
-                    <div className="wv-aitask-ws__jcol-state">
+                    <div className={`wv-aitask-ws__jcol-state${latestSaved ? ' is-saved' : ''}`}>
                       <span className="wv-aitask__muted-caption">담당자 판단</span>
                       <strong>
                         {latestSaved
@@ -865,27 +831,10 @@ export function AiWorkspaceView({
                       <button
                         type="button"
                         className="wv-aitask__btn is-secondary"
-                        disabled={!canAnalyze}
+                        disabled={!canAnalyze || (Boolean(item.requestItemId) && savingItemId === item.requestItemId)}
                         onClick={() => onOpenItemJudgmentOverlay(item, draftChoice ?? latestSaved?.scopeStatus ?? null)}
                       >
-                        판단 선택
-                      </button>
-                      <button
-                        type="button"
-                        className="wv-aitask__btn is-primary"
-                        disabled={!canPersistRow}
-                        title={
-                          !item.requestItemId
-                            ? '검토 버전에 등록된 요청 항목이 있을 때 개별 판단 DB 저장이 가능합니다'
-                            : !draftChoice
-                              ? '먼저 판단 선택에서 값을 골라 주세요'
-                              : '선택한 판단을 서버에 확정 저장합니다'
-                        }
-                        onClick={() => {
-                          if (draftChoice) onConfirmItemJudgment(item, draftChoice)
-                        }}
-                      >
-                        {savingItemId === item.requestItemId ? '저장 중…' : '판단 확정'}
+                        {item.requestItemId && savingItemId === item.requestItemId ? '저장 중…' : '판단 선택'}
                       </button>
                     </div>
                   </div>
@@ -932,13 +881,14 @@ export function AiWorkspaceView({
         {/* 요청 단위 판단·전략 비교 진입 카드 (2184:22332) */}
         <section className="wv-aitask__card wv-aitask-ws__req-judgment-bar" aria-label="요청 단위 판단 및 전략 비교">
           <div>
-            <h2>{crNumber} · 담당자 판단 및 대응 전략 비교</h2>
-            <p className="wv-aitask__muted-caption">
-              {anyEvidenceCount > 0 ? `연결된 인용 근거 ${anyEvidenceCount}건` : '근거 미연결'} · 유상 변경합의·맞교환·무상 수용 전략 시안을 비교합니다.
-            </p>
+            <h2 className="wv-aitask-ws__strategy-title">
+              {crNumber} · 대응 전략 비교
+              <span className="wv-aitask-ws__preview-tag">준비 중</span>
+            </h2>
+            <p className="wv-aitask__muted-caption">참고용 시안이며 영향 산정에는 아직 반영되지 않습니다.</p>
           </div>
           <button type="button" className="wv-aitask__btn is-secondary" onClick={onOpenStrategyOverlay}>
-            판단 선택·저장
+            전략 비교 열기
           </button>
         </section>
       </main>

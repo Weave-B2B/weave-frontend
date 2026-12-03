@@ -569,7 +569,7 @@ export function AiChatView({
           {primaryEvidence ? (
             <>
               <strong>
-                {primaryEvidence.documentTitle} {primaryEvidence.versionLabel}
+                {primaryEvidence.documentLabel}
                 {primaryEvidence.pageNumber != null ? ` · ${primaryEvidence.pageNumber}쪽` : ''}
               </strong>
               <span>{primaryEvidence.baselineLabel}</span>
