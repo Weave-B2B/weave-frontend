@@ -1,6 +1,84 @@
-.wv-rate-card{display:flex;flex-direction:column;gap:24px;color:#2a3038;font-size:13px}.wv-rate-card h2,.wv-rate-card h3,.wv-rate-card p{margin:0}.wv-rate-card h2{font-size:14px}.wv-rate-card h3{font-size:13px}.wv-rate-card p{color:#868b94;font-size:12px;margin-top:4px}.wv-rate-card button{border:1px solid #eeeff1;background:#fff;border-radius:4px;color:#55616d;padding:7px 12px;cursor:pointer}.wv-rate-card button:disabled{opacity:.5;cursor:not-allowed}.wv-rate-card .wv-rate-card__primary{background:#218df9;border-color:#218df9;color:white}.wv-rate-card__header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.wv-rate-card__tabs{display:flex;gap:16px;border-bottom:1px solid #f3f4f5}.wv-rate-card__tabs span{border-bottom:2px solid #218df9;padding:10px 16px;font-weight:600}.wv-rate-card__tabs button{border:0}.wv-rate-card__notice{background:#55616d;border-radius:8px;padding:16px;color:white}.wv-rate-card__notice p{color:#d1d3d8}.wv-rate-card__item{display:flex;align-items:center;gap:16px;border-bottom:1px solid #f3f4f5;padding:16px}.wv-rate-card__item>div{flex:1}.wv-rate-card__item>span{color:#55616d;font-size:12px}.wv-rate-card__badge,.wv-rate-card__source{display:inline-block;background:#edfaf6;color:#075445;padding:4px 8px;border-radius:4px;font-size:12px;font-weight:500}.wv-rate-card__source{background:#868b94;color:white}.wv-rate-card .wv-rate-card__back{align-self:flex-start;border:0;padding:0;color:#868b94}.wv-rate-card__details{margin:0}.wv-rate-card__details div{display:flex;border-bottom:1px solid #f3f4f5;padding:12px 0}.wv-rate-card__details dt{width:150px;color:#868b94}.wv-rate-card__details dd{margin:0}.wv-rate-card__fields{display:grid;grid-template-columns:1fr 1fr;gap:16px}.wv-rate-card__fields label{display:grid;gap:8px;color:#55616d}.wv-rate-card input{min-width:0;width:100%;border:1px solid #eeeff1;border-radius:4px;padding:8px;color:#2a3038;background:#fff}.wv-rate-card__scroll{overflow-x:auto}.wv-rate-card table{border-collapse:collapse;width:100%;min-width:650px;font-size:12px}.wv-rate-card th{background:#f9f9f7;color:#868b94;text-align:left;font-weight:500}.wv-rate-card th,.wv-rate-card td{padding:10px;border-bottom:1px solid #f3f4f5}.wv-rate-card td input{text-align:right}.wv-rate-card tr.has-error{background:#fff0f0}.wv-rate-card tr.has-error input[aria-invalid=true]{border-color:#ff5656}.wv-rate-card__footer{display:flex;justify-content:space-between;border-top:1px solid #f3f4f5;padding-top:20px}.wv-rate-card__footer div{display:flex;gap:8px}@media(max-width:600px){.wv-rate-card__fields{grid-template-columns:1fr}.wv-rate-card__item{flex-wrap:wrap}}
-.wv-rate-card-dialog{width:min(448px,calc(100vw - 32px));padding:24px;color:#2a3038}.wv-rate-card-dialog header{display:flex;justify-content:space-between;align-items:center;gap:16px}.wv-rate-card-dialog h2{font-size:18px;margin:0}.wv-rate-card-dialog button{border:1px solid #eeeff1;border-radius:4px;background:white;color:#55616d;padding:8px 16px;cursor:pointer}.wv-rate-card-dialog header button{border:0;font-size:22px;padding:0 4px}.wv-rate-card-dialog dl{background:#f9f9f7;border-radius:8px;padding:12px 16px;margin:24px 0 16px}.wv-rate-card-dialog dl div{display:flex;gap:12px;padding:4px 0}.wv-rate-card-dialog dt{width:96px;color:#868b94;font-size:12px}.wv-rate-card-dialog dd{margin:0;flex:1;font-size:13px}.wv-rate-card-dialog p{color:#55616d;font-size:12px;line-height:1.5}.wv-rate-card-dialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:32px}.wv-rate-card-dialog .wv-rate-card-dialog__primary{background:#218df9;color:white;border-color:#218df9}.wv-rate-card-dialog button:disabled{opacity:.5;cursor:not-allowed}
-.wv-rate-import{display:flex;flex-direction:column;gap:12px;border-top:1px solid #eeeff1;margin-top:24px;padding-top:20px;font-size:12px;color:#55616d}.wv-rate-import h3,.wv-rate-import h4,.wv-rate-import p{margin:0}.wv-rate-import button{align-self:flex-start;border:1px solid #eeeff1;border-radius:4px;background:white;padding:8px 12px;cursor:pointer}.wv-rate-import button:disabled{opacity:.5;cursor:not-allowed}.wv-rate-import__preview{display:flex;flex-direction:column;gap:12px}.wv-rate-import table{border-collapse:collapse;width:100%;min-width:500px}.wv-rate-import td,.wv-rate-import th{padding:8px;text-align:left;border-bottom:1px solid #eeeff1}.wv-rate-import th{background:#f9f9f7}
-
+.wv-rate-card{display:flex;flex-direction:column;gap:20px;color:#2a3038;font-size:13px}
+.wv-rate-card h2,.wv-rate-card h3,.wv-rate-card p{margin:0}
+.wv-rate-card h2{font-size:16px;font-weight:700;letter-spacing:-.01em}
+.wv-rate-card h3{font-size:13px;font-weight:600}
+.wv-rate-card p{color:#6f7680;font-size:12px;margin-top:4px;line-height:1.5}
+.wv-rate-card button{border:1px solid #dfe2e6;background:#fff;border-radius:6px;color:#454e59;padding:7px 14px;font-size:12px;font-weight:500;cursor:pointer;transition:background .15s,border-color .15s}
+.wv-rate-card button:hover:not(:disabled){background:#f8f9fa;border-color:#cfd4da}
+.wv-rate-card button:disabled{opacity:.5;cursor:not-allowed}
+.wv-rate-card .wv-rate-card__primary{background:#218df9;border-color:#218df9;color:#fff;font-weight:600}
+.wv-rate-card .wv-rate-card__primary:hover:not(:disabled){background:#167ce2;border-color:#167ce2}
+.wv-rate-card__header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.wv-rate-card__tabs{display:flex;gap:20px;border-bottom:1px solid #ebedf0}
+.wv-rate-card__tabs span{border-bottom:2px solid #218df9;padding:10px 4px;font-weight:600;color:#2a3038;font-size:13px}
+.wv-rate-card__tabs button{border:0;background:transparent;padding:10px 4px;color:#868b94;font-size:13px;border-radius:0}
+.wv-rate-card__notice{background:#525e6b;border-radius:8px;padding:16px 20px;color:#fff}
+.wv-rate-card__notice strong{display:block;font-size:13px;font-weight:600}
+.wv-rate-card__notice p{color:#e1e5ea;font-size:12px;margin-top:4px}
+.wv-rate-card__toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;background:#f8f9fb;border:1px solid #eef0f3;border-radius:6px}
+.wv-rate-card__toolbar label{display:flex;align-items:center;gap:8px;font-size:12px;color:#55616d;font-weight:500}
+.wv-rate-card__toolbar select{border:1px solid #dfe2e6;border-radius:5px;padding:5px 10px;background:#fff;color:#2a3038;font-size:12px}
+.wv-rate-card__list{display:flex;flex-direction:column}
+.wv-rate-card__item{display:flex;align-items:center;gap:16px;border-bottom:1px solid #f0f1f4;padding:16px 4px;transition:background .12s}
+.wv-rate-card__item:hover{background:#fafbfc}
+.wv-rate-card__item>div{flex:1;min-width:0}
+.wv-rate-card__item strong{font-size:14px;font-weight:600;color:#20262e}
+.wv-rate-card__item>span{color:#55616d;font-size:12px;white-space:nowrap}
+.wv-rate-card__badge,.wv-rate-card__source{display:inline-block;background:#edfaf6;color:#075445;padding:3px 8px;border-radius:4px;font-size:11px;font-weight:600;margin-left:6px;vertical-align:middle}
+.wv-rate-card__badge.is-draft{background:#fef7e0;color:#7a5900}
+.wv-rate-card__badge.is-archived{background:#eef0f3;color:#55616d}
+.wv-rate-card__source{background:#868b94;color:#fff;margin-left:0}
+.wv-rate-card__footnote{color:#868b94;font-size:12px;margin-top:4px}
+.wv-rate-card__alert{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:#fff5f5;border:1px solid #ffd6d6;border-radius:6px;color:#b42318;font-size:12px}
+.wv-rate-card .wv-rate-card__back{align-self:flex-start;border:0;padding:0;color:#6f7680;background:transparent}
+.wv-rate-card .wv-rate-card__back:hover{background:transparent;color:#2a3038}
+.wv-rate-card__details{margin:0}
+.wv-rate-card__details div{display:flex;border-bottom:1px solid #f3f4f5;padding:12px 0}
+.wv-rate-card__details dt{width:150px;color:#868b94}
+.wv-rate-card__details dd{margin:0}
+.wv-rate-card__fields{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.wv-rate-card__fields label{display:grid;gap:8px;color:#55616d}
+.wv-rate-card input{min-width:0;width:100%;border:1px solid #eeeff1;border-radius:4px;padding:8px;color:#2a3038;background:#fff}
+.wv-rate-card__scroll{overflow-x:auto}
+.wv-rate-card table{border-collapse:collapse;width:100%;min-width:650px;font-size:12px}
+.wv-rate-card th{background:#f9f9f7;color:#868b94;text-align:left;font-weight:500}
+.wv-rate-card th,.wv-rate-card td{padding:10px;border-bottom:1px solid #f3f4f5}
+.wv-rate-card td input{text-align:right}
+.wv-rate-card tr.has-error{background:#fff0f0}
+.wv-rate-card tr.has-error input[aria-invalid=true]{border-color:#ff5656}
+.wv-rate-card__footer{display:flex;justify-content:space-between;border-top:1px solid #f3f4f5;padding-top:20px}
+.wv-rate-card__footer div{display:flex;gap:8px}
+@media(max-width:600px){.wv-rate-card__fields{grid-template-columns:1fr}.wv-rate-card__item{flex-wrap:wrap}}
+.wv-rate-card-dialog{width:min(460px,calc(100vw - 32px));padding:24px;color:#2a3038}
+.wv-rate-card-dialog header{display:flex;justify-content:space-between;align-items:center;gap:16px}
+.wv-rate-card-dialog h2{font-size:17px;font-weight:700;margin:0}
+.wv-rate-card-dialog button{border:1px solid #dfe2e6;border-radius:6px;background:#fff;color:#454e59;padding:8px 16px;font-size:12px;font-weight:500;cursor:pointer}
+.wv-rate-card-dialog header button{border:0;font-size:22px;padding:0 4px;background:transparent}
+.wv-rate-card-dialog dl{background:#f9f9f7;border-radius:8px;padding:12px 16px;margin:20px 0 16px}
+.wv-rate-card-dialog dl div{display:flex;gap:12px;padding:4px 0}
+.wv-rate-card-dialog dt{width:96px;color:#868b94;font-size:12px}
+.wv-rate-card-dialog dd{margin:0;flex:1;font-size:13px}
+.wv-rate-card-dialog p{color:#55616d;font-size:12px;line-height:1.5;margin:8px 0 0}
+.wv-rate-card-dialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:24px}
+.wv-rate-card-dialog .wv-rate-card-dialog__primary{background:#218df9;color:#fff;border-color:#218df9;font-weight:600}
+.wv-rate-card-dialog .wv-rate-card-dialog__primary:hover:not(:disabled){background:#167ce2;border-color:#167ce2}
+.wv-rate-card-dialog button:disabled{opacity:.5;cursor:not-allowed}
+.wv-rate-scope-list{display:grid;gap:10px;margin:16px 0}
+.wv-rate-scope-option{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border:1px solid #e2e5e9;border-radius:8px;cursor:pointer;transition:border-color .15s,background .15s}
+.wv-rate-scope-option.is-active{border-color:#218df9;background:#f4f9ff}
+.wv-rate-scope-option input{margin-top:3px}
+.wv-rate-scope-option strong{display:block;font-size:13px;color:#20262e}
+.wv-rate-scope-option span{display:block;font-size:12px;color:#6f7680;margin-top:2px}
+.wv-rate-scope-select{display:grid;gap:6px;margin-top:12px;font-size:12px;font-weight:500;color:#454e59}
+.wv-rate-scope-select select{border:1px solid #dfe2e6;border-radius:6px;padding:8px 10px;font-size:13px;color:#2a3038;background:#fff}
+.wv-rate-import{display:flex;flex-direction:column;gap:12px;border-top:1px solid #eeeff1;margin-top:20px;padding-top:16px;font-size:12px;color:#55616d}
+.wv-rate-import h3,.wv-rate-import h4,.wv-rate-import p{margin:0}
+.wv-rate-import__file{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;background:#f8f9fb;border:1px dashed #cfd4da;border-radius:6px}
+.wv-rate-import__file input{font-size:12px}
+.wv-rate-import__preview{display:flex;flex-direction:column;gap:12px}
+.wv-rate-import__status{padding:8px 12px;background:#f4f9ff;border-radius:6px;color:#1b4d89;font-weight:500}
+.wv-rate-import table{border-collapse:collapse;width:100%;min-width:500px;font-size:12px}
+.wv-rate-import td,.wv-rate-import th{padding:8px;text-align:left;border-bottom:1px solid #eeeff1}
+.wv-rate-import th{background:#f9f9f7;color:#6f7680;font-weight:500}
 .wv-rate-card-dialog--import{width:min(680px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow-y:auto}
 .wv-rate-card-dialog--import .wv-rate-import{border-top:0;margin-top:12px;padding-top:0}

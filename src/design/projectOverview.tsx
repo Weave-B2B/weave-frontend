@@ -1,3 +1,4 @@
+import { rateCardIssueText } from './analysis/rateCardIssue'
 /* Figma 03-프로젝트 홈-목록-개요 > 프로젝트 상세 「개요」 탭 (node 1011:17838).
  * 세 가지 API를 함께 읽어 그린다 — A-06 프로젝트 상세(기본 정보·누적 변경 영향·요청 현황), 변경 요청 목록, 현재 기준선.
  * 다른 파트 집계가 아직 null로 오는 값은 0이 아니라 '-'(집계 준비 중)으로 보여 준다. */
@@ -95,7 +96,7 @@ export function OverviewTab({ projectId, live }: { projectId: string; live: bool
         <dl className="wv-ov-list">
           <div><dt>현재 기준선</dt><dd>{baseline ? `V${baseline.baselineVersionNo}` : '-'}<small>{baseline ? `적용일 ${date(baseline.baselineEffectiveDate)}` : '기준선 없음'}</small></dd></div>
           <div><dt>판단 근거 문서</dt><dd>{counted(judged, '개')}<small>{baseline ? `기준선 문서 ${baseline.documents.length}개 중` : ''}</small></dd></div>
-          <div><dt>단가표</dt><dd>{detail.currentRateCard ? `V${detail.currentRateCard.rateCardVersionNo}` : '-'}</dd></div>
+          <div><dt>단가표</dt><dd>{detail.rateCardIssue ? <span role="alert">단가표 적용 오류 · {rateCardIssueText(detail.rateCardIssue)}</span> : detail.currentRateCard ? `V${detail.currentRateCard.rateCardVersionNo}` : '-'}</dd></div>
           <div><dt>요청 항목</dt><dd>{requests.length ? counted(declaredTotal(requests), '개') : '-'}<small>{requests.length ? 'AI가 나눈 항목 합계' : '등록된 요청 없음'}</small></dd></div>
         </dl>
       </section>

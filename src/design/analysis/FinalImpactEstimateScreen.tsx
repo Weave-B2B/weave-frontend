@@ -1,3 +1,4 @@
+import { rateCardIssueText, rateCardNeedsAttention } from './rateCardIssue'
 import { useState, type ReactNode } from 'react'
 import { ProjectMarginMetric } from './ProjectMarginMetric'
 import { EstimateBasisEvidence } from './EstimateBasisEvidence'
@@ -162,7 +163,7 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
   const agent3 = supervisor.data?.agentStates?.agent3
   const supervisorStale = agent3?.stale === true
   const serverStale = request?.progressStatus === 'NEEDS_REANALYSIS'
-  const needRate = project.data?.currentRateCard === null || /ROLE_RATE_NOT_FOUND|RATE_CARD_NOT_FOUND/.test(state.impact?.errorCode || '') || (rateCard.data?.rateCardVersionId === data.rateCardId && state.lines?.some(line => !rateCard.data?.roleRates.some(rate => matchesAppliedRate(line, rate))) === true)
+  const needRate = rateCardNeedsAttention(project.data?.rateCardIssue, project.data?.currentRateCard === null || /ROLE_RATE_NOT_FOUND|RATE_CARD_NOT_FOUND/.test(state.impact?.errorCode || '') || (rateCard.data?.rateCardVersionId === data.rateCardId && state.lines?.some(line => !rateCard.data?.roleRates.some(rate => matchesAppliedRate(line, rate))) === true))
   const needInput = state.impact?.resultStatus === 'NEEDS_INPUT' || supervisor.data?.status === 'waiting_input'
   const supervisorFailed = supervisor.data?.status === 'error'
   const failedStages = supervisorFailed ? Object.entries(supervisor.data?.agentStates ?? {})
@@ -240,7 +241,7 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
             <p>답변을 받으면 영향을 받는 항목만 다시 검토해 주세요.</p><button type="button" onClick={() => setQuestionsOpen(true)}>질문 보기</button></div>}
           {state.loading && <div className="wv-final-impact__banner" role="status">영향·견적 데이터를 불러오는 중입니다…</div>}
           {!canViewCosts && <div className="wv-final-impact__banner is-dark" role="status"><strong>내부 원가 열람 권한이 없습니다</strong><p>공수와 청구 금액은 계속 검토할 수 있습니다. 원가·마진은 권한이 있는 담당자만 볼 수 있습니다.</p></div>}
-          {needRate && <div className="wv-final-impact__banner is-warning" role="status"><strong>단가표에 없는 직군이 있거나 유효한 단가표가 없습니다</strong><p>누락된 직군의 단가를 등록한 뒤 재계산해 주세요. 미등록 단가를 임의의 금액으로 대체하지 않습니다.</p><button type="button" onClick={props.onBack}>단가표 확인</button></div>}
+          {needRate && <div className="wv-final-impact__banner is-warning" role="status"><strong>{project.data?.rateCardIssue ? '단가표를 적용할 수 없습니다' : '단가표에 없는 직군이 있거나 유효한 단가표가 없습니다'}</strong><p>{project.data?.rateCardIssue ? rateCardIssueText(project.data.rateCardIssue) : '누락된 직군의 단가를 등록한 뒤 재계산해 주세요. 미등록 단가를 임의의 금액으로 대체하지 않습니다.'}</p><button type="button" onClick={props.onBack}>단가표 확인</button></div>}
           {needInput && !needRate && <div className="wv-final-impact__banner is-warning" role="status"><strong>Agent 3 산정에 필요한 정보가 있습니다</strong><p>요청 항목과 범위 판단, 단가표를 확인해 주세요.</p><button type="button" onClick={() => setQuestionsOpen(true)}>질문 보기</button></div>}
           {(data.running || supervisorRunning || data.mutation) && <div className="wv-final-impact__banner is-info" role="status"><strong>{data.mutation || '영향 산정 중…'}</strong>
             {hasLines && <p>이전 산정 값을 표시합니다.</p>}</div>}

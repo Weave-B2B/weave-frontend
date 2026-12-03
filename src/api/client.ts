@@ -41,7 +41,7 @@ async function request<T>(path: string, options: RequestOptions): Promise<T> {
   const { timeoutMs = 30_000, ...fetchOptions } = options
   const headers = new Headers(fetchOptions.headers)
   headers.set('Accept', 'application/json')
-  if (fetchOptions.body) headers.set('Content-Type', 'application/json')
+  if (fetchOptions.body && !(fetchOptions.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
   if (companyId) headers.set('X-Company-Id', companyId)
   if (import.meta.env.DEV && context) {

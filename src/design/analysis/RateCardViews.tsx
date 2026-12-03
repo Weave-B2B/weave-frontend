@@ -4,28 +4,37 @@ import './rate-card.css'
 
 /** Presentation only. Data, policy and persistence are supplied by the calling flow. */
 export type RateCardRow = { id: string; role: string; grade: string; cost: string; price: string; margin: string; source: string; changed?: boolean; error?: string }
-export type RateCardListItem = { id: string; title: string; status: string; description: string; summary: string }
+export type RateCardListItem = { id: string; title: string; status: string; statusTone?: 'active' | 'draft' | 'archived'; description: string; summary: string }
 export type RateCardView = 'list' | 'detail' | 'edit' | 'error'
 type Props = {
   view: RateCardView; items: RateCardListItem[]; rows: RateCardRow[]; title: string
-  status?: string; details?: [string, string][]; notice?: ReactNode; error?: string
+  status?: string; details?: [string, string][]; notice?: ReactNode; toolbar?: ReactNode; footerNote?: string; emptyText?: string; error?: string
   date?: string; reason?: string; onDateChange?: (value: string) => void; onReasonChange?: (value: string) => void
   onRowChange?: (id: string, field: 'cost' | 'price', value: string) => void
   onBack: () => void; onNew?: () => void; onDetail?: (id: string) => void; onEdit?: () => void
   onAdd?: () => void; onSaveDraft?: () => void; onApply?: () => void
 }
 
+const badgeClass = (tone?: 'active' | 'draft' | 'archived', status?: string) => {
+  if (tone === 'draft' || status === '초안' || status === '적용 예정') return 'wv-rate-card__badge is-draft'
+  if (tone === 'archived' || status === '보관' || status === '이전 버전') return 'wv-rate-card__badge is-archived'
+  return 'wv-rate-card__badge'
+}
+
 export function RateCardViews(props: Props) {
   const editing = props.view === 'edit' || props.view === 'error'
   return <div className="wv-rate-card">
     {props.view === 'list' ? <>
-      <header className="wv-rate-card__header"><div><h2>단가표 및 내부 산정 템플릿</h2><p>변경 요청의 영향 산정에 쓰는 직군·등급별 단가와 자동 가산 규칙을 관리합니다.</p></div><button className="wv-rate-card__primary" type="button" onClick={props.onNew} disabled={!props.onNew}>새 단가표</button></header>
+      <header className="wv-rate-card__header"><div><h2>단가표 및 내부 산정 템플릿</h2><p>변경 요청의 영향 산정에 쓰는 직군·등급별 단가와 자동 가산 규칙을 관리합니다.</p></div>{props.onNew && <button className="wv-rate-card__primary" type="button" onClick={props.onNew}>새 단가표</button>}</header>
       <div className="wv-rate-card__tabs"><span>단가표</span><button type="button" disabled>산정 템플릿</button></div>
       {props.notice && <div className="wv-rate-card__notice">{props.notice}</div>}
-      <div>{props.items.map(item => <div className="wv-rate-card__item" key={item.id}><div><strong>{item.title}</strong> <span className="wv-rate-card__badge">{item.status}</span><p>{item.description}</p></div><span>{item.summary}</span><button type="button" onClick={() => props.onDetail?.(item.id)} disabled={!props.onDetail}>상세</button></div>)}</div>
+      {props.toolbar}
+      <div className="wv-rate-card__list">{props.items.map(item => <div className="wv-rate-card__item" key={item.id}><div><strong>{item.title}</strong> <span className={badgeClass(item.statusTone, item.status)}>{item.status}</span><p>{item.description}</p></div><span>{item.summary}</span><button type="button" onClick={() => props.onDetail?.(item.id)} disabled={!props.onDetail}>상세</button></div>)}</div>
+      {props.items.length === 0 && props.emptyText && <p className="wv-empty">{props.emptyText}</p>}
+      {props.footerNote && <p className="wv-rate-card__footnote">{props.footerNote}</p>}
     </> : <>
       <button type="button" className="wv-rate-card__back" onClick={props.onBack}>‹ {editing ? props.title : '단가표 목록'}</button>
-      <header className="wv-rate-card__header"><h2>{editing ? '새 버전 편집' : props.title} {props.status && <span className="wv-rate-card__badge">{props.status}</span>}</h2>{!editing && <button type="button" onClick={props.onEdit} disabled={!props.onEdit}>새 버전 만들기</button>}</header>
+      <header className="wv-rate-card__header"><h2>{editing ? '새 버전 편집' : props.title} {props.status && <span className={badgeClass(undefined, props.status)}>{props.status}</span>}</h2>{!editing && props.onEdit && <button type="button" onClick={props.onEdit}>새 버전 만들기</button>}</header>
       {props.error && <div className="wv-rate-card__notice" role="alert"><strong>저장할 수 없는 항목이 있습니다</strong><p>{props.error}</p></div>}
       {editing ? <div className="wv-rate-card__fields"><label>적용 예정일<input value={props.date ?? ''} onChange={e => props.onDateChange?.(e.target.value)} /></label><label>변경 사유<input value={props.reason ?? ''} onChange={e => props.onReasonChange?.(e.target.value)} /></label></div> : <dl className="wv-rate-card__details">{props.details?.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
       <div className="wv-rate-card__header"><h3>직군·등급별 단가</h3>{editing && <button type="button" onClick={props.onAdd} disabled={!props.onAdd}>＋ 직군·등급 추가</button>}</div>

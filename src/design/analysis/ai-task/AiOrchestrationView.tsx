@@ -1,3 +1,4 @@
+import { rateCardIssueText } from '../rateCardIssue'
 import type { BaselineDetail } from '../../../api/documents'
 import type { ProjectDetailData } from '../../../api/projects'
 import { AiStatusBadge, type AiTaskSubview } from './AiTaskSharedShell'
@@ -171,7 +172,9 @@ export function AiOrchestrationView({
   const baselineText = baseline
     ? `기준선 v${baseline.baselineVersionNo}.0 · 문서 ${baseline.documents.length}건`
     : '활성 기준선 없음'
-  const rateCardText = projectDetail?.currentRateCard
+  const rateCardText = projectDetail?.rateCardIssue
+    ? `단가표 적용 오류 · ${rateCardIssueText(projectDetail.rateCardIssue)}`
+    : projectDetail?.currentRateCard
     ? `단가표 v${projectDetail.currentRateCard.rateCardVersionNo}`
     : '단가표 확인 필요'
 
