@@ -1,15 +1,15 @@
 /* Figma "⭐ Projects (확인용)" — 프로젝트 홈·상세·문서 기준·요청 목록과 모달 */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Field, Modal, Slot, shortDate, today, won, type ChangeRequest, type Project } from './core'
 import { getProjectOverview, type ProjectOverviewDetail } from '../api/projects'
 import type { CustomerListResponse, ProjectListItem, ProjectListQuery, ProjectListResponse, ProjectScope, ProjectSummary } from '../api/projects'
 import { isAcceptedFile, uploadFile } from '../api/documents'
 import { ApiError } from '../api/client'
-import { createChangeRequest, getChangeRequest, listChangeRequests, type ChangeRequestListItem, type ChangeRequestSource, type ChannelCode } from '../api/changeRequests'
+import { createChangeRequest, deleteChangeRequest, getChangeRequest, listRequestTrash, purgeChangeRequest, restoreChangeRequest, listChangeRequests, type ChangeRequestListItem, type ChangeRequestSource, type ChannelCode } from '../api/changeRequests'
 import { CircleAlert, Inbox, Files, Calendar } from 'lucide-react'
 import { AppFrame } from './appSidebar'
 import { AppGnb, ProjectHeader, ProjectLnb, ProjectTabs, primaryTabLabel, type PrimaryTab } from './projectShell'
-import { RequestDrawer, RequestInbox, RequestTable, itemJudgmentLabel } from './projectRequests'
+import { RequestDrawer, RequestInbox, RequestTable, RequestTrash, itemJudgmentLabel, type RequestTrashSource } from './projectRequests'
 import { RequestReview } from './requestReview'
 import { OverviewTab } from './projectOverview'
 import './project-detail.css'
@@ -222,7 +222,7 @@ export const toRequest = (item: ChangeRequestListItem, sources?: ChangeRequestSo
   return {
     id: item.changeRequestId, number: item.crNumber, title: item.aiTitle || item.title, status: item.progressStatus,
     channel: channelLabel(source?.channel || item.channel || undefined), owner: source?.requester || item.requester || '미지정',
-    createdAt: item.createdAt, originalText: source?.originalText, analysis: item.scopeSummary?.analysisStatus ?? null,
+    createdAt: item.createdAt, originalText: source?.originalText, analysis: item.scopeSummary?.analysisStatus ?? null, runStatus: item.analysisRunStatus ?? null, favorite: item.favorite ?? false,
     sources: list.map((value) => ({ channel: channelLabel(value.channel), receivedAt: value.receivedAt })),
     date: monthDay(receivedAt || item.createdAt), items: [], itemCount: item.scopeSummary?.totalItems ?? 0,
     reviewCount: item.scopeSummary?.pm ? item.scopeSummary.pm.unclear + item.scopeSummary.pm.unjudged : 0,
@@ -232,7 +232,7 @@ export const toRequest = (item: ChangeRequestListItem, sources?: ChangeRequestSo
 const statuses: Record<string, string> = { RECEIVED: '접수', IN_REVIEW: '검토 중', REVIEWING: '검토 중', NEGOTIATING: '고객 협의', APPROVED: '승인', CLOSED: '종료', CANCELLED: '취소' }
 export const statusLabel = (code: string | undefined) => code ? statuses[code] || code : '-'
 
-export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAssistant, onHome, onInbox, openRequestId, openFromInbox = false, onRequestOpened, onDocs, initialTab }: {
+export function ProjectDetail({ project, live = false, canManage = true, onChange, onAnalyze, onAssistant, onHome, onInbox, openRequestId, openFromInbox = false, onRequestOpened, onDocs, initialTab }: {
   project: Project; live?: boolean; onChange: (project: Project) => void; onAnalyze: (request: ChangeRequest) => void; onAssistant: (request: ChangeRequest) => void; onHome: () => void
   /** 수신함 "전체 요청 보기": 통합 수신함으로 */ onInbox?: () => void
   /** 통합 수신함에서 고른 요청: 불러오면 바로 원문 검토를 연다 */ openRequestId?: string
@@ -240,6 +240,7 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
   /** 고른 요청을 열었다: 다시 프로젝트 상세로 들어올 때 같은 요청이 또 열리지 않도록 비운다 */ onRequestOpened?: () => void
   /** 문서 탭: 문서·기준선 최종 디자인(#29) 화면으로 이동한다 (상단바·프로젝트 머리말도 그 화면 것을 쓴다) */ onDocs: () => void
   /** 처음 열 1단 탭 (주소의 ?tab=). 없으면 개요 */ initialTab?: PrimaryTab | null
+  /** 프로젝트 PM 또는 회사 관리자: 휴지통 요청을 완전 삭제할 수 있다 */ canManage?: boolean
 }) {
   const [tab, setTab] = useState<PrimaryTab>(initialTab || 'overview')
   const [headerDetail, setHeaderDetail] = useState<ProjectOverviewDetail | null>(null)
@@ -286,6 +287,52 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
     if (!live) return
     reloadRequests()
   }, [live, project.id])
+  /** 요청 삭제: 실데이터는 건별 DELETE 후 목록을 다시 불러오고, 데모는 프로젝트에서 뺀다 */
+  /** 휴지통 화면(요청 목록 탭 안). 데모는 지운 요청을 화면 상태로만 들고 있는다 */
+  const [trashOpen, setTrashOpen] = useState(false)
+  const [demoTrash, setDemoTrash] = useState<{ request: ChangeRequest; deletedAt: string }[]>([])
+  /** 요청 삭제 = 휴지통으로 옮기기. 실데이터는 건별 DELETE 후 목록에서 빼고, 데모는 프로젝트에서 빼 휴지통 상태로 옮긴다 */
+  const deleteRequests = async (ids: string[]) => {
+    let done = ids
+    if (live) {
+      const results = await Promise.allSettled(ids.map((id) => deleteChangeRequest(project.id, id)))
+      done = ids.filter((_, index) => results[index].status === 'fulfilled')
+      if (done.length) setLiveRequests((rows) => rows?.filter((row) => !done.includes(row.id)) ?? rows)
+    } else {
+      const at = new Date().toISOString()
+      setDemoTrash((current) => [...project.requests.filter((request) => ids.includes(request.id)).map((request) => ({ request, deletedAt: at })), ...current])
+      update({ requests: project.requests.filter((request) => !ids.includes(request.id)) })
+    }
+    if (drawer && done.includes(drawer.id)) setDrawer(null)
+    const failedCount = ids.length - done.length
+    flash(failedCount ? `${failedCount}건을 휴지통으로 옮기지 못했어요.` : `요청 ${done.length}건을 휴지통으로 옮겼어요.`)
+    return done
+  }
+  const trashSource = useMemo<RequestTrashSource>(() => {
+    if (live) {
+      const each = async (ids: string[], call: (id: string) => Promise<void>) => {
+        const results = await Promise.allSettled(ids.map(call))
+        return ids.filter((_, index) => results[index].status === 'fulfilled')
+      }
+      return {
+        list: async () => (await listRequestTrash(project.id)).map((item) => ({
+          id: item.changeRequestId, number: item.crNumber, title: item.aiTitle || item.title, channel: channelLabel(item.channel || undefined),
+          requester: item.requester || '', deletedAt: item.deletedAt, locked: item.usedInProposal,
+        })),
+        restore: (ids) => each(ids, (id) => restoreChangeRequest(project.id, id)),
+        purge: (ids) => each(ids, (id) => purgeChangeRequest(project.id, id)),
+      }
+    }
+    return {
+      list: async () => demoTrash.map(({ request, deletedAt }) => ({ id: request.id, number: request.number || '', title: request.title, channel: request.channel, requester: request.owner, deletedAt, locked: false })),
+      restore: async (ids) => {
+        update({ requests: [...demoTrash.filter((item) => ids.includes(item.request.id)).map((item) => item.request), ...project.requests] })
+        setDemoTrash((current) => current.filter((item) => !ids.includes(item.request.id)))
+        return ids
+      },
+      purge: async (ids) => { setDemoTrash((current) => current.filter((item) => !ids.includes(item.request.id))); return ids },
+    }
+  }, [live, project.id, project.requests, demoTrash])
   const openReview = (list: ChangeRequest[]) => (request: ChangeRequest) => {
     setDrawer(null); setReview({ ids: list.map((item) => item.id), id: request.id }); window.scrollTo(0, 0)
   }
@@ -331,12 +378,13 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
       <ProjectLnb path={[headerDetail?.customerName || project.client, headerDetail?.contractType === 'TIME_AND_MATERIAL' ? '준위임 계약' : headerDetail?.contractType === 'FIXED_PRICE' ? '도급 계약' : primaryTabLabel(tab)]} />
       <ProjectHeader name={headerDetail?.projectName || project.name} status={headerDetail ? ({PREPARING:'준비 중',IN_PROGRESS:'진행 중',COMPLETED:'완료',CANCELLED:'취소'}[headerDetail.projectStatus]) : project.status} start={headerStart} end={headerEnd} metrics={metrics} />
       <div className="wv-pd-gap" />
-      <ProjectTabs tab={tab} onTab={(next) => { if (next === 'docs') { onDocs(); return } setTab(next); setDrawer(null) }} sub={sub} onSub={(next) => { setSub(next); setDrawer(null) }}
+      <ProjectTabs tab={tab} onTab={(next) => { if (next === 'docs') { onDocs(); return } setTab(next); setDrawer(null) }} sub={sub} onSub={(next) => { setSub(next); setDrawer(null); setTrashOpen(false) }}
         subTabs={[{ id: 'inbox', label: '수신함' }, { id: 'list', label: '요청 목록' }]} />
       <section className="wv-pd-content">
       {tab === 'overview' && <OverviewTab key={`${live ? 'live' : 'demo'}:${project.id}`} projectId={project.id} live={live} onDetail={setHeaderDetail} />}
-      {tab === 'requests' && sub === 'inbox' && <RequestInbox requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} activeId={drawer?.id ?? null} onOpen={openReview(requests)} onAll={onInbox} />}
-      {tab === 'requests' && sub === 'list' && <RequestTable requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} statusLabel={statusLabel} client={project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} />}
+      {tab === 'requests' && sub === 'inbox' && <RequestInbox projectId={project.id} requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} activeId={drawer?.id ?? null} onOpen={openReview(requests)} onAll={onInbox} onDelete={deleteRequests} />}
+      {tab === 'requests' && sub === 'list' && trashOpen && <RequestTrash source={trashSource} canPurge={canManage} onBack={() => setTrashOpen(false)} onChanged={() => { if (live) void loadRequests().catch(() => undefined) }} />}
+      {tab === 'requests' && sub === 'list' && !trashOpen && <RequestTable requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} statusLabel={statusLabel} client={project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} onDelete={deleteRequests} onTrash={() => { setDrawer(null); setTrashOpen(true) }} />}
       <p className="wv-toast" role="status">{notice}</p>
       </section>
     </main>

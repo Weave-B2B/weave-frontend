@@ -22,6 +22,10 @@ export type ChangeRequest = {
   number?: string; status?: string; itemCount?: number; createdAt?: string; originalText?: string
   /** 원문 출처 목록과 최근 AI 범위 분석 상태(null = 분석 전) */
   sources?: { channel: string; receivedAt: string }[]; analysis?: string | null
+  /** AI 분석 실행 상태 (QUEUED·RUNNING이면 진행 중, 삭제 시 중단 안내) */
+  runStatus?: string | null
+  /** 로그인 사용자의 즐겨찾기 여부 (서버 저장) */
+  favorite?: boolean
   /** 요청 항목 내용과 판단 문구 (수신함 카드 R-1~ 행, 항목 순서). 비면 항목 분석 전 */
   itemRows?: { content: string; judgment: string }[]
   /** 로그인 전 데모: Figma 예시 데이터(requestDemoData) */

@@ -17,6 +17,10 @@ export type ChangeRequestListItem = {
   sources?: { channel: string; receivedAt: string }[]
   /** 현재 검토 버전의 요청 항목(항목 순서)과 최근 담당자 판단 (목록 응답에만 있다) */
   items?: { requestItemId: string; content: string; pmStatus: string | null; aiLabel: string | null }[]
+  /** AI 분석 실행 상태 (QUEUED·RUNNING이면 진행 중). 실행이 없거나 구 백엔드면 null·없음 */
+  analysisRunStatus?: string | null
+  /** 로그인 사용자의 즐겨찾기 여부 */
+  favorite?: boolean
 }
 export type ChangeRequestSource = { requestSourceId: string; originalText: string; requester: string | null; channel: string; receivedAt: string }
 export type ChangeRequestDetail = Omit<ChangeRequestListItem, 'scopeSummary' | 'sources'> & { sources: ChangeRequestSource[] }
@@ -35,6 +39,25 @@ export async function listChangeRequests(projectId: string) {
 
 export const getChangeRequest = (projectId: string, changeRequestId: string) =>
   api<ChangeRequestDetail>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}`)
+
+/** 즐겨찾기 추가·해제 (로그인 사용자 본인) */
+export const setChangeRequestFavorite = (projectId: string, changeRequestId: string, favorite: boolean) =>
+  api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}/favorite`, { method: favorite ? 'PUT' : 'DELETE' })
+
+/** 변경 요청 삭제 — 휴지통으로 옮긴다 */
+export const deleteChangeRequest = (projectId: string, changeRequestId: string) =>
+  api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}`, { method: 'DELETE' })
+/** 휴지통 요청. usedInProposal이면 제안·합의 기록 때문에 완전 삭제할 수 없다 */
+export type ChangeRequestTrashItem = {
+  changeRequestId: string; crNumber: string; title: string; aiTitle: string | null
+  requester: string | null; channel: string | null; receivedAt: string | null; deletedAt: string; usedInProposal: boolean
+}
+export const listRequestTrash = (projectId: string) => api<ChangeRequestTrashItem[]>(`${base(projectId)}/trash`)
+export const restoreChangeRequest = (projectId: string, changeRequestId: string) =>
+  api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}/restore`, { method: 'POST' })
+/** 완전 삭제 — 휴지통 요청만. 되돌릴 수 없다 */
+export const purgeChangeRequest = (projectId: string, changeRequestId: string) =>
+  api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}/permanent`, { method: 'DELETE' })
 
 export type ChannelCode = 'EMAIL' | 'MEETING' | 'PHONE' | 'MESSENGER' | 'OTHER'
 export const createChangeRequest = (projectId: string, values: {
