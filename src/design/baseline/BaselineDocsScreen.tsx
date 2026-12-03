@@ -8,7 +8,7 @@ import {
   deleteDocument, getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile,
   MAX_FILE_BYTES, MAX_WORKBOOK_BYTES, type ApprovalStatus, type DocumentType, type JudgmentRole,
 } from '../../api/documents'
-import { addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, createDocumentWithSubtype, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions, getDocumentReview, handleReviewFinding, getProcessingStatus, listDocumentReviews, listVersionAiJudgments, retryProcessing, listVersionChunks, parseItemKey, requestDocumentReview,
+import { addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, createDocumentWithSubtype, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions, getDocumentReview, handleReviewFinding, getProcessingStatus, listDocumentReviews, listVersionAiJudgments, retryProcessing, stopProcessing, listVersionChunks, parseItemKey, requestDocumentReview,
   type DocumentJudgmentRef, type DocumentReview, type ProcessingStatusView, type DocumentReviewSummary, type DocumentSubtype, type DocumentSummaryExtra, type FindingHandling, type FindingType, type ReviewFinding } from '../../api/baselineDocs'
 import { errorMessage } from '../../api/client'
 import { Modal, MoreMenu } from '../core'
@@ -115,6 +115,8 @@ type Source = {
   /** 색인 상태(실패 이유·재시도 가능 여부)와 다시 색인 (A-21, #59) */
   processing: (documentId: string, versionId: string) => Promise<ProcessingStatusView>
   retryIndex: (documentId: string, versionId: string) => Promise<void>
+  /** 추출 대기 중인 색인 중단 → 다시 색인할 수 있는 실패(STOPPED) */
+  stopIndex: (documentId: string, versionId: string) => Promise<void>
   /** 문서 검토 (BE #127): 같은 문서의 여러 버전 비교와 다중 문서 검토를 같은 API로 */
   review: {
     request: (documentVersionIds: string[], force: boolean) => Promise<DocumentReview>
@@ -186,6 +188,7 @@ function liveSource(projectId: string): Source {
     saveDraft: async (items, effective) => { await createConfirmedBaseline(projectId, items.map((i) => ({ documentVersionId: i.documentVersionId, judgmentRole: i.role })), effective || null) },
     processing: (documentId, versionId) => getProcessingStatus(projectId, documentId, versionId),
     retryIndex: async (documentId, versionId) => { await retryProcessing(projectId, documentId, versionId) },
+    stopIndex: async (documentId, versionId) => { await stopProcessing(projectId, documentId, versionId) },
     review: {
       request: (ids, force) => requestDocumentReview(projectId, ids, null, force),
       get: (id) => getDocumentReview(projectId, id),
@@ -203,7 +206,7 @@ function demoSource(): Source {
     ({ documentId: `d${n}`, code: `DOC-010${n}`, title, type, latestVersionId: `d${n}-v${no}`, latestNo: no, approval, processing, createdAt, inBaseline: false,
       group: label?.[0] || groupOf(type), subtype: label?.[1] || typeName[type], versionCount: no, createdByName: '김민준' })
   let docs: Doc[] = [
-    d(1, '모노마켓 구축 계약서', 'CONTRACT', 3, 'READY', 'APPROVED', '2026-11-04'), d(7, '변경계약서 (1차)', 'CHANGE_ORDER', 1, 'PROCESSING', 'DRAFT', '2026-11-20'),
+    d(1, '모노마켓 구축 계약서', 'CONTRACT', 3, 'READY', 'APPROVED', '2026-11-04'), d(7, '변경계약서 (1차)', 'CHANGE_ORDER', 1, 'PENDING', 'DRAFT', '2026-11-20'),
     d(2, '기능 요구사항 명세서', 'FUNCTIONAL_SPEC', 2, 'READY', 'APPROVED', '2026-11-04'), d(4, '화면 설계서', 'FUNCTIONAL_SPEC', 1, 'READY', 'DRAFT', '2026-10-02', ['과업·명세', '화면설계서']),
     d(5, '견적서 (초기 제안)', 'QUOTATION', 1, 'STORED', 'DRAFT', '2026-09-08'), d(3, '킥오프 회의록', 'OTHER', 1, 'READY', 'APPROVED', '2026-09-12', ['회의·보고', '회의록']),
     d(6, '운영 정책 문서', 'OTHER', 1, 'FAILED', 'DRAFT', '2026-10-21'),
@@ -247,6 +250,7 @@ function demoSource(): Source {
     processing: async (_, versionId) => ({ documentVersionId: versionId, processingStatus: 'FAILED', failedStage: 'EXTRACT', errorCode: 'EXTRACT_FAILED',
       errorMessage: '[예시] 원본을 읽는 중 일시적인 오류가 났어요.', retryable: true, requestedAt: today(), completedAt: today() }),
     retryIndex: async () => { await wait() },
+    stopIndex: async (id) => { await wait(); docs = docs.map((x) => x.documentId === id ? { ...x, processing: 'FAILED' } : x) },
     review: demoReview(byId),
   }
 }
@@ -366,11 +370,21 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
     catch (e) { setError(errorMessage(e)) }
   }
 
+  // 추출 대기 중인 색인 중단 — 중단되면 추출 실패(다시 색인 가능)가 되고, 그때부터 삭제할 수 있다
+  const stopDocs = async (docs: Doc[]) => {
+    const failed: string[] = []
+    for (const doc of docs) { try { await source.stopIndex(doc.documentId, doc.latestVersionId!) } catch (e) { failed.push(`${doc.title}: ${errorMessage(e)}`) } }
+    await reload()
+    if (failed.length) setError(`중단하지 못한 문서가 있어요. ${failed.join(' / ')}`)
+    const done = docs.length - failed.length
+    if (done) setNotice(docs.length === 1 ? `${docs[0].title}의 색인을 중단했어요.` : `문서 ${done}개의 색인을 중단했어요.`)
+  }
+
   let content: ReactNode = <p className="wv-bd__loading">불러오는 중…</p>
   if (data) {
     if (page.kind === 'archive') content = <ArchiveView data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onRegister={() => setPanel({ tab: 'new', target: 'baseline' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
-      onDelete={(docs) => setDeleting(docs)} onPreview={(x) => void openPreview(x.title, x.subtype, x.documentId, x.latestVersionId)} />
-    else if (page.kind === 'detail') content = <DetailView key={page.documentId} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onDelete={(doc) => setDeleting([doc])}
+      onDelete={(docs) => setDeleting(docs)} onStop={(docs) => void stopDocs(docs)} onPreview={(x) => void openPreview(x.title, x.subtype, x.documentId, x.latestVersionId)} />
+    else if (page.kind === 'detail') content = <DetailView key={page.documentId} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onDelete={(doc) => setDeleting([doc])} onStop={(doc) => void stopDocs([doc])}
       onBack={() => go({ kind: 'archive' })} onNewVersion={() => setPanel({ tab: 'new', target: 'baseline', versionOf: page.documentId })}
       onPreview={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId })} onCompare={(versions) => go({ kind: 'diff', documentId: page.documentId, versions })} />
     else if (page.kind === 'diff') content = <DiffView doc={data.docs.find((x) => x.documentId === page.documentId)} versions={page.versions} source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'detail', documentId: page.documentId })} />
@@ -756,11 +770,11 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, onPick, onCanc
 
 /* 문서 / 보관함 */
 const PAGE_SIZE = 10
-function ArchiveView({ data, source, canJudge, onRegister, onDetail, onPreview, onReindexed, onDelete }: {
-  data: Snapshot; source: Source; canJudge: boolean; onRegister: () => void; onDetail: (id: string) => void; onPreview: (doc: Doc) => void; onReindexed: () => void; onDelete: (docs: Doc[]) => void
+function ArchiveView({ data, source, canJudge, onRegister, onDetail, onPreview, onReindexed, onDelete, onStop }: {
+  data: Snapshot; source: Source; canJudge: boolean; onRegister: () => void; onDetail: (id: string) => void; onPreview: (doc: Doc) => void; onReindexed: () => void; onDelete: (docs: Doc[]) => void; onStop: (docs: Doc[]) => void
 }) {
   const [query, setQuery] = useState('')
-  // AI 처리가 끝나지 않은 문서(대기·추출 실패)를 골라 다시 색인 또는 삭제 (#59). 다시 색인은 최신 버전을 요청한다
+  // AI 처리가 끝나지 않은 문서(대기·추출 실패)를 고른다 (#59). 대기는 중단, 실패는 다시 색인·삭제. 다시 색인은 최신 버전을 요청한다
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [onlyFailed, setOnlyFailed] = useState(false)
   const [reindexing, setReindexing] = useState(false)
@@ -769,19 +783,21 @@ function ArchiveView({ data, source, canJudge, onRegister, onDetail, onPreview, 
   const incomplete = (x: Doc) => !!x.latestVersionId && x.type !== 'IMPACT_WORKBOOK' && x.processing !== 'READY' && x.processing !== 'STORED'
   const pickableDocs = data.docs.filter(incomplete)
   const pickedDocs = pickableDocs.filter((x) => picked.has(x.documentId))
+  const pickedPending = pickedDocs.filter((x) => x.processing === 'PENDING')
+  const pickedFailed = pickedDocs.filter((x) => x.processing === 'FAILED')
   const togglePick = (id: string) => setPicked((cur) => { const next = new Set(cur); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const reindex = async () => {
     setReindexing(true); setReindexResults([])
     const out: { title: string; ok: boolean; message: string }[] = []
-    for (const x of pickedDocs) {
+    for (const x of pickedFailed) {
       try { await source.retryIndex(x.documentId, x.latestVersionId!); out.push({ title: x.title, ok: true, message: '다시 색인을 요청했어요.' }) }
       catch (e) {
         const notRetryable = e instanceof Error && /NOT_RETRYABLE/.test(errorMessage(e))
-        out.push({ title: x.title, ok: false, message: notRetryable && x.processing === 'FAILED' ? '같은 파일로는 다시 해도 실패해요. 파일을 고쳐 새 버전으로 올려 주세요.' : errorMessage(e) })
+        out.push({ title: x.title, ok: false, message: notRetryable ? '같은 파일로는 다시 해도 실패해요. 파일을 고쳐 새 버전으로 올려 주세요.' : errorMessage(e) })
       }
     }
     setReindexResults(out); setReindexing(false)
-    setPicked((cur) => { const next = new Set(cur); out.forEach((r, i) => { if (r.ok) next.delete(pickedDocs[i].documentId) }); return next })
+    setPicked((cur) => { const next = new Set(cur); out.forEach((r, i) => { if (r.ok) next.delete(pickedFailed[i].documentId) }); return next })
     if (out.some((r) => r.ok)) onReindexed()
   }
   const [group, setGroup] = useState<Group | '전체'>('전체')
@@ -802,12 +818,15 @@ function ArchiveView({ data, source, canJudge, onRegister, onDetail, onPreview, 
     <div className="wv-bd__archive-head">
       <div><h2>문서 보관함</h2><p>저장된 문서입니다. 등록만으로 현재 기준선에 적용되지 않습니다.</p></div>
       <div className="wv-bd__head-actions">
-        <button type="button" disabled={!canJudge || !pickedDocs.length || reindexing}
+        {!!pickedPending.length && <button type="button" disabled={!canJudge || reindexing}
+          title={!canJudge ? '프로젝트 PM만 중단할 수 있어요.' : undefined}
+          onClick={() => onStop(pickedPending)}>{`중단 (${pickedPending.length})`}</button>}
+        <button type="button" disabled={!canJudge || !pickedFailed.length || reindexing}
           title={!canJudge ? '프로젝트 PM만 다시 색인할 수 있어요.' : undefined}
-          onClick={() => void reindex()}>{reindexing ? '요청 중…' : `다시 색인${pickedDocs.length ? ` (${pickedDocs.length})` : ''}`}</button>
-        <button type="button" className="is-delete" disabled={!canJudge || !pickedDocs.length || reindexing}
+          onClick={() => void reindex()}>{reindexing ? '요청 중…' : `다시 색인${pickedFailed.length ? ` (${pickedFailed.length})` : ''}`}</button>
+        <button type="button" className="is-delete" disabled={!canJudge || !pickedFailed.length || reindexing}
           title={!canJudge ? '문서 삭제는 PM·관리자만 할 수 있어요.' : undefined}
-          onClick={() => onDelete(pickedDocs)}>{`삭제${pickedDocs.length ? ` (${pickedDocs.length})` : ''}`}</button>
+          onClick={() => onDelete(pickedFailed)}>{`삭제${pickedFailed.length ? ` (${pickedFailed.length})` : ''}`}</button>
         <button type="button" className="is-primary" onClick={onRegister}>문서 등록</button>
       </div>
     </div>
@@ -828,7 +847,7 @@ function ArchiveView({ data, source, canJudge, onRegister, onDetail, onPreview, 
       : grid ? <div className="wv-bd__cards">{shown.map((x) => <article key={x.documentId}>
           <Pill tone="dark">{x.group}</Pill><h3>{x.title}</h3><p>{x.code} · V{x.latestNo ?? '-'} · {dot(x.createdAt)}{x.createdByName ? ` · ${x.createdByName}` : ''}</p><p>{relation(x)}</p>
           <div><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill><Pill tone={aiState(x.processing)[1]}>{aiState(x.processing)[0]}</Pill></div>
-          <div><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button><DeleteButton doc={x} canJudge={canJudge} onDelete={(doc) => onDelete([doc])} /></div></article>)}</div>
+          <div><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button><DeleteButton doc={x} canJudge={canJudge} onDelete={(doc) => onDelete([doc])} onStop={(doc) => onStop([doc])} /></div></article>)}</div>
       : <table className="wv-bd__table is-archive">
           <thead><tr><th className="wv-bd__check"><input type="checkbox" aria-label="AI 처리 미완료 문서 모두 선택" disabled={!pickableDocs.length}
             checked={!!pickableDocs.length && pickableDocs.every((x) => picked.has(x.documentId))}
@@ -840,7 +859,7 @@ function ArchiveView({ data, source, canJudge, onRegister, onDetail, onPreview, 
             <td>V{x.latestNo ?? '-'}<small className="wv-bd__sub">버전 {x.versionCount}개</small></td>
             <td>{relation(x)}</td><td><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill></td><td><Pill tone={aiState(x.processing)[1]}>{aiState(x.processing)[0]}</Pill></td>
             <td>{dot(x.createdAt)}{x.createdByName && <small className="wv-bd__sub">{x.createdByName}</small>}</td>
-            <td className="wv-bd__actions"><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button><DeleteButton doc={x} canJudge={canJudge} onDelete={(doc) => onDelete([doc])} /></td>
+            <td className="wv-bd__actions"><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button><DeleteButton doc={x} canJudge={canJudge} onDelete={(doc) => onDelete([doc])} onStop={(doc) => onStop([doc])} /></td>
           </tr>)}</tbody>
         </table>}
     {rows.length > PAGE_SIZE && <div className="wv-bd__pager"><span>전체 {rows.length}개 · 현재 {shown.length}개 표시</span>
@@ -852,7 +871,9 @@ function ArchiveView({ data, source, canJudge, onRegister, onDetail, onPreview, 
 
 /* 문서 삭제 — 현재 기준선에 포함된 문서는 기준선에서 먼저 빼야 한다 (BE와 같은 규칙) */
 const deleteBlocked = (doc: Doc, canJudge: boolean) => !canJudge ? '문서 삭제는 PM·관리자만 할 수 있어요.' : doc.inBaseline ? '현재 기준선에서 먼저 빼 주세요.' : undefined
-function DeleteButton({ doc, canJudge, onDelete }: { doc: Doc; canJudge: boolean; onDelete: (doc: Doc) => void }) {
+/** 추출 대기 중이면 「중단」, 중단되거나 끝난 뒤에는 「삭제」 */
+function DeleteButton({ doc, canJudge, onDelete, onStop }: { doc: Doc; canJudge: boolean; onDelete: (doc: Doc) => void; onStop: (doc: Doc) => void }) {
+  if (doc.processing === 'PENDING' && doc.latestVersionId) return <button type="button" disabled={!canJudge} title={canJudge ? undefined : '프로젝트 PM만 중단할 수 있어요.'} onClick={() => onStop(doc)}>중단</button>
   const blocked = deleteBlocked(doc, canJudge)
   return <button type="button" className="is-delete" disabled={!!blocked} title={blocked} onClick={() => onDelete(doc)}>삭제</button>
 }
@@ -869,8 +890,8 @@ function DeleteModal({ docs, onClose, onConfirm }: { docs: Doc[]; onClose: () =>
 /* 문서 / 상세 / 버전 기록 */
 const stageLabel: Record<string, string> = { EXTRACT: '글자 추출', CHUNK: '조항 나누기', EMBED: '임베딩' }
 
-function DetailView({ doc, data, source, canJudge, onDelete, onBack, onNewVersion, onPreview, onCompare, onReindexed }: {
-  doc?: Doc; data: Snapshot; source: Source; canJudge: boolean; onDelete: (doc: Doc) => void; onBack: () => void; onNewVersion: () => void
+function DetailView({ doc, data, source, canJudge, onDelete, onStop, onBack, onNewVersion, onPreview, onCompare, onReindexed }: {
+  doc?: Doc; data: Snapshot; source: Source; canJudge: boolean; onDelete: (doc: Doc) => void; onStop: (doc: Doc) => void; onBack: () => void; onNewVersion: () => void
   onPreview: (doc: Doc, version: Version) => void; onCompare: (versions: Version[]) => void; onReindexed: () => void
 }) {
   const [versions, setVersions] = useState<Version[] | null>(null)
@@ -905,7 +926,7 @@ function DetailView({ doc, data, source, canJudge, onDelete, onBack, onNewVersio
     <div className="wv-bd__detail-head">
       <div><h2>{doc.title}<Pill tone="dark">{doc.group}</Pill></h2><p>{doc.subtype} · {doc.code} · V{doc.latestNo ?? '-'} · 버전 {versions?.length ?? doc.versionCount}개</p></div>
       <button type="button" disabled={!versions?.length} onClick={() => versions?.[0] && onPreview(doc, versions[0])}>미리보기</button>
-      <DeleteButton doc={doc} canJudge={canJudge} onDelete={onDelete} />
+      <DeleteButton doc={doc} canJudge={canJudge} onDelete={onDelete} onStop={onStop} />
       <button type="button" className="is-primary" disabled={doc.type === 'IMPACT_WORKBOOK'} onClick={onNewVersion}>새 버전 등록</button>
     </div>
     <div className="wv-bd__detail">

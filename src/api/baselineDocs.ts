@@ -117,5 +117,9 @@ const versionBase = (projectId: string, documentId: string, versionId: string) =
 export const getProcessingStatus = (projectId: string, documentId: string, versionId: string) =>
   api<ProcessingStatusView>(`${versionBase(projectId, documentId, versionId)}/processing`)
 /** 추출 실패이면서 재시도 가능한 버전만 (프로젝트 PM). 그 밖은 PROJECT_PROCESSING_NOT_RETRYABLE */
+/** 색인 중단 — 추출 대기 중일 때만. 중단하면 다시 색인할 수 있는 실패(STOPPED)가 된다 */
+export const stopProcessing = (projectId: string, documentId: string, versionId: string) =>
+  api<unknown>(`${versionBase(projectId, documentId, versionId)}/processing/stop`, jsonBody({}))
+
 export const retryProcessing = (projectId: string, documentId: string, versionId: string) =>
   api<{ documentVersionId: string; processingStatus: ProcessingStatus; requestId: string }>(`${versionBase(projectId, documentId, versionId)}/processing/retry`, jsonBody({}))
