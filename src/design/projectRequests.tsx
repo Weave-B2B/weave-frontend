@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, Ellipsis, EllipsisVertical, LayoutGrid, List, Star, Trash2 } from 'lucide-react'
 import type { ChangeRequest } from './core'
-import { favoriteKey, favoritesFirst, toggleFavorite, useRequestFavorites } from './requestFavorites'
+import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from './requestFavorites'
 
 /* 상태 뱃지 — ai(Info)·warn(Warning)·neutral(Neutral)·success(Success)·danger(Error) */
 export type BadgeTone = 'ai' | 'warn' | 'neutral' | 'success' | 'danger'
@@ -146,9 +146,9 @@ export function RequestInbox({ projectId, requests, loading, failed, onRetry, on
   const [checked, setChecked] = useState<string[]>([])
   const [override, setOverride] = useState<Override>(NO_OVERRIDE)
   const toggle = (id: string) => setChecked((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
-  const favorites = useRequestFavorites()
-  const keyOf = (request: ChangeRequest) => favoriteKey(projectId, request.id)
-  const cards = useMemo(() => favoritesFirst(requests, (request) => favorites.has(keyOf(request))), [requests, favorites, projectId])
+  const overrides = useFavoriteOverrides()
+  const favoriteOf = (request: ChangeRequest) => isFavorite(overrides, projectId, request)
+  const cards = useMemo(() => favoritesFirst(requests, favoriteOf), [requests, overrides, projectId])
   const remove = async (id: string) => {
     if (!confirmDelete(requests.filter((request) => request.id === id))) return
     const done = await onDelete([id])
@@ -168,7 +168,7 @@ export function RequestInbox({ projectId, requests, loading, failed, onRetry, on
     </div>
     {override.banner && <SyncStoppedBanner />}
     {state ? <ContentState state={state} onRetry={override.state ? () => setOverride(NO_OVERRIDE) : onRetry} /> : <div className="wv-pd-cards">
-      {cards.map((request) => <InboxCard key={request.id} request={request} favorite={favorites.has(keyOf(request))} onFavorite={() => toggleFavorite(keyOf(request))} active={activeId === request.id} checked={checked.includes(request.id)} onCheck={() => toggle(request.id)} onOpen={() => onOpen(request)} onDelete={() => void remove(request.id)} />)}
+      {cards.map((request) => <InboxCard key={request.id} request={request} favorite={favoriteOf(request)} onFavorite={() => toggleFavorite(projectId, request, favoriteOf(request), !demo)} active={activeId === request.id} checked={checked.includes(request.id)} onCheck={() => toggle(request.id)} onOpen={() => onOpen(request)} onDelete={() => void remove(request.id)} />)}
     </div>}
   </>
 }

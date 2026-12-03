@@ -19,6 +19,8 @@ export type ChangeRequestListItem = {
   items?: { requestItemId: string; content: string; pmStatus: string | null; aiLabel: string | null }[]
   /** AI 분석 실행 상태 (QUEUED·RUNNING이면 진행 중). 실행이 없거나 구 백엔드면 null·없음 */
   analysisRunStatus?: string | null
+  /** 로그인 사용자의 즐겨찾기 여부 */
+  favorite?: boolean
 }
 export type ChangeRequestSource = { requestSourceId: string; originalText: string; requester: string | null; channel: string; receivedAt: string }
 export type ChangeRequestDetail = Omit<ChangeRequestListItem, 'scopeSummary' | 'sources'> & { sources: ChangeRequestSource[] }
@@ -38,7 +40,11 @@ export async function listChangeRequests(projectId: string) {
 export const getChangeRequest = (projectId: string, changeRequestId: string) =>
   api<ChangeRequestDetail>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}`)
 
-/** 변경 요청 삭제 — 휴지통으로 옮긴다 (PM) */
+/** 즐겨찾기 추가·해제 (로그인 사용자 본인) */
+export const setChangeRequestFavorite = (projectId: string, changeRequestId: string, favorite: boolean) =>
+  api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}/favorite`, { method: favorite ? 'PUT' : 'DELETE' })
+
+/** 변경 요청 삭제 — 휴지통으로 옮긴다 */
 export const deleteChangeRequest = (projectId: string, changeRequestId: string) =>
   api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}`, { method: 'DELETE' })
 /** 휴지통 요청. usedInProposal이면 제안·합의 기록 때문에 완전 삭제할 수 없다 */
