@@ -5,7 +5,7 @@ import { getProjectOverview, type ProjectOverviewDetail } from '../api/projects'
 import type { CustomerListResponse, ProjectListItem, ProjectListQuery, ProjectListResponse, ProjectScope, ProjectSummary } from '../api/projects'
 import { isAcceptedFile, uploadFile } from '../api/documents'
 import { ApiError } from '../api/client'
-import { createChangeRequest, getChangeRequest, listChangeRequests, type ChangeRequestListItem, type ChangeRequestSource, type ChannelCode } from '../api/changeRequests'
+import { createChangeRequest, deleteChangeRequest, getChangeRequest, listChangeRequests, type ChangeRequestListItem, type ChangeRequestSource, type ChannelCode } from '../api/changeRequests'
 import { CircleAlert, Inbox, Files, Calendar } from 'lucide-react'
 import { AppFrame } from './appSidebar'
 import { AppGnb, ProjectHeader, ProjectLnb, ProjectTabs, primaryTabLabel, type PrimaryTab } from './projectShell'
@@ -286,6 +286,19 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
     if (!live) return
     reloadRequests()
   }, [live, project.id])
+  /** 요청 삭제: 실데이터는 건별 DELETE 후 목록을 다시 불러오고, 데모는 프로젝트에서 뺀다 */
+  const deleteRequests = async (ids: string[]) => {
+    let done = ids
+    if (live) {
+      const results = await Promise.allSettled(ids.map((id) => deleteChangeRequest(project.id, id)))
+      done = ids.filter((_, index) => results[index].status === 'fulfilled')
+      if (done.length) setLiveRequests((rows) => rows?.filter((row) => !done.includes(row.id)) ?? rows)
+    } else update({ requests: project.requests.filter((request) => !ids.includes(request.id)) })
+    if (drawer && done.includes(drawer.id)) setDrawer(null)
+    const failedCount = ids.length - done.length
+    flash(failedCount ? `${failedCount}건을 삭제하지 못했어요.` : `요청 ${done.length}건을 삭제했어요.`)
+    return done
+  }
   const openReview = (list: ChangeRequest[]) => (request: ChangeRequest) => {
     setDrawer(null); setReview({ ids: list.map((item) => item.id), id: request.id }); window.scrollTo(0, 0)
   }
@@ -335,8 +348,8 @@ export function ProjectDetail({ project, live = false, onChange, onAnalyze, onAs
         subTabs={[{ id: 'inbox', label: '수신함' }, { id: 'list', label: '요청 목록' }]} />
       <section className="wv-pd-content">
       {tab === 'overview' && <OverviewTab key={`${live ? 'live' : 'demo'}:${project.id}`} projectId={project.id} live={live} onDetail={setHeaderDetail} />}
-      {tab === 'requests' && sub === 'inbox' && <RequestInbox requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} activeId={drawer?.id ?? null} onOpen={openReview(requests)} onAll={onInbox} />}
-      {tab === 'requests' && sub === 'list' && <RequestTable requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} statusLabel={statusLabel} client={project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} />}
+      {tab === 'requests' && sub === 'inbox' && <RequestInbox requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} activeId={drawer?.id ?? null} onOpen={openReview(requests)} onAll={onInbox} onDelete={deleteRequests} />}
+      {tab === 'requests' && sub === 'list' && <RequestTable requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} statusLabel={statusLabel} client={project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} onDelete={deleteRequests} />}
       <p className="wv-toast" role="status">{notice}</p>
       </section>
     </main>

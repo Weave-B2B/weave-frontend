@@ -36,6 +36,10 @@ export async function listChangeRequests(projectId: string) {
 export const getChangeRequest = (projectId: string, changeRequestId: string) =>
   api<ChangeRequestDetail>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}`)
 
+/** 변경 요청 삭제 */
+export const deleteChangeRequest = (projectId: string, changeRequestId: string) =>
+  api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}`, { method: 'DELETE' })
+
 export type ChannelCode = 'EMAIL' | 'MEETING' | 'PHONE' | 'MESSENGER' | 'OTHER'
 export const createChangeRequest = (projectId: string, values: {
   title: string; originalText: string; channel: ChannelCode; requester: string | null; receivedAt: string; fileObjectIds: string[]

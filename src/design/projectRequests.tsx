@@ -1,6 +1,6 @@
 /* Figma "04-요청 수신함-목록" — 변경 요청 수신함 카드, 요청 목록(표·카드), 검색·필터, 요청 검토 Drawer, 조회 상태 */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, Ellipsis, LayoutGrid, List, Star } from 'lucide-react'
+import { ChevronDown, Ellipsis, EllipsisVertical, LayoutGrid, List, Star } from 'lucide-react'
 import type { ChangeRequest } from './core'
 
 /* 상태 뱃지 — ai(Info)·warn(Warning)·neutral(Neutral)·success(Success)·danger(Error) */
@@ -87,8 +87,13 @@ export function useDemoKeys(enabled: boolean, handlers: Record<string, () => voi
   }, [enabled])
 }
 
+const confirmDelete = (count: number) => window.confirm(count > 1 ? `선택한 요청 ${count}건을 삭제할까요?` : '요청을 삭제할까요?')
+
 /* ───────── 수신함 카드 (Requests/Inbox item) ───────── */
-export function InboxCard({ request, active, checked, onCheck, onOpen }: { request: ChangeRequest; active: boolean; checked: boolean; onCheck: () => void; onOpen: () => void }) {
+export function InboxCard({ request, active, checked, onCheck, onOpen, onDelete }: {
+  request: ChangeRequest; active: boolean; checked: boolean; onCheck: () => void; onOpen: () => void
+  /** 더보기 메뉴의 삭제. 없으면 메뉴 버튼을 비활성으로 둔다 */ onDelete?: () => void
+}) {
   const [open, setOpen] = useState(false)
   const rows = itemLabels(request.itemRows)
   // 카드 어디를 눌러도 연다. 체크박스·버튼은 각자 동작
@@ -99,7 +104,8 @@ export function InboxCard({ request, active, checked, onCheck, onOpen }: { reque
         <input type="checkbox" className="wv-pd-check" aria-label={`${request.title} 선택`} checked={checked} onChange={onCheck} />
         <button type="button" className="wv-pd-icon20" aria-label="즐겨찾기" disabled><Star size={16} strokeWidth={1.5} /></button>
       </span>
-      <button type="button" className="wv-pd-icon20" aria-label="요청 메뉴" disabled><Ellipsis size={16} strokeWidth={1.5} /></button>
+      {onDelete ? <MoreMenu label={request.title} onDelete={onDelete} />
+        : <button type="button" className="wv-pd-icon20" aria-label="요청 메뉴" disabled><Ellipsis size={16} strokeWidth={1.5} /></button>}
     </div>
     <div className="wv-pd-card-meta">
       <strong>{request.number || '-'}</strong>
@@ -122,13 +128,19 @@ export function InboxCard({ request, active, checked, onCheck, onOpen }: { reque
 type Override = { state: ViewState | null; banner: boolean }
 const NO_OVERRIDE: Override = { state: null, banner: false }
 
-export function RequestInbox({ requests, loading, failed, onRetry, onOpen, activeId, onAll, demo }: {
+export function RequestInbox({ requests, loading, failed, onRetry, onOpen, activeId, onAll, onDelete, demo }: {
   requests: ChangeRequest[]; loading: boolean; failed: boolean; onRetry: () => void; onOpen: (request: ChangeRequest) => void; activeId: string | null
   onAll?: () => void; demo: boolean
+  /** 요청 삭제. 끝나면 성공한 id를 돌려준다 */ onDelete: (ids: string[]) => Promise<string[]>
 }) {
   const [checked, setChecked] = useState<string[]>([])
   const [override, setOverride] = useState<Override>(NO_OVERRIDE)
   const toggle = (id: string) => setChecked((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
+  const remove = async (id: string) => {
+    if (!confirmDelete(1)) return
+    const done = await onDelete([id])
+    setChecked((current) => current.filter((item) => !done.includes(item)))
+  }
   const show = (state: ViewState) => () => setOverride({ state, banner: false })
   useDemoKeys(demo, {
     W: show(STATE_TEXT.waiting), Z: show(STATE_TEXT.emptyProject), E: show(STATE_TEXT.error), P: show(STATE_TEXT.permission), L: show(STATE_TEXT.loading),
@@ -143,7 +155,7 @@ export function RequestInbox({ requests, loading, failed, onRetry, onOpen, activ
     </div>
     {override.banner && <SyncStoppedBanner />}
     {state ? <ContentState state={state} onRetry={override.state ? () => setOverride(NO_OVERRIDE) : onRetry} /> : <div className="wv-pd-cards">
-      {requests.map((request) => <InboxCard key={request.id} request={request} active={activeId === request.id} checked={checked.includes(request.id)} onCheck={() => toggle(request.id)} onOpen={() => onOpen(request)} />)}
+      {requests.map((request) => <InboxCard key={request.id} request={request} active={activeId === request.id} checked={checked.includes(request.id)} onCheck={() => toggle(request.id)} onOpen={() => onOpen(request)} onDelete={() => void remove(request.id)} />)}
     </div>}
   </>
 }
@@ -189,11 +201,39 @@ function ListCard({ request, client, statusLabel, active, onOpen, onReview }: { 
   </article>
 }
 
+/** 더보기 메뉴(삭제). 표가 가로 스크롤 영역이라 메뉴는 화면 기준(fixed)으로 띄운다 */
+function MoreMenu({ label, onDelete, vertical = false, cell = false }: { label: string; onDelete: () => void; vertical?: boolean; cell?: boolean }) {
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!position) return
+    const close = () => setPosition(null)
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') close() }
+    const onClick = (event: MouseEvent) => { if (!menu.current?.contains(event.target as Node)) close() }
+    document.addEventListener('keydown', onKey); document.addEventListener('mousedown', onClick); window.addEventListener('scroll', close, true)
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onClick); window.removeEventListener('scroll', close, true) }
+  }, [position])
+  const Icon = vertical ? EllipsisVertical : Ellipsis
+  return <span role={cell ? 'cell' : undefined} className={cell ? 'w20 menu' : 'wv-pd-more'} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+    <button type="button" className="wv-pd-icon20 more" aria-label={`${label} 메뉴`} aria-haspopup="menu" aria-expanded={!!position}
+      onMouseDown={(event) => { if (position) event.stopPropagation() }}
+      onClick={(event) => {
+        if (position) { setPosition(null); return }
+        const rect = event.currentTarget.getBoundingClientRect()
+        setPosition({ top: rect.bottom + 4, left: rect.right })
+      }}><Icon size={16} strokeWidth={1.5} /></button>
+    {position && <div ref={menu} className="wv-dropdown-menu wv-pd-row-menu" role="menu" style={{ top: position.top, left: position.left }}>
+      <button type="button" role="menuitem" className="danger" onClick={() => { setPosition(null); onDelete() }}>삭제</button>
+    </div>}
+  </span>
+}
+
 const byNumber = (a: ChangeRequest, b: ChangeRequest) => (a.number || '').localeCompare(b.number || '', 'ko', { numeric: true }) || (a.createdAt || '').localeCompare(b.createdAt || '')
 
-export function RequestTable({ requests, loading, failed, onRetry, statusLabel, onOpen, onReview, activeId, onCreate, client, demo }: {
+export function RequestTable({ requests, loading, failed, onRetry, statusLabel, onOpen, onReview, activeId, onCreate, onDelete, client, demo }: {
   requests: ChangeRequest[]; loading: boolean; failed: boolean; onRetry: () => void; statusLabel: (code?: string) => string
   onOpen: (request: ChangeRequest) => void; onReview: (request: ChangeRequest) => void; activeId: string | null; onCreate: () => void; client: string; demo: boolean
+  /** 요청 삭제 (한 건·선택한 여러 건). 끝나면 성공한 id를 돌려준다 */ onDelete: (ids: string[]) => Promise<string[]>
 }) {
   const [ascending, setAscending] = useState(true)
   const [view, setView] = useState<'list' | 'card'>('list')
@@ -218,6 +258,18 @@ export function RequestTable({ requests, loading, failed, onRetry, statusLabel, 
     : !requests.length ? STATE_TEXT.emptyList : !rows.length ? STATE_TEXT.noFilterResults : null)
   const allChecked = rows.length > 0 && rows.every((row) => checked.includes(row.id))
   const toggle = (id: string) => setChecked((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
+  /** 화면에 보이는 행 중 체크한 것만 지운다 (필터로 가려진 행은 제외) */
+  const selected = rows.filter((row) => checked.includes(row.id)).map((row) => row.id)
+  const [deleting, setDeleting] = useState(false)
+  const remove = async (ids: string[]) => {
+    if (!ids.length || deleting) return
+    if (!confirmDelete(ids.length)) return
+    setDeleting(true)
+    try {
+      const done = await onDelete(ids)
+      setChecked((current) => current.filter((id) => !done.includes(id)))
+    } finally { setDeleting(false) }
+  }
   return <>
     <div className="wv-pd-section">
       <h2>요청 목록</h2>
@@ -230,6 +282,7 @@ export function RequestTable({ requests, loading, failed, onRetry, statusLabel, 
         <button type="button" aria-label="리스트형 보기" aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={16} strokeWidth={2} /></button>
         <button type="button" aria-label="카드형 보기" aria-pressed={view === 'card'} onClick={() => setView('card')}><LayoutGrid size={16} strokeWidth={2} /></button>
       </span>
+      {view === 'list' && selected.length > 0 && <button type="button" className="wv-pd-button danger" disabled={deleting} onClick={() => void remove(selected)}>선택 삭제 ({selected.length})</button>}
       <button type="button" className="wv-pd-button primary" onClick={onCreate}>변경 요청 등록</button>
     </div>
     {view === 'list' ? <div className="wv-pd-table" role="table" aria-label="요청 목록">
@@ -237,7 +290,7 @@ export function RequestTable({ requests, loading, failed, onRetry, statusLabel, 
         <input type="checkbox" className="wv-pd-check" aria-label="전체 선택" checked={allChecked} disabled={!!state} onChange={() => setChecked(allChecked ? [] : rows.map((row) => row.id))} />
         <span role="columnheader" className="w72">요청 ID</span><span role="columnheader" className="w200">요청 요약</span><span role="columnheader" className="w140">수신 출처</span>
         <span role="columnheader" className="w120 sub">현재 단계</span><span role="columnheader" className="w200 sub">판단 상태</span><span role="columnheader" className="w120 sub">영향 산정</span>
-        <span role="columnheader" className="grow sub">추가 확인</span><span role="columnheader" className="w112" aria-label="원문·항목 검토" />
+        <span role="columnheader" className="grow sub">추가 확인</span><span role="columnheader" className="w112" aria-label="원문·항목 검토" /><span role="columnheader" className="w20" aria-label="메뉴" />
       </div>
       {!state && rows.map((request) => {
         const values = listValues(request, statusLabel)
@@ -252,6 +305,7 @@ export function RequestTable({ requests, loading, failed, onRetry, statusLabel, 
           <span role="cell" className="w120">{values.impact}</span>
           <span role="cell" className="grow">{values.extra}</span>
           <span role="cell" className="w112"><button type="button" className="wv-pd-button" onClick={(event) => { event.stopPropagation(); onReview(request) }}>원문·항목 검토</button></span>
+          <MoreMenu cell vertical label={request.title} onDelete={() => void remove([request.id])} />
         </div>
       })}
     </div> : !state && <div className="wv-pd-list-cards">
