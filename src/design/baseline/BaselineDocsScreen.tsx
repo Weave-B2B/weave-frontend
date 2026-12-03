@@ -522,7 +522,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
       onPreview={(x) => void openPreview(x.title, docLabel(data.docs, x.documentId, x.type)[1], x.documentId, x.documentVersionId)} />
     else if (page.kind === 'ai') content = <AiReview step={page.step} data={data} draft={draft} source={source} canJudge={props.canJudge} setStep={(step) => setPage({ kind: 'ai', step })} onBack={() => go({ kind: 'compare', targetId: draft ? 'draft' : data.baselines[1]?.id || '' })} onOpenReview={(id) => go({ kind: 'review', reviewId: id })} />
     else if (page.kind === 'draft' && draft) content = <DraftView draft={draft} setDraft={setDraft} panelOpen={!!panel} canJudge={props.canJudge}
-      onLoad={() => setPanel({ tab: 'load', target: 'draft' })} onAdd={() => setPanel({ tab: 'new', target: 'draft' })} onCancel={() => { setDraft(null); go({ kind: 'baseline' }) }}
+      onLoad={() => setPanel({ tab: 'load', target: 'draft' })} onCancel={() => { setDraft(null); go({ kind: 'baseline' }) }}
       conflict={draftConflict} onSwap={(documentId) => setPanel({ tab: 'load', target: 'draft', swap: documentId })}
       onRestart={(keep) => {
         // 그 사이 바뀐 최신 기준선 위에서 다시 시작. keep이면 지금 변경안의 문서 구성을 그대로 가져간다
@@ -787,9 +787,9 @@ function EmptyBaseline({ onAttach, onLoad }: { onAttach: () => void; onLoad: () 
 /* 새 버전 / 시작 방식 · Modal */
 
 /* 새 버전 / 작성 */
-function DraftView({ draft, setDraft, panelOpen, canJudge, onLoad, onAdd, onCancel, onSave, conflict, onRestart, onSwap }: {
+function DraftView({ draft, setDraft, panelOpen, canJudge, onLoad, onCancel, onSave, conflict, onRestart, onSwap }: {
   draft: Draft; setDraft: (update: (d: Draft | null) => Draft | null) => void; panelOpen: boolean; canJudge: boolean
-  onLoad: () => void; onAdd: () => void; onCancel: () => void; onSave: () => Promise<void>; conflict: boolean; onRestart: (keep: boolean) => void; onSwap: (documentId: string) => void
+  onLoad: () => void; onCancel: () => void; onSave: () => Promise<void>; conflict: boolean; onRestart: (keep: boolean) => void; onSwap: (documentId: string) => void
 }) {
   const [confirmSave, setConfirmSave] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)   // 취소하면 작성 중인 변경안이 사라지므로 한 번 묻는다 (QA N-3)
@@ -826,7 +826,7 @@ function DraftView({ draft, setDraft, panelOpen, canJudge, onLoad, onAdd, onCanc
           setSaving(true); try { await onSave() } finally { saveLock.current = false; setSaving(false); setConfirmSave(false) } }}>{saving ? '저장 중…' : '저장하고 적용'}</button></div>
     </Modal>}
     <div className="wv-bd__draft-bar"><h3>포함할 문서</h3><span>시작 기준선 <b>V{draft.from || '-'}</b></span>
-      <button type="button" onClick={onLoad} disabled={panelOpen}>저장된 문서 불러오기</button><button type="button" onClick={onAdd} disabled={panelOpen}>문서 추가</button></div>
+      <button type="button" onClick={onLoad} disabled={panelOpen}>저장된 문서 불러오기</button></div>
     <table className="wv-bd__table is-flat">
       <thead><tr><th>문서</th><th>문서 유형</th><th>문서 버전</th><th>AI 사용 방식</th><th>상태</th><th aria-label="동작" /></tr></thead>
       <tbody>{!draft.items.length ? <tr><td colSpan={6} className="wv-bd__none">포함할 문서가 없어요. 저장된 문서를 불러와 주세요.</td></tr>
@@ -854,7 +854,7 @@ function RegisterPanel({ panel, setPanel, data, source, canJudge, excluded, onRe
     {/* 들어온 곳에 맞는 한 가지만 보여 준다: 문서함 '문서 등록'은 새 파일, 새 기준선 만들기의 '저장된 문서 불러오기'는 보관함 문서 */}
     <div className="wv-bd__panel-head"><h2>{panel.tab === 'load' ? '저장된 문서 불러오기' : panel.versionOf ? '새 버전 등록' : '새 파일 등록'}</h2><button type="button" aria-label="패널 닫기" disabled={busy} title={busy ? '등록이 끝날 때까지 기다려 주세요.' : undefined} onClick={close}><X size={18} /></button></div>
     <p className="wv-bd__panel-note">{panel.tab === 'load'
-      ? '문서함에 저장된 문서에서 골라 기준선에 넣어요.'
+      ? '문서함에 저장된 문서에서 골라 기준선에 넣어요. 새 파일은 문서함에서 먼저 등록해 주세요.'
       : '등록한 문서는 문서함에 추가됩니다. 현재 기준선에는 자동으로 포함되지 않고, 분류를 계약서로 골라도 효력이 승인되지 않습니다.'}</p>
     {panel.tab === 'new' ? <NewFiles data={data} source={source} versionOf={panel.versionOf} onBusy={setBusy} onClose={() => setPanel(null)} onLoad={(registered) => setPanel({ ...panel, tab: 'load', preselect: registered })} onRegister={onRegister} />
       : <LoadDocuments data={data} source={source} canJudge={canJudge} excluded={excluded} draft={panel.target === 'draft'} focus={panel.swap ? [panel.swap] : panel.preselect || []} swapping={!!panel.swap} onPick={onPicked} onCancel={() => setPanel(null)} />}
