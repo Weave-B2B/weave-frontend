@@ -792,6 +792,7 @@ function DraftView({ draft, setDraft, panelOpen, canJudge, onLoad, onAdd, onCanc
   onLoad: () => void; onAdd: () => void; onCancel: () => void; onSave: () => Promise<void>; conflict: boolean; onRestart: (keep: boolean) => void; onSwap: (documentId: string) => void
 }) {
   const [confirmSave, setConfirmSave] = useState(false)
+  const [confirmCancel, setConfirmCancel] = useState(false)   // 취소하면 작성 중인 변경안이 사라지므로 한 번 묻는다 (QA N-3)
   const saveLock = useRef(false)
   const [menu, setMenu] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -804,10 +805,17 @@ function DraftView({ draft, setDraft, panelOpen, canJudge, onLoad, onAdd, onCanc
     <div className="wv-bd__draft-head">
       <div><p><strong>V{draft.from + 1} 변경안</strong><span className="wv-bd__dot">작성 중 · 저장 전</span></p><small>현재 적용 V{draft.from || '-'} · "변경안 저장"을 누르면 적용일부터 새 기준선으로 바로 적용돼요.</small></div>
       <label className="wv-bd__date">적용일<input type="date" value={draft.effective} onChange={(e) => { const value = e.target.value; setDraft((d) => d && { ...d, effective: value }) }} /></label>
-      <button type="button" onClick={onCancel}>취소</button>
+      <button type="button" onClick={() => setConfirmCancel(true)}>취소</button>
       <button type="button" className="is-primary" disabled={saving || conflict || !draft.items.length || !canJudge} title={conflict ? '최신 기준선으로 다시 시작한 뒤 저장할 수 있어요.' : !canJudge ? judgeHint : draft.items.length ? undefined : '포함할 문서를 하나 이상 넣어 주세요.'}
         onClick={() => setConfirmSave(true)}>{saving ? '저장 중…' : '변경안 저장'}</button>
     </div>
+    {confirmCancel && <Modal label="변경안 취소" onClose={() => setConfirmCancel(false)} className="wv-bd-modal is-small">
+      <div className="wv-bd-modal__head"><h2>변경안 취소</h2></div>
+      <p className="wv-bd-modal__label">작성 중인 V{draft.from + 1} 변경안을 버릴까요?</p>
+      <p className="wv-bd__muted">넣은 문서 {draft.items.length}개와 적용일 설정이 사라져요. 현재 기준선(V{draft.from || '-'})은 바뀌지 않아요.</p>
+      <div className="wv-bd-modal__actions"><button type="button" onClick={() => setConfirmCancel(false)}>계속 작성</button>
+        <button type="button" className="is-delete" onClick={() => { setConfirmCancel(false); onCancel() }}>변경안 버리기</button></div>
+    </Modal>}
     {confirmSave && <Modal label="변경안 저장" onClose={() => setConfirmSave(false)} className="wv-bd-modal is-small">
       <div className="wv-bd-modal__head"><h2>새 기준선으로 적용</h2></div>
       <p className="wv-bd-modal__label">V{draft.from + 1} 변경안을 저장하고 {dot(draft.effective)}부터 현재 기준선으로 적용할까요?</p>
@@ -1045,13 +1053,14 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, focus = [], sw
       })}</ul>}
     <div className="wv-bd__panel-foot"><span>{count ? `${count}개 선택됨` : '문서와 버전을 선택해 주세요'}</span>
       {count ? <button type="button" className="is-primary" disabled={adding} onClick={async () => {
-        // 첫 기준선은 바로 적용되므로 한 번 확인한다 (QA E-7)
-        if (!draft && !data.baseline && !confirmFirst) { setConfirmFirst(true); return }
+        // 첫 기준선과 현재 기준선에 추가는 바로 새 기준선으로 적용되므로 한 번 확인한다 (QA E-7, N-2)
+        if (!draft && !confirmFirst) { setConfirmFirst(true); return }
         setAdding(true)
         await onPick(Object.entries(picked).map(([documentId, p]) => { const x = data.docs.find((y) => y.documentId === documentId)!; return { documentId, documentVersionId: p.versionId, title: x.title, type: x.type, versionNo: p.versionNo, role: p.role, processing: x.processing || '' } }))
         setAdding(false)
-      }}>{draft ? (swapping ? '이 버전으로 바꾸기' : '변경안에 추가') : !data.baseline ? (confirmFirst ? `첫 기준선 V1으로 적용` : `선택된 ${count}개로 첫 기준선 만들기`) : `선택된 ${count}개 기준선에 추가`}</button> : <button type="button" className="is-primary" onClick={onCancel}>취소</button>}</div>
+      }}>{draft ? (swapping ? '이 버전으로 바꾸기' : '변경안에 추가') : !data.baseline ? (confirmFirst ? `첫 기준선 V1으로 적용` : `선택된 ${count}개로 첫 기준선 만들기`) : (confirmFirst ? `기준선 V${data.baseline.no + 1}으로 적용` : `선택된 ${count}개 기준선에 추가`)}</button> : <button type="button" className="is-primary" onClick={onCancel}>취소</button>}</div>
     {confirmFirst && !draft && !data.baseline && <p className="wv-bd__warning">첫 기준선 V1이 오늘부터 바로 현재 기준선으로 적용되고, 판단 근거 문서는 확정본으로 처리돼요. 맞으면 위 버튼을 한 번 더 눌러 주세요.</p>}
+    {confirmFirst && !draft && data.baseline && <p className="wv-bd__warning">선택한 {count}개 문서를 더한 기준선 V{data.baseline.no + 1}이 오늘부터 바로 현재 기준선으로 적용돼요. 지금 기준선 V{data.baseline.no}은 이전 기준선으로 남아요. 맞으면 위 버튼을 한 번 더 눌러 주세요.</p>}
   </div>
 }
 
