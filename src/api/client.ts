@@ -77,8 +77,10 @@ async function request<T>(path: string, options: RequestOptions): Promise<T> {
 }
 
 export const jsonBody = (value: unknown) => ({ method: 'POST', body: JSON.stringify(value) })
+/** 사용자에게 보여 줄 오류 문구. 서버 내부 오류(5xx)나 연결 실패는 알아듣기 쉬운 말로 바꾸고, 확인용 코드는 뒤에 붙인다 (QA G-2) */
 export const errorMessage = (error: unknown) => error instanceof ApiError
-  ? `${error.message} [${error.code}${error.status ? ` · ${error.status}` : ''}]`
+  ? `${error.status >= 500 && (error.code === 'HTTP_ERROR' || /서버 요청에 실패/.test(error.message)) ? '서버에 일시적인 문제가 있어 요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.' : error.message} [${error.code}${error.status ? ` · ${error.status}` : ''}]`
+  : error instanceof TypeError && /fetch|network|load failed/i.test(error.message) ? '서버에 연결하지 못했어요. 인터넷 연결이나 서버 상태를 확인한 뒤 다시 시도해 주세요.'
   : error instanceof Error ? error.message : '처리 중 오류가 발생했습니다.'
 
 export type Page<T> = { content: T[]; totalPages: number }

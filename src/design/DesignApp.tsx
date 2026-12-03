@@ -106,6 +106,8 @@ export default function DesignApp() {
   // 로그인 사용자: access token은 api/auth 모듈 메모리에, refresh token은 HttpOnly 쿠키에. 여기에는 화면에 쓸 정보만 둔다
   const [user, setUser] = useState<User | null>(null)
   const [restoring, setRestoring] = useState(true)
+  // 서버에 닿지 못해 로그인 상태를 확인하지 못함 — 이때 예시(데모) 화면을 보여 주면 실제 데이터가 사라진 것처럼 보인다 (QA G-1)
+  const [serverDown, setServerDown] = useState(false)
   // 이메일 가입 진행 중 정보. 인증 토큰은 화면에 그릴 필요가 없어 ref로 둔다
   const [pending, setPending] = useState<{ name: string; email: string } | null>(null)
   const verificationToken = useRef('')
@@ -160,7 +162,7 @@ export default function DesignApp() {
       // 로그인 상태로 로그인·가입 화면을 열면 홈으로. 단, 재설정 메일 링크로 연 새 비밀번호 화면은 그대로 둔다
       if (me) enter(me, providerStore.get(), publicScreens.includes(current) && current !== 'password-new' ? undefined : current)
       else if (redirectsWithoutSession(current)) go('login')
-    }).catch(() => { if (alive && redirectsWithoutSession(readHash())) go('login') })
+    }).catch(() => { if (alive) setServerDown(true) })
       .finally(() => { if (alive) setRestoring(false) })
     return () => { alive = false }
   }, [enter, go])
@@ -329,7 +331,10 @@ export default function DesignApp() {
   return <NavContext.Provider value={nav}><SidebarContext.Provider value={sidebar}><AiActivityContext.Provider value={aiActivity}><div className="wv-app">
     <CompanyEmailVerification companyId={!restoring && user ? (companyId ?? null) : null} userName={userName} workspace={workspace} onLogout={logout}>
     <ProjectAccessNotice inline={screen === 'project'} projectId={!restoring && user && company && ['project','baseline-docs','ai-analysis','ai-task-judgment','impact-estimate'].includes(screen) ? (screen === 'project' ? project.id : readQuery().get('project') || target?.projectId || null) : null}>
-    {restoring && !publicScreens.includes(screen) ? <main className="wv-auth-page"><p className="wv-notice" role="status">로그인 상태를 확인하고 있어요…</p></main> : <>
+    {serverDown && !user && !publicScreens.includes(screen) ? <main className="wv-auth-page"><h1>서버에 연결하지 못했어요</h1>
+      <p className="wv-notice" role="alert">지금 서버에 닿지 않아 로그인 상태와 데이터를 불러오지 못했어요. 데이터는 그대로 있어요. 잠시 뒤 다시 시도해 주세요.</p>
+      <button type="button" className="wv-primary" onClick={() => window.location.reload()}>다시 시도</button></main>
+    : restoring && !publicScreens.includes(screen) ? <main className="wv-auth-page"><p className="wv-notice" role="status">로그인 상태를 확인하고 있어요…</p></main> : <>
     {screen === 'login' && <LoginScreen onLogin={login} onGoogle={googleAuth} /* 소속 회사 없음 → 온보딩, 있음 → 프로젝트 홈 */ />}
     {screen === 'signup-profile' && <SignupProfileScreen onGoogle={googleAuth} onEmail={startSignup} />}
     {screen === 'signup-verify' && <SignupVerifyScreen email={pending?.email || ''} onVerify={verifyCode} onResend={resendCode} />}

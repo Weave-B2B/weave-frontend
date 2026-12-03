@@ -23,7 +23,7 @@ export type BaselineDetail = {
 export type CurrentBaseline = { currentBaseline: BaselineDetail | null; excludedDocuments: unknown[] }
 export type DocumentSummary = {
   documentId: string; documentTitle: string; documentCode: string; documentType: DocumentType; category: DocumentCategory
-  latestVersion: { documentVersionId: string; documentVersionNo: number; documentApprovalStatus: ApprovalStatus; documentEffectiveDate: string | null; processingStatus: ProcessingStatus } | null
+  latestVersion: { documentVersionId: string; documentVersionNo: number; documentApprovalStatus: ApprovalStatus; documentEffectiveDate: string | null; processingStatus: ProcessingStatus; originalFilename?: string | null } | null
   includedInCurrentBaseline: boolean; createdAt: string
 }
 export type BaselineInput = { documentVersionId: string; judgmentRole: JudgmentRole }
@@ -40,7 +40,7 @@ export const IMPACT_WORKBOOK_LABEL = '일정·공수 자료'
 export const MAX_WORKBOOK_BYTES = 10_485_760
 export const isAcceptedWorkbookFile = (file: File) => !!file && file.size > 0 && file.size <= MAX_WORKBOOK_BYTES && /\.xlsx$/i.test(file.name)
 
-async function sha256Hex(file: File) {
+export async function sha256Hex(file: File) {
   const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
   return Array.from(new Uint8Array(digest)).map((value) => value.toString(16).padStart(2, '0')).join('')
 }
@@ -73,6 +73,21 @@ export const createDocument = (projectId: string, values: {
 /** 문서 삭제 (소프트 삭제). 현재 기준선에 포함된 문서는 거절된다 */
 export const deleteDocument = (projectId: string, documentId: string) =>
   api<void>(`${base(projectId)}/documents/${id(documentId)}`, { method: 'DELETE' })
+
+/** 휴지통 문서. usedInBaselineHistory면 과거 기준선 기록 때문에 완전 삭제할 수 없다 */
+export type TrashDocument = { documentId: string; documentTitle: string; documentCode: string; documentType: DocumentType; versionCount: number; deletedAt: string; usedInBaselineHistory: boolean }
+export const listTrash = (projectId: string) => api<TrashDocument[]>(`${base(projectId)}/documents/trash`)
+export const restoreDocument = (projectId: string, documentId: string) =>
+  api<void>(`${base(projectId)}/documents/${id(documentId)}/restore`, { method: 'POST' })
+/** 완전 삭제 — 휴지통 문서만. 되돌릴 수 없다 */
+export const purgeDocument = (projectId: string, documentId: string) =>
+  api<void>(`${base(projectId)}/documents/${id(documentId)}/permanent`, { method: 'DELETE' })
+
+/** 같은 내용의 파일이 이 프로젝트에 이미 있는지 — 파일을 고른 순간 확인. 중복이면 안내 문구, 아니면 null */
+export const checkDuplicateFile = async (projectId: string, file: File) => {
+  const r = await api<{ duplicate: boolean; message: string | null }>(`${base(projectId)}/documents/duplicate-check?sha256=${await sha256Hex(file)}`)
+  return r.duplicate ? r.message || '같은 파일이 이미 올라가 있어요.' : null
+}
 
 export const listDocuments = (projectId: string) => allPages<DocumentSummary>(`${base(projectId)}/documents`)
 
