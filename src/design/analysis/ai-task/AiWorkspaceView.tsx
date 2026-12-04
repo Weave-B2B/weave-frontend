@@ -270,20 +270,29 @@ export function AiWorkspaceView({
   const canViewCosts = canMemberViewCosts({ canApprove, companyRole, projectRole })
 
   // 서버 공식 계산 결과만 표시 (프런트엔드 임의 수식 계산 금지)
-  const agent3Current = view && view.agentStates?.agent3?.status === 'COMPLETED' && !view.agentStates?.agent3?.stale
+  const agent3State = view?.agentStates?.agent3
+  const agent3Current = Boolean(view && agent3State?.status === 'COMPLETED' && !agent3State?.stale)
+  const agent3Failed = Boolean(
+    view && (agent3State?.status === 'FAILED' || (view.status === 'error' && !agent3Current)),
+  )
+  const hasSavedEstimateLines = (estimateSummary?.lines?.length ?? 0) > 0
   const orchPricing = agent3Current ? view?.estimateSummary?.pricing : undefined
   const orchPlan = agent3Current ? view?.estimateSummary?.plan_detail : undefined
   const orchGroups = agent3Current ? view?.estimateSummary?.estimates ?? [] : []
 
-  const totalHoursText = orchPricing?.total_hours
-    ? `${orchPricing.total_hours}h (${orchPricing.total_md ?? '0'} MD)`
-    : estimateSummary?.pricing?.total_hours
-      ? `${estimateSummary.pricing.total_hours}h (${estimateSummary.totalMd} MD)`
-      : estimateSummary?.totalMd != null
-        ? `${estimateSummary.totalMd} MD`
-        : agent3Current && orchGroups.length === 0
-          ? '추가 공수 없음 (범위 내)'
-          : '산정 전'
+  const totalHoursText = agent3Failed && !hasSavedEstimateLines
+    ? '산정 실패'
+    : orchPricing?.total_hours
+      ? `${orchPricing.total_hours}h (${orchPricing.total_md ?? '0'} MD)`
+      : hasSavedEstimateLines && estimateSummary?.pricing?.total_hours
+        ? `${estimateSummary.pricing.total_hours}h (${estimateSummary.totalMd} MD)`
+        : hasSavedEstimateLines && estimateSummary?.totalMd != null
+          ? `${estimateSummary.totalMd} MD`
+          : agent3Current && orchGroups.length === 0
+            ? '추가 공수 없음 (범위 내)'
+            : agent3Current && estimateSummary?.totalMd != null
+              ? `${estimateSummary.totalMd} MD`
+              : '산정 전'
 
   const orchGroupLines = orchGroups.flatMap((g) => (Array.isArray(g.lines) ? g.lines : [])).filter(Boolean)
   const groupLinesSummary =
@@ -307,8 +316,8 @@ export function AiWorkspaceView({
       : orchPlan?.unavailable_reason || '승인된 일정 자료 기준'
 
   const currency = orchPricing?.currency || estimateSummary?.currency || 'KRW'
-  const rawCost = orchPricing?.direct_cost ?? orchPricing?.labor_cost ?? estimateSummary?.totalCost ?? null
-  const rawSupply = orchPricing?.supply_amount ?? estimateSummary?.supplyAmount ?? estimateSummary?.totalPrice ?? null
+  const rawCost = orchPricing?.direct_cost ?? orchPricing?.labor_cost ?? (hasSavedEstimateLines ? estimateSummary?.totalCost : null) ?? null
+  const rawSupply = orchPricing?.supply_amount ?? (hasSavedEstimateLines ? (estimateSummary?.supplyAmount ?? estimateSummary?.totalPrice) : null) ?? null
   const costText = !canViewCosts ? '권한 없음' : formatMoney(rawCost, currency)
   const supplyText = formatMoney(rawSupply, currency)
 
