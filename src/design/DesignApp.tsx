@@ -454,8 +454,12 @@ export default function DesignApp() {
         onSwitch={(id) => { setProjectId(id); window.location.hash = `/baseline-docs?project=${encodeURIComponent(id)}` }}
         memberName={company?.memberName || userName} roleLabel={company && ['OWNER', 'ADMIN'].includes(company.memberRole) ? '관리자' : '멤버'}
         // 판단 근거 지정은 프로젝트 PM 또는 회사 관리자 (BE #125). 로그인 전 미리보기는 모두 허용
-        canJudge={!live || !!company && (['OWNER', 'ADMIN', 'COMPANY_ADMIN'].includes(company.memberRole)
+        // 읽기 전용(VIEWER)이면 회사 관리자여도 판단·변경하지 않는다 (#49)
+        canJudge={!live || !!company && company.projects?.find((item) => item.projectId === selected.id)?.projectRole !== 'VIEWER'
+          && (['OWNER', 'ADMIN', 'COMPANY_ADMIN'].includes(company.memberRole)
           || company.projects?.find((item) => item.projectId === selected.id)?.projectRole === 'PM')}
+        // 문서 등록·새 버전·삭제·복원은 서버가 프로젝트 PM에게만 허용한다 (관리자 예외 없음)
+        canManageDocs={!live || company?.projects?.find((item) => item.projectId === selected.id)?.projectRole === 'PM'}
         onHome={() => go('home')} onSettings={() => go('settings-profile')} onProject={() => backToProject(selected.id)} onRequests={() => backToProject(selected.id)}
         /* #42: 「개요」 탭 — 프로젝트 상세를 개요로 열고 주소에 탭을 남긴다 */
         onOverview={() => { setProjectId(selected.id); setScreen('project'); window.location.hash = `/project?tab=overview`; window.scrollTo(0, 0) }} />
