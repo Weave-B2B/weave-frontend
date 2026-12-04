@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, ExternalLink, Filter, ArrowUpDown } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, ExternalLink, Filter, ArrowUpDown, Star } from 'lucide-react'
 import type { ChangeRequestListItem } from '../../../api/changeRequests'
 import type { BaselineDetail, DocumentSummary } from '../../../api/documents'
 import type { EstimateSummaryResponse } from '../../../api/estimateAgreement'
@@ -11,7 +11,7 @@ import type {
   ScopeAnalysisDto,
 } from '../../../api/workflow'
 import { AiStatusBadge, AiTaskLnbContext, type AiTaskSubview } from './AiTaskSharedShell'
-import { favoritesFirst, isFavorite, useFavoriteOverrides } from '../../requestFavorites'
+import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from '../../requestFavorites'
 import { PM_SCOPE_LABELS, type PmScopeChoice } from './AiTaskOverlays'
 import {
   canMemberViewCosts,
@@ -527,19 +527,25 @@ export function AiWorkspaceView({
                   : req.needsReanalysis
                     ? '재분석 권장'
                     : '원문 검토 대기'
+              const favoriteTarget = { id: req.changeRequestId, favorite: req.favorite }
+              const favorite = isFavorite(favoriteOverrides, projectId, favoriteTarget)
               return (
-                <li key={req.changeRequestId}>
+                <li key={req.changeRequestId} className="wv-aitask-ws__req-item">
                   <button
                     type="button"
                     className={`wv-aitask-ws__req-card${selected ? ' is-selected' : ''}`}
                     onClick={() => onSelectRequest(req.changeRequestId)}
                   >
+                    {/* 오른쪽 열: 즐겨찾기(겹쳐 둔 버튼) · 날짜 · 진행 상태 */}
                     <div className="wv-aitask-ws__req-row1">
                       <span className="wv-aitask-ws__req-title">{req.aiTitle || req.title}</span>
-                      <span className="wv-aitask-ws__req-date">{(req.createdAt || '').slice(5, 10).replace('-', '.')}</span>
                     </div>
                     <div className="wv-aitask-ws__req-row2">
                       <span>{req.crNumber}</span>
+                      <span className="wv-aitask-ws__req-date">{(req.createdAt || '').slice(5, 10).replace('-', '.')}</span>
+                    </div>
+                    <div className="wv-aitask-ws__req-row3">
+                      <span>{summaryLine}</span>
                       <span
                         className={`wv-aitask-ws__req-dot ${
                           req.needsReanalysis ? 'is-warning' : total > 0 && unjudged === 0 ? 'is-done' : 'is-info'
@@ -547,7 +553,15 @@ export function AiWorkspaceView({
                         aria-hidden="true"
                       />
                     </div>
-                    <div className="wv-aitask-ws__req-row3">{summaryLine}</div>
+                  </button>
+                  <button
+                    type="button"
+                    className={`wv-aitask__icon-btn is-small wv-aitask__star wv-aitask-ws__req-star${favorite ? ' is-on' : ''}`}
+                    aria-label={`${req.crNumber} 즐겨찾기`}
+                    aria-pressed={favorite}
+                    onClick={() => toggleFavorite(projectId, favoriteTarget, favorite, true)}
+                  >
+                    <Star size={14} fill={favorite ? 'currentColor' : 'none'} />
                   </button>
                 </li>
               )

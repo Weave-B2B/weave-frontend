@@ -575,6 +575,35 @@ body:has(.wv-aitask) {
   cursor: pointer;
 }
 
+/* 요청 카드 안에 버튼을 중첩할 수 없어 즐겨찾기는 겹쳐 둔다.
+   오른쪽 열 순서: 즐겨찾기(1행·제목) · 날짜(2행·식별자) · 진행 점(3행·분석 항목).
+   카드 패딩(16px 20px)·제목 줄높이(20px)에 맞춰 1행 가운데에 둔다 */
+.wv-aitask-ws__req-item {
+  position: relative;
+}
+
+.wv-aitask .wv-aitask-ws__req-star {
+  position: absolute;
+  top: 18px;
+  right: 20px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.wv-aitask-ws__req-item .wv-aitask-ws__req-row1 {
+  padding-right: 28px;
+}
+
+.wv-aitask-ws__req-row3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .wv-aitask-ws__req-card:hover {
   background: var(--ait-bg-subtle);
 }
