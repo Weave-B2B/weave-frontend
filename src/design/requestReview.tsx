@@ -2,10 +2,11 @@
  * 예외 상태: 원문 삭제(09)·원문 접근 불가(10)·AI 검토 대기(11). 데모에서는 X·P·W 키로 바꿔 보고 R로 되돌린다 */
 import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, Link } from 'lucide-react'
+import { RequestAttachments } from './requestAttachments'
 import type { ChangeRequest } from './core'
 import { ContentState, StatusBadge, Tip, UNJUDGED, analysisBadge, senderName, useDemoKeys, type BadgeTone, type ViewState } from './projectRequests'
 import { ApiError } from '../api/client'
-import { getFileDownloadUrl, getJudgments, getRequest, getScopeAnalysis, type ReviewDto, type ScopeAnalysisDto, type SourceDto } from '../api/workflow'
+import { getJudgments, getRequest, getScopeAnalysis, type ReviewDto, type ScopeAnalysisDto, type SourceDto } from '../api/workflow'
 
 type Judgment = 'IN_SCOPE' | 'OUT_OF_SCOPE' | 'UNCLEAR'
 type Loaded = { sources: SourceDto[]; review: ReviewDto | null; scope: ScopeAnalysisDto | null; judgments: Record<string, Judgment | undefined>; needsReanalysis: boolean }
@@ -173,11 +174,6 @@ export function RequestReview({ request, live, projectId, projectName, client, p
   const view = withException(base, demoException || liveException)
   const failed = error === 'failed'
 
-  const openFile = () => {
-    const attachment = data?.sources.flatMap((source) => source.attachments || [])[0]
-    if (!attachment) return
-    void getFileDownloadUrl(projectId, attachment.fileObjectId, 'attachment').then((value) => window.open(value.downloadUrl, '_blank', 'noopener')).catch(() => undefined)
-  }
 
   return <section className="wv-rv" aria-label="원문 검토">
     <div className="wv-rv-top">
@@ -212,7 +208,8 @@ export function RequestReview({ request, live, projectId, projectName, client, p
             : failed ? <ContentState state={{ kind: 'Error', title: '요청을 불러오지 못했습니다', description: '다시 시도' }} onRetry={() => setReload((value) => value + 1)} />
               : view.originalState ? <ContentState state={view.originalState} />
                 : <div className="wv-rv-original">{view.original.map((line, index) => <p key={index}>{line}</p>)}</div>}
-          {view.attachment && <button type="button" className="wv-pd-button wv-rv-file" onClick={openFile}><Link size={16} strokeWidth={1.5} />{view.attachment}</button>}
+          {view.attachment && (live ? <RequestAttachments projectId={projectId} files={(data?.sources ?? []).flatMap((source) => source.attachments ?? [])} />
+            : <div className="wv-req-attach-list"><button type="button" className="wv-req-attach" title={view.attachment}><span className="wv-req-attach__icon" aria-hidden="true"><Link size={16} strokeWidth={1.5} /></span><span className="wv-req-attach__label">{view.attachment}</span></button></div>)}
         </article>
 
         <article className="wv-rv-card">

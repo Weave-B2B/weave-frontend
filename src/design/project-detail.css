@@ -195,7 +195,6 @@ body:has(.wv-pd){margin:0}
 .wv-rv-state{display:flex;flex-direction:column;gap:12px;align-self:stretch;padding:24px 16px;border-radius:8px;background:#fff}
 .wv-rv-state strong{font-size:18px;font-weight:600;line-height:24px}
 .wv-rv-state p{font-size:13px;line-height:18px;color:var(--pd-sub)}
-.wv-rv-file{max-width:100%}
 .wv-rv-items{align-self:stretch;overflow-x:auto}
 .wv-rv-item{display:grid;grid-template-columns:56px 240px minmax(200px,1fr) 180px;align-items:center;gap:24px;min-width:760px;padding:10px 0;border-top:1px solid var(--pd-fill);font-size:14px;line-height:20px}
 .wv-rv-item.head{padding:0 0 4px;border-top:0;font-size:12px;line-height:16px;color:var(--pd-muted)}
