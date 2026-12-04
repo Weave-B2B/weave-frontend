@@ -524,3 +524,17 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 .wv-bd__panel :is(strong, small, span, label, p) { overflow-wrap: anywhere; }
 @media (max-width: 1200px) { .wv-bd__panel { max-width: none; } }
 .wv-bd__conflict { margin-bottom: 12px; display: grid; gap: 8px; }
+
+/* 창이 낮아도 등록·추가 버튼이 항상 보이게: 패널 높이에 위 여백을 반영하고, 버튼 줄은 패널 아래에 고정 */
+.wv-bd__panel { max-height: calc(100vh - 32px - 88px); }
+.wv-bd__panel-body > .wv-bd__panel-actions,
+.wv-bd__panel-body > .wv-bd__panel-foot {
+  position: sticky; bottom: -16px; z-index: 1;
+  margin: auto -16px -16px; padding: 12px 16px 16px;
+  background: white; border-top: 1px solid var(--bd-line-weak);
+}
+@media (max-width: 1200px) {
+  .wv-bd__panel { max-height: none; }
+  .wv-bd__panel-body > .wv-bd__panel-actions,
+  .wv-bd__panel-body > .wv-bd__panel-foot { position: static; margin: 0; padding: 12px 0 0; border-top: 0; }
+}

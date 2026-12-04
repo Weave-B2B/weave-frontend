@@ -1054,6 +1054,8 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, focus = [], sw
           </div>}
         </li>
       })}</ul>}
+    {confirmFirst && !draft && !data.baseline && <p className="wv-bd__warning" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>첫 기준선 V1이 오늘부터 바로 현재 기준선으로 적용되고, 판단 근거 문서는 확정본으로 처리돼요. 맞으면 위 버튼을 한 번 더 눌러 주세요.</p>}
+    {confirmFirst && !draft && data.baseline && <p className="wv-bd__warning" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>선택한 {count}개 문서를 더한 기준선 V{data.baseline.no + 1}이 오늘부터 바로 현재 기준선으로 적용돼요. 지금 기준선 V{data.baseline.no}은 이전 기준선으로 남아요. 맞으면 위 버튼을 한 번 더 눌러 주세요.</p>}
     <div className="wv-bd__panel-foot"><span>{count ? `${count}개 선택됨` : '문서와 버전을 선택해 주세요'}</span>
       {count ? <button type="button" className="is-primary" disabled={adding} onClick={async () => {
         // 첫 기준선과 현재 기준선에 추가는 바로 새 기준선으로 적용되므로 한 번 확인한다 (QA E-7, N-2)
@@ -1062,8 +1064,6 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, focus = [], sw
         await onPick(Object.entries(picked).map(([documentId, p]) => { const x = data.docs.find((y) => y.documentId === documentId)!; return { documentId, documentVersionId: p.versionId, title: x.title, type: x.type, versionNo: p.versionNo, role: p.role, processing: x.processing || '' } }))
         setAdding(false)
       }}>{draft ? (swapping ? '이 버전으로 바꾸기' : '새 기준선에 추가') : !data.baseline ? (confirmFirst ? `첫 기준선 V1으로 적용` : `선택된 ${count}개로 첫 기준선 만들기`) : (confirmFirst ? `기준선 V${data.baseline.no + 1}으로 적용` : `선택된 ${count}개 기준선에 추가`)}</button> : <button type="button" className="is-primary" onClick={onCancel}>취소</button>}</div>
-    {confirmFirst && !draft && !data.baseline && <p className="wv-bd__warning">첫 기준선 V1이 오늘부터 바로 현재 기준선으로 적용되고, 판단 근거 문서는 확정본으로 처리돼요. 맞으면 위 버튼을 한 번 더 눌러 주세요.</p>}
-    {confirmFirst && !draft && data.baseline && <p className="wv-bd__warning">선택한 {count}개 문서를 더한 기준선 V{data.baseline.no + 1}이 오늘부터 바로 현재 기준선으로 적용돼요. 지금 기준선 V{data.baseline.no}은 이전 기준선으로 남아요. 맞으면 위 버튼을 한 번 더 눌러 주세요.</p>}
   </div>
 }
 
