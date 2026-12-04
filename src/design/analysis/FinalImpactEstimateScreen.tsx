@@ -286,7 +286,7 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
           </div>
         </>}
         {view === 'proposal' && <ImpactProposalDraft key={state.reviewId ?? 'pending'} data={data} title={title} schedule={schedule} canApprove={props.canApprove}
-          canUseCurrent={canUseCurrent && !needRate && !needInput} showImpact={() => setView('estimate')} />}
+          supervisor={currentSupervisor} canUseCurrent={canUseCurrent && !needRate && !needInput} showImpact={() => setView('estimate')} />}
         {(view === 'budget' || view === 'settlement') && <ProjectFinancialView projectId={props.projectId} requestId={props.requestId} project={project} view={view} setView={setView}
           onProjectBack={props.onBack} onRequestInbox={props.onRequestInbox} onDocuments={props.onDocuments} />}
         {questionsOpen && <ImpactQuestionDraft data={data} projectId={props.projectId} requestId={props.requestId} questions={questions}

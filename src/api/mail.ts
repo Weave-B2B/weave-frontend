@@ -5,6 +5,7 @@ export type MailConnection = {
   mailConnectionId: string; emailAddress: string; connectionStatus: 'ACTIVE' | 'REVOKED' | 'EXPIRED' | 'ERROR'
   watching: boolean; watchExpiresAt: string | null; lastSyncedAt: string | null
   createdAt: string; tokenExpiresAt: string | null
+  canCompose: boolean
 }
 export type SenderRule = {
   mailSenderRuleId: string; projectId: string; senderEmail: string; enabled: boolean; createdAt: string
@@ -12,6 +13,7 @@ export type SenderRule = {
 export type SyncSummary = { mailConnectionId: string; result: 'OK' | 'STARTED' | 'EXPIRED' | 'RETRY_LATER' | 'SKIPPED_INACTIVE'; outcomes: Record<string, number> }
 export const getMailConnection = (signal?: AbortSignal) => api<MailConnection | null>(`${root}/connection`, { signal })
 export const getMailAuthorizeUrl = () => api<{ authorizeUrl: string }>(`${root}/authorize-url`)
+export const getMailComposeAuthorizeUrl = () => api<{ authorizeUrl: string }>(`${root}/compose/authorize-url`)
 export const disconnectMail = () => api<void>(`${root}/connection`, { method: 'DELETE' })
 export const listSenderRules = (signal?: AbortSignal) => api<SenderRule[]>(`${root}/sender-rules`, { signal })
 export const addSenderRule = (projectId: string, senderEmail: string) =>

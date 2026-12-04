@@ -63,7 +63,7 @@ export function EstimateBasisEvidence({ basis, lines, loading, requestNumber, re
         <dd>{temporary}개 과업에 적용했습니다. 적용 적합성은 PM 확인이 필요합니다.</dd></div>}
       {matched > 0 && <div><dt>적용 공수 기준 · 테스트 사례 기준</dt>
         <dd>{matched}개 과업에 적용했습니다.</dd></div>}
-      <div><dt>적용 단가표{rateTitle && ` · 프로젝트 단가표 ${rateTitle}`}</dt><dd>{rateDescription}</dd></div>
+      <div><dt>적용 단가표{rateTitle && ` · 산정 기준 버전 ${rateTitle}`}</dt><dd>{rateDescription} 회사 표준과 프로젝트 특약의 버전은 단가표 설정에서 확인해 주세요.</dd></div>
       <div><dt>산정 기준</dt><dd>{reference || '저장된 산정 기준 기록이 없습니다.'}</dd></div>
     </dl>
     {workActivity && (
