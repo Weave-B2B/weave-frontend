@@ -137,7 +137,7 @@ export function InboxCard({ request, active, checked, onCheck, onOpen, onDelete,
     </div>
     <div className="wv-pd-card-meta">
       <strong>{request.number || '-'}</strong>
-      <span className="wv-pd-row gap4"><span className="wv-pd-assignee"><span aria-hidden="true" /><Sender value={request.owner} /></span><i className="wv-pd-dot" aria-hidden="true" /><span className="sub">{request.channel}</span></span>
+      <span className="wv-pd-row gap4"><span className="wv-pd-assignee"><span aria-hidden="true" /><span className="name"><Sender value={request.owner} /></span></span><i className="wv-pd-dot" aria-hidden="true" /><span className="sub">{request.channel}</span></span>
     </div>
     <div className={`wv-pd-card-context${open ? ' open' : ''}`}>
       <button type="button" className="wv-pd-card-title" onClick={onOpen}>{request.title}</button>
