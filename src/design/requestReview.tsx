@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, Link } from 'lucide-react'
 import type { ChangeRequest } from './core'
-import { ContentState, StatusBadge, UNJUDGED, analysisBadge, useDemoKeys, type BadgeTone, type ViewState } from './projectRequests'
+import { ContentState, StatusBadge, Tip, UNJUDGED, analysisBadge, senderName, useDemoKeys, type BadgeTone, type ViewState } from './projectRequests'
 import { ApiError } from '../api/client'
 import { getFileDownloadUrl, getJudgments, getRequest, getScopeAnalysis, type ReviewDto, type ScopeAnalysisDto, type SourceDto } from '../api/workflow'
 
@@ -27,8 +27,6 @@ const judgmentBadge: Record<Judgment, Badge> = {
 }
 const aiLabel: Record<string, string> = { IN_SCOPE: '범위 내', OUT_OF_SCOPE: '범위 밖 가능성', UNCLEAR: '판단 보류', APPROVED_CHANGE: '승인된 변경' }
 const AI_NOTE = 'AI 결과는 제안입니다. 범위 판단은 담당자가 근거를 확인한 뒤 확정합니다.'
-/** 메일 발신자 `"이름" <주소>` → 이름. 이름이 없거나 형식이 다르면 그대로 */
-const senderName = (value: string) => value.match(/^\s*"?([^"<]*?)"?\s*<[^>]*>\s*$/)?.[1].trim() || value
 const ymd = (value?: string | null) => value ? value.slice(0, 10).replace(/-/g, '.') : null
 const fileSize = (bytes: number | null) => bytes === null ? '' : bytes < 1024 * 1024 ? ` · ${Math.max(1, Math.round(bytes / 1024))} KB` : ` · ${(bytes / 1024 / 1024).toFixed(1)} MB`
 const quoteOf = (text: string, start: number | null, end: number | null) => {
@@ -201,7 +199,7 @@ export function RequestReview({ request, live, projectId, projectName, client, p
 
     <dl className="wv-rv-info">
       <div><dt>고객·프로젝트</dt><dd>{view.info.project}</dd></div>
-      <div className={view.info.sourceTitle ? 'wv-tip' : undefined} data-tip={view.info.sourceTitle}><dt>수집 채널·출처</dt><dd>{view.info.source}</dd></div>
+      <div><dt>수집 채널·출처</dt><dd><Tip tip={view.info.sourceTitle}>{view.info.source}</Tip></dd></div>
       <div><dt>접수일</dt><dd>{view.info.date}</dd></div>
       <div><dt>원문 파일</dt><dd>{view.info.file}</dd></div>
     </dl>

@@ -5,7 +5,7 @@ import { getProjectOverview, type ProjectOverviewDetail } from '../api/projects'
 import type { CustomerListResponse, ProjectListItem, ProjectListQuery, ProjectListResponse, ProjectScope, ProjectSummary } from '../api/projects'
 import { isAcceptedFile, uploadFile } from '../api/documents'
 import { ApiError } from '../api/client'
-import { createChangeRequest, deleteChangeRequest, getChangeRequest, listRequestTrash, purgeChangeRequest, restoreChangeRequest, listChangeRequests, type ChangeRequestListItem, type ChangeRequestSource, type ChannelCode } from '../api/changeRequests'
+import { createChangeRequest, deleteChangeRequest, getChangeRequest, listRequestTrash, purgeChangeRequest, restoreChangeRequest, listChangeRequests, channelLabel, channels, type ChangeRequestListItem, type ChangeRequestSource } from '../api/changeRequests'
 import { CircleAlert, Inbox, Files, Calendar } from 'lucide-react'
 import { AppFrame } from './appSidebar'
 import { AppGnb, ProjectHeader, ProjectLnb, ProjectTabs, primaryTabLabel, type PrimaryTab } from './projectShell'
@@ -212,8 +212,6 @@ const monthDay = (value: string | null | undefined) => value ? value.slice(5, 10
 const failMessage = (error: unknown) => error instanceof ApiError && error.status === 403 ? '이 프로젝트의 문서를 바꿀 권한이 없어요.'
   : error instanceof Error ? error.message : '처리하지 못했어요. 잠시 후 다시 시도해 주세요.'
 /* 변경 요청 매핑 — 화면 접수 채널 ↔ BE channel */
-const channels: [string, ChannelCode][] = [['이메일', 'EMAIL'], ['회의 메모', 'MEETING'], ['전화', 'PHONE'], ['메신저', 'MESSENGER'], ['기타', 'OTHER']]
-const channelLabel = (code: string | undefined) => channels.find(([, value]) => value === code)?.[0] || code || '-'
 /** 목록 항목 → 화면 요청. sources: 상세 응답의 원문 출처(구 백엔드) — 없으면 목록의 출처 필드(#124)를 쓴다 */
 export const toRequest = (item: ChangeRequestListItem, sources?: ChangeRequestSource[]): ChangeRequest => {
   const source = sources?.[0]

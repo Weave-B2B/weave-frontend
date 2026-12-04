@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { ApiError, errorMessage } from '../../api/client'
 import * as workflow from '../../api/workflow'
+import { channelLabel } from '../../api/changeRequests'
 import { ScopeEvidenceCard, ScopeTag } from './ScopeEvidenceCard'
 import { ImpactCard } from './ImpactCard'
 import '../design.css'
@@ -204,7 +205,7 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack, o
             <p className="wv-quote">{source?.originalText || '요청 원문이 없습니다.'}</p>
             {source?.summary && <div className="wv-request-summary"><h3>요약</h3><p>{source.summary}</p></div>}
             <dl>
-              <div><dt>채널</dt><dd>{source?.channel || '-'}</dd></div>
+              <div><dt>채널</dt><dd>{channelLabel(source?.channel)}</dd></div>
               <div><dt>요청자</dt><dd>{source?.requester || '요청자 미지정'}</dd></div>
               <div><dt>접수일</dt><dd>{source ? formatDate(source.receivedAt) : '-'}</dd></div>
             </dl>

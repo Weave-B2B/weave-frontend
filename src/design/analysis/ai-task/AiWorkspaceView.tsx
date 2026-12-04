@@ -63,6 +63,8 @@ function channelKorean(code: string | null | undefined): string {
   switch ((code || '').toUpperCase()) {
     case 'EMAIL':
       return '이메일'
+    case 'GMAIL_AUTO':
+      return '이메일(자동)'
     case 'MEETING':
       return '회의'
     case 'MESSENGER':
