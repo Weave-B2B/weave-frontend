@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, ExternalLink, Filter, ArrowUpDown } from 'lucide-react'
 import type { ChangeRequestListItem } from '../../../api/changeRequests'
 import type { BaselineDetail, DocumentSummary } from '../../../api/documents'
@@ -10,7 +10,8 @@ import type {
   ReviewDto,
   ScopeAnalysisDto,
 } from '../../../api/workflow'
-import { AiStatusBadge, type AiTaskSubview } from './AiTaskSharedShell'
+import { AiStatusBadge, AiTaskLnbContext, type AiTaskSubview } from './AiTaskSharedShell'
+import { favoritesFirst, isFavorite, useFavoriteOverrides } from '../../requestFavorites'
 import { PM_SCOPE_LABELS, type PmScopeChoice } from './AiTaskOverlays'
 import {
   canMemberViewCosts,
@@ -117,6 +118,7 @@ export interface AiWorkspaceViewProps {
 }
 
 export function AiWorkspaceView({
+  projectId,
   projectName,
   customerName,
   requests,
@@ -151,6 +153,7 @@ export function AiWorkspaceView({
   const [sortBy, setSortBy] = useState<'latest' | 'number'>('latest')
   const [filterNeedsReview, setFilterNeedsReview] = useState(false)
   const [originalExpanded, setOriginalExpanded] = useState(false)
+  const lnb = useContext(AiTaskLnbContext)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [selectedItemKey, setSelectedItemKey] = useState<string>('')
   const judgmentSectionRef = useRef<HTMLElement>(null)
@@ -163,15 +166,18 @@ export function AiWorkspaceView({
     if (openHistorySignal > 0) setHistoryOpen(true)
   }, [openHistorySignal])
 
+  const favoriteOverrides = useFavoriteOverrides()
   const filteredRequests = useMemo(() => {
     const base = filterNeedsReview
       ? requests.filter((r) => r.needsReanalysis || (r.scopeSummary?.pm?.unjudged ?? 0) > 0 || !r.scopeSummary)
       : [...requests]
-    return base.sort((a, b) => {
+    const sorted = base.sort((a, b) => {
       if (sortBy === 'number') return a.crNumber.localeCompare(b.crNumber, 'ko')
       return (b.createdAt || '').localeCompare(a.createdAt || '')
     })
-  }, [requests, filterNeedsReview, sortBy])
+    // 즐겨찾기는 수신함과 같은 값으로 맨 위에 올린다 (그룹 안에서는 정렬 유지)
+    return favoritesFirst(sorted, (r) => isFavorite(favoriteOverrides, projectId, { id: r.changeRequestId, favorite: r.favorite }))
+  }, [requests, filterNeedsReview, sortBy, favoriteOverrides, projectId])
 
   const activeIdx = filteredRequests.findIndex((r) => r.changeRequestId === selectedRequestId)
 
@@ -551,6 +557,8 @@ export function AiWorkspaceView({
       </aside>
 
       {/* Col 3: 중앙 메인 검토 영역 */}
+      <div className="wv-aitask-ws__center-col">
+      {lnb}
       <main className="wv-aitask-ws__center">
         {!canAnalyze && (
           <div className="wv-aitask-ws__readonly-bar" role="status">
@@ -901,6 +909,7 @@ export function AiWorkspaceView({
           </button>
         </section>
       </main>
+      </div>
 
       {/* Col 4: 우측 영향·공수·일정 요약 및 확정 사이드바 (360px) */}
       <aside className="wv-aitask-ws__right" aria-label="영향 요약 및 최종 확정">

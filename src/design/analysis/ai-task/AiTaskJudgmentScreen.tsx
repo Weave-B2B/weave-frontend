@@ -38,6 +38,7 @@ import {
   resolveContractEvidences,
   type ResolvedContractEvidence,
 } from './orchestrationRunner'
+import { isFavorite, toggleFavorite, useFavoriteOverrides } from '../../requestFavorites'
 import './ai-task-judgment.css'
 
 export { DynamicExecutionSteps, createOrchestrationRunner }
@@ -470,6 +471,9 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
   ).length
 
   const activeCr = requests.find((r) => r.changeRequestId === selectedRequestId)
+  const favoriteOverrides = useFavoriteOverrides()
+  const activeFavoriteTarget = activeCr ? { id: activeCr.changeRequestId, favorite: activeCr.favorite } : null
+  const activeFavorite = activeFavoriteTarget ? isFavorite(favoriteOverrides, projectId, activeFavoriteTarget) : false
   const crNumber = requestDetail?.crNumber || activeCr?.crNumber || 'CR'
   const crTitle = activeCr?.aiTitle || requestDetail?.aiTitle || requestDetail?.title || activeCr?.title || '변경 요청'
   const projectName = projectDetail?.projectName || '프로젝트'
@@ -513,6 +517,8 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
       customerName={customerName}
       contractTypeLabel={contractTypeLabel}
       crNumber={crNumber}
+      favorite={activeFavorite}
+      onToggleFavorite={activeFavoriteTarget ? () => toggleFavorite(projectId, activeFavoriteTarget, activeFavorite, true) : undefined}
       memberName={memberName}
       companyRole={companyRole}
       runningCount={runningCount}

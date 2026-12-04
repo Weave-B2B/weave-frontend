@@ -334,6 +334,15 @@ body:has(.wv-aitask) {
   color: var(--ait-fg-placeholder);
 }
 
+/* 즐겨찾기 — 수신함 카드와 같은 색 */
+.wv-aitask__star {
+  color: var(--ait-fg-placeholder);
+}
+
+.wv-aitask__star.is-on {
+  color: #f5b301;
+}
+
 .wv-aitask__content-area {
   /* flex-basis 0이면 본문이 길어져도 영역 높이가 뷰포트에 묶여 좌우 패널 배경·테두리가 중간에 끊긴다 */
   flex: 1 0 auto;
@@ -2172,9 +2181,23 @@ body:has(.wv-aitask) {
 }
 
 /* 중앙 본문 */
+.wv-aitask-ws__center-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Figma LNB: 가운데 본문 위 64px, 좌우 40px */
+.wv-aitask-ws__center-col > .wv-aitask__lnb {
+  min-height: 64px;
+  padding: 16px 40px;
+  border-bottom: 0;
+}
+
 .wv-aitask-ws__center {
   container: aitwc / inline-size;
-  flex: 1 1 0;
+  flex: 1 0 auto;
   min-width: 0;
   gap: 16px;
   padding: 24px clamp(16px, 2.4cqw, 32px) 56px;
@@ -2464,7 +2487,7 @@ body:has(.wv-aitask) {
   .wv-aitask-ws__queue {
     flex-basis: 264px;
   }
-  .wv-aitask-ws__center {
+  .wv-aitask-ws__center-col {
     flex-basis: 0;
   }
   .wv-aitask-ws__right {
@@ -2486,7 +2509,7 @@ body:has(.wv-aitask) {
     border-right: 0;
     border-bottom: 1px solid var(--ait-border-neutral);
   }
-  .wv-aitask-ws__center {
+  .wv-aitask-ws__center-col {
     flex: 1 1 100%;
   }
 }

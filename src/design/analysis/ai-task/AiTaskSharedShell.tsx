@@ -1,8 +1,11 @@
-import { type ReactNode } from 'react'
+import { createContext, type ReactNode } from 'react'
 import { Bell, ChevronRight, Clock3, Copy, Link2, MoreHorizontal, Plus, Search, Share2, Star, Users } from 'lucide-react'
 import backIcon from '../impact-assets/navigate-back.svg'
 import type { BadgeVariant } from './orchestrationRunner'
 import { AppFrame } from '../../appSidebar'
+
+/** 작업 화면 본문이 경로·액션 바를 직접 그릴 때 쓴다 (그 외 화면은 null) */
+export const AiTaskLnbContext = createContext<ReactNode>(null)
 
 export type AiTaskSubview = 'workspace' | 'orchestration' | 'runs' | 'logs' | 'chat'
 
@@ -54,6 +57,9 @@ export interface AiTaskSharedShellProps {
   customerName: string
   contractTypeLabel: string
   crNumber: string
+  /** 현재 요청 즐겨찾기 (수신함과 같은 값) */
+  favorite?: boolean
+  onToggleFavorite?: () => void
   /** 공통 사이드바로 옮겨져 이 틀에서는 쓰지 않는다 (호출부 호환용) */
   memberName: string
   companyRole: string
@@ -76,6 +82,8 @@ export function AiTaskSharedShell({
   customerName,
   contractTypeLabel,
   crNumber,
+  favorite = false,
+  onToggleFavorite,
   runningCount,
   needsCheckCount,
   onBackToProject,
@@ -100,6 +108,74 @@ export function AiTaskSharedShell({
       void navigator.clipboard.writeText(window.location.href)
     }
   }
+
+  /** 경로·액션 바. 작업 화면에서는 Figma대로 가운데 본문 위에 놓이도록 본문에 넘긴다 */
+  const lnb = (
+    <div className={`wv-aitask__lnb${subview === 'workspace' ? ' is-workspace' : ''}`}>
+      <div className="wv-aitask__lnb-left">
+        <span className="wv-aitask__project-thumb" aria-hidden="true" />
+        {subview === 'workspace' ? (
+          <span className="wv-aitask__breadcrumb">
+            {[customerName, projectName, crNumber, contractTypeLabel].filter(Boolean).join(' · ')}
+          </span>
+        ) : (
+          <span className="wv-aitask__breadcrumb">
+            {[customerName, projectName, subviewContextLabel].filter(Boolean).join(' · ')}
+          </span>
+        )}
+        <button type="button" className="wv-aitask__icon-btn is-small" aria-label="주소 복사" onClick={copyLink}>
+          <Copy size={14} />
+        </button>
+        {subview === 'workspace' && (
+          <>
+            <button
+              type="button"
+              className={`wv-aitask__icon-btn is-small wv-aitask__star${favorite ? ' is-on' : ''}`}
+              aria-label="즐겨찾기"
+              aria-pressed={favorite}
+              disabled={!onToggleFavorite}
+              onClick={onToggleFavorite}
+            >
+              <Star size={14} fill={favorite ? 'currentColor' : 'none'} />
+            </button>
+            <MoreHorizontal size={15} className="wv-aitask__muted-icon" aria-hidden="true" />
+          </>
+        )}
+      </div>
+
+      <div className="wv-aitask__lnb-right">
+        {subview === 'workspace' ? (
+          <>
+            {onOpenImpactEstimate && (
+              <button type="button" className="wv-aitask__btn is-secondary" onClick={onOpenImpactEstimate}>
+                영향 산정 및 견적
+              </button>
+            )}
+            <button type="button" className="wv-aitask__btn is-secondary" onClick={() => onNavigateSubview('chat')}>
+              AI 대화
+            </button>
+            <button type="button" className="wv-aitask__btn is-secondary" onClick={() => onNavigateSubview('logs')}>
+              실행 기록
+            </button>
+            <button type="button" className="wv-aitask__btn is-secondary" onClick={onBackToProject}>
+              이전 화면
+            </button>
+          </>
+        ) : (
+          <>
+            <Users size={16} className="wv-aitask__muted-icon" aria-hidden="true" />
+            <button type="button" className="wv-aitask__btn is-plain" onClick={copyLink}>
+              <Share2 size={14} />
+              공유
+            </button>
+            <button type="button" className="wv-aitask__icon-btn is-small" aria-label="링크 복사" onClick={copyLink}>
+              <Link2 size={14} />
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  )
 
   return (
     <AppFrame sidebar={{ active: '변경 요청', favorite: projectName || '현재 프로젝트', onFavorite: onBackToProject, onAgreement: onOpenImpactEstimate, onInvoice: onOpenImpactEstimate }}>
@@ -173,63 +249,11 @@ export function AiTaskSharedShell({
           </div>
         </header>
 
-        <div className={`wv-aitask__lnb${subview === 'workspace' ? ' is-workspace' : ''}`}>
-          <div className="wv-aitask__lnb-left">
-            <span className="wv-aitask__project-thumb" aria-hidden="true" />
-            {subview === 'workspace' ? (
-              <span className="wv-aitask__breadcrumb">
-                {[customerName, projectName, crNumber, contractTypeLabel].filter(Boolean).join(' · ')}
-              </span>
-            ) : (
-              <span className="wv-aitask__breadcrumb">
-                {[customerName, projectName, subviewContextLabel].filter(Boolean).join(' · ')}
-              </span>
-            )}
-            <button type="button" className="wv-aitask__icon-btn is-small" aria-label="주소 복사" onClick={copyLink}>
-              <Copy size={14} />
-            </button>
-            {subview === 'workspace' && (
-              <>
-                <Star size={14} className="wv-aitask__muted-icon" aria-hidden="true" />
-                <MoreHorizontal size={15} className="wv-aitask__muted-icon" aria-hidden="true" />
-              </>
-            )}
-          </div>
+        {subview !== 'workspace' && lnb}
 
-          <div className="wv-aitask__lnb-right">
-            {subview === 'workspace' ? (
-              <>
-                {onOpenImpactEstimate && (
-                  <button type="button" className="wv-aitask__btn is-secondary" onClick={onOpenImpactEstimate}>
-                    영향 산정 및 견적
-                  </button>
-                )}
-                <button type="button" className="wv-aitask__btn is-secondary" onClick={() => onNavigateSubview('chat')}>
-                  AI 대화
-                </button>
-                <button type="button" className="wv-aitask__btn is-secondary" onClick={() => onNavigateSubview('logs')}>
-                  실행 기록
-                </button>
-                <button type="button" className="wv-aitask__btn is-secondary" onClick={onBackToProject}>
-                  이전 화면
-                </button>
-              </>
-            ) : (
-              <>
-                <Users size={16} className="wv-aitask__muted-icon" aria-hidden="true" />
-                <button type="button" className="wv-aitask__btn is-plain" onClick={copyLink}>
-                  <Share2 size={14} />
-                  공유
-                </button>
-                <button type="button" className="wv-aitask__icon-btn is-small" aria-label="링크 복사" onClick={copyLink}>
-                  <Link2 size={14} />
-                </button>
-              </>
-            )}
-          </div>
+        <div className="wv-aitask__content-area">
+          <AiTaskLnbContext.Provider value={subview === 'workspace' ? lnb : null}>{children}</AiTaskLnbContext.Provider>
         </div>
-
-        <div className="wv-aitask__content-area">{children}</div>
       </div>
 
       <AiTaskToast toast={toast} onClose={onCloseToast} />
