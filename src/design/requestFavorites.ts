@@ -20,7 +20,8 @@ const put = (key: string, value: boolean) => {
 export const favoriteKey = (projectId: string, requestId: string) => `${projectId}:${requestId}`
 
 /** 화면에서 바꾼 즐겨찾기 값 (서버 값보다 우선) */
-export const useFavoriteOverrides = () => useSyncExternalStore(subscribe, () => overrides)
+/** 세 번째 인자: 서버 렌더링(테스트의 renderToString 등)에서도 같은 값을 쓴다 */
+export const useFavoriteOverrides = () => useSyncExternalStore(subscribe, () => overrides, () => overrides)
 
 export const isFavorite = (values: ReadonlyMap<string, boolean>, projectId: string, request: FavoriteTarget) =>
   values.get(favoriteKey(projectId, request.id)) ?? request.favorite ?? false
