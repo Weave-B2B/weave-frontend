@@ -3,7 +3,8 @@
  * 데모(로그인 전)는 화면 값만 바꾼다. 키는 `${projectId}:${requestId}` */
 import { useSyncExternalStore } from 'react'
 import { setChangeRequestFavorite } from '../api/changeRequests'
-import type { ChangeRequest } from './core'
+/** 즐겨찾기에 필요한 값만 — 수신함 요청(ChangeRequest)과 AI 화면 목록 항목이 함께 쓴다 */
+type FavoriteTarget = { id: string; favorite?: boolean }
 
 try { localStorage.removeItem('wv-request-favorites') } catch { /* 예전 브라우저 저장값 정리 */ }
 
@@ -19,13 +20,14 @@ const put = (key: string, value: boolean) => {
 export const favoriteKey = (projectId: string, requestId: string) => `${projectId}:${requestId}`
 
 /** 화면에서 바꾼 즐겨찾기 값 (서버 값보다 우선) */
-export const useFavoriteOverrides = () => useSyncExternalStore(subscribe, () => overrides)
+/** 세 번째 인자: 서버 렌더링(테스트의 renderToString 등)에서도 같은 값을 쓴다 */
+export const useFavoriteOverrides = () => useSyncExternalStore(subscribe, () => overrides, () => overrides)
 
-export const isFavorite = (values: ReadonlyMap<string, boolean>, projectId: string, request: ChangeRequest) =>
+export const isFavorite = (values: ReadonlyMap<string, boolean>, projectId: string, request: FavoriteTarget) =>
   values.get(favoriteKey(projectId, request.id)) ?? request.favorite ?? false
 
 /** 즐겨찾기 전환. 저장에 실패하면 원래 값으로 되돌린다 */
-export function toggleFavorite(projectId: string, request: ChangeRequest, current: boolean, live: boolean) {
+export function toggleFavorite(projectId: string, request: FavoriteTarget, current: boolean, live: boolean) {
   const key = favoriteKey(projectId, request.id)
   put(key, !current)
   if (live) setChangeRequestFavorite(projectId, request.id, !current).catch(() => put(key, current))

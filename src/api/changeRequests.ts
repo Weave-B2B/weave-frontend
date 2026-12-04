@@ -60,6 +60,10 @@ export const purgeChangeRequest = (projectId: string, changeRequestId: string) =
   api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}/permanent`, { method: 'DELETE' })
 
 export type ChannelCode = 'EMAIL' | 'MEETING' | 'PHONE' | 'MESSENGER' | 'OTHER'
+/** 직접 입력 선택지 [표시명, 코드] */
+export const channels: [string, ChannelCode][] = [['이메일', 'EMAIL'], ['회의 메모', 'MEETING'], ['전화', 'PHONE'], ['메신저', 'MESSENGER'], ['기타', 'OTHER']]
+/** 표시용. GMAIL_AUTO(Gmail 자동 수집)는 직접 입력 선택지에 없으므로 따로 둔다 */
+export const channelLabel = (code: string | null | undefined) => code === 'GMAIL_AUTO' ? '이메일(자동)' : channels.find(([, value]) => value === code)?.[0] || code || '-'
 export const createChangeRequest = (projectId: string, values: {
   title: string; originalText: string; channel: ChannelCode; requester: string | null; receivedAt: string; fileObjectIds: string[]
 }) => api<{ changeRequestId: string; crNumber: string; progressStatus: string }>(base(projectId), jsonBody({ ...values, priority: 'NORMAL', recipient: null, assigneeMemberId: null }))

@@ -10,6 +10,10 @@ type AiActivity = {
   /** 실제 연동 중인 프로젝트 (로그인 전 데모는 빈 목록) */
   projects: { id: string; name: string }[]
   open: (projectId: string, requestId: string, subview: AiTaskSubview) => void
+  /** GNB [AI]·[검색]: 보고 있는 요청 → 마지막으로 연 요청 → 프로젝트의 첫 요청 → 선택 화면 순으로 연다 */
+  openAi?: (subview: 'chat' | 'runs', at?: { projectId?: string; requestId?: string }) => void
+  /** GNB [빠른 생성]: 변경 요청 등록 팝업 (projectId가 없으면 팝업에서 프로젝트를 고른다) */
+  quickCreate?: (projectId?: string) => void
 }
 export const AiActivityContext = createContext<AiActivity>({ projects: [], open: () => undefined })
 

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, Link } from 'lucide-react'
 import type { ChangeRequest } from './core'
-import { ContentState, StatusBadge, UNJUDGED, analysisBadge, useDemoKeys, type BadgeTone, type ViewState } from './projectRequests'
+import { ContentState, StatusBadge, Tip, UNJUDGED, analysisBadge, senderName, useDemoKeys, type BadgeTone, type ViewState } from './projectRequests'
 import { ApiError } from '../api/client'
 import { getFileDownloadUrl, getJudgments, getRequest, getScopeAnalysis, type ReviewDto, type ScopeAnalysisDto, type SourceDto } from '../api/workflow'
 
@@ -14,7 +14,7 @@ type Row = { key: string; label: string; content: string; quote: string; badge: 
 type Exception = 'deleted' | 'permission' | 'waiting'
 /** 화면에 그릴 값. 실제 연동·데모 모두 이 모양으로 맞춘 뒤 예외 상태를 덧씌운다 */
 type View = {
-  badges: Badge[]; info: { project: string; source: string; date: string; file: string }
+  badges: Badge[]; info: { project: string; source: string; sourceTitle?: string; date: string; file: string }
   originalBadge: Badge; original: string[]; originalState: ViewState | null; attachment: string | null
   rows: Row[]; checks: string[]
   evidence: { badge: Badge; doc: string; quote: string; preview: boolean; history?: string }
@@ -90,7 +90,8 @@ function liveView(request: ChangeRequest, data: Loaded | null, loading: boolean,
     ],
     info: {
       project: projectLabel,
-      source: dash || (first ? [request.channel, first.requester].filter(Boolean).join(' · ') : '수집 채널 미확인 · 요청자 정보 없음'),
+      source: dash || (first ? [request.channel, first.requester && senderName(first.requester)].filter(Boolean).join(' · ') : '수집 채널 미확인 · 요청자 정보 없음'),
+      sourceTitle: !dash && first?.requester && senderName(first.requester) !== first.requester ? [request.channel, first.requester].filter(Boolean).join(' · ') : undefined,
       date: dash || ymd(first?.receivedAt) || '미확인',
       file: attachment ? `${attachment.fileName}${fileSize(attachment.fileSize)}` : dash || '없음',
     },
@@ -198,7 +199,7 @@ export function RequestReview({ request, live, projectId, projectName, client, p
 
     <dl className="wv-rv-info">
       <div><dt>고객·프로젝트</dt><dd>{view.info.project}</dd></div>
-      <div><dt>수집 채널·출처</dt><dd>{view.info.source}</dd></div>
+      <div><dt>수집 채널·출처</dt><dd><Tip tip={view.info.sourceTitle}>{view.info.source}</Tip></dd></div>
       <div><dt>접수일</dt><dd>{view.info.date}</dd></div>
       <div><dt>원문 파일</dt><dd>{view.info.file}</dd></div>
     </dl>

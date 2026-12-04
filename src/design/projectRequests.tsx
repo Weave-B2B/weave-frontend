@@ -1,5 +1,6 @@
 /* Figma "04-요청 수신함-목록" — 변경 요청 수신함 카드, 요청 목록(표·카드), 검색·필터, 요청 검토 Drawer, 조회 상태 */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronDown, Ellipsis, EllipsisVertical, LayoutGrid, List, Star, Trash2 } from 'lucide-react'
 import type { ChangeRequest } from './core'
 import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from './requestFavorites'
@@ -8,6 +9,23 @@ import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from
 export type BadgeTone = 'ai' | 'warn' | 'neutral' | 'success' | 'danger'
 export function StatusBadge({ tone, children }: { tone: BadgeTone; children: ReactNode }) {
   return <span className={`wv-pd-tag ${tone}`}>{children}</span>
+}
+
+/** 메일 발신자 `"이름" <주소>` → 이름. 이름이 없거나 형식이 다르면 그대로 */
+export const senderName = (value: string) => value.match(/^\s*"?([^"<]*?)"?\s*<[^>]*>\s*$/)?.[1].trim() || value
+/** 마우스를 올리면 tip을 바로 띄운다. 부모의 overflow에 잘리지 않도록 body에 그린다 */
+export function Tip({ tip, children }: { tip?: string; children: ReactNode }) {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+  if (!tip) return <>{children}</>
+  return <span onMouseEnter={(event) => { const rect = event.currentTarget.getBoundingClientRect(); setAt({ x: rect.left, y: rect.bottom + 4 }) }} onMouseLeave={() => setAt(null)}>
+    {children}
+    {at && createPortal(<span className="wv-tip" role="tooltip" style={{ left: at.x, top: at.y }}>{tip}</span>, document.body)}
+  </span>
+}
+/** 요청자: 메일 주소 형식이면 이름만 보이고 마우스 오버 시 전체 값 */
+export function Sender({ value }: { value: string }) {
+  const name = senderName(value)
+  return <Tip tip={name !== value ? value : undefined}>{name}</Tip>
 }
 
 const RUNNING = ['QUEUED', 'PENDING', 'RUNNING', 'IN_PROGRESS']
@@ -119,7 +137,7 @@ export function InboxCard({ request, active, checked, onCheck, onOpen, onDelete,
     </div>
     <div className="wv-pd-card-meta">
       <strong>{request.number || '-'}</strong>
-      <span className="wv-pd-row gap4"><span className="wv-pd-assignee"><span aria-hidden="true" />{request.owner}</span><i className="wv-pd-dot" aria-hidden="true" /><span className="sub">{request.channel}</span></span>
+      <span className="wv-pd-row gap4"><span className="wv-pd-assignee"><span aria-hidden="true" /><span className="name"><Sender value={request.owner} /></span></span><i className="wv-pd-dot" aria-hidden="true" /><span className="sub">{request.channel}</span></span>
     </div>
     <div className={`wv-pd-card-context${open ? ' open' : ''}`}>
       <button type="button" className="wv-pd-card-title" onClick={onOpen}>{request.title}</button>
@@ -196,7 +214,7 @@ function ListCard({ request, client, statusLabel, active, onOpen, onReview }: { 
   return <article className={`wv-pd-list-card${active ? ' active' : ''}`}>
     <div className="wv-pd-list-card-head">
       <strong>{request.number || '-'}</strong>
-      <span>{request.demo ? values.requester : [client, request.owner].filter(Boolean).join(' · ')}</span>
+      <span>{request.demo ? values.requester : <>{client && `${client} · `}<Sender value={request.owner} /></>}</span>
       <StatusBadge tone="neutral">출처 · {request.channel}</StatusBadge>
       {active && <StatusBadge tone="ai">선택</StatusBadge>}
     </div>
@@ -393,7 +411,7 @@ export function RequestTrash({ source, canPurge, onBack, onChanged }: {
           <input type="checkbox" className="wv-pd-check" aria-label={`${row.title} 선택`} checked={picked.includes(row.id)} onClick={(event) => event.stopPropagation()} onChange={() => toggle(row.id)} />
           <span role="cell" className="w72 ink">{row.number || '-'}</span>
           <span role="cell" className="w200 ink">{row.title}</span>
-          <span role="cell" className="w140 ink">{[row.channel, row.requester].filter(Boolean).join(' · ') || '-'}</span>
+          <span role="cell" className="w140 ink">{!row.channel && !row.requester ? '-' : <>{row.channel}{row.channel && row.requester && ' · '}{row.requester && <Sender value={row.requester} />}</>}</span>
           <span role="cell" className="w120">{row.deletedAt ? row.deletedAt.slice(2, 10).replace(/-/g, '.') : '-'}</span>
           <span role="cell" className="grow"><StatusBadge tone={row.locked ? 'warn' : 'success'}>{row.locked ? '불가 · 제안·합의' : '가능'}</StatusBadge></span>
         </div>)}
@@ -408,7 +426,9 @@ export function RequestDrawer({ request, client, onClose, onAnalyze, onReview, o
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
-  const source = request.demo ? request.demo.drawer.source : request.sources?.length ? [request.channel, request.owner].filter((value) => value && value !== '미지정').join(' / ') : '수집 채널 미확인'
+  const sourceOf = (owner: string) => request.demo ? request.demo.drawer.source : request.sources?.length ? [request.channel, owner].filter((value) => value && value !== '미지정').join(' / ') : '수집 채널 미확인'
+  const source = sourceOf(senderName(request.owner))
+  const sourceTip = sourceOf(request.owner) !== source ? sourceOf(request.owner) : undefined
   const impact = request.demo ? request.demo.drawer.impact : request.analysis === 'COMPLETED' ? '공수·일정은 적용 범위 확인 후 산정' : '분석 후 표시됩니다.'
   const judgments = itemLabels(request.itemRows)
   return <aside className="wv-pd-drawer" role="dialog" aria-label={`${request.title} 검토`}>
@@ -423,7 +443,7 @@ export function RequestDrawer({ request, client, onClose, onAnalyze, onReview, o
       <button type="button" className="wv-pd-button" onClick={onAnalyze}>AI 상세 검토</button>
       <button type="button" className="wv-pd-button" onClick={onReview}>원문·항목 검토</button>
     </div>
-    <small className="wv-pd-drawer-source">{source}</small>
+    <small className="wv-pd-drawer-source"><Tip tip={sourceTip}>{source}</Tip></small>
     <div className="wv-pd-evidence">
       {request.originalText ? <p className="wv-pd-original">{request.originalText}</p>
         : request.items.length ? <ul>{request.items.map((item) => <li key={item.title}><button type="button" onClick={onAssistant}>{item.title}</button><span>{item.scope} · {item.status}</span></li>)}</ul>

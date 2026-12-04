@@ -6,7 +6,7 @@ import { getProjectOverview, type ProjectOverviewDetail } from '../api/projects'
 import type { CustomerListResponse, ProjectListItem, ProjectListQuery, ProjectListResponse, ProjectScope, ProjectSummary } from '../api/projects'
 import { isAcceptedFile, uploadFile } from '../api/documents'
 import { ApiError } from '../api/client'
-import { createChangeRequest, deleteChangeRequest, getChangeRequest, listRequestTrash, purgeChangeRequest, restoreChangeRequest, listChangeRequests, type ChangeRequestListItem, type ChangeRequestSource, type ChannelCode } from '../api/changeRequests'
+import { createChangeRequest, deleteChangeRequest, getChangeRequest, listRequestTrash, purgeChangeRequest, restoreChangeRequest, listChangeRequests, channelLabel, channels, type ChangeRequestListItem, type ChangeRequestSource } from '../api/changeRequests'
 import { CircleAlert, Inbox, Files, Calendar } from 'lucide-react'
 import { AppFrame } from './appSidebar'
 import { AppGnb, ProjectHeader, ProjectLnb, ProjectTabs, primaryTabLabel, type PrimaryTab } from './projectShell'
@@ -213,8 +213,6 @@ const monthDay = (value: string | null | undefined) => value ? value.slice(5, 10
 const failMessage = (error: unknown) => error instanceof ApiError && error.status === 403 ? '이 프로젝트의 문서를 바꿀 권한이 없어요.'
   : error instanceof Error ? error.message : '처리하지 못했어요. 잠시 후 다시 시도해 주세요.'
 /* 변경 요청 매핑 — 화면 접수 채널 ↔ BE channel */
-const channels: [string, ChannelCode][] = [['이메일', 'EMAIL'], ['회의 메모', 'MEETING'], ['전화', 'PHONE'], ['메신저', 'MESSENGER'], ['기타', 'OTHER']]
-const channelLabel = (code: string | undefined) => channels.find(([, value]) => value === code)?.[0] || code || '-'
 /** 목록 항목 → 화면 요청. sources: 상세 응답의 원문 출처(구 백엔드) — 없으면 목록의 출처 필드(#124)를 쓴다 */
 export const toRequest = (item: ChangeRequestListItem, sources?: ChangeRequestSource[]): ChangeRequest => {
   const source = sources?.[0]
@@ -368,7 +366,7 @@ export function ProjectDetail({ project, live = false, canManage = true, onChang
     const back = () => { if (review.fromInbox && onInbox) onInbox(); else { setReview(null); setTab('requests') } }
     return <AppFrame sidebar={{ active: '변경 요청', favorite: headerDetail?.projectName || project.name }}><div className="wv-pd">
       <main className="wv-pd-main">
-        <AppGnb onBack={back} projectId={project.id} />
+        <AppGnb onBack={back} projectId={project.id} requestId={live ? reviewing.id : undefined} />
         <ProjectLnb path={reviewing.demo?.crumbs || [headerDetail?.customerName || project.client, headerDetail?.projectName || project.name]} />
         <RequestReview request={reviewing} live={live} projectId={project.id} projectName={headerDetail?.projectName || project.name} client={headerDetail?.customerName || project.client} statusLabel={statusLabel}
           position={{ index, total: review.ids.length }} onBack={back} onAnalyze={() => onAnalyze(reviewing)}
@@ -405,7 +403,11 @@ export function ProjectDetail({ project, live = false, canManage = true, onChang
 
 
 
-function RequestCreateModal({ projectId, onClose, onSave }: { projectId?: string; onClose: () => void; onSave: (request: ChangeRequest, analyze: boolean) => void }) {
+/** projectOptions: 프로젝트가 정해지지 않은 화면(GNB 빠른 생성)에서 고를 프로젝트. onSave의 세 번째 값은 등록한 프로젝트 */
+export function RequestCreateModal({ projectId: fixedProjectId, projectOptions, onClose, onSave }: { projectId?: string; projectOptions?: { id: string; name: string }[]; onClose: () => void; onSave: (request: ChangeRequest, analyze: boolean, projectId?: string) => void }) {
+  const [chosenProject, setChosenProject] = useState('')
+  const choosing = !fixedProjectId && !!projectOptions
+  const projectId = fixedProjectId || (choosing ? chosenProject || undefined : undefined)
   const [channel, setChannel] = useState('이메일')
   const [text, setText] = useState('')
   const [files, setFiles] = useState<{ name: string; size: string; file?: File }[]>([])
@@ -422,6 +424,7 @@ function RequestCreateModal({ projectId, onClose, onSave }: { projectId?: string
     return valid.map((file) => ({ name: file.name, size: `${Math.max(1, Math.round(file.size / 1_048_576))}MB`, file }))
   }
   const save = async (analyze: boolean) => {
+    if (choosing && !projectId) { setError('프로젝트를 선택해 주세요.'); return }
     if (!text.trim() && !files.length) { setError('요청 원문을 입력하거나 파일을 첨부해 주세요.'); return }
     const title = text.trim().split('\n')[0].slice(0, 40) || files[0].name
     if (projectId) {
@@ -434,7 +437,7 @@ function RequestCreateModal({ projectId, onClose, onSave }: { projectId?: string
         const who = [requester.trim(), team.trim() && `(${team.trim()})`].filter(Boolean).join(' ')
         const created = await createChangeRequest(projectId, { title, originalText: text.trim(), channel: channels.find(([label]) => label === channel)?.[1] || 'OTHER',
           requester: who || null, receivedAt: new Date(`${date}T09:00:00+09:00`).toISOString(), fileObjectIds })
-        onSave({ id: created.changeRequestId, number: created.crNumber, status: created.progressStatus, title, channel, owner: who || '미지정', date: date.slice(5).replace('-', '.'), reviewCount: 0, items: [] }, analyze)
+        onSave({ id: created.changeRequestId, number: created.crNumber, status: created.progressStatus, title, channel, owner: who || '미지정', date: date.slice(5).replace('-', '.'), reviewCount: 0, items: [] }, analyze, projectId)
       } catch (reason) { setError(failMessage(reason)) } finally { setSaving(false) }
       return
     }
@@ -443,6 +446,7 @@ function RequestCreateModal({ projectId, onClose, onSave }: { projectId?: string
   return <Modal label="변경 요청 등록" onClose={onClose} className="wv-request-modal">
     <h2 className="wv-modal-title">변경 요청 등록</h2>
     <div className="wv-modal-form">
+      {choosing && <Field label="프로젝트"><select value={chosenProject} onChange={(event) => { setChosenProject(event.target.value); setFiles([]) }}><option value="">선택</option>{projectOptions!.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>}
       <div className="wv-channel-tabs" role="tablist" aria-label="접수 채널">{['이메일', '회의 메모', '전화', '메신저', '기타'].map((value) => <button type="button" role="tab" aria-selected={channel === value} key={value} className={channel === value ? 'active' : ''} onClick={() => setChannel(value)}>{value}</button>)}</div>
       <label className="wv-source-box"><span className="wv-sr-only">요청 원문</span>{!text && <span className="wv-source-placeholder" aria-hidden="true"><Slot size={20} dark />원문을 입력하거나 붙여 넣어 주세요. (스크린샷, 음성 파일 등)</span>}<textarea value={text} onChange={(event) => setText(event.target.value)} /></label>
       <div className="wv-divider-label"><span>관련 자료(첨부)</span></div>

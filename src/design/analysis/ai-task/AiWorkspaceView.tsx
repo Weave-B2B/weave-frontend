@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, ExternalLink, Filter, ArrowUpDown } from 'lucide-react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, ExternalLink, Filter, ArrowUpDown, Check, Star } from 'lucide-react'
 import type { ChangeRequestListItem } from '../../../api/changeRequests'
 import type { BaselineDetail, DocumentSummary } from '../../../api/documents'
 import type { EstimateSummaryResponse } from '../../../api/estimateAgreement'
@@ -10,7 +10,8 @@ import type {
   ReviewDto,
   ScopeAnalysisDto,
 } from '../../../api/workflow'
-import { AiStatusBadge, type AiTaskSubview } from './AiTaskSharedShell'
+import { AiStatusBadge, AiTaskLnbContext, type AiTaskSubview } from './AiTaskSharedShell'
+import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from '../../requestFavorites'
 import { PM_SCOPE_LABELS, type PmScopeChoice } from './AiTaskOverlays'
 import {
   canMemberViewCosts,
@@ -63,6 +64,8 @@ function channelKorean(code: string | null | undefined): string {
   switch ((code || '').toUpperCase()) {
     case 'EMAIL':
       return '이메일'
+    case 'GMAIL_AUTO':
+      return '이메일(자동)'
     case 'MEETING':
       return '회의'
     case 'MESSENGER':
@@ -115,6 +118,7 @@ export interface AiWorkspaceViewProps {
 }
 
 export function AiWorkspaceView({
+  projectId,
   projectName,
   customerName,
   requests,
@@ -149,6 +153,7 @@ export function AiWorkspaceView({
   const [sortBy, setSortBy] = useState<'latest' | 'number'>('latest')
   const [filterNeedsReview, setFilterNeedsReview] = useState(false)
   const [originalExpanded, setOriginalExpanded] = useState(false)
+  const lnb = useContext(AiTaskLnbContext)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [selectedItemKey, setSelectedItemKey] = useState<string>('')
   const judgmentSectionRef = useRef<HTMLElement>(null)
@@ -161,15 +166,18 @@ export function AiWorkspaceView({
     if (openHistorySignal > 0) setHistoryOpen(true)
   }, [openHistorySignal])
 
+  const favoriteOverrides = useFavoriteOverrides()
   const filteredRequests = useMemo(() => {
     const base = filterNeedsReview
       ? requests.filter((r) => r.needsReanalysis || (r.scopeSummary?.pm?.unjudged ?? 0) > 0 || !r.scopeSummary)
       : [...requests]
-    return base.sort((a, b) => {
+    const sorted = base.sort((a, b) => {
       if (sortBy === 'number') return a.crNumber.localeCompare(b.crNumber, 'ko')
       return (b.createdAt || '').localeCompare(a.createdAt || '')
     })
-  }, [requests, filterNeedsReview, sortBy])
+    // 즐겨찾기는 수신함과 같은 값으로 맨 위에 올린다 (그룹 안에서는 정렬 유지)
+    return favoritesFirst(sorted, (r) => isFavorite(favoriteOverrides, projectId, { id: r.changeRequestId, favorite: r.favorite }))
+  }, [requests, filterNeedsReview, sortBy, favoriteOverrides, projectId])
 
   const activeIdx = filteredRequests.findIndex((r) => r.changeRequestId === selectedRequestId)
 
@@ -315,7 +323,21 @@ export function AiWorkspaceView({
   const crNumber = requestDetail?.crNumber || activeCrItem?.crNumber || 'CR'
   const crTitle = activeCrItem?.aiTitle || requestDetail?.aiTitle || requestDetail?.title || activeCrItem?.title || '변경 요청'
   const primarySource = requestDetail?.sources?.[0]
+  // 가독성: 문장 끝(. ! ? 뒤 공백)마다 줄바꿈. 저장된 요약은 그대로 둔다
+  const sourceSummary = (primarySource?.summary || activeCrItem?.summary || '').replace(/([.!?])[ \t]+/g, '$1\n').trim()
   const fullOriginalText = (requestDetail?.sources ?? []).map((s) => s.originalText).join('\n\n')
+  // 원문은 5줄까지 보이고, 넘칠 때만 '원문 전체 보기'를 보인다
+  const originalRef = useRef<HTMLParagraphElement>(null)
+  const [originalOverflow, setOriginalOverflow] = useState(false)
+  useEffect(() => {
+    const el = originalRef.current
+    if (!el || originalExpanded) return
+    const check = () => setOriginalOverflow(el.scrollHeight > el.clientHeight + 1)
+    check()
+    const observer = new ResizeObserver(check)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [fullOriginalText, originalExpanded])
 
   const overallScopeStatus = useMemo(() => {
     if (!mergedItems.length) return '검토 항목 분석 전'
@@ -505,27 +527,39 @@ export function AiWorkspaceView({
                   : req.needsReanalysis
                     ? '재분석 권장'
                     : '원문 검토 대기'
+              const progress = req.needsReanalysis ? 'is-warning' : total > 0 && unjudged === 0 ? 'is-done' : 'is-info'
+              const favoriteTarget = { id: req.changeRequestId, favorite: req.favorite }
+              const favorite = isFavorite(favoriteOverrides, projectId, favoriteTarget)
               return (
-                <li key={req.changeRequestId}>
+                <li key={req.changeRequestId} className="wv-aitask-ws__req-item">
                   <button
                     type="button"
                     className={`wv-aitask-ws__req-card${selected ? ' is-selected' : ''}`}
                     onClick={() => onSelectRequest(req.changeRequestId)}
                   >
+                    {/* 오른쪽 열: 즐겨찾기(겹쳐 둔 버튼) · 날짜 · 진행 상태 */}
                     <div className="wv-aitask-ws__req-row1">
                       <span className="wv-aitask-ws__req-title">{req.aiTitle || req.title}</span>
-                      <span className="wv-aitask-ws__req-date">{(req.createdAt || '').slice(5, 10).replace('-', '.')}</span>
                     </div>
                     <div className="wv-aitask-ws__req-row2">
                       <span>{req.crNumber}</span>
-                      <span
-                        className={`wv-aitask-ws__req-dot ${
-                          req.needsReanalysis ? 'is-warning' : total > 0 && unjudged === 0 ? 'is-done' : 'is-info'
-                        }`}
-                        aria-hidden="true"
-                      />
+                      <span className="wv-aitask-ws__req-date">{(req.createdAt || '').slice(5, 10).replace('-', '.')}</span>
                     </div>
-                    <div className="wv-aitask-ws__req-row3">{summaryLine}</div>
+                    <div className="wv-aitask-ws__req-row3">
+                      <span>{summaryLine}</span>
+                      <span className={`wv-aitask-ws__req-dot ${progress}`} aria-hidden="true">
+                        {progress === 'is-done' && <Check size={10} strokeWidth={3} />}
+                      </span>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    className={`wv-aitask__icon-btn is-small wv-aitask__star wv-aitask-ws__req-star${favorite ? ' is-on' : ''}`}
+                    aria-label={`${req.crNumber} 즐겨찾기`}
+                    aria-pressed={favorite}
+                    onClick={() => toggleFavorite(projectId, favoriteTarget, favorite, true)}
+                  >
+                    <Star size={14} fill={favorite ? 'currentColor' : 'none'} />
                   </button>
                 </li>
               )
@@ -535,6 +569,8 @@ export function AiWorkspaceView({
       </aside>
 
       {/* Col 3: 중앙 메인 검토 영역 */}
+      <div className="wv-aitask-ws__center-col">
+      {lnb}
       <main className="wv-aitask-ws__center">
         {!canAnalyze && (
           <div className="wv-aitask-ws__readonly-bar" role="status">
@@ -592,9 +628,17 @@ export function AiWorkspaceView({
             </span>
             <div className="wv-aitask-ws__source-box">
               <strong>{requestDetail?.title || crTitle}</strong>
-              <p>{fullOriginalText || '원문을 불러오는 중이거나 등록된 원문이 없습니다.'}</p>
+              {sourceSummary && (
+                <div className="wv-aitask-ws__source-summary">
+                  <span>AI 요약</span>
+                  <div>{sourceSummary}</div>
+                </div>
+              )}
+              <p ref={originalRef} className={originalExpanded ? undefined : 'is-clamped'}>
+                {fullOriginalText || '원문을 불러오는 중이거나 등록된 원문이 없습니다.'}
+              </p>
 
-              {originalExpanded && (
+              {(originalExpanded || !originalOverflow) && (
                 <div className="wv-aitask-ws__source-expanded">
                   <dl className="wv-aitask-ws__meta-grid">
                     <div>
@@ -607,38 +651,23 @@ export function AiWorkspaceView({
                       <dt>접수일</dt>
                       <dd>{(primarySource?.receivedAt || requestDetail?.createdAt || '').slice(0, 10) || '미지정'}</dd>
                     </div>
-                    <div>
-                      <dt>참조 기준선</dt>
-                      <dd>
-                        {baseline
-                          ? `기준선 v${baseline.baselineVersionNo}.0 · 문서 ${baseline.documents.length}건 (${baseline.documents
-                              .slice(0, 3)
-                              .map((d) => d.documentTitle)
-                              .join(', ')})`
-                          : '활성 기준선 없음'}
-                      </dd>
-                    </div>
-                    {primarySource?.summary && (
-                      <div>
-                        <dt>AI 원문 요약</dt>
-                        <dd>{primarySource.summary}</dd>
-                      </div>
-                    )}
                   </dl>
                 </div>
               )}
             </div>
           </div>
 
-          <button
-            type="button"
-            className="wv-aitask-ws__expand-btn"
-            aria-expanded={originalExpanded}
-            onClick={() => setOriginalExpanded((prev) => !prev)}
-          >
-            <span>{originalExpanded ? '원문 상세 접기' : '원문 전체 보기'}</span>
-            {originalExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </button>
+          {(originalOverflow || originalExpanded) && (
+            <button
+              type="button"
+              className="wv-aitask-ws__expand-btn"
+              aria-expanded={originalExpanded}
+              onClick={() => setOriginalExpanded((prev) => !prev)}
+            >
+              <span>{originalExpanded ? '원문 상세 접기' : '원문 전체 보기'}</span>
+              {originalExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            </button>
+          )}
         </section>
 
         {/* Agent 1 (요청 항목) + Agent 2 (계약 근거) 2단 분할 카드 (2184:22221) */}
@@ -892,6 +921,7 @@ export function AiWorkspaceView({
           </button>
         </section>
       </main>
+      </div>
 
       {/* Col 4: 우측 영향·공수·일정 요약 및 확정 사이드바 (360px) */}
       <aside className="wv-aitask-ws__right" aria-label="영향 요약 및 최종 확정">

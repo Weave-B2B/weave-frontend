@@ -5,8 +5,13 @@ body:has(.wv-pd){margin:0}
   --pd-primary:#0b5196;--pd-accent:#218df9;--pd-danger:#fe5050;--pd-success-bg:#edfaf6;--pd-success:#075445;--pd-paper:#f9f9f7;
   display:flex;min-height:100vh;background:var(--pd-bg);color:var(--pd-ink);letter-spacing:0
 }
+/* GNB는 .wv-pd 밖(AI 판단 화면 등)에서도 쓰므로 토큰을 따로 둔다 */
+.wv-pd-gnb{
+  --pd-ink:#2a3038;--pd-sub:#55616d;--pd-muted:#868b94;--pd-soft:#b0b3ba;--pd-line:#d1d3d8;--pd-border:#eeeff1;--pd-fill:#f3f4f5;--pd-bg:#fafafa;
+  --pd-primary:#0b5196;--pd-accent:#218df9;--pd-danger:#fe5050;color:var(--pd-ink)
+}
 /* 기본값만 깐다: :where로 우선순위를 0으로 둬 버튼별 글꼴(.wv-pd-ai-task 등)이 이기게 한다 */
-:where(.wv-pd) button{font:inherit}
+:where(.wv-pd, .wv-pd-gnb) button{font:inherit}
 .wv-pd dl,.wv-pd dd{margin:0}
 .wv-pd-row{display:flex;align-items:center}.wv-pd-row.gap4{gap:4px}.wv-pd-row.gap8{gap:8px}.wv-pd-row.gap16{gap:16px}
 .wv-pd-icon24{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;color:var(--pd-sub)}
@@ -21,7 +26,8 @@ body:has(.wv-pd){margin:0}
 
 /* 본문 */
 .wv-pd-main{display:flex;flex-direction:column;flex:1;min-width:0}
-.wv-pd-gnb{display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 24px}
+/* 배경·테두리를 직접 지정해 어느 화면(부모 배경)에서든 같게 보인다 — Figma GNB: #FAFAFA, 아래 #EEEFF1 */
+.wv-pd-gnb{display:flex;align-items:center;justify-content:space-between;box-sizing:border-box;height:56px;padding:0 24px;background:#fafafa;border-bottom:1px solid #eeeff1}
 .wv-pd-ai-task{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 10px;border:1px solid var(--pd-border);border-radius:6px;background:#fff;color:var(--pd-ink);font-size:13px;font-weight:500;line-height:18px}
 .wv-pd-ai-task svg{color:var(--pd-sub)}
 .wv-pd-outline{display:inline-flex;align-items:center;gap:4px;height:32px;padding:4px 10px 4px 8px;border:1px solid var(--pd-border);border-radius:4px;background:none;color:var(--pd-sub);font-size:14px;font-weight:500;line-height:20px}
@@ -88,8 +94,8 @@ body:has(.wv-pd){margin:0}
 
 /* 수신함 카드 */
 /* Figma: 4열 그리드(gap 16), 열 너비에 맞춰 카드가 늘어난다 */
-.wv-pd-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
-@media (max-width:1280px){.wv-pd-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* 카드 최소 300px, 한 줄 최대 4개. 너비가 모자라면 개수가 자동으로 줄어든다 */
+.wv-pd-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(300px,calc((100% - 48px) / 4)),1fr));gap:16px}
 .wv-pd-card{display:flex;flex-direction:column;padding:16px 0;border-radius:12px;background:var(--pd-fill);outline:2px solid transparent}
 .wv-pd-card{cursor:pointer}
 .wv-pd-card.active{outline-color:var(--pd-ink)}
@@ -97,9 +103,11 @@ body:has(.wv-pd){margin:0}
 .wv-pd-card-meta{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:8px 24px 16px}
 .wv-pd-card-meta strong{min-width:36px;font-size:16px;font-weight:500;line-height:22px}
 .wv-pd-card-meta .sub{color:var(--pd-sub)}
-.wv-pd-card-meta>span{font-size:13px;font-weight:500;line-height:18px;white-space:nowrap}
-.wv-pd-assignee{display:inline-flex;align-items:center;gap:6px}
-.wv-pd-assignee span{width:20px;height:20px;border:1px solid var(--pd-border);border-radius:999px;background:#fff;box-sizing:border-box}
+.wv-pd-card-meta>span{min-width:0;font-size:13px;font-weight:500;line-height:18px;white-space:nowrap}
+.wv-pd-card-meta .sub,.wv-pd-card-meta .wv-pd-dot{flex-shrink:0}
+.wv-pd-assignee{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.wv-pd-assignee .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wv-pd-assignee>span:first-child{flex-shrink:0;width:20px;height:20px;border:1px solid var(--pd-border);border-radius:999px;background:#fff;box-sizing:border-box}
 .wv-pd-dot{width:2px;height:2px;border-radius:50%;background:var(--pd-sub)}
 .wv-pd-card-context{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 24px 8px;border-top:1px solid var(--pd-border);border-bottom:1px solid var(--pd-border)}
 .wv-pd-card-title{align-self:stretch;overflow:hidden;padding:0;border:0;background:none;font-size:16px;font-weight:600;line-height:22px;color:var(--pd-sub);text-align:left;white-space:nowrap;text-overflow:ellipsis;cursor:pointer}
@@ -176,6 +184,7 @@ body:has(.wv-pd){margin:0}
 .wv-rv-info div{display:flex;flex-direction:column;gap:4px;min-width:0}
 .wv-rv-info dt{font-size:12px;line-height:16px;color:var(--pd-muted)}
 .wv-rv-info dd{overflow:hidden;font-size:14px;font-weight:500;line-height:20px;white-space:nowrap;text-overflow:ellipsis}
+.wv-tip{position:fixed;z-index:1000;padding:6px 10px;border-radius:6px;background:#2a3038;color:#fff;font-size:12px;font-weight:400;line-height:16px;white-space:nowrap;pointer-events:none}
 .wv-rv-body{display:flex;align-items:flex-start;gap:24px}
 .wv-rv-main{display:flex;flex:1;flex-direction:column;gap:24px;min-width:0}
 .wv-rv-side{display:flex;flex:none;flex-direction:column;gap:24px;width:440px}

@@ -1,27 +1,45 @@
 /* Figma "04-요청 수신함-목록" — 공통 틀 (GNB·LNB·헤더·탭; 사이드바는 appSidebar). GNB 액션은 아직 기능이 없어 비활성으로 둔다 */
-import { Fragment, useLayoutEffect, useRef, useState } from 'react'
-import { AiActivityPanel } from './aiActivity'
+import { Fragment, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { AiActivityContext, AiActivityPanel } from './aiActivity'
 import {
   AlarmClock, Bell, ChevronLeft, ChevronRight, CircleUserRound, Copy, Ellipsis, Link, Plus, Search, Share2, UserPlus, type LucideIcon,
 } from 'lucide-react'
 import { ProjectTimeline } from './ProjectTimeline'
 import { CompanyVerificationNotice } from './CompanyEmailVerification'
+import './project-detail.css'
 
-/** 상단 GNB — 뒤로 가기·AI 작업 현황만 동작. projectId: AI 작업 현황을 그 프로젝트로 한정 */
-export function AppGnb({ onBack, projectId }: { onBack: () => void; projectId?: string }) {
+/** 상단 GNB 동작 — 모든 화면 공통 기본 동작(AiActivityContext)을 쓰고, 넘긴 값이 있으면 그 화면 동작으로 바꾼다.
+ * [AI 작업]·[알림] = AI 작업 현황, [AI] = AI 대화, [검색] = 실행 기록, [빠른 생성] = 변경 요청 등록 팝업. [앞으로]는 비활성 */
+export type AppGnbActions = {
+  onActivity?: () => void
+  /** AI 작업 버튼 옆 상태 표시 (진행·확인 건수 등) */
+  activityBadge?: ReactNode
+  onAi?: () => void
+  onQuickCreate?: () => void
+  onSearch?: () => void
+  onNotifications?: () => void
+}
+
+/** 상단 GNB — 모든 화면 공통. projectId·requestId: 지금 보고 있는 프로젝트·요청 (AI 작업 현황·AI 대화·빠른 생성 대상) */
+export function AppGnb({ onBack, projectId, requestId, onActivity, activityBadge, onAi, onQuickCreate, onSearch, onNotifications }: { onBack: () => void; projectId?: string; requestId?: string } & AppGnbActions) {
   const [activity, setActivity] = useState(false)
+  const { openAi, quickCreate } = useContext(AiActivityContext)
+  const showActivity = onActivity || (() => setActivity(true))
+  const ai = onAi || (openAi && (() => openAi('chat', { projectId, requestId })))
+  const search = onSearch || (openAi && (() => openAi('runs', { projectId, requestId })))
+  const create = onQuickCreate || (quickCreate && (() => quickCreate(projectId)))
   return <><header className="wv-pd-gnb">
     <div className="wv-pd-row">
       <button type="button" className="wv-pd-icon-button" aria-label="뒤로" onClick={onBack}><ChevronLeft size={20} strokeWidth={1.5} /></button>
       <button type="button" className="wv-pd-icon-button" aria-label="앞으로" disabled><ChevronRight size={20} strokeWidth={1.5} /></button>
     </div>
     <div className="wv-pd-row gap16">
-      <button type="button" className="wv-pd-ai-task" aria-haspopup="dialog" onClick={() => setActivity(true)}><AlarmClock size={16} strokeWidth={1.5} />AI 작업</button>
-      <button type="button" className="wv-pd-ai" disabled>AI</button>
-      <button type="button" className="wv-pd-outline" disabled><Plus size={16} strokeWidth={1.5} />빠른 생성</button>
+      <button type="button" className="wv-pd-ai-task" aria-haspopup="dialog" onClick={showActivity}><AlarmClock size={16} strokeWidth={1.5} />AI 작업{activityBadge}</button>
+      <button type="button" className="wv-pd-ai" disabled={!ai} onClick={ai}>AI</button>
+      <button type="button" className="wv-pd-outline" disabled={!create} onClick={create}><Plus size={16} strokeWidth={1.5} />빠른 생성</button>
       <div className="wv-pd-row">
-        <button type="button" className="wv-pd-icon-button" aria-label="검색" disabled><Search size={16} strokeWidth={1.5} /></button>
-        <button type="button" className="wv-pd-icon-button dot" aria-label="알림" disabled><Bell size={16} strokeWidth={1.5} /></button>
+        <button type="button" className="wv-pd-icon-button" aria-label="검색" disabled={!search} onClick={search}><Search size={16} strokeWidth={1.5} /></button>
+        <button type="button" className="wv-pd-icon-button dot" aria-label="알림" onClick={onNotifications || showActivity}><Bell size={16} strokeWidth={1.5} /></button>
         <button type="button" className="wv-pd-icon-button" aria-label="내 정보" disabled><CircleUserRound size={16} strokeWidth={1.5} /></button>
       </div>
     </div>

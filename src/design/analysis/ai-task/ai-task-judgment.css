@@ -334,6 +334,15 @@ body:has(.wv-aitask) {
   color: var(--ait-fg-placeholder);
 }
 
+/* 즐겨찾기 — 수신함 카드와 같은 색 */
+.wv-aitask__star {
+  color: var(--ait-fg-placeholder);
+}
+
+.wv-aitask__star.is-on {
+  color: #f5b301;
+}
+
 .wv-aitask__content-area {
   /* flex-basis 0이면 본문이 길어져도 영역 높이가 뷰포트에 묶여 좌우 패널 배경·테두리가 중간에 끊긴다 */
   flex: 1 0 auto;
@@ -566,6 +575,35 @@ body:has(.wv-aitask) {
   cursor: pointer;
 }
 
+/* 요청 카드 안에 버튼을 중첩할 수 없어 즐겨찾기는 겹쳐 둔다.
+   오른쪽 열 순서: 즐겨찾기(1행·제목) · 날짜(2행·식별자) · 진행 점(3행·분석 항목).
+   카드 패딩(16px 20px)·제목 줄높이(20px)에 맞춰 1행 가운데에 둔다 */
+.wv-aitask-ws__req-item {
+  position: relative;
+}
+
+.wv-aitask .wv-aitask-ws__req-star {
+  position: absolute;
+  top: 18px;
+  right: 20px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.wv-aitask-ws__req-item .wv-aitask-ws__req-row1 {
+  padding-right: 28px;
+}
+
+.wv-aitask-ws__req-row3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .wv-aitask-ws__req-card:hover {
   background: var(--ait-bg-subtle);
 }
@@ -603,19 +641,28 @@ body:has(.wv-aitask) {
   color: var(--ait-fg-neutral);
 }
 
+/* 진행 상태 (Figma Icons/Sort 16px): 진행 중 = 회색 링, 완료 = 파란 원 + 흰 체크, 재분석 권장 = 노란 원 */
 .wv-aitask-ws__req-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--ait-brand);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 2px solid #d1d3d8;
+  background: transparent;
+  color: #ffffff;
 }
 
 .wv-aitask-ws__req-dot.is-warning {
-  background: #e5a50a;
+  border: 0;
+  background: #fbe765;
 }
 
 .wv-aitask-ws__req-dot.is-done {
-  background: var(--ait-pos);
+  border: 0;
+  background: #218df9;
 }
 
 .wv-aitask-ws__req-row3 {
@@ -738,6 +785,30 @@ body:has(.wv-aitask) {
 .wv-aitask-ws__source-box p {
   white-space: pre-wrap;
   color: var(--ait-fg-neutral);
+}
+
+/* AI 요약: 고객 원문과 구분되는 AI 영역 */
+.wv-aitask-ws__source-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  border-radius: 4px;
+  background: var(--ait-info-weak);
+}
+
+.wv-aitask-ws__source-summary > span {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--ait-brand-contrast);
+}
+
+.wv-aitask-ws__source-summary > div {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ait-fg-neutral);
+  white-space: pre-wrap;
 }
 
 .wv-aitask-ws__source-expanded {
@@ -2135,9 +2206,9 @@ body:has(.wv-aitask) {
 }
 
 .wv-aitask-ws__req-dot {
-  flex: 0 0 8px;
-  width: 8px;
-  height: 8px;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
 }
 
 .wv-aitask-ws__req-row3 {
@@ -2148,9 +2219,23 @@ body:has(.wv-aitask) {
 }
 
 /* 중앙 본문 */
+.wv-aitask-ws__center-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Figma LNB: 가운데 본문 위 64px, 좌우 40px */
+.wv-aitask-ws__center-col > .wv-aitask__lnb {
+  min-height: 64px;
+  padding: 16px 40px;
+  border-bottom: 0;
+}
+
 .wv-aitask-ws__center {
   container: aitwc / inline-size;
-  flex: 1 1 0;
+  flex: 1 0 auto;
   min-width: 0;
   gap: 16px;
   padding: 24px clamp(16px, 2.4cqw, 32px) 56px;
@@ -2226,6 +2311,15 @@ body:has(.wv-aitask) {
 .wv-aitask-ws__source-box p {
   line-height: 24px;
   font-size: 14px;
+}
+
+/* 원문 미리보기 5줄 */
+.wv-aitask-ws__source-box p.is-clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+  overflow: hidden;
 }
 
 .wv-aitask-ws__split-col {
@@ -2431,7 +2525,7 @@ body:has(.wv-aitask) {
   .wv-aitask-ws__queue {
     flex-basis: 264px;
   }
-  .wv-aitask-ws__center {
+  .wv-aitask-ws__center-col {
     flex-basis: 0;
   }
   .wv-aitask-ws__right {
@@ -2453,7 +2547,7 @@ body:has(.wv-aitask) {
     border-right: 0;
     border-bottom: 1px solid var(--ait-border-neutral);
   }
-  .wv-aitask-ws__center {
+  .wv-aitask-ws__center-col {
     flex: 1 1 100%;
   }
 }

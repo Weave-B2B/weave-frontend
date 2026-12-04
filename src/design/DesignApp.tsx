@@ -7,7 +7,7 @@ import { type CompanyMembership, type Invitation, type LoginResponse, type MyPro
 import { createProject, exportProjects, listProjects, type ProjectListItem, type ProjectListQuery } from '../api/projects'
 import { NavContext, initialProjects, type ChangeRequest, type Project, type Screen } from './core'
 import { LoginScreen, OnboardingInvitationScreen, OnboardingInviteScreen, OnboardingProfileScreen, OnboardingProjectsScreen, OnboardingScreen, OnboardingWorkspaceScreen, PasswordNewScreen, PasswordResetScreen, PasswordResetSentScreen, SignupPasswordScreen, SignupProfileScreen, SignupVerifyScreen } from './auth'
-import { ProjectDetail, ProjectHome } from './projects'
+import { ProjectDetail, ProjectHome, RequestCreateModal } from './projects'
 import { ProjectListScreen } from './projectList'
 import { parsePrimaryTab, type PrimaryTab } from './projectShell'
 import { AiAnalysis, AiDrawer, type AiStep, type DrawerMode } from './ai'
@@ -323,9 +323,24 @@ export default function DesignApp() {
 
   // GNB [AI 작업]: 실제 연동 프로젝트의 실행 현황 → 고른 요청의 AI 작업 및 판단으로
   const liveProjects = companyId ? projects : []
+  /** GNB [빠른 생성] 팝업: projectId 없으면 팝업에서 프로젝트를 고른다 */
+  const [quickCreate, setQuickCreate] = useState<{ projectId?: string } | null>(null)
   const aiActivity = useMemo(() => ({
     projects: liveProjects.map((item) => ({ id: item.id, name: item.name })),
     open: (nextProjectId: string, nextRequestId: string, subview: AiTaskSubview) => { setProjectId(nextProjectId); goAiTaskJudgment(nextProjectId, nextRequestId, subview) },
+    // GNB [AI]·[검색]: 보고 있는 요청 → 마지막으로 연 요청(같은 프로젝트) → 프로젝트의 첫 요청 → AI 작업 선택 화면
+    openAi: (subview: 'chat' | 'runs', at?: { projectId?: string; requestId?: string }) => {
+      if (!companyId) { go('ai-task-judgment'); return }
+      if (at?.projectId && at.requestId) { setProjectId(at.projectId); goAiTaskJudgment(at.projectId, at.requestId, subview); return }
+      const saved = readTarget() || (impactSelection.current?.companyId === companyId ? impactSelection.current.target : null)
+      if (saved && (!at?.projectId || saved.projectId === at.projectId)) { setProjectId(saved.projectId); goAiTaskJudgment(saved.projectId, saved.requestId, subview); return }
+      if (!at?.projectId) { go('ai-task-judgment'); return }
+      const pid = at.projectId
+      listChangeRequests(pid)
+        .then((crs) => { if (crs.length) { setProjectId(pid); goAiTaskJudgment(pid, crs[0].changeRequestId, subview) } else go('ai-task-judgment') })
+        .catch(() => go('ai-task-judgment'))
+    },
+    quickCreate: (nextProjectId?: string) => setQuickCreate({ projectId: nextProjectId }),
   }), [liveProjects, companyId])
 
   return <NavContext.Provider value={nav}><SidebarContext.Provider value={sidebar}><AiActivityContext.Provider value={aiActivity}><div className="wv-app">
@@ -454,6 +469,20 @@ export default function DesignApp() {
     {/* 오른쪽 아래 AI 도우미는 아직 데모라 로그인 전 화면 목록 미리보기에서만 보여 준다. 실제 분석은 AI 분석 화면에서 한다 */}
     {appScreen && !user && <button type="button" className="wv-ai-fab" onClick={() => setDrawer(screen === 'ai-analysis' ? 'summary' : 'home')}>AI</button>}
     {drawer && <AiDrawer mode={drawer} userName={userName.slice(1)} onClose={() => setDrawer(null)} onAnalyze={(step) => openAnalysis(activeRequest, step)} />}
+
+    {/* GNB [빠른 생성]: 등록 후 AI 분석이면 AI 작업 화면, 아니면 그 프로젝트의 요청 목록으로 */}
+    {quickCreate && <RequestCreateModal
+      projectId={companyId && quickCreate.projectId && liveProjects.some((item) => item.id === quickCreate.projectId) ? quickCreate.projectId : undefined}
+      projectOptions={companyId ? liveProjects.map((item) => ({ id: item.id, name: item.name })) : undefined}
+      onClose={() => setQuickCreate(null)}
+      onSave={(created, analyze, savedProjectId) => {
+        setQuickCreate(null)
+        if (!savedProjectId) return
+        setProjectId(savedProjectId)
+        if (analyze && created.id) { goAiTaskJudgment(savedProjectId, created.id, 'workspace'); return }
+        setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); setDrawer(null)
+        setScreen('project'); window.location.hash = '/project?tab=requests'; window.scrollTo(0, 0)
+      }} />}
 
     {/* 개발용 화면 목록: Figma 화면을 바로 열어 보기 위한 도구 */}
     <div className="wv-index" ref={indexRef}>
