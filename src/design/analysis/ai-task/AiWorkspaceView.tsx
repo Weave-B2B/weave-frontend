@@ -317,6 +317,7 @@ export function AiWorkspaceView({
   const crNumber = requestDetail?.crNumber || activeCrItem?.crNumber || 'CR'
   const crTitle = activeCrItem?.aiTitle || requestDetail?.aiTitle || requestDetail?.title || activeCrItem?.title || '변경 요청'
   const primarySource = requestDetail?.sources?.[0]
+  const sourceSummary = primarySource?.summary || activeCrItem?.summary
   const fullOriginalText = (requestDetail?.sources ?? []).map((s) => s.originalText).join('\n\n')
 
   const overallScopeStatus = useMemo(() => {
@@ -594,6 +595,12 @@ export function AiWorkspaceView({
             </span>
             <div className="wv-aitask-ws__source-box">
               <strong>{requestDetail?.title || crTitle}</strong>
+              {sourceSummary && (
+                <div className="wv-aitask-ws__source-summary">
+                  <span>AI 요약</span>
+                  <div>{sourceSummary}</div>
+                </div>
+              )}
               <p>{fullOriginalText || '원문을 불러오는 중이거나 등록된 원문이 없습니다.'}</p>
 
               {originalExpanded && (
@@ -620,12 +627,6 @@ export function AiWorkspaceView({
                           : '활성 기준선 없음'}
                       </dd>
                     </div>
-                    {primarySource?.summary && (
-                      <div>
-                        <dt>AI 원문 요약</dt>
-                        <dd>{primarySource.summary}</dd>
-                      </div>
-                    )}
                   </dl>
                 </div>
               )}
