@@ -540,7 +540,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
           await reload()
         }
       }} />
-    else if (!data.baseline?.docs.length && !(page.kind === 'baseline' && page.viewId)) content = <EmptyBaseline onAttach={() => setPanel({ tab: 'new', target: 'baseline' })} onLoad={() => setPanel({ tab: 'load', target: 'baseline' })} />
+    else if (!data.baseline?.docs.length && !(page.kind === 'baseline' && page.viewId)) content = <EmptyBaseline docCount={data.docs.length} onArchive={() => go({ kind: 'archive' })} onLoad={() => setPanel({ tab: 'load', target: 'baseline' })} />
     else content = <BaselineView key={page.kind === 'baseline' ? page.viewId || 'current' : 'current'} data={data} source={source} viewId={page.kind === 'baseline' ? page.viewId : undefined} canJudge={props.canJudge}
       onCurrent={() => go({ kind: 'baseline' })} onAdopt={adopt} onHistory={() => go({ kind: 'history' })} onCompare={() => go({ kind: 'compare', targetId: draft ? 'draft' : data.baselines[1]?.id || '' })}
       onNewVersion={() => {
@@ -774,13 +774,16 @@ function BaselineTrashView({ source, canJudge, onBack, onChanged }: { source: So
   </>
 }
 
-/* 기준선 / 등록 문서 없음 */
-function EmptyBaseline({ onAttach, onLoad }: { onAttach: () => void; onLoad: () => void }) {
+/* 기준선 / 등록 문서 없음 — 기준선에서는 파일을 바로 올리지 않고 문서함에 등록된 문서를 불러온다 */
+function EmptyBaseline({ docCount, onArchive, onLoad }: { docCount: number; onArchive: () => void; onLoad: () => void }) {
   return <div className="wv-bd__empty-baseline">
-    <h2>기준선 문서</h2><p>계약 범위 판단에 사용할 문서를 등록해 주세요.</p>
+    <h2>기준선 문서</h2><p>계약 범위 판단에 사용할 문서를 문서함에서 골라 첫 기준선을 만들어 주세요.</p>
     <p className="wv-bd__counts">포함 문서 0<b>·</b>판단 근거 0<b>·</b>참고용 0</p>
-    <div className="wv-bd__dropzone is-wide" onClick={onAttach}><strong>파일을 이곳으로 드래그하거나 클릭하여 업로드하세요.</strong><small>PDF 최대 50MB · 일정·공수 XLSX 최대 10MB</small><button type="button"><Plus size={16} />파일 선택</button></div>
-    <div className="wv-bd__row"><button type="button" className="is-primary" onClick={onAttach}>파일 첨부</button><button type="button" onClick={onLoad}>불러오기</button></div>
+    <p className="wv-bd__muted">{docCount ? `문서함에 저장된 문서 ${docCount}개 중에서 고를 수 있어요.` : '아직 문서함에 등록된 문서가 없어요. 문서함에서 먼저 등록해 주세요.'}</p>
+    <div className="wv-bd__row">
+      <button type="button" className={docCount ? 'is-primary' : undefined} disabled={!docCount} title={docCount ? undefined : '문서함에 등록된 문서가 없어요.'} onClick={onLoad}>저장된 문서 불러오기</button>
+      <button type="button" className={docCount ? undefined : 'is-primary'} onClick={onArchive}>문서함으로 가기</button>
+    </div>
   </div>
 }
 
