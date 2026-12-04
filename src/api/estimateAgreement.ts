@@ -249,6 +249,10 @@ export const requestEstimateReview = (proposalId: string, payload: { reviewerMem
 
 export type ProposalPdfKind = 'QUOTATION' | 'AGREEMENT_DRAFT'
 
+export const createProposalGmailDraft = (proposalId: string, payload: {
+  expectedContentHash: string; approvalId: string; to: string; subject: string; body: string
+}) => api<{ draftId: string }>(`/api/v1/agreements/proposals/${encodeURIComponent(proposalId)}/gmail-drafts`, jsonBody(payload))
+
 export async function fetchProposalPdf(proposalId: string, contentHash: string, kind: ProposalPdfKind,
     approvalId: string | undefined, download: boolean, signal?: AbortSignal) {
   const query = new URLSearchParams({ expectedContentHash: contentHash, download: String(download) })
