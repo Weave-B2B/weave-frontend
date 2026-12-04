@@ -317,8 +317,21 @@ export function AiWorkspaceView({
   const crNumber = requestDetail?.crNumber || activeCrItem?.crNumber || 'CR'
   const crTitle = activeCrItem?.aiTitle || requestDetail?.aiTitle || requestDetail?.title || activeCrItem?.title || '변경 요청'
   const primarySource = requestDetail?.sources?.[0]
-  const sourceSummary = primarySource?.summary || activeCrItem?.summary
+  // 가독성: 문장 끝(. ! ? 뒤 공백)마다 줄바꿈. 저장된 요약은 그대로 둔다
+  const sourceSummary = (primarySource?.summary || activeCrItem?.summary || '').replace(/([.!?])[ \t]+/g, '$1\n').trim()
   const fullOriginalText = (requestDetail?.sources ?? []).map((s) => s.originalText).join('\n\n')
+  // 원문은 5줄까지 보이고, 넘칠 때만 '원문 전체 보기'를 보인다
+  const originalRef = useRef<HTMLParagraphElement>(null)
+  const [originalOverflow, setOriginalOverflow] = useState(false)
+  useEffect(() => {
+    const el = originalRef.current
+    if (!el || originalExpanded) return
+    const check = () => setOriginalOverflow(el.scrollHeight > el.clientHeight + 1)
+    check()
+    const observer = new ResizeObserver(check)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [fullOriginalText, originalExpanded])
 
   const overallScopeStatus = useMemo(() => {
     if (!mergedItems.length) return '검토 항목 분석 전'
@@ -601,9 +614,11 @@ export function AiWorkspaceView({
                   <div>{sourceSummary}</div>
                 </div>
               )}
-              <p>{fullOriginalText || '원문을 불러오는 중이거나 등록된 원문이 없습니다.'}</p>
+              <p ref={originalRef} className={originalExpanded ? undefined : 'is-clamped'}>
+                {fullOriginalText || '원문을 불러오는 중이거나 등록된 원문이 없습니다.'}
+              </p>
 
-              {originalExpanded && (
+              {(originalExpanded || !originalOverflow) && (
                 <div className="wv-aitask-ws__source-expanded">
                   <dl className="wv-aitask-ws__meta-grid">
                     <div>
@@ -622,15 +637,17 @@ export function AiWorkspaceView({
             </div>
           </div>
 
-          <button
-            type="button"
-            className="wv-aitask-ws__expand-btn"
-            aria-expanded={originalExpanded}
-            onClick={() => setOriginalExpanded((prev) => !prev)}
-          >
-            <span>{originalExpanded ? '원문 상세 접기' : '원문 전체 보기'}</span>
-            {originalExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </button>
+          {(originalOverflow || originalExpanded) && (
+            <button
+              type="button"
+              className="wv-aitask-ws__expand-btn"
+              aria-expanded={originalExpanded}
+              onClick={() => setOriginalExpanded((prev) => !prev)}
+            >
+              <span>{originalExpanded ? '원문 상세 접기' : '원문 전체 보기'}</span>
+              {originalExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            </button>
+          )}
         </section>
 
         {/* Agent 1 (요청 항목) + Agent 2 (계약 근거) 2단 분할 카드 (2184:22221) */}

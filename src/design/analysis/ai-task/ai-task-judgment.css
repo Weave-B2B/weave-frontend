@@ -2252,6 +2252,15 @@ body:has(.wv-aitask) {
   font-size: 14px;
 }
 
+/* 원문 미리보기 5줄 */
+.wv-aitask-ws__source-box p.is-clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+  overflow: hidden;
+}
+
 .wv-aitask-ws__split-col {
   min-width: 0;
   padding: 20px 22px 24px;
