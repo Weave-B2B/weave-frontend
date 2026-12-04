@@ -3,3 +3,10 @@
 
 /* Keep the home GNB tokens identical to the existing project GNB. */
 .wv-pl>.wv-pd-gnb{--pd-primary:#0b5196;--pd-border:#eeeff1;--pd-sub:#55616d;--pd-danger:#fe5050;--pd-fill:#f3f4f5;--pd-ink:#2a3038;--pd-bg:#fafafa}
+
+.wv-pl-icon:not(:disabled){cursor:pointer}.wv-pl-icon.is-favorite{color:#d99b18}.wv-pl-sort{position:relative}.wv-pl-sort summary{list-style:none;cursor:pointer}.wv-pl-sort summary::-webkit-details-marker{display:none}.wv-pl-sort [role=menu]{position:absolute;right:0;top:calc(100% + 6px);z-index:10;min-width:170px;padding:6px;border:1px solid #e4e7ec;border-radius:6px;background:white;box-shadow:0 6px 20px #1c294014}.wv-pl-sort [role=menuitemradio]{display:block;width:100%;padding:9px 12px;border:0;background:none;text-align:left;font:inherit;color:#55616d;cursor:pointer}.wv-pl-sort [role=menuitemradio]:hover,.wv-pl-sort [aria-checked=true]{background:#f1f7ff;color:#218df9}.wv-pl-target-dialog{max-width:680px;padding:28px}.wv-pl-target-dialog h2{margin:0 0 12px}.wv-pl-target-dialog p{line-height:1.7;color:#637184}.wv-pl-target-dialog ul{list-style:none;padding:0;max-height:50vh;overflow:auto}.wv-pl-target-dialog li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #e4e7ec}.wv-pl-target-dialog li span{overflow-wrap:anywhere}
+
+/* 프로젝트 홈 전용 상태색: 진행 중 / 완료 / 확인 필요. */
+.wv-pl .wv-pd-tag.ai{background:#eff7ff;color:#0b5196}
+.wv-pl .wv-pd-tag.success{background:#edfaf6;color:#075445}
+.wv-pl .wv-pd-tag.warn{background:#fffad9;color:#665d24}
