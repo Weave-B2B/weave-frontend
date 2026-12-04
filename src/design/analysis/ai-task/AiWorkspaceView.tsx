@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, ExternalLink, Filter, ArrowUpDown, Star } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, ExternalLink, Filter, ArrowUpDown, Check, Star } from 'lucide-react'
 import type { ChangeRequestListItem } from '../../../api/changeRequests'
 import type { BaselineDetail, DocumentSummary } from '../../../api/documents'
 import type { EstimateSummaryResponse } from '../../../api/estimateAgreement'
@@ -527,6 +527,7 @@ export function AiWorkspaceView({
                   : req.needsReanalysis
                     ? '재분석 권장'
                     : '원문 검토 대기'
+              const progress = req.needsReanalysis ? 'is-warning' : total > 0 && unjudged === 0 ? 'is-done' : 'is-info'
               const favoriteTarget = { id: req.changeRequestId, favorite: req.favorite }
               const favorite = isFavorite(favoriteOverrides, projectId, favoriteTarget)
               return (
@@ -546,12 +547,9 @@ export function AiWorkspaceView({
                     </div>
                     <div className="wv-aitask-ws__req-row3">
                       <span>{summaryLine}</span>
-                      <span
-                        className={`wv-aitask-ws__req-dot ${
-                          req.needsReanalysis ? 'is-warning' : total > 0 && unjudged === 0 ? 'is-done' : 'is-info'
-                        }`}
-                        aria-hidden="true"
-                      />
+                      <span className={`wv-aitask-ws__req-dot ${progress}`} aria-hidden="true">
+                        {progress === 'is-done' && <Check size={10} strokeWidth={3} />}
+                      </span>
                     </div>
                   </button>
                   <button

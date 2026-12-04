@@ -641,19 +641,28 @@ body:has(.wv-aitask) {
   color: var(--ait-fg-neutral);
 }
 
+/* 진행 상태 (Figma Icons/Sort 16px): 진행 중 = 회색 링, 완료 = 파란 원 + 흰 체크, 재분석 권장 = 노란 원 */
 .wv-aitask-ws__req-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--ait-brand);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 2px solid #d1d3d8;
+  background: transparent;
+  color: #ffffff;
 }
 
 .wv-aitask-ws__req-dot.is-warning {
-  background: #e5a50a;
+  border: 0;
+  background: #fbe765;
 }
 
 .wv-aitask-ws__req-dot.is-done {
-  background: var(--ait-pos);
+  border: 0;
+  background: #218df9;
 }
 
 .wv-aitask-ws__req-row3 {
@@ -2197,9 +2206,9 @@ body:has(.wv-aitask) {
 }
 
 .wv-aitask-ws__req-dot {
-  flex: 0 0 8px;
-  width: 8px;
-  height: 8px;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
 }
 
 .wv-aitask-ws__req-row3 {
