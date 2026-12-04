@@ -335,6 +335,8 @@ export type BaselineDocsProps = {
   projectOptions: { id: string; name: string }[]; onSwitch: (projectId: string) => void
   /** 판단 근거 지정·변경·새 기준선 저장 권한 (프로젝트 PM 또는 회사 관리자) */
   canJudge: boolean
+  /** 문서 등록·새 버전·삭제·복원·완전 삭제·다시 색인 권한 (서버 규칙: 프로젝트 PM만). 없으면 canJudge를 따른다 */
+  canManageDocs?: boolean
   onHome: () => void; onSettings: () => void; onProject: () => void; onRequests: () => void
   /** 「개요」 탭: 프로젝트 상세의 개요로 이동 (#42) */ onOverview?: () => void
 }
@@ -500,9 +502,10 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
     catch (e) { setError(errorMessage(e)) }
   }
 
+  const docPerm = props.canManageDocs ?? props.canJudge
   let content: ReactNode = error && !data ? <p className="wv-bd__loading">문서·기준선을 불러오지 못했어요. 위의 "다시 불러오기"를 눌러 주세요.</p> : <p className="wv-bd__loading">불러오는 중…</p>
   if (data) {
-    if (page.kind === 'archive') content = <ArchiveView data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onRegister={() => setPanel({ tab: 'new', target: 'baseline' })} onTrash={() => go({ kind: 'trash' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
+    if (page.kind === 'archive') content = <ArchiveView data={data} source={source} canJudge={docPerm} onReindexed={() => void reload()} onRegister={() => setPanel({ tab: 'new', target: 'baseline' })} onTrash={() => go({ kind: 'trash' })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
       onDelete={(docs) => setDeleting(docs)} onStop={(docs) => void stopDocs(docs)} onPreview={(x) => void openPreview(x.title, x.subtype, x.documentId, x.latestVersionId)}
       onPreviewVersion={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId, filename: v.filename })} />
     else if (page.kind === 'history') content = <HistoryView data={data} source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'baseline' })} onOpen={(id) => go({ kind: 'baseline', viewId: id })}
@@ -510,8 +513,8 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
       onRevert={adopt}
       onDelete={async (b) => { await run(() => source.baselineTrash.remove(b.id), `V${b.no} 기준선을 휴지통으로 옮겼어요.`) }} />
     else if (page.kind === 'baselineTrash') content = <BaselineTrashView source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'history' })} onChanged={() => void reload()} />
-    else if (page.kind === 'trash') content = <TrashView source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'archive' })} onChanged={() => void reload()} />
-    else if (page.kind === 'detail') content = <DetailView key={page.documentId} onOpenReview={(id) => go({ kind: 'review', reviewId: id })} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source} canJudge={props.canJudge} onReindexed={() => void reload()} onDelete={(doc) => setDeleting([doc])} onStop={(doc) => void stopDocs([doc])}
+    else if (page.kind === 'trash') content = <TrashView source={source} canJudge={docPerm} onBack={() => go({ kind: 'archive' })} onChanged={() => void reload()} />
+    else if (page.kind === 'detail') content = <DetailView key={page.documentId} onOpenReview={(id) => go({ kind: 'review', reviewId: id })} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source} canJudge={docPerm} onReindexed={() => void reload()} onDelete={(doc) => setDeleting([doc])} onStop={(doc) => void stopDocs([doc])}
       onBack={() => go({ kind: 'archive' })} onNewVersion={() => setPanel({ tab: 'new', target: 'baseline', versionOf: page.documentId })}
       onPreview={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId, filename: v.filename })} onCompare={(versions) => go({ kind: 'diff', documentId: page.documentId, versions })} />
     else if (page.kind === 'diff') content = <DiffView data={data} doc={data.docs.find((x) => x.documentId === page.documentId)} versions={page.versions} source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'detail', documentId: page.documentId })} />
@@ -540,7 +543,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
           await reload()
         }
       }} />
-    else if (!data.baseline?.docs.length && !(page.kind === 'baseline' && page.viewId)) content = <EmptyBaseline onAttach={() => setPanel({ tab: 'new', target: 'baseline' })} onLoad={() => setPanel({ tab: 'load', target: 'baseline' })} />
+    else if (!data.baseline?.docs.length && !(page.kind === 'baseline' && page.viewId)) content = <EmptyBaseline docCount={data.docs.length} onArchive={() => go({ kind: 'archive' })} onLoad={() => setPanel({ tab: 'load', target: 'baseline' })} />
     else content = <BaselineView key={page.kind === 'baseline' ? page.viewId || 'current' : 'current'} data={data} source={source} viewId={page.kind === 'baseline' ? page.viewId : undefined} canJudge={props.canJudge}
       onCurrent={() => go({ kind: 'baseline' })} onAdopt={adopt} onHistory={() => go({ kind: 'history' })} onCompare={() => go({ kind: 'compare', targetId: draft ? 'draft' : data.baselines[1]?.id || '' })}
       onNewVersion={() => {
@@ -774,13 +777,16 @@ function BaselineTrashView({ source, canJudge, onBack, onChanged }: { source: So
   </>
 }
 
-/* 기준선 / 등록 문서 없음 */
-function EmptyBaseline({ onAttach, onLoad }: { onAttach: () => void; onLoad: () => void }) {
+/* 기준선 / 등록 문서 없음 — 기준선에서는 파일을 바로 올리지 않고 문서함에 등록된 문서를 불러온다 */
+function EmptyBaseline({ docCount, onArchive, onLoad }: { docCount: number; onArchive: () => void; onLoad: () => void }) {
   return <div className="wv-bd__empty-baseline">
-    <h2>기준선 문서</h2><p>계약 범위 판단에 사용할 문서를 등록해 주세요.</p>
+    <h2>기준선 문서</h2><p>계약 범위 판단에 사용할 문서를 문서함에서 골라 첫 기준선을 만들어 주세요.</p>
     <p className="wv-bd__counts">포함 문서 0<b>·</b>판단 근거 0<b>·</b>참고용 0</p>
-    <div className="wv-bd__dropzone is-wide" onClick={onAttach}><strong>파일을 이곳으로 드래그하거나 클릭하여 업로드하세요.</strong><small>PDF 최대 50MB · 일정·공수 XLSX 최대 10MB</small><button type="button"><Plus size={16} />파일 선택</button></div>
-    <div className="wv-bd__row"><button type="button" className="is-primary" onClick={onAttach}>파일 첨부</button><button type="button" onClick={onLoad}>불러오기</button></div>
+    <p className="wv-bd__muted">{docCount ? `문서함에 저장된 문서 ${docCount}개 중에서 고를 수 있어요.` : '아직 문서함에 등록된 문서가 없어요. 문서함에서 먼저 등록해 주세요.'}</p>
+    <div className="wv-bd__row">
+      <button type="button" className={docCount ? 'is-primary' : undefined} disabled={!docCount} title={docCount ? undefined : '문서함에 등록된 문서가 없어요.'} onClick={onLoad}>저장된 문서 불러오기</button>
+      <button type="button" className={docCount ? undefined : 'is-primary'} onClick={onArchive}>문서함으로 가기</button>
+    </div>
   </div>
 }
 
@@ -1051,6 +1057,8 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, focus = [], sw
           </div>}
         </li>
       })}</ul>}
+    {confirmFirst && !draft && !data.baseline && <p className="wv-bd__warning" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>첫 기준선 V1이 오늘부터 바로 현재 기준선으로 적용되고, 판단 근거 문서는 확정본으로 처리돼요. 맞으면 위 버튼을 한 번 더 눌러 주세요.</p>}
+    {confirmFirst && !draft && data.baseline && <p className="wv-bd__warning" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>선택한 {count}개 문서를 더한 기준선 V{data.baseline.no + 1}이 오늘부터 바로 현재 기준선으로 적용돼요. 지금 기준선 V{data.baseline.no}은 이전 기준선으로 남아요. 맞으면 위 버튼을 한 번 더 눌러 주세요.</p>}
     <div className="wv-bd__panel-foot"><span>{count ? `${count}개 선택됨` : '문서와 버전을 선택해 주세요'}</span>
       {count ? <button type="button" className="is-primary" disabled={adding} onClick={async () => {
         // 첫 기준선과 현재 기준선에 추가는 바로 새 기준선으로 적용되므로 한 번 확인한다 (QA E-7, N-2)
@@ -1059,8 +1067,6 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, focus = [], sw
         await onPick(Object.entries(picked).map(([documentId, p]) => { const x = data.docs.find((y) => y.documentId === documentId)!; return { documentId, documentVersionId: p.versionId, title: x.title, type: x.type, versionNo: p.versionNo, role: p.role, processing: x.processing || '' } }))
         setAdding(false)
       }}>{draft ? (swapping ? '이 버전으로 바꾸기' : '새 기준선에 추가') : !data.baseline ? (confirmFirst ? `첫 기준선 V1으로 적용` : `선택된 ${count}개로 첫 기준선 만들기`) : (confirmFirst ? `기준선 V${data.baseline.no + 1}으로 적용` : `선택된 ${count}개 기준선에 추가`)}</button> : <button type="button" className="is-primary" onClick={onCancel}>취소</button>}</div>
-    {confirmFirst && !draft && !data.baseline && <p className="wv-bd__warning">첫 기준선 V1이 오늘부터 바로 현재 기준선으로 적용되고, 판단 근거 문서는 확정본으로 처리돼요. 맞으면 위 버튼을 한 번 더 눌러 주세요.</p>}
-    {confirmFirst && !draft && data.baseline && <p className="wv-bd__warning">선택한 {count}개 문서를 더한 기준선 V{data.baseline.no + 1}이 오늘부터 바로 현재 기준선으로 적용돼요. 지금 기준선 V{data.baseline.no}은 이전 기준선으로 남아요. 맞으면 위 버튼을 한 번 더 눌러 주세요.</p>}
   </div>
 }
 
@@ -1094,7 +1100,7 @@ function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDetail, on
   const pickedPending = pickedDocs.filter((x) => x.processing === 'PENDING')  // 중단 대상
   const pickedFailed = pickedDocs.filter((x) => x.processing === 'FAILED')    // 다시 색인 대상
   const pickedInBaseline = pickedAll.filter((x) => x.inBaseline)        // 이 문서가 있으면 삭제할 수 없다
-  const deleteHint = !canJudge ? '문서 삭제는 PM·관리자만 할 수 있어요.' : !pickedAll.length ? '목록에서 삭제할 문서를 선택해 주세요.'
+  const deleteHint = !canJudge ? '문서 삭제는 이 프로젝트의 PM만 할 수 있어요.' : !pickedAll.length ? '목록에서 삭제할 문서를 선택해 주세요.'
     : pickedPending.length ? '처리 대기 중인 문서는 먼저 중단한 뒤 삭제할 수 있어요.'
     : pickedInBaseline.length ? `현재 기준선에 포함된 문서는 삭제할 수 없어요. 기준선에서 먼저 빼 주세요: ${pickedInBaseline.map((x) => x.title).join(', ')}` : undefined
   const allPicked = (list: Doc[]) => !!list.length && list.every((x) => picked.has(x.documentId))
@@ -1145,7 +1151,7 @@ function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDetail, on
         <button type="button" className="is-delete" disabled={!!deleteHint || reindexing} title={deleteHint}
           onClick={() => onDelete(pickedAll)}>{`삭제${pickedAll.length ? ` (${pickedAll.length})` : ''}`}</button>
         <button type="button" onClick={onTrash}><Trash2 size={14} />휴지통</button>
-        <button type="button" className="is-primary" onClick={onRegister}>문서 등록</button>
+        <button type="button" className="is-primary" disabled={!canJudge} title={canJudge ? undefined : '문서 등록은 이 프로젝트의 PM만 할 수 있어요.'} onClick={onRegister}>문서 등록</button>
       </div>
     </div>
     {!!reindexResults.length && <div className="wv-bd__reindex-result">{reindexResults.map((r) => <p key={r.title} className={r.ok ? '' : 'wv-bd__field-error'}><strong>{r.title}</strong> · {r.message}</p>)}</div>}
@@ -1208,7 +1214,7 @@ function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDetail, on
 }
 
 /* 문서 삭제 — 현재 기준선에 포함된 문서는 기준선에서 먼저 빼야 한다 (BE와 같은 규칙) */
-const deleteBlocked = (doc: Doc, canJudge: boolean) => !canJudge ? '문서 삭제는 PM·관리자만 할 수 있어요.' : doc.inBaseline ? '현재 기준선에서 먼저 빼 주세요.' : undefined
+const deleteBlocked = (doc: Doc, canJudge: boolean) => !canJudge ? '문서 삭제는 이 프로젝트의 PM만 할 수 있어요.' : doc.inBaseline ? '현재 기준선에서 먼저 빼 주세요.' : undefined
 /** 추출 대기 중이면 「중단」, 중단되거나 끝난 뒤에는 「삭제」 */
 function DeleteButton({ doc, canJudge, onDelete, onStop }: { doc: Doc; canJudge: boolean; onDelete: (doc: Doc) => void; onStop: (doc: Doc) => void }) {
   if (doc.processing === 'PENDING' && doc.latestVersionId) return <button type="button" disabled={!canJudge} title={canJudge ? undefined : '프로젝트 PM만 중단할 수 있어요.'} onClick={() => onStop(doc)}>중단</button>
@@ -1336,7 +1342,7 @@ function DetailView({ doc, data, source, canJudge, onDelete, onStop, onBack, onN
       <div><h2>{doc.title}<Pill tone="dark">{doc.group}</Pill></h2><p>{doc.subtype} · {doc.code} · V{doc.latestNo ?? '-'} · 버전 {versions?.length ?? doc.versionCount}개</p></div>
       <button type="button" disabled={!versions?.length} onClick={() => versions?.[0] && onPreview(doc, versions[0])}>미리보기</button>
       <DeleteButton doc={doc} canJudge={canJudge} onDelete={onDelete} onStop={onStop} />
-      <button type="button" className="is-primary" disabled={doc.type === 'IMPACT_WORKBOOK'} onClick={onNewVersion}>새 버전 등록</button>
+      <button type="button" className="is-primary" disabled={doc.type === 'IMPACT_WORKBOOK' || !canJudge} title={!canJudge ? '새 버전 등록은 이 프로젝트의 PM만 할 수 있어요.' : undefined} onClick={onNewVersion}>새 버전 등록</button>
     </div>
     <div className="wv-bd__detail">
       <div>
