@@ -616,17 +616,6 @@ export function AiWorkspaceView({
                       <dt>접수일</dt>
                       <dd>{(primarySource?.receivedAt || requestDetail?.createdAt || '').slice(0, 10) || '미지정'}</dd>
                     </div>
-                    <div>
-                      <dt>참조 기준선</dt>
-                      <dd>
-                        {baseline
-                          ? `기준선 v${baseline.baselineVersionNo}.0 · 문서 ${baseline.documents.length}건 (${baseline.documents
-                              .slice(0, 3)
-                              .map((d) => d.documentTitle)
-                              .join(', ')})`
-                          : '활성 기준선 없음'}
-                      </dd>
-                    </div>
                   </dl>
                 </div>
               )}
