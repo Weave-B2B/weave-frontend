@@ -10,6 +10,8 @@ export type ProjectListItem = {
   cumulativeImpact: { additionalMd: number | null; additionalAmount: number | null; scheduleImpactDays: number | null } | null
   projectStatus: ProjectStatus; myProjectRole: string | null
   contractType?: 'FIXED_PRICE' | 'TIME_AND_MATERIAL'
+  favorite?: boolean
+  lastViewedAt?: string | null
   openChangeRequestCount?: number
   currentBaseline?: { baselineId:string;baselineVersionNo:number;baselineEffectiveDate:string } | null
 }
@@ -20,10 +22,15 @@ export const listProjects = () => allPages<ProjectListItem>('/api/v1/projects?sc
 /** 조회 범위 — ALL: 회사 전체, MINE: 내가 프로젝트 멤버인 프로젝트 */
 export type ProjectScope = 'ALL' | 'MINE'
 /** 목록 탭 — IN_PROGRESS: 준비 중·진행 중, COMPLETED: 완료, ALL: 취소 포함 전체 */
-export type ProjectListTab = 'IN_PROGRESS' | 'COMPLETED' | 'ALL'
+export type ProjectListTab = 'IN_PROGRESS' | 'COMPLETED' | 'ALL' | 'NEEDS_REVIEW' | 'FAVORITES'
+export type ProjectListSort = 'RECENTLY_VIEWED' | 'DEADLINE_ASC'
+export type ProjectContractType = 'FIXED_PRICE' | 'TIME_AND_MATERIAL'
+export type ProjectHomeRequest = { projectId: string; changeRequestId: string; title: string; assignedToMe: boolean; needsReview: boolean; needsReanalysis: boolean }
+export type ProjectHomeAttention = { available: boolean; needsReviewProjects: number | null; assignedReviewRequests: number | null; reanalysisRequests: number | null; requests: ProjectHomeRequest[] }
 /** A-02 목록 응답 — 탭별 건수와 페이지. 검색·필터와 무관한 전체 건수는 여기서 받는다 */
 export type ProjectListResponse = {
-  tabCounts: { inProgress: number; completed: number; all: number }
+  tabCounts: { inProgress: number; completed: number; all: number; needsReview?: number; favorites?: number }
+  attention?: ProjectHomeAttention
   content: ProjectListItem[]
   page: number; size: number; totalElements: number; totalPages: number
 }
@@ -31,6 +38,8 @@ export type ProjectListResponse = {
 export type ProjectListQuery = {
   scope?: ProjectScope
   tab?: ProjectListTab
+  contractType?: ProjectContractType
+  sort?: ProjectListSort
   /** 고객사 (정확히 일치) */
   customerName?: string
   /** 기간 (yyyy-MM). 그 달과 프로젝트 기간이 겹치면 포함 */
@@ -77,7 +86,7 @@ export type EstimateRateCard = { rateCardVersionId: string; rateCardVersionNo: n
 export type ProjectOverviewDetail = {
   projectId: string; projectName: string; customerName: string; companyRoleName: string | null
   /** 담당 PM (프로젝트 멤버 중 PM) */ projectManagers: { companyMemberId: string; memberName: string }[]
-  contractAmount: number | null; contractType: string; projectStatus: ProjectStatus; startDate: string | null; endDate: string | null
+  contractAmount: number | null; contractType: 'FIXED_PRICE' | 'TIME_AND_MATERIAL'; projectStatus: ProjectStatus; startDate: string | null; endDate: string | null
   projectCurrency: string; createdAt: string; projectDescription?: string | null
   currentBaseline: { baselineId: string; baselineVersionNo: number; baselineEffectiveDate: string } | null
   currentRateCard: { rateCardVersionId: string; rateCardVersionNo: number } | null
@@ -119,3 +128,23 @@ export type ProjectSummary = {
 /** mine=true면 내가 구성원인 프로젝트만 집계 (scope=MINE). 기본은 회사 전체 */
 export const getProjectSummary = (mine: boolean, signal?: AbortSignal) => api<ProjectSummary>(`/api/v1/projects/summary?scope=${mine ? 'MINE' : 'ALL'}`, { signal })
 
+
+/** 개인 즐겨찾기는 프로젝트 내용 수정 권한과 별도로 저장한다. */
+export const setProjectFavorite = (id: string, favorite: boolean) =>
+  api<void>(`${projectPath(id)}/favorite`, { method: favorite ? 'PUT' : 'DELETE' })
+/** 실제 프로젝트 상세 열람 시각을 서버에 저장한다. */
+export const recordProjectView = (id: string) => api<void>(`${projectPath(id)}/views`, { method: 'POST' })
+
+/** 프로젝트 상태는 해당 프로젝트 PM이 변경한다. 나머지 기본 정보는 수정하지 않는다. */
+export const updateProjectStatus = (id: string, projectStatus: ProjectStatus) =>
+  api<{ projectId: string; projectStatus: ProjectStatus }>(projectPath(id), { method: 'PATCH', body: JSON.stringify({ projectStatus }) })
+
+/** A-07: 생략한 필드는 유지한다. 금액은 소수 정밀도 보존을 위해 십진 문자열로 보낸다. */
+export type ProjectUpdateInput = {
+  projectName?: string; customerName?: string; companyRoleName?: string
+  contractAmount?: string; contractType?: 'FIXED_PRICE' | 'TIME_AND_MATERIAL'
+  startDate?: string; endDate?: string; projectCurrency?: string
+}
+export type ProjectUpdated = Pick<ProjectOverviewDetail, 'projectId' | 'projectName' | 'customerName' | 'companyRoleName' | 'contractAmount' | 'contractType' | 'startDate' | 'endDate' | 'projectCurrency' | 'projectStatus'>
+export const updateProject = (id: string, changes: ProjectUpdateInput) =>
+  api<ProjectUpdated>(projectPath(id), { method: 'PATCH', body: JSON.stringify(changes) })

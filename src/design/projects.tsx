@@ -1,3 +1,4 @@
+import { recordProjectView } from '../api/projects'
 /* Figma "⭐ Projects (확인용)" — 프로젝트 홈·상세·문서 기준·요청 목록과 모달 */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Field, Modal, Slot, shortDate, today, won, type ChangeRequest, type Project } from './core'
@@ -258,6 +259,10 @@ export function ProjectDetail({ project, live = false, canManage = true, onChang
   const [notice, setNotice] = useState('')
   const flash = (text: string) => { setNotice(text); window.setTimeout(() => setNotice(''), 2400) }
   const update = (patch: Partial<Project>) => onChange({ ...project, ...patch })
+  useEffect(() => {
+    if (live) void recordProjectView(project.id).catch(() => flash('최근 열람 기록을 저장하지 못했어요.'))
+  }, [project.id, live])
+
 
   const [liveRequests, setLiveRequests] = useState<ChangeRequest[] | null>(null)
   const [requestsFailed, setRequestsFailed] = useState(false)
@@ -361,18 +366,18 @@ export function ProjectDetail({ project, live = false, canManage = true, onChang
     const index = review.ids.indexOf(review.id)
     // 진입 위치로 돌아간다: 통합 수신함 → 통합 수신함, 프로젝트 수신함·요청 목록 → 그 탭 (탭 상태는 그대로 남아 있다)
     const back = () => { if (review.fromInbox && onInbox) onInbox(); else { setReview(null); setTab('requests') } }
-    return <AppFrame sidebar={{ active: '변경 요청', favorite: project.name }}><div className="wv-pd">
+    return <AppFrame sidebar={{ active: '변경 요청', favorite: headerDetail?.projectName || project.name }}><div className="wv-pd">
       <main className="wv-pd-main">
         <AppGnb onBack={back} projectId={project.id} />
-        <ProjectLnb path={reviewing.demo?.crumbs || [project.client, project.name]} />
-        <RequestReview request={reviewing} live={live} projectId={project.id} projectName={project.name} client={project.client} statusLabel={statusLabel}
+        <ProjectLnb path={reviewing.demo?.crumbs || [headerDetail?.customerName || project.client, headerDetail?.projectName || project.name]} />
+        <RequestReview request={reviewing} live={live} projectId={project.id} projectName={headerDetail?.projectName || project.name} client={headerDetail?.customerName || project.client} statusLabel={statusLabel}
           position={{ index, total: review.ids.length }} onBack={back} onAnalyze={() => onAnalyze(reviewing)}
           onMove={(step) => { const id = review.ids[index + step]; if (id) { setReview({ ...review, id }); window.scrollTo(0, 0) } }} />
       </main>
     </div></AppFrame>
   }
 
-  return <AppFrame sidebar={{ active: '프로젝트', favorite: project.name }}><div className="wv-pd">
+  return <AppFrame sidebar={{ active: '프로젝트', favorite: headerDetail?.projectName || project.name }}><div className="wv-pd">
     <main className="wv-pd-main">
       <AppGnb onBack={onHome} projectId={project.id} />
       <ProjectLnb path={[headerDetail?.customerName || project.client, headerDetail?.contractType === 'TIME_AND_MATERIAL' ? '준위임 계약' : headerDetail?.contractType === 'FIXED_PRICE' ? '도급 계약' : primaryTabLabel(tab)]} />
@@ -384,11 +389,11 @@ export function ProjectDetail({ project, live = false, canManage = true, onChang
       {tab === 'overview' && <OverviewTab key={`${live ? 'live' : 'demo'}:${project.id}`} projectId={project.id} live={live} onDetail={setHeaderDetail} />}
       {tab === 'requests' && sub === 'inbox' && <RequestInbox projectId={project.id} requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} activeId={drawer?.id ?? null} onOpen={openReview(requests)} onAll={onInbox} onDelete={deleteRequests} />}
       {tab === 'requests' && sub === 'list' && trashOpen && <RequestTrash source={trashSource} canPurge={canManage} onBack={() => setTrashOpen(false)} onChanged={() => { if (live) void loadRequests().catch(() => undefined) }} />}
-      {tab === 'requests' && sub === 'list' && !trashOpen && <RequestTable requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} statusLabel={statusLabel} client={project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} onDelete={deleteRequests} onTrash={() => { setDrawer(null); setTrashOpen(true) }} />}
+      {tab === 'requests' && sub === 'list' && !trashOpen && <RequestTable requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} statusLabel={statusLabel} client={headerDetail?.customerName || project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} onDelete={deleteRequests} onTrash={() => { setDrawer(null); setTrashOpen(true) }} />}
       <p className="wv-toast" role="status">{notice}</p>
       </section>
     </main>
-    {drawer && <RequestDrawer request={drawer} client={project.client} onClose={() => setDrawer(null)} onAnalyze={() => onAnalyze(drawer)} onReview={() => openReview(requests)(drawer)} onAssistant={() => onAssistant(drawer)} />}
+    {drawer && <RequestDrawer request={drawer} client={headerDetail?.customerName || project.client} onClose={() => setDrawer(null)} onAnalyze={() => onAnalyze(drawer)} onReview={() => openReview(requests)(drawer)} onAssistant={() => onAssistant(drawer)} />}
 
     {modal === 'request' && <RequestCreateModal projectId={live ? project.id : undefined} onClose={() => setModal(null)} onSave={(request, analyze) => {
       setModal(null); setTab('requests'); setSub('list')

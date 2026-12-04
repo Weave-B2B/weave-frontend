@@ -9,6 +9,8 @@ import { getCurrentBaseline, type CurrentBaseline } from '../api/documents'
 import { errorMessage } from '../api/client'
 import { StatusBadge } from './projectRequests'
 import { statusLabel } from './projects'
+import { ProjectStatusSettings } from './ProjectStatusSettings'
+import { ProjectEditSettings } from './ProjectEditSettings'
 
 const statusText: Record<ProjectStatus, string> = { PREPARING: '준비 중', IN_PROGRESS: '진행 중', COMPLETED: '완료', CANCELLED: '취소' }
 const date = (value: string | null | undefined) => value ? value.slice(0, 10).replace(/-/g, '.') : '-'
@@ -46,6 +48,7 @@ export function OverviewTab({ projectId, live, onDetail }: { projectId: string; 
   const [loading, setLoading] = useState(live)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
+  const [savedMessage, setSavedMessage] = useState('')
 
   useEffect(() => {
     if (!live) { setData(demo()); setLoading(false); return }
@@ -80,15 +83,25 @@ export function OverviewTab({ projectId, live, onDetail }: { projectId: string; 
     {/* 상단 지표(프로젝트 머리말)와 같은 값을 한 번 더 그리면 두 값이 어긋나 보인다. 개요에는 중복해서 그리지 않는다 */}
     <div className="wv-ov-grid">
       <section className="wv-ov-card" aria-labelledby="wv-ov-basic">
-        <header><h2 id="wv-ov-basic">프로젝트 정보</h2><StatusBadge tone={detail.projectStatus === 'COMPLETED' ? 'success' : 'neutral'}>{statusText[detail.projectStatus]}</StatusBadge></header>
+        <header><h2 id="wv-ov-basic">프로젝트 정보</h2><StatusBadge tone={detail.projectStatus === 'COMPLETED' ? 'success' : detail.projectStatus === 'IN_PROGRESS' ? 'ai' : 'neutral'}>{statusText[detail.projectStatus]}</StatusBadge></header>
         <dl className="wv-ov-list">
           <div><dt>고객사</dt><dd>{detail.customerName || '-'}</dd></div>
           <div><dt>회사의 역할</dt><dd>{detail.companyRoleName || '-'}</dd></div>
           <div><dt>담당 PM</dt><dd>{detail.projectManagers.map((item) => item.memberName).filter(Boolean).join(', ') || '미지정'}</dd></div>
-          <div><dt>계약 금액</dt><dd>{won(detail.contractAmount)}<small>{detail.projectCurrency}</small></dd></div>
+          <div><dt>계약 금액</dt><dd>{detail.contractAmount == null ? '-' : detail.contractAmount.toLocaleString('ko-KR', { maximumFractionDigits: 2 })}<small>{detail.projectCurrency}</small></dd></div>
           <div><dt>기간</dt><dd>{date(detail.startDate)} ~ {date(detail.endDate)}{days(detail.startDate, detail.endDate) != null && <small>{days(detail.startDate, detail.endDate)}일</small>}</dd></div>
           <div><dt>등록일</dt><dd>{date(detail.createdAt)}</dd></div>
         </dl>
+        {live && <ProjectEditSettings detail={detail} onSaved={saved => {
+          const updated = { ...detail, ...saved }
+          setData({ ...data, detail: updated }); onDetail?.(updated)
+          setSavedMessage('프로젝트 기본 정보를 저장했습니다.')
+        }} />}
+        {savedMessage && <p role="status">{savedMessage}</p>}
+        {live && <ProjectStatusSettings key={`${projectId}:${detail.projectStatus}`} projectId={projectId} status={detail.projectStatus} onSaved={projectStatus => {
+          const updated = { ...detail, projectStatus }
+          setData({ ...data, detail: updated }); onDetail?.(updated)
+        }} />}
       </section>
 
       <section className="wv-ov-card" aria-labelledby="wv-ov-baseline">
