@@ -1,8 +1,8 @@
 import { createContext, type ReactNode } from 'react'
-import { Bell, ChevronRight, Clock3, Copy, Link2, MoreHorizontal, Plus, Search, Share2, Star, Users } from 'lucide-react'
-import backIcon from '../impact-assets/navigate-back.svg'
+import { Copy, Link2, MoreHorizontal, Share2, Star, Users } from 'lucide-react'
 import type { BadgeVariant } from './orchestrationRunner'
 import { AppFrame } from '../../appSidebar'
+import { AppGnb } from '../../projectShell'
 
 /** 작업 화면 본문이 경로·액션 바를 직접 그릴 때 쓴다 (그 외 화면은 null) */
 export const AiTaskLnbContext = createContext<ReactNode>(null)
@@ -57,6 +57,8 @@ export interface AiTaskSharedShellProps {
   customerName: string
   contractTypeLabel: string
   crNumber: string
+  /** 빠른 생성 기본 프로젝트 */
+  projectId?: string
   /** 현재 요청 즐겨찾기 (수신함과 같은 값) */
   favorite?: boolean
   onToggleFavorite?: () => void
@@ -82,6 +84,7 @@ export function AiTaskSharedShell({
   customerName,
   contractTypeLabel,
   crNumber,
+  projectId,
   favorite = false,
   onToggleFavorite,
   runningCount,
@@ -182,72 +185,23 @@ export function AiTaskSharedShell({
     <div className="wv-aitask">
 
       <div className="wv-aitask__shell-main">
-        <header className="wv-aitask__global-header">
-          <div className="wv-aitask__header-left">
-            <button
-              type="button"
-              className="wv-aitask__icon-btn"
-              aria-label="이전 화면"
-              onClick={() => {
-                if (subview !== 'workspace') onNavigateSubview('workspace')
-                else onBackToProject()
-              }}
-            >
-              <img src={backIcon} alt="" />
-            </button>
-            <button
-              type="button"
-              className="wv-aitask__icon-btn"
-              aria-label="앞으로"
-              onClick={() => window.history.forward()}
-            >
-              <ChevronRight size={18} />
-            </button>
-          </div>
-
-          <div className="wv-aitask__header-right">
-            <button
-              type="button"
-              className="wv-aitask__activity-trigger"
-              onClick={onOpenDrawer}
-              aria-label="AI 작업 현황 열기"
-            >
-              <Clock3 size={16} />
-              <span className="wv-aitask__activity-label">AI 작업</span>
-              {runningCount > 0 ? (
-                <span className="wv-aitask__activity-pill is-running">진행 {runningCount}</span>
-              ) : needsCheckCount > 0 ? (
-                <span className="wv-aitask__activity-pill is-warning">확인 {needsCheckCount}</span>
-              ) : (
-                <span className="wv-aitask__activity-pill is-neutral">현황</span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              className="wv-aitask__ai-pill-btn"
-              onClick={() => onNavigateSubview('chat')}
-              title="AI 대화 화면으로 이동"
-            >
-              AI
-            </button>
-            <button
-              type="button"
-              className="wv-aitask__btn is-secondary"
-              onClick={onBackToProject}
-              title="프로젝트 상세에서 새 변경 요청을 등록할 수 있습니다"
-            >
-              <Plus size={14} />
-              빠른 생성
-            </button>
-            <button type="button" className="wv-aitask__icon-btn" aria-label="작업 알림" onClick={onOpenDrawer}>
-              <Bell size={17} />
-            </button>
-            <button type="button" className="wv-aitask__icon-btn" aria-label="실행 목록 검색" onClick={() => onNavigateSubview('runs')}>
-              <Search size={17} />
-            </button>
-          </div>
-        </header>
+        <AppGnb
+          projectId={projectId}
+          onBack={() => {
+            if (subview !== 'workspace') onNavigateSubview('workspace')
+            else onBackToProject()
+          }}
+          onActivity={onOpenDrawer}
+          activityBadge={
+            runningCount > 0 ? (
+              <span className="wv-aitask__activity-pill is-running">진행 {runningCount}</span>
+            ) : needsCheckCount > 0 ? (
+              <span className="wv-aitask__activity-pill is-warning">확인 {needsCheckCount}</span>
+            ) : null
+          }
+          onAi={() => onNavigateSubview('chat')}
+          onSearch={() => onNavigateSubview('runs')}
+        />
 
         {subview !== 'workspace' && lnb}
 

@@ -517,6 +517,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
       customerName={customerName}
       contractTypeLabel={contractTypeLabel}
       crNumber={crNumber}
+      projectId={projectId}
       favorite={activeFavorite}
       onToggleFavorite={activeFavoriteTarget ? () => toggleFavorite(projectId, activeFavoriteTarget, activeFavorite, true) : undefined}
       memberName={memberName}
