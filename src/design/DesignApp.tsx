@@ -368,7 +368,8 @@ export default function DesignApp() {
       ? <ProjectListScreen onRequests={() => go('requests')} managers={managers}
           onOpen={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); go('project') }}
           onCreate={(values, pm) => user ? createProjectForFlow(values, pm) : Promise.resolve(null)}
-          onNeedsReview={() => go('requests')} />
+          onOpenRequest={(id, requestId) => { setProjectId(id); setOpenRequestId(requestId); setOpenFromInbox(true); setProjectVisit(value => value + 1); go('project') }}
+          onOpenWorkspace={(id, requestId) => { setProjectId(id); goAiTaskJudgment(id, requestId, 'workspace') }} />
       /* 로그인 전(화면 목록 미리보기)은 예시 데이터로 그린 기존 화면 */
       : <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); go('project') }} managers={managers} onCreate={(created) => setProjects((current) => [created, ...current])} onDownload={downloadProjects} />)}
     {screen === 'project' && <ProjectDetail key={`${project.id}:${projectVisit}`} project={project}
