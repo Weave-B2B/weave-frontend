@@ -14,7 +14,7 @@ type Row = { key: string; label: string; content: string; quote: string; badge: 
 type Exception = 'deleted' | 'permission' | 'waiting'
 /** 화면에 그릴 값. 실제 연동·데모 모두 이 모양으로 맞춘 뒤 예외 상태를 덧씌운다 */
 type View = {
-  badges: Badge[]; info: { project: string; source: string; date: string; file: string }
+  badges: Badge[]; info: { project: string; source: string; sourceTitle?: string; date: string; file: string }
   originalBadge: Badge; original: string[]; originalState: ViewState | null; attachment: string | null
   rows: Row[]; checks: string[]
   evidence: { badge: Badge; doc: string; quote: string; preview: boolean; history?: string }
@@ -27,6 +27,8 @@ const judgmentBadge: Record<Judgment, Badge> = {
 }
 const aiLabel: Record<string, string> = { IN_SCOPE: '범위 내', OUT_OF_SCOPE: '범위 밖 가능성', UNCLEAR: '판단 보류', APPROVED_CHANGE: '승인된 변경' }
 const AI_NOTE = 'AI 결과는 제안입니다. 범위 판단은 담당자가 근거를 확인한 뒤 확정합니다.'
+/** 메일 발신자 `"이름" <주소>` → 이름. 이름이 없거나 형식이 다르면 그대로 */
+const senderName = (value: string) => value.match(/^\s*"?([^"<]*?)"?\s*<[^>]*>\s*$/)?.[1].trim() || value
 const ymd = (value?: string | null) => value ? value.slice(0, 10).replace(/-/g, '.') : null
 const fileSize = (bytes: number | null) => bytes === null ? '' : bytes < 1024 * 1024 ? ` · ${Math.max(1, Math.round(bytes / 1024))} KB` : ` · ${(bytes / 1024 / 1024).toFixed(1)} MB`
 const quoteOf = (text: string, start: number | null, end: number | null) => {
@@ -90,7 +92,8 @@ function liveView(request: ChangeRequest, data: Loaded | null, loading: boolean,
     ],
     info: {
       project: projectLabel,
-      source: dash || (first ? [request.channel, first.requester].filter(Boolean).join(' · ') : '수집 채널 미확인 · 요청자 정보 없음'),
+      source: dash || (first ? [request.channel, first.requester && senderName(first.requester)].filter(Boolean).join(' · ') : '수집 채널 미확인 · 요청자 정보 없음'),
+      sourceTitle: !dash && first?.requester && senderName(first.requester) !== first.requester ? [request.channel, first.requester].filter(Boolean).join(' · ') : undefined,
       date: dash || ymd(first?.receivedAt) || '미확인',
       file: attachment ? `${attachment.fileName}${fileSize(attachment.fileSize)}` : dash || '없음',
     },
@@ -198,7 +201,7 @@ export function RequestReview({ request, live, projectId, projectName, client, p
 
     <dl className="wv-rv-info">
       <div><dt>고객·프로젝트</dt><dd>{view.info.project}</dd></div>
-      <div><dt>수집 채널·출처</dt><dd>{view.info.source}</dd></div>
+      <div className={view.info.sourceTitle ? 'wv-tip' : undefined} data-tip={view.info.sourceTitle}><dt>수집 채널·출처</dt><dd>{view.info.source}</dd></div>
       <div><dt>접수일</dt><dd>{view.info.date}</dd></div>
       <div><dt>원문 파일</dt><dd>{view.info.file}</dd></div>
     </dl>
