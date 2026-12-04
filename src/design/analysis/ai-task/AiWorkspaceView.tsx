@@ -1,4 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { RequestAttachments } from '../../requestAttachments'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, ExternalLink, Filter, ArrowUpDown, Check, Star } from 'lucide-react'
 import type { ChangeRequestListItem } from '../../../api/changeRequests'
 import type { BaselineDetail, DocumentSummary } from '../../../api/documents'
@@ -637,6 +638,7 @@ export function AiWorkspaceView({
               <p ref={originalRef} className={originalExpanded ? undefined : 'is-clamped'}>
                 {fullOriginalText || '원문을 불러오는 중이거나 등록된 원문이 없습니다.'}
               </p>
+              {projectId && <RequestAttachments projectId={projectId} files={(requestDetail?.sources ?? []).flatMap((s) => s.attachments ?? [])} />}
 
               {(originalExpanded || !originalOverflow) && (
                 <div className="wv-aitask-ws__source-expanded">
