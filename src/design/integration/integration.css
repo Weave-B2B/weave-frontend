@@ -319,7 +319,151 @@
     clip-path: inset(50%)
 }
 
+.wv-int-jira-panel {
+    border-top: 1px solid #eee;
+    padding: 14px 20px;
+    background: #fafafa;
+    display: flex;
+    flex-direction: column;
+    gap: 10px
+}
+
+.wv-int-jira-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+    gap: 10px;
+    align-items: end
+}
+
+.wv-int-jira-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px
+}
+
+.wv-int-jira-item {
+    border: 1px solid #e6e6e6;
+    border-radius: 8px;
+    background: #fff;
+    overflow: hidden
+}
+
+.wv-int-jira-item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px
+}
+
+.wv-int-jira-item-title {
+    display: flex;
+    flex-direction: column;
+    gap: 2px
+}
+
+.wv-int-jira-item-title strong {
+    font-size: 13px;
+    color: #252525
+}
+
+.wv-int-jira-item-title small {
+    font-size: 11px;
+    color: #777
+}
+
+.wv-int-jira-item-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    white-space: nowrap
+}
+
+.wv-int-jira-site-hint {
+    margin-top: 2px;
+    font-size: 11px;
+    color: #777
+}
+
+.wv-int-jira-link-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    color: #d95f49;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: underline;
+    height: auto
+}
+
+.wv-int-jira-item-body {
+    border-top: 1px solid #eee;
+    padding: 12px 14px;
+    background: #fcfcfc;
+    display: flex;
+    flex-direction: column;
+    gap: 10px
+}
+
+.wv-int-jira-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #444
+}
+
+.wv-int-jira-form select {
+    height: 36px;
+    width: 100%;
+    border: 1px solid #dcdcdc;
+    border-radius: 6px;
+    padding: 0 10px;
+    background: #fff;
+    color: #252525;
+    font-size: 13px;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap
+}
+
+.wv-int-jira-meta {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid #e6e6e6;
+    border-radius: 8px;
+    background: #fff;
+    font-size: 12px
+}
+
+.wv-int-jira-meta div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px
+}
+
+.wv-int-jira-meta span {
+    color: #888;
+    font-size: 11px
+}
+
+.wv-int-jira-meta strong {
+    color: #252525;
+    font-weight: 600
+}
+
 @media(max-width:760px) {
+    .wv-int-jira-form {
+        grid-template-columns: 1fr
+    }
+    .wv-int-jira-meta {
+        grid-template-columns: repeat(2, minmax(0, 1fr))
+    }
 
     .wv-int-service-head,
     .wv-int-service-body {
