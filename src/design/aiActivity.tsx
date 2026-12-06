@@ -1,7 +1,7 @@
 /* GNB [AI 작업] — 어느 화면에서든 AI 작업 현황 Drawer를 연다 (AI 작업 및 판단 화면과 같은 Drawer).
  * 열 때마다 대상 프로젝트의 요청과 실행 상태를 새로 읽는다 */
 import { createContext, useContext, useEffect, useState } from 'react'
-import { listChangeRequests } from '../api/changeRequests'
+import { listChangeRequests } from '../features/requests/api/changeRequests'
 import { getOrchestrationStatus } from '../api/workflow'
 import { AiActivityDrawer, type ProjectRunSummaryRow } from './analysis/ai-task/AiTaskOverlays'
 import type { AiTaskSubview } from './analysis/ai-task/AiTaskSharedShell'

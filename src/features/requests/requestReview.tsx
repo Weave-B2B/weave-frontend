@@ -3,10 +3,10 @@
 import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, Link } from 'lucide-react'
 import { RequestAttachments } from './requestAttachments'
-import type { ChangeRequest } from '../shared/types/domain'
+import type { ChangeRequest } from '../../shared/types/domain'
 import { ContentState, StatusBadge, Tip, UNJUDGED, analysisBadge, senderName, useDemoKeys, type BadgeTone, type ViewState } from './projectRequests'
-import { ApiError } from '../shared/api/client'
-import { getJudgments, getRequest, getScopeAnalysis, type ReviewDto, type ScopeAnalysisDto, type SourceDto } from '../api/workflow'
+import { ApiError } from '../../shared/api/client'
+import { getJudgments, getRequest, getScopeAnalysis, type ReviewDto, type ScopeAnalysisDto, type SourceDto } from '../../api/workflow'
 
 type Judgment = 'IN_SCOPE' | 'OUT_OF_SCOPE' | 'UNCLEAR'
 type Loaded = { sources: SourceDto[]; review: ReviewDto | null; scope: ScopeAnalysisDto | null; judgments: Record<string, Judgment | undefined>; needsReanalysis: boolean }

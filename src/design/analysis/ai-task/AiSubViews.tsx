@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
-import type { ChangeRequestListItem } from '../../../api/changeRequests'
+import type { ChangeRequestListItem } from '../../../features/requests/api/changeRequests'
 import type { BaselineDetail } from '../../../api/documents'
 import { AiStatusBadge, type AiTaskSubview } from './AiTaskSharedShell'
 import { classifyRunBucket, type ProjectRunSummaryRow } from './AiTaskOverlays'

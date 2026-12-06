@@ -1,6 +1,6 @@
 /* 변경 요청 (B파트) — 설계 앱(DesignApp) 프로젝트 상세 "요청 목록" 탭용.
  * 요청 항목 분해·범위 분석은 AI(Agent1·3) 단계에서 연결한다. AI 분석 화면(Live*)은 api/workflow.ts를 따로 쓴다. */
-import { api, jsonBody } from '../shared/api/client'
+import { api, jsonBody } from '../../../shared/api/client'
 
 export type ChangeRequestListItem = {
   changeRequestId: string; projectId: string; crNumber: string; title: string; priority: string; progressStatus: string

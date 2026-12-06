@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ApiError, errorMessage } from '../../../shared/api/client'
-import { listChangeRequests, type ChangeRequestListItem } from '../../../api/changeRequests'
+import { listChangeRequests, type ChangeRequestListItem } from '../../../features/requests/api/changeRequests'
 import { getCurrentBaseline, listDocuments, type BaselineDetail, type DocumentSummary } from '../../../api/documents'
 import { getEstimateSummary, type EstimateSummaryResponse } from '../../../api/estimateAgreement'
 import { getProjectDetail, type ProjectDetailData } from '../../../features/projects/api/projects'
@@ -38,7 +38,7 @@ import {
   resolveContractEvidences,
   type ResolvedContractEvidence,
 } from './orchestrationRunner'
-import { isFavorite, toggleFavorite, useFavoriteOverrides } from '../../requestFavorites'
+import { isFavorite, toggleFavorite, useFavoriteOverrides } from '../../../features/requests/requestFavorites'
 import './ai-task-judgment.css'
 
 export { DynamicExecutionSteps, createOrchestrationRunner }

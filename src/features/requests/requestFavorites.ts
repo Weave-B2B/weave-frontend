@@ -2,7 +2,7 @@
  * 누른 직후에는 화면 값(override)을 먼저 바꾼 뒤 저장한다. 프로젝트 수신함과 통합 수신함이 같은 값을 보도록 구독형으로 둔다.
  * 데모(로그인 전)는 화면 값만 바꾼다. 키는 `${projectId}:${requestId}` */
 import { useSyncExternalStore } from 'react'
-import { setChangeRequestFavorite } from '../api/changeRequests'
+import { setChangeRequestFavorite } from './api/changeRequests'
 /** 즐겨찾기에 필요한 값만 — 수신함 요청(ChangeRequest)과 AI 화면 목록 항목이 함께 쓴다 */
 type FavoriteTarget = { id: string; favorite?: boolean }
 

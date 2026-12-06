@@ -1,7 +1,7 @@
 import { CalendarDays, Github, Mail, FileText } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, errorMessage } from '../../shared/api/client'
-import { listChangeRequests, type ChangeRequestListItem } from '../../api/changeRequests'
+import { listChangeRequests, type ChangeRequestListItem } from '../../features/requests/api/changeRequests'
 import { getEstimateSummary, type EstimateSummaryResponse } from '../../api/estimateAgreement'
 import { getProjectMargin, type MarginPreview } from '../../api/projectMargin'
 import type { ProjectDetailData } from '../../features/projects/api/projects'

@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { RequestAttachments } from '../../requestAttachments'
+import { RequestAttachments } from '../../../features/requests/requestAttachments'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, ExternalLink, Filter, ArrowUpDown, Check, Star } from 'lucide-react'
-import type { ChangeRequestListItem } from '../../../api/changeRequests'
+import type { ChangeRequestListItem } from '../../../features/requests/api/changeRequests'
 import type { BaselineDetail, DocumentSummary } from '../../../api/documents'
 import type { EstimateSummaryResponse } from '../../../api/estimateAgreement'
 import type {
@@ -12,7 +12,7 @@ import type {
   ScopeAnalysisDto,
 } from '../../../api/workflow'
 import { AiStatusBadge, AiTaskLnbContext, type AiTaskSubview } from './AiTaskSharedShell'
-import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from '../../requestFavorites'
+import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from '../../../features/requests/requestFavorites'
 import { PM_SCOPE_LABELS, type PmScopeChoice } from './AiTaskOverlays'
 import {
   canMemberViewCosts,

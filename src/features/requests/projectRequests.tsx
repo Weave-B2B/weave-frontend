@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, Ellipsis, EllipsisVertical, LayoutGrid, List, Star, Trash2 } from 'lucide-react'
-import type { ChangeRequest } from '../shared/types/domain'
+import type { ChangeRequest } from '../../shared/types/domain'
 import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from './requestFavorites'
 
 /* 상태 뱃지 — ai(Info)·warn(Warning)·neutral(Neutral)·success(Success)·danger(Error) */

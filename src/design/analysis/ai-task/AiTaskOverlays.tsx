@@ -7,7 +7,7 @@ import {
   listDocumentVersions,
   type OrchestrationView,
 } from '../../../api/workflow'
-import type { ChangeRequestListItem } from '../../../api/changeRequests'
+import type { ChangeRequestListItem } from '../../../features/requests/api/changeRequests'
 import { Modal } from '../../../components/Modal'
 import { AiStatusBadge, type AiTaskSubview } from './AiTaskSharedShell'
 import type { BadgeVariant, ResolvedContractEvidence } from './orchestrationRunner'
