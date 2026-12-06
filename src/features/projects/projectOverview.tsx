@@ -8,7 +8,7 @@ import { listChangeRequests, type ChangeRequestListItem } from '../requests/api/
 import { getCurrentBaseline, type CurrentBaseline } from '../documents/api/documents'
 import { errorMessage } from '../../shared/api/client'
 import { StatusBadge } from '../../components/Badge'
-import { statusLabel } from './statusLabel'
+import { statusLabel } from '../requests/statusLabel'
 import { ProjectStatusSettings } from './ProjectStatusSettings'
 import { ProjectEditSettings } from './ProjectEditSettings'
 
