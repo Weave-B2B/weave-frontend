@@ -127,7 +127,7 @@ export function InboxCard({ request, active, checked, onCheck, onOpen, onDelete,
         <input type="checkbox" className="wv-pd-check" aria-label={`${request.title} 선택`} checked={checked} onChange={onCheck} />
         <button type="button" className="wv-pd-icon20 star" aria-label="즐겨찾기" aria-pressed={favorite} disabled={!onFavorite} onClick={onFavorite}><Star size={16} strokeWidth={1.5} /></button>
       </span>
-      {onDelete ? <MoreMenu label={request.title} onDelete={onDelete} />
+      {onDelete ? <RowActionMenu label={request.title} onDelete={onDelete} />
         : <button type="button" className="wv-pd-icon20" aria-label="요청 메뉴" disabled><Ellipsis size={16} strokeWidth={1.5} /></button>}
     </div>
     <div className="wv-pd-card-meta">
@@ -227,8 +227,9 @@ function ListCard({ request, client, statusLabel, active, onOpen, onReview }: { 
   </article>
 }
 
-/** 더보기 메뉴(삭제). 표가 가로 스크롤 영역이라 메뉴는 화면 기준(fixed)으로 띄운다 */
-function MoreMenu({ label, onDelete, vertical = false, cell = false }: { label: string; onDelete: () => void; vertical?: boolean; cell?: boolean }) {
+/** 더보기 메뉴(삭제). 표가 가로 스크롤 영역이라 메뉴는 화면 기준(fixed)으로 띄운다
+ * components/MoreMenu와 다른 목록 행 전용 메뉴(고정 위치 드롭다운). 통합은 공용 UI 작업(#11)에서 결정 */
+function RowActionMenu({ label, onDelete, vertical = false, cell = false }: { label: string; onDelete: () => void; vertical?: boolean; cell?: boolean }) {
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
   const menu = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -333,7 +334,7 @@ export function RequestTable({ requests, loading, failed, onRetry, statusLabel, 
           <span role="cell" className="w120">{values.impact}</span>
           <span role="cell" className="grow">{values.extra}</span>
           <span role="cell" className="w112"><button type="button" className="wv-pd-button" onClick={(event) => { event.stopPropagation(); onReview(request) }}>원문·항목 검토</button></span>
-          <MoreMenu cell vertical label={request.title} onDelete={() => void remove([request.id])} />
+          <RowActionMenu cell vertical label={request.title} onDelete={() => void remove([request.id])} />
         </div>
       })}
     </div> : !state && <div className="wv-pd-list-cards">
