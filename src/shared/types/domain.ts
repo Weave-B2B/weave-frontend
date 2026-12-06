@@ -19,7 +19,7 @@ export type ChangeRequest = {
   /** 요청 항목 내용과 판단 문구 (수신함 카드 R-1~ 행, 항목 순서). 비면 항목 분석 전 */
   itemRows?: { content: string; judgment: string }[]
   /** 로그인 전 데모: Figma 예시 데이터(requestDemoData) */
-  demo?: import('../../demo/requestDemoData').RequestDemo
+  demo?: import('./demo').RequestDemo
 }
 export type Project = {
   id: string; name: string; client: string; role: string; manager: string; start: string; end: string; amount: number
