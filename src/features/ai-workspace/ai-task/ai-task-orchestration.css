@@ -1,0 +1,176 @@
+/* ── AI 오케스트레이션 화면 (9개 상태) ── */
+.wv-aitask-orch {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 20px 24px 40px;
+}
+
+.wv-aitask-orch__topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wv-aitask-orch__topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wv-aitask-orch__header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wv-aitask-orch__sublabel {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ait-fg-weak);
+}
+
+.wv-aitask-orch__title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.wv-aitask-orch__title-row h1 {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+}
+
+.wv-aitask-orch__meta-bar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: 8px;
+  background: var(--ait-bg-subtle);
+}
+
+.wv-aitask-orch__meta-bar > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wv-aitask-orch__meta-bar span {
+  font-size: 12px;
+  color: var(--ait-fg-weak);
+}
+
+.wv-aitask-orch__meta-bar strong {
+  font-size: 14px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wv-aitask-orch__grid {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.wv-aitask-orch__main-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.wv-aitask-orch__side-col {
+  flex: 0 0 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.wv-aitask-orch__status-card {
+  border-radius: 8px;
+  border-left: 4px solid var(--ait-border-neutral);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--ait-bg-subtle);
+}
+
+.wv-aitask-orch__status-card.is-info {
+  border-left-color: var(--ait-brand);
+  background: var(--ait-info-weak);
+}
+
+.wv-aitask-orch__status-card.is-warning {
+  border-left-color: var(--ait-warn);
+  background: var(--ait-warn-weak);
+}
+
+.wv-aitask-orch__status-card.is-error {
+  border-left-color: var(--ait-crit);
+  background: var(--ait-crit-weak);
+}
+
+.wv-aitask-orch__status-card.is-success {
+  border-left-color: var(--ait-pos);
+  background: var(--ait-pos-weak);
+}
+
+.wv-aitask-orch__status-card h2 {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.wv-aitask-orch__status-card p {
+  font-size: 14px;
+  color: var(--ait-fg-neutral);
+}
+
+.wv-aitask-orch__status-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.wv-aitask-orch__kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.wv-aitask-orch__kv-list > div {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.wv-aitask-orch__kv-list.is-wide-label > div {
+  grid-template-columns: 84px minmax(0, 1fr);
+}
+
+.wv-aitask-orch__kv-list dt {
+  font-size: 12px;
+  color: var(--ait-fg-weak);
+}
+
+.wv-aitask-orch__kv-list dd {
+  font-size: 14px;
+  color: var(--ait-fg-strong);
+}
+
+.wv-aitask-orch__card-foot {
+  margin-top: 14px;
+}
+

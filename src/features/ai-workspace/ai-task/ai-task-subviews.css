@@ -1,0 +1,403 @@
+/* ── 하위 화면: 실행 목록 / 실행 로그 / AI 대화 ── */
+.wv-aitask-subpage,
+.wv-aitask-logs__main {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.wv-aitask-subpage__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.wv-aitask-subpage__head h1 {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+}
+
+.wv-aitask-subpage__head p {
+  margin-top: 4px;
+  color: var(--ait-fg-neutral);
+}
+
+.wv-aitask-subpage__head-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.wv-aitask-subpage__toolbar,
+.wv-aitask-logs__filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.wv-aitask__chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wv-aitask__chip {
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 0;
+  background: var(--ait-bg-pressed);
+  color: var(--ait-fg-neutral);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.wv-aitask__chip.is-active {
+  background: var(--ait-info-weak);
+  color: var(--ait-brand);
+  font-weight: 600;
+}
+
+.wv-aitask__search-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 280px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 4px;
+  border: 1px solid var(--ait-border-neutral);
+  color: var(--ait-fg-weak);
+}
+
+.wv-aitask__search-box input {
+  border: 0;
+  outline: none;
+  width: 100%;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--ait-fg-strong);
+}
+
+.wv-aitask__subtabs {
+  display: flex;
+  border-bottom: 1px solid var(--ait-border-neutral);
+}
+
+.wv-aitask__subtabs button {
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ait-fg-neutral);
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.wv-aitask__subtabs button.is-active {
+  border-bottom-color: var(--ait-brand);
+  color: var(--ait-fg-strong);
+  font-weight: 600;
+}
+
+.wv-aitask__subtabs button:disabled {
+  color: var(--ait-fg-placeholder);
+  cursor: not-allowed;
+}
+
+.wv-aitask__table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--ait-border-weak);
+  border-radius: 8px;
+}
+
+.wv-aitask__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.wv-aitask__table th,
+.wv-aitask__table td {
+  padding: 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--ait-border-weak);
+  font-size: 13px;
+}
+
+.wv-aitask__table thead th {
+  background: var(--ait-bg-subtle);
+  color: var(--ait-fg-weak);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.wv-aitask__table tr.is-highlighted {
+  background: var(--ait-bg-subtle);
+}
+
+.wv-aitask__table-empty {
+  text-align: center !important;
+  color: var(--ait-fg-weak);
+  padding: 28px !important;
+}
+
+.wv-aitask-logs {
+  display: flex;
+  flex: 1 1 0;
+  min-height: calc(100vh - 105px);
+}
+
+.wv-aitask-logs__detail {
+  flex: 0 0 440px;
+  border-left: 1px solid var(--ait-border-weak);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: var(--ait-bg-surface);
+}
+
+.wv-aitask-logs__detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.wv-aitask-logs__detail-head h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.wv-aitask-logs__detail-badges,
+.wv-aitask-logs__detail-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.wv-aitask-logs__detail-dl {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wv-aitask-logs__detail-dl dt {
+  font-size: 12px;
+  color: var(--ait-fg-weak);
+}
+
+.wv-aitask-logs__detail-dl dd {
+  font-size: 14px;
+  color: var(--ait-fg-strong);
+}
+
+/* ── AI 대화 3단 화면 ── */
+.wv-aitask-chat {
+  display: flex;
+  flex: 1 1 0;
+  min-height: calc(100vh - 105px);
+}
+
+.wv-aitask-chat__left {
+  flex: 0 0 340px;
+  border-right: 1px solid var(--ait-border-weak);
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wv-aitask-chat__left-head h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.wv-aitask-chat__left-head p {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--ait-fg-neutral);
+}
+
+.wv-aitask-chat__thread-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wv-aitask-chat__thread-card {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--ait-bg-surface);
+  text-align: left;
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.wv-aitask-chat__thread-card.is-selected {
+  background: var(--ait-bg-subtle);
+  border-color: var(--ait-border-selected);
+}
+
+.wv-aitask-chat__thread-meta,
+.wv-aitask-chat__thread-card small {
+  font-size: 12px;
+  color: var(--ait-fg-weak);
+}
+
+.wv-aitask-chat__center {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.wv-aitask-chat__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--ait-border-weak);
+}
+
+.wv-aitask-chat__head > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.wv-aitask-chat__head span {
+  font-size: 12px;
+  color: var(--ait-fg-weak);
+}
+
+.wv-aitask-chat__messages {
+  flex: 1 1 0;
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.wv-aitask-chat__empty-state h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.wv-aitask-chat__empty-state p {
+  margin-top: 8px;
+  max-width: 560px;
+  color: var(--ait-fg-neutral);
+}
+
+.wv-aitask-chat__disclaimer {
+  font-size: 12px;
+  color: var(--ait-fg-weak);
+}
+
+.wv-aitask-chat__composer {
+  padding: 16px 24px;
+  border-top: 1px solid var(--ait-border-weak);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wv-aitask-chat__input-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--ait-border-neutral);
+  background: var(--ait-bg-subtle);
+}
+
+.wv-aitask-chat__input-box input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--ait-fg-weak);
+}
+
+.wv-aitask-chat__composer-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ait-fg-weak);
+}
+
+.wv-aitask-chat__right {
+  flex: 0 0 340px;
+  border-left: 1px solid var(--ait-border-weak);
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.wv-aitask-chat__ctx-section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.wv-aitask-chat__ctx-section h3,
+.wv-aitask-chat__record-guide h3 {
+  font-size: 13px;
+  color: var(--ait-fg-weak);
+}
+
+.wv-aitask-chat__ctx-section span {
+  font-size: 12px;
+  color: var(--ait-fg-neutral);
+}
+
+.wv-aitask-chat__record-guide {
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--ait-bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wv-aitask-chat__record-guide ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wv-aitask-chat__record-guide li {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+}
+
+.wv-aitask-chat__record-guide li span {
+  color: var(--ait-fg-weak);
+}
+
+.wv-aitask-chat__record-btns {
+  display: flex;
+  gap: 8px;
+}
+
