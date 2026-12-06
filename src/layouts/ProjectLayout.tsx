@@ -6,7 +6,6 @@ import {
 } from 'lucide-react'
 import { ProjectTimeline } from '../features/projects/ProjectTimeline'
 import { CompanyVerificationNotice } from '../features/settings/CompanyEmailVerification'
-import '../features/projects/project-detail.css'
 
 /** 상단 GNB 동작 — 모든 화면 공통 기본 동작(AiActivityContext)을 쓰고, 넘긴 값이 있으면 그 화면 동작으로 바꾼다.
  * [AI 작업]·[알림] = AI 작업 현황, [AI] = AI 대화, [검색] = 실행 기록, [빠른 생성] = 변경 요청 등록 팝업. [앞으로]는 비활성 */

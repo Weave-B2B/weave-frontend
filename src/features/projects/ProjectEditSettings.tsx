@@ -5,7 +5,6 @@ import { Modal } from '../../components/Modal'
 import { Field } from '../../components/Field'
 import { useProjectAccess } from './ProjectAccessNotice'
 import { projectEditPatch, projectEditValues, type ProjectEditValues } from './projectEdit'
-import './project-edit.css'
 
 export function ProjectEditSettings({ detail, onSaved }: { detail: ProjectOverviewDetail; onSaved: (updated: ProjectUpdated) => void }) {
   const access = useProjectAccess()

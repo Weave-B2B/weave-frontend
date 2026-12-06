@@ -6,8 +6,6 @@ import * as workflow from './api/workflow'
 import { channelLabel } from '../requests/api/changeRequests'
 import { ScopeEvidenceCard, ScopeTag } from './ScopeEvidenceCard'
 import { ImpactCard } from './ImpactCard'
-import '../../shared/styles/design.css'
-import './live-request.css'
 
 type EditItem = { id: string | null; content: string; kind: string; changeKind: string | null; sourceId: string | null; sourceStart: number | null; sourceEnd: number | null }
 type ReviewItem = { requestItemId: string; itemType: string; changeKind?: string | null; content: string; requestSourceId: string | null; sourceStart: number | null; sourceEnd: number | null }

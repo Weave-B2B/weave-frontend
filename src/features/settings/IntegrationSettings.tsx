@@ -21,7 +21,6 @@ import {
 import { addSenderRule, disableSenderRule, disconnectMail, getMailAuthorizeUrl, getMailConnection, listSenderRules, mailAuthorizeTarget, mailCallback, syncMail, syncResultMessage, type MailConnection, type SenderRule } from './api/mail'
 import { listProjects } from '../projects/api/projects'
 import { Modal } from '../../components/Modal'
-import './integration.css'
 
 const JIRA_PENDING_PROJECT_KEY = 'weave.jira.pendingProjectId'
 
