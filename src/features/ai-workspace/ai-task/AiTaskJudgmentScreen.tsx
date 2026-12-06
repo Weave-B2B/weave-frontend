@@ -29,7 +29,8 @@ import {
   type PmScopeChoice,
   type ProjectRunSummaryRow,
 } from './AiTaskOverlays'
-import { AiTaskSharedShell, type AiTaskSubview, type AiTaskToastState } from './AiTaskSharedShell'
+import { AiTaskSharedShell, type AiTaskToastState } from './AiTaskSharedShell'
+import { type AiTaskSubview } from './aiTaskStatus'
 import { AiWorkspaceView, type MergedWorkspaceItem } from './AiWorkspaceView'
 import { DynamicExecutionSteps } from './DynamicExecutionSteps'
 import {

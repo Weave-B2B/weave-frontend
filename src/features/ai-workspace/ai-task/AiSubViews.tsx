@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import type { ChangeRequestListItem } from '../../requests/api/changeRequests'
 import type { BaselineDetail } from '../../documents/api/documents'
-import { AiStatusBadge, type AiTaskSubview } from './AiTaskSharedShell'
+import { AiStatusBadge, type AiTaskSubview } from './aiTaskStatus'
 import { classifyRunBucket, type ProjectRunSummaryRow } from './AiTaskOverlays'
 import {
   hydrateStepsFromView,

@@ -9,7 +9,7 @@ import {
 } from '../api/workflow'
 import type { ChangeRequestListItem } from '../../requests/api/changeRequests'
 import { Modal } from '../../../components/Modal'
-import { AiStatusBadge, type AiTaskSubview } from './AiTaskSharedShell'
+import { AiStatusBadge, type AiTaskSubview } from './aiTaskStatus'
 import type { BadgeVariant, ResolvedContractEvidence } from './orchestrationRunner'
 
 export type PmScopeChoice = 'IN_SCOPE' | 'OUT_OF_SCOPE' | 'UNCLEAR'
