@@ -1,7 +1,7 @@
 /* 문서·기준선 — Figma 05-1 / Dev Handoff v1.2 섹션 06 화면 (#/baseline-docs?project=<ID>).
  * 로그인 + 프로젝트가 있으면 백엔드와 연동하고, 로그인 전(화면 목록 미리보기)에는 Figma 예시 데이터로 그린다.
  * 문서 버전 비교·AI 다중 문서 검토는 BE #127 · AI #93 문서 검토 API로 실제 결과를 보여 준다(로그인 전 미리보기는 예시 결과).
- * 기존 프로젝트 상세의 "문서 기준" 탭(design/projects.tsx)은 그대로 두고, 같은 API(api/documents.ts)를 다시 쓴다. */
+ * 기존 프로젝트 상세의 "문서 기준" 탭(features/projects/projects.tsx)은 그대로 두고, 같은 API(features/documents/api/documents.ts)를 다시 쓴다. */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { AlarmClock, ArrowLeft, ArrowLeftRight, ArrowRight, Bell, Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, Copy, Eye, FileText, Trash2, Globe, LayoutGrid, Link2, List, MoreHorizontal, Plus, Search, Star, X } from 'lucide-react'
 import {

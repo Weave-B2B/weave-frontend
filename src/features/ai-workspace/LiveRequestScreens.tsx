@@ -1,4 +1,4 @@
-/* AI 분석 화면(#/ai-analysis, 로그인 상태) — 요청 항목 분류 → 근거 검색 및 판단 → 영향 산정. 데모 화면 design/ai.tsx의 레이아웃·스타일을 따른다 */
+/* AI 분석 화면(#/ai-analysis, 로그인 상태) — 요청 항목 분류 → 근거 검색 및 판단 → 영향 산정. 데모 화면 demo/legacyAi.tsx의 레이아웃·스타일을 따른다 */
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { ApiError, errorMessage } from '../../shared/api/client'

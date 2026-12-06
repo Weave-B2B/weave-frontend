@@ -1,4 +1,4 @@
-/* Figma "04-요청 수신함-목록" — 공통 틀 (GNB·LNB·헤더·탭; 사이드바는 appSidebar). GNB 액션은 아직 기능이 없어 비활성으로 둔다 */
+/* Figma "04-요청 수신함-목록" — 공통 틀 (GNB·LNB·헤더·탭; 사이드바는 components/Sidebar). GNB 액션은 아직 기능이 없어 비활성으로 둔다 */
 import { Fragment, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AiActivityContext, AiActivityPanel } from '../features/ai-workspace/aiActivity'
 import {
