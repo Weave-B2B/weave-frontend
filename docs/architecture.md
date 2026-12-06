@@ -34,3 +34,7 @@ CSS 번들 순서는 import 순서로 정해진다. 파일을 옮길 때 import 
 1. `features/<이름>/api/<파일>.ts`에 함수를 만든다. 호출은 반드시 `shared/api/client.ts`의 `api()`(또는 `apiDownload`·`allPages`)를 거친다.
 2. 다른 서비스로 가는 경로라면 `vite.config.ts`의 MSA 프록시 규칙에 맞는지 확인한다.
 3. 요청 규격 테스트는 `tests/*.test.mjs`에서 `ssrLoadModule('/src/features/...')`로 불러온다.
+
+## 로컬 실행 주의
+
+- 로컬 백엔드 CORS가 `http://localhost:5173`만 허용하므로, 다른 포트나 `127.0.0.1`에서는 로그인 세션 복구(`POST /api/v1/auth/refresh`)가 403으로 실패한다. Google 로그인도 `http://localhost:5173` origin에서만 동작한다(터미널에 뜨는 `127.0.0.1` 주소 대신 `localhost`로 접속).
