@@ -1,22 +1,16 @@
 import { createContext, type ReactNode } from 'react'
 import { Copy, Link2, MoreHorizontal, Share2, Star, Users } from 'lucide-react'
-import type { BadgeVariant } from './orchestrationRunner'
+import type { AiTaskSubview } from './aiTaskStatus'
 import { AppFrame } from '../../../layouts/AppLayout'
 import { AppGnb } from '../../../layouts/ProjectLayout'
 
 /** 작업 화면 본문이 경로·액션 바를 직접 그릴 때 쓴다 (그 외 화면은 null) */
 export const AiTaskLnbContext = createContext<ReactNode>(null)
 
-export type AiTaskSubview = 'workspace' | 'orchestration' | 'runs' | 'logs' | 'chat'
-
 export type AiTaskToastState =
   | { kind: 'saving'; message: string }
   | { kind: 'notice'; message: string; isError?: boolean; onRetry?: () => void }
   | null
-
-export function AiStatusBadge({ label, variant = 'neutral' }: { label: string; variant?: BadgeVariant }) {
-  return <span className={`wv-aitask__badge is-${variant}`}>{label}</span>
-}
 
 export function AiTaskToast({
   toast,

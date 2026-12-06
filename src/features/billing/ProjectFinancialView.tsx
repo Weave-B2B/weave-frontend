@@ -8,7 +8,8 @@ import type { ProjectDetailData } from '../projects/api/projects'
 import { getSettlementPlan, saveSettlementPlan, getFinancialChanges, confirmSettlementReceipt, type FinancialChange, type SettlementPlan, type SettlementRow } from './api/settlement'
 import { settlementDisplayState } from '../ai-workspace/impactViewState'
 import { Modal } from '../../components/Modal'
-import { amount, ImpactMetric, numeric, percent } from '../ai-workspace/FinalImpactEstimateScreen'
+import { amount, numeric, percent } from '../ai-workspace/impactFormat'
+import { ImpactMetric } from '../ai-workspace/ImpactMetric'
 
 type Invoice = { id: string; status: 'DRAFT' | 'ISSUED'; description: string | null; subtotal: number; tax: number; total: number; billingDate: string | null; dueDate: string | null }
 type BudgetRow = { request: ChangeRequestListItem; summary: EstimateSummaryResponse | null; error?: string }

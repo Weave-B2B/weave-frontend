@@ -1,4 +1,4 @@
-/* 문서 · 기준선 (A파트) — 설계 앱(DesignApp) 프로젝트 상세 "문서 기준" 탭용.
+/* 문서 · 기준선 (A파트) — 설계 앱(App) 프로젝트 상세 "문서 기준" 탭용.
  * 업로드 순서: 업로드 URL 발급 → 저장소(S3)에 직접 PUT → 업로드 완료 → 문서 등록.
  * 기준선은 바뀔 때마다 새 번호(#N+1)로 기록된다. AI 분석 화면(Live*)은 api/workflow.ts를 따로 쓴다. */
 import { api, allPages, jsonBody } from '../../../shared/api/client'

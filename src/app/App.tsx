@@ -9,7 +9,7 @@ import { type Screen } from '../shared/navigation'
 import { initialProjects } from '../demo/demoProjects'
 import { type ChangeRequest, type Project } from '../shared/types/domain'
 import { LoginScreen, OnboardingInvitationScreen, OnboardingInviteScreen, OnboardingProfileScreen, OnboardingProjectsScreen, OnboardingScreen, OnboardingWorkspaceScreen, PasswordNewScreen, PasswordResetScreen, PasswordResetSentScreen, SignupPasswordScreen, SignupProfileScreen, SignupVerifyScreen } from '../features/auth'
-import { ProjectDetail, ProjectHome, RequestCreateModal } from '../features/projects'
+import { ProjectDetail, ProjectHome } from '../features/projects'
 import { ProjectListScreen } from '../features/projects'
 import { parsePrimaryTab, type PrimaryTab } from '../layouts/ProjectLayout'
 import { AiAnalysis, AiDrawer, type AiStep, type DrawerMode } from '../demo/legacyAi'
@@ -19,7 +19,7 @@ import { FinalImpactEstimateScreen } from '../features/ai-workspace'
 import { AiTaskJudgmentScreen, type AiTaskSubview } from '../features/ai-workspace'
 import { listChangeRequests } from '../features/requests'
 import { Settings } from '../features/settings'
-import { WorkspaceRequests } from '../features/requests'
+import { RequestCreateModal, WorkspaceRequests } from '../features/requests'
 import { BaselineDocsScreen } from '../features/documents'
 import { Providers } from './providers/Providers'
 import '../shared/styles/design.css'
@@ -53,7 +53,7 @@ const toProject = (item: ProjectListItem): Project => {
 const publicScreens: Screen[] = ['login', 'signup-profile', 'signup-verify', 'signup-password', 'password-reset', 'password-reset-sent', 'password-new']
 const redirectsWithoutSession = (screen: Screen) => !publicScreens.includes(screen) && screen !== 'impact-estimate' && screen !== 'ai-task-judgment' && screen !== 'baseline-docs'
 
-export default function DesignApp() {
+export default function App() {
   const [screen, setScreen] = useState<Screen>(readHash)
   const [projects, setProjects] = useState<Project[]>(initialProjects)
   const [projectId, setProjectId] = useState('p1')

@@ -8,7 +8,7 @@ import { listChangeRequests, type ChangeRequestListItem } from '../requests/api/
 import { getCurrentBaseline, type CurrentBaseline } from '../documents/api/documents'
 import { errorMessage } from '../../shared/api/client'
 import { StatusBadge } from '../../components/Badge'
-import { statusLabel } from './projects'
+import { statusLabel } from '../requests/statusLabel'
 import { ProjectStatusSettings } from './ProjectStatusSettings'
 import { ProjectEditSettings } from './ProjectEditSettings'
 
@@ -23,8 +23,7 @@ const declaredTotal = (list: ChangeRequestListItem[]) => list.reduce((sum, item)
 
 type Data = { detail: ProjectOverviewDetail; requests: ChangeRequestListItem[]; baseline: CurrentBaseline['currentBaseline'] }
 
-/** 미리보기(로그인 전 화면 목록)에서만 쓰는 예시 값 — 실제 화면에는 넘기지 않는다.
- * projects.tsx와 서로 불러오므로, 모듈 평가 시점에 toRequest를 부르지 않도록 함수로 미룬다 */
+/** 미리보기(로그인 전 화면 목록)에서만 쓰는 예시 값 — 실제 화면에는 넘기지 않는다. */
 const demo = (): Data => ({
   detail: {
     projectId: 'demo', projectName: '모노마켓 커머스 구축', customerName: '모노마켓', companyRoleName: 'SI 업체',

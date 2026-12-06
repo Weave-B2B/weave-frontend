@@ -11,7 +11,8 @@ import type {
   ReviewDto,
   ScopeAnalysisDto,
 } from '../api/workflow'
-import { AiStatusBadge, AiTaskLnbContext, type AiTaskSubview } from './AiTaskSharedShell'
+import { AiStatusBadge, type AiTaskSubview } from './aiTaskStatus'
+import { AiTaskLnbContext } from './AiTaskSharedShell'
 import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from '../../requests/requestFavorites'
 import { PM_SCOPE_LABELS, type PmScopeChoice } from './AiTaskOverlays'
 import {

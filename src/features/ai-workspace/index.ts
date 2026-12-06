@@ -2,7 +2,9 @@
 /* ai-workspace 공개 API (re-export 순서 = App import 순서, CSS 번들 순서 유지) — app/에서만 import한다. 다른 feature·layouts는 이번 리팩터링(#87)에서 파일 경로로 직접 import한다 */
 export { LiveRequestDetail } from './LiveRequestScreens'
 export { LiveImpactProposalScreen } from './LiveImpactProposalScreen'
-export { FinalImpactEstimateScreen, ImpactMetric, amount, numeric, percent } from './FinalImpactEstimateScreen'
+export { FinalImpactEstimateScreen } from './FinalImpactEstimateScreen'
+export { ImpactMetric } from './ImpactMetric'
+export { amount, numeric, percent } from './impactFormat'
 export { AiTaskJudgmentScreen } from './ai-task/AiTaskJudgmentScreen'
 export type { AiTaskSubview } from './ai-task/AiTaskJudgmentScreen'
 export { AiActivityContext, AiActivityPanel } from './aiActivity'

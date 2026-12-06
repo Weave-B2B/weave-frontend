@@ -1,7 +1,7 @@
 import { rateCardIssueText } from '../../billing/rateCardIssue'
 import type { BaselineDetail } from '../../documents/api/documents'
 import type { ProjectDetailData } from '../../projects/api/projects'
-import { AiStatusBadge, type AiTaskSubview } from './AiTaskSharedShell'
+import { AiStatusBadge, type AiTaskSubview } from './aiTaskStatus'
 import { DynamicExecutionSteps } from './DynamicExecutionSteps'
 import { WorkspaceQuestionCard } from './AiWorkspaceView'
 import type { BadgeVariant, OrchestrationRunnerSnapshot, OrchestrationScreenVariant } from './orchestrationRunner'

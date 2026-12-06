@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { listChangeRequests } from '../requests/api/changeRequests'
 import { getOrchestrationStatus } from './api/workflow'
 import { AiActivityDrawer, type ProjectRunSummaryRow } from './ai-task/AiTaskOverlays'
-import type { AiTaskSubview } from './ai-task/AiTaskSharedShell'
+import type { AiTaskSubview } from './ai-task/aiTaskStatus'
 
 type AiActivity = {
   /** 실제 연동 중인 프로젝트 (로그인 전 데모는 빈 목록) */

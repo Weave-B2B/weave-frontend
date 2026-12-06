@@ -16,8 +16,8 @@
 - `app`는 다른 모든 폴더를 쓸 수 있다. feature는 `index.ts`를 통해서만 import한다.
 - `features/*`는 `app`을 import하지 않는다.
 - `components`·`shared`는 `features`·`app`·`layouts`를 import하지 않는다.
-- feature 간 참조, layouts↔features 참조는 **파일 경로로 직접** import한다. `index.ts`를 거치면 그 feature의 모듈과 CSS가 먼저 로드되어 CSS 번들 순서가 바뀌기 때문이다. feature 간 순환 정리는 후속 작업으로 남아 있다.
-- 순환 의존 확인: `npx madge --circular --extensions ts,tsx src`
+- feature 간 참조, layouts↔features 참조는 **파일 경로로 직접** import한다. `index.ts`를 거치면 그 feature의 모듈과 CSS가 먼저 로드되어 CSS 번들 순서가 바뀌기 때문이다.
+- 파일 단위 순환 의존은 0개다. 새 순환을 만들지 않는다. 확인: `npx madge --circular --extensions ts,tsx src`
 
 ## CSS 순서
 

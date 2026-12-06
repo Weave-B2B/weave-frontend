@@ -5,7 +5,7 @@ import { answerOrchestration, reviewOrchestration, saveReviewQuestions, type Orc
 import { Modal } from '../../components/Modal'
 import { ProposalPdfPanel } from '../agreements/ProposalPdfPanel'
 import { ProposalGmailDraftPanel } from '../agreements/ProposalGmailDraftPanel'
-import { amount, numeric, percent } from './FinalImpactEstimateScreen'
+import { amount, numeric, percent } from './impactFormat'
 import type { FinalImpactData } from './useFinalImpactEstimate'
 import { registrationMissing, proposalIsStale, kstToday } from './impactViewState'
 export { ProjectFinancialView } from '../billing/ProjectFinancialView'

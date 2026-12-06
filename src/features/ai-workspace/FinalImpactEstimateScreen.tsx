@@ -1,5 +1,5 @@
 import { rateCardIssueText, rateCardNeedsAttention } from '../billing/rateCardIssue'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { ProjectMarginMetric } from '../billing/ProjectMarginMetric'
 import { EstimateBasisEvidence } from './EstimateBasisEvidence'
 import { Plus, ChevronRight, Clock3, Bell, Search, Share2, Link2, Star, MoreHorizontal, Users } from 'lucide-react'
@@ -12,6 +12,8 @@ import { ImpactCommercialTerms, ImpactProposalDraft, ImpactQuestionDraft, Projec
 import { isSupervisorRunning, useFinalImpactEstimate, type FinalImpactData } from './useFinalImpactEstimate'
 import { AppFrame } from '../../layouts/AppLayout'
 import backIcon from '../../shared/assets/icons/navigate-back.svg'
+import { amount, numeric } from './impactFormat'
+import { ImpactMetric } from './ImpactMetric'
 import './final-impact-estimate.css'
 
 export type FinalImpactEstimateProps = {
@@ -38,21 +40,7 @@ const gradeLabels: Record<RoleRateGrade, string> = { UNSPECIFIED: '등급 미구
 const rateLabel = (rate: EstimateRoleRate) => `${rate.jobRoleName} · ${gradeLabels[rate.grade ?? 'UNSPECIFIED']}`
 const matchesAppliedRate = (line: EstimateLineResponse, rate: EstimateRoleRate) =>
   rate.jobRoleId === line.jobRoleId && (!line.roleRateId || line.roleRateId === rate.roleRateId)
-export const numeric = (value?: number | string | null) => value != null && String(value).trim() && Number.isFinite(Number(value)) ? Number(value) : null
-export const amount = (value?: number | string | null, currency = 'KRW') => {
-  const parsed = numeric(value)
-  return parsed === null ? '—' : `${parsed.toLocaleString('ko-KR', { maximumFractionDigits: 4 })}${currency === 'KRW' ? '원' : ` ${currency}`}`
-}
-export const percent = (value?: number | string | null) => {
-  const parsed = numeric(value)
-  return parsed === null ? '—' : parsed.toLocaleString('ko-KR', { style: 'percent', maximumFractionDigits: 2 })
-}
 const effort = (value?: number | string | null) => numeric(value) === null ? '—' : `${Number(value).toLocaleString('ko-KR')} MD`
-
-export function ImpactMetric({ title, value, detail }: { title: string; value: ReactNode; detail?: string }) {
-  return <div className="wv-final-impact__metric"><dt>{title}</dt><dd>{value}</dd>{detail && <small>{detail}</small>}</div>
-}
-
 
 function LineEffort({ line, disabled, hoursPerMd, save }: { line: EstimateLineResponse; disabled: boolean; hoursPerMd: number; save: (value: number) => Promise<boolean> }) {
   const [draft, setDraft] = useState<string | null>(null)
