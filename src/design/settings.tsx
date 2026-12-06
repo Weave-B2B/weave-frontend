@@ -7,7 +7,7 @@ import { Modal } from '../components/Modal'
 import { useNav, type Screen } from '../shared/navigation'
 import { useCompanyEmailVerification } from './CompanyEmailVerification'
 import { AccountPasswordSettings, usePasswordSettings } from '../features/auth/components/AccountPasswordSettings'
-import { RateCardSettings } from './analysis/RateCardSettings'
+import { RateCardSettings } from '../features/billing/RateCardSettings'
 import { AccountLogoutButton } from '../features/auth/components/AccountLogoutButton'
 import { IntegrationSettings } from './integration/IntegrationSettings'
 

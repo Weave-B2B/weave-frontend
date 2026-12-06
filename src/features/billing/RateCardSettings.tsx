@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { errorMessage } from '../../shared/api/client'
-import { getEstimateRateCard, listRateCards, listProjects, type ProjectListItem, type EstimateRateCard, type RateCardSummary } from '../../features/projects/api/projects'
+import { getEstimateRateCard, listRateCards, listProjects, type ProjectListItem, type EstimateRateCard, type RateCardSummary } from '../projects/api/projects'
 import { RateCardViews, type RateCardListItem, type RateCardRow } from './RateCardViews'
 import { CompanyRateImport } from './CompanyRateImport'
-import { getCompanyRateCurrent, type CompanyRateCurrent } from '../../api/companyRateCard'
+import { getCompanyRateCurrent, type CompanyRateCurrent } from './api/companyRateCard'
 import { Modal } from '../../components/Modal'
 
 const COMPANY_CARD_ID = '__company_standard__'

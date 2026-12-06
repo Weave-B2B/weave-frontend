@@ -1,4 +1,4 @@
-import { rateCardIssueText } from '../rateCardIssue'
+import { rateCardIssueText } from '../../../features/billing/rateCardIssue'
 import type { BaselineDetail } from '../../../features/documents/api/documents'
 import type { ProjectDetailData } from '../../../features/projects/api/projects'
 import { AiStatusBadge, type AiTaskSubview } from './AiTaskSharedShell'

@@ -1,4 +1,4 @@
-import { api, jsonBody } from '../shared/api/client'
+import { api, jsonBody } from '../../../shared/api/client'
 
 export type MarginBasis = {
   revision: number

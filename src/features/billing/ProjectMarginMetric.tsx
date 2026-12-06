@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, errorMessage } from '../../shared/api/client'
-import { getProjectMargin, saveMarginBasis, type MarginPreview } from '../../api/projectMargin'
+import { getProjectMargin, saveMarginBasis, type MarginPreview } from './api/projectMargin'
 import { Modal } from '../../components/Modal'
 
 const hints: Record<MarginPreview['status'], string> = {

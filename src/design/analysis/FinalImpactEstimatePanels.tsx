@@ -8,7 +8,7 @@ import { ProposalGmailDraftPanel } from './ProposalGmailDraftPanel'
 import { amount, numeric, percent } from './FinalImpactEstimateScreen'
 import type { FinalImpactData } from './useFinalImpactEstimate'
 import { registrationMissing, proposalIsStale, kstToday } from './impactViewState'
-export { ProjectFinancialView } from './ProjectFinancialView'
+export { ProjectFinancialView } from '../../features/billing/ProjectFinancialView'
 
 export function ImpactCommercialTerms({ data, snapshot, showCosts, canViewCosts, canEditPricing }: {
   data: FinalImpactData; snapshot: agreement.EstimateSummaryResponse | null; showCosts: boolean; canViewCosts: boolean; canEditPricing: boolean

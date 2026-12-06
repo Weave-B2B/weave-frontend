@@ -152,7 +152,7 @@ test('quote registration persists recipient and validity separately from custome
  assert.equal(calls.some(c=>c.path.endsWith('/deliveries')),false)
 })
 test('settlement plan saves explicit revision and source identity without issuing an invoice',async()=>{
- const settlement=await server.ssrLoadModule('/src/api/settlement.ts')
+ const settlement=await server.ssrLoadModule('/src/features/billing/api/settlement.ts')
  const calls=[]
  globalThis.fetch=async(path,init)=>{calls.push({path,method:init.method,body:JSON.parse(init.body)});return respond({})}
  await settlement.saveSettlementPlan('project',{expectedRevision:3,expectedContextHash:'context',rows:[{id:'row',installment:'1차',name:'착수금',basis:'계약 30%',amount:100,billingDate:null,invoiceId:null}]})

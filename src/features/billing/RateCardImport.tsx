@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../../shared/api/client'
-import { createDocument, isAcceptedWorkbookFile, listDocuments, uploadFile, type DocumentSummary } from '../../features/documents/api/documents'
-import { confirmRateImport, previewRateImport, type RateImportPreview, type RateImportResult } from '../../api/rateCardImport'
+import { createDocument, isAcceptedWorkbookFile, listDocuments, uploadFile, type DocumentSummary } from '../documents/api/documents'
+import { confirmRateImport, previewRateImport, type RateImportPreview, type RateImportResult } from './api/rateCardImport'
 import { Modal } from '../../components/Modal'
 
 type Props = { projectId: string; canEdit: boolean; onRegistered: () => void; onClose?: () => void }

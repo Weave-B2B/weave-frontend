@@ -1,4 +1,4 @@
-import { api, jsonBody } from '../shared/api/client'
+import { api, jsonBody } from '../../../shared/api/client'
 
 type Issue = { cell: string; code: string; message: string }
 type Diff = { jobRoleCode: string; grade?: 'UNSPECIFIED' | 'JUNIOR' | 'MID' | 'SENIOR'; jobRoleName: string; currentInternalRate: number | null; currentSellingRate: number | null; importedInternalRate: number | null; importedSellingRate: number | null; changed: boolean; note: string | null }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
-const company = await server.ssrLoadModule('/src/api/companyRateCard.ts')
+const company = await server.ssrLoadModule('/src/features/billing/api/companyRateCard.ts')
 const client = await server.ssrLoadModule('/src/shared/api/client.ts')
 const originalFetch = globalThis.fetch
 after(async () => { globalThis.fetch = originalFetch; await server.close() })
@@ -34,7 +34,7 @@ test('company current accepts an empty successful response', async () => {
 })
 
 test('project PM preview preserves partial import errors and confirmation tokens', async () => {
-  const project = await server.ssrLoadModule('/src/api/rateCardImport.ts')
+  const project = await server.ssrLoadModule('/src/features/billing/api/rateCardImport.ts')
   const calls = []
   const preview = { documentVersionId: 'doc', sourceSha256: 'source', normalizedInputHash: 'hash', currentRateCardVersionId: 'current', canRegister: true, registerable: false, errors: [{ cell: 'B2', code: 'STANDARD_INCOMPATIBLE', message: '기준 불일치' }] }
   globalThis.fetch = async (path, init) => { calls.push({ path, init }); return new Response(JSON.stringify(preview), { status: 200 }) }
@@ -48,7 +48,7 @@ test('project PM preview preserves partial import errors and confirmation tokens
 })
 
 test('direct project import sends multipart and server concurrency tokens without creating a document', async () => {
-  const direct = await server.ssrLoadModule('/src/api/directProjectRateCard.ts')
+  const direct = await server.ssrLoadModule('/src/features/billing/api/directProjectRateCard.ts')
   const calls = []
   globalThis.fetch = async (path, init) => { calls.push({ path, init }); return new Response(JSON.stringify({ versionId: 'v2', versionNo: 2, replayed: false }), { status: 200 }) }
   const file = new Blob(['xlsx'])

@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react'
 import { errorMessage } from '../../shared/api/client'
-import { isAcceptedWorkbookFile } from '../../features/documents/api/documents'
-import { confirmCompanyRate, previewCompanyRate, type CompanyRatePreview } from '../../api/companyRateCard'
-import { confirmDirectProjectRate, previewDirectProjectRate, type DirectRatePreview } from '../../api/directProjectRateCard'
+import { isAcceptedWorkbookFile } from '../documents/api/documents'
+import { confirmCompanyRate, previewCompanyRate, type CompanyRatePreview } from './api/companyRateCard'
+import { confirmDirectProjectRate, previewDirectProjectRate, type DirectRatePreview } from './api/directProjectRateCard'
 import { Modal } from '../../components/Modal'
 
 export function CompanyRateImport({ onClose, onRegistered, projectId }: { onClose: () => void; onRegistered: () => void; projectId?: string }) {

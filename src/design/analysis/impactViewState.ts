@@ -1,5 +1,5 @@
 import type { ProposalResponse, RegistrationDetails } from '../../api/estimateAgreement'
-import type { SettlementPlan } from '../../api/settlement'
+import type { SettlementPlan } from '../../features/billing/api/settlement'
 
 export function registrationMissing(values: RegistrationDetails, today: string) {
   return [!values.title.trim() && '견적서 제목', !values.recipient.trim() && '수신 (고객사 담당자)',

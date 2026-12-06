@@ -1,4 +1,4 @@
-import { api } from '../shared/api/client'
+import { api } from '../../../shared/api/client'
 
 type Issue = { cell: string; code: string; message: string }
 type Row = { rowNumber: number; jobRoleCode: string; displayName: string; grade: string | null; internalRate: number | null; sellingRate: number | null; note: string | null }

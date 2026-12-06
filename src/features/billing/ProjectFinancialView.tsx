@@ -1,14 +1,14 @@
 import { CalendarDays, Github, Mail, FileText } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, errorMessage } from '../../shared/api/client'
-import { listChangeRequests, type ChangeRequestListItem } from '../../features/requests/api/changeRequests'
+import { listChangeRequests, type ChangeRequestListItem } from '../requests/api/changeRequests'
 import { getEstimateSummary, type EstimateSummaryResponse } from '../../api/estimateAgreement'
-import { getProjectMargin, type MarginPreview } from '../../api/projectMargin'
-import type { ProjectDetailData } from '../../features/projects/api/projects'
-import { getSettlementPlan, saveSettlementPlan, getFinancialChanges, confirmSettlementReceipt, type FinancialChange, type SettlementPlan, type SettlementRow } from '../../api/settlement'
-import { settlementDisplayState } from './impactViewState'
+import { getProjectMargin, type MarginPreview } from './api/projectMargin'
+import type { ProjectDetailData } from '../projects/api/projects'
+import { getSettlementPlan, saveSettlementPlan, getFinancialChanges, confirmSettlementReceipt, type FinancialChange, type SettlementPlan, type SettlementRow } from './api/settlement'
+import { settlementDisplayState } from '../../design/analysis/impactViewState'
 import { Modal } from '../../components/Modal'
-import { amount, ImpactMetric, numeric, percent } from './FinalImpactEstimateScreen'
+import { amount, ImpactMetric, numeric, percent } from '../../design/analysis/FinalImpactEstimateScreen'
 
 type Invoice = { id: string; status: 'DRAFT' | 'ISSUED'; description: string | null; subtotal: number; tax: number; total: number; billingDate: string | null; dueDate: string | null }
 type BudgetRow = { request: ChangeRequestListItem; summary: EstimateSummaryResponse | null; error?: string }

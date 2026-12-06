@@ -1,4 +1,4 @@
-import type { RateCardIssue } from '../../features/projects/api/projects'
+import type { RateCardIssue } from '../projects/api/projects'
 
 export function rateCardIssueText(issue: RateCardIssue | null | undefined): string | null {
   return issue ? `${issue.message} [${issue.code}]` : null
