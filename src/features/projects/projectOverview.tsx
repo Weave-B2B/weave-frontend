@@ -1,13 +1,13 @@
-import { rateCardIssueText } from './analysis/rateCardIssue'
+import { rateCardIssueText } from '../../design/analysis/rateCardIssue'
 /* Figma 03-프로젝트 홈-목록-개요 > 프로젝트 상세 「개요」 탭 (node 1011:17838).
  * 세 가지 API를 함께 읽어 그린다 — A-06 프로젝트 상세(기본 정보·누적 변경 영향·요청 현황), 변경 요청 목록, 현재 기준선.
  * 다른 파트 집계가 아직 null로 오는 값은 0이 아니라 '-'(집계 준비 중)으로 보여 준다. */
 import { useEffect, useState } from 'react'
-import { getProjectOverview, type ProjectOverviewDetail, type ProjectStatus } from '../api/projects'
-import { listChangeRequests, type ChangeRequestListItem } from '../api/changeRequests'
-import { getCurrentBaseline, type CurrentBaseline } from '../api/documents'
-import { errorMessage } from '../shared/api/client'
-import { StatusBadge } from './projectRequests'
+import { getProjectOverview, type ProjectOverviewDetail, type ProjectStatus } from './api/projects'
+import { listChangeRequests, type ChangeRequestListItem } from '../../api/changeRequests'
+import { getCurrentBaseline, type CurrentBaseline } from '../../api/documents'
+import { errorMessage } from '../../shared/api/client'
+import { StatusBadge } from '../../design/projectRequests'
 import { statusLabel } from './projects'
 import { ProjectStatusSettings } from './ProjectStatusSettings'
 import { ProjectEditSettings } from './ProjectEditSettings'

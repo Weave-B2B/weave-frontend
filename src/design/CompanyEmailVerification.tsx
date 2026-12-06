@@ -3,7 +3,7 @@ import { errorMessage } from '../shared/api/client'
 import { confirmCompanyVerification, getCompanyVerification, sendCompanyVerification, type CompanyVerificationStatus } from '../api/companyVerification'
 import './company-verification.css'
 import { AccountLogoutButton } from '../features/auth/components/AccountLogoutButton'
-import { useProjectAccess } from './ProjectAccessNotice'
+import { useProjectAccess } from '../features/projects/ProjectAccessNotice'
 
 type View = 'required' | 'form' | 'code' | null
 const readView = (): View => {

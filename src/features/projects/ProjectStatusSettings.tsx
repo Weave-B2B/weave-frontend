@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { updateProjectStatus, type ProjectStatus } from '../api/projects'
-import { errorMessage } from '../shared/api/client'
+import { updateProjectStatus, type ProjectStatus } from './api/projects'
+import { errorMessage } from '../../shared/api/client'
 import { useProjectAccess } from './ProjectAccessNotice'
 
 const labels: Record<ProjectStatus, string> = {

@@ -3,7 +3,7 @@ import { ApiError, errorMessage } from '../../../shared/api/client'
 import { listChangeRequests, type ChangeRequestListItem } from '../../../api/changeRequests'
 import { getCurrentBaseline, listDocuments, type BaselineDetail, type DocumentSummary } from '../../../api/documents'
 import { getEstimateSummary, type EstimateSummaryResponse } from '../../../api/estimateAgreement'
-import { getProjectDetail, type ProjectDetailData } from '../../../api/projects'
+import { getProjectDetail, type ProjectDetailData } from '../../../features/projects/api/projects'
 import {
   answerOrchestration,
   getJudgments,

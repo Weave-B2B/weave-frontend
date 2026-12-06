@@ -1,16 +1,16 @@
 /* Figma 프로젝트 홈: 개인 즐겨찾기·최근 열람, 서버 필터·정렬, 실제 검토 대상 연결. */
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Search, Star } from 'lucide-react'
-import { getProjectList, getCustomers, setProjectFavorite, type ProjectListItem, type ProjectListResponse, type ProjectListTab, type ProjectScope, type ProjectListSort, type ProjectContractType } from '../api/projects'
-import { errorMessage } from '../shared/api/client'
-import { AppFrame } from './appSidebar'
-import { AppGnb } from './projectShell'
-import { AiActivityPanel } from './aiActivity'
+import { getProjectList, getCustomers, setProjectFavorite, type ProjectListItem, type ProjectListResponse, type ProjectListTab, type ProjectScope, type ProjectListSort, type ProjectContractType } from './api/projects'
+import { errorMessage } from '../../shared/api/client'
+import { AppFrame } from '../../design/appSidebar'
+import { AppGnb } from '../../design/projectShell'
+import { AiActivityPanel } from '../../design/aiActivity'
 import { CreateProjectModal } from './projects'
 import type { ProjectCreationResult } from './ProjectCreationFlow'
-import { StatusBadge, type BadgeTone } from './projectRequests'
+import { StatusBadge, type BadgeTone } from '../../design/projectRequests'
 import { ProjectTimeline } from './ProjectTimeline'
-import { Modal } from '../components/Modal'
+import { Modal } from '../../components/Modal'
 import './project-list.css'
 
 const statusTone: Record<string, BadgeTone> = { PREPARING: 'neutral', IN_PROGRESS: 'ai', COMPLETED: 'success', CANCELLED: 'danger' }

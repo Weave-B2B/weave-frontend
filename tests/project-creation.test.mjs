@@ -7,7 +7,7 @@ const server = await createServer({ optimizeDeps: { noDiscovery: true }, server:
 const originalFetch = globalThis.fetch
 after(async () => { globalThis.fetch = originalFetch; await server.close() })
 test('project creation sends the selected contract and optional description to the existing API', async () => {
- const { createProject } = await server.ssrLoadModule('/src/api/projects.ts')
+ const { createProject } = await server.ssrLoadModule('/src/features/projects/api/projects.ts')
  let calls = 0
  globalThis.fetch = async (path, init) => {
   calls++; assert.equal(path, '/api/v1/projects'); assert.equal(init.method, 'POST')
@@ -20,7 +20,7 @@ test('project creation sends the selected contract and optional description to t
  assert.equal(calls, 1); assert.equal(result.projectId, 'server-issued-id')
 })
 test('processing view announces a pending save without fabricating a percent or completed result', async () => {
- const { ProjectCreationProcessing } = await server.ssrLoadModule('/src/design/ProjectCreationFlow.tsx')
+ const { ProjectCreationProcessing } = await server.ssrLoadModule('/src/features/projects/ProjectCreationFlow.tsx')
  const html = renderToStaticMarkup(React.createElement(ProjectCreationProcessing, { name: '검증 프로젝트' }))
  assert.match(html, /aria-busy="true"/); assert.match(html, /처리 중/)
  assert.doesNotMatch(html, /role="progressbar"/); assert.doesNotMatch(html, /생성 완료/)

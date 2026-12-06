@@ -6,7 +6,7 @@ import { Plus, ChevronRight, Clock3, Bell, Search, Share2, Link2, Star, MoreHori
 import { addEstimateLine, updateEstimateLine } from '../../api/estimateAgreement'
 import { Modal } from '../../components/Modal'
 import type { EstimateLineResponse, EstimateSummaryResponse } from '../../api/estimateAgreement'
-import type { EstimateRoleRate, RoleRateGrade } from '../../api/projects'
+import type { EstimateRoleRate, RoleRateGrade } from '../../features/projects/api/projects'
 import type { ReviewQuestionDto } from '../../api/workflow'
 import { ImpactCommercialTerms, ImpactProposalDraft, ImpactQuestionDraft, ProjectFinancialView, SupervisorReview } from './FinalImpactEstimatePanels'
 import { isSupervisorRunning, useFinalImpactEstimate, type FinalImpactData } from './useFinalImpactEstimate'

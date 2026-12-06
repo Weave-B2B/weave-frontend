@@ -1,6 +1,6 @@
 import { rateCardIssueText } from '../rateCardIssue'
 import type { BaselineDetail } from '../../../api/documents'
-import type { ProjectDetailData } from '../../../api/projects'
+import type { ProjectDetailData } from '../../../features/projects/api/projects'
 import { AiStatusBadge, type AiTaskSubview } from './AiTaskSharedShell'
 import { DynamicExecutionSteps } from './DynamicExecutionSteps'
 import { WorkspaceQuestionCard } from './AiWorkspaceView'

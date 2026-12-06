@@ -1,4 +1,4 @@
-import type { ProjectOverviewDetail, ProjectUpdateInput } from '../api/projects'
+import type { ProjectOverviewDetail, ProjectUpdateInput } from './api/projects'
 import { dateDay } from './projectSchedule'
 
 export type ProjectEditValues = { projectName: string; customerName: string; companyRoleName: string; contractAmount: string; contractType: 'FIXED_PRICE' | 'TIME_AND_MATERIAL'; startDate: string; endDate: string; projectCurrency: string }
