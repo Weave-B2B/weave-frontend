@@ -53,7 +53,7 @@ const toProject = (item: ProjectListItem): Project => {
 const publicScreens: Screen[] = ['login', 'signup-profile', 'signup-verify', 'signup-password', 'password-reset', 'password-reset-sent', 'password-new']
 const redirectsWithoutSession = (screen: Screen) => !publicScreens.includes(screen) && screen !== 'impact-estimate' && screen !== 'ai-task-judgment' && screen !== 'baseline-docs'
 
-export default function DesignApp() {
+export default function App() {
   const [screen, setScreen] = useState<Screen>(readHash)
   const [projects, setProjects] = useState<Project[]>(initialProjects)
   const [projectId, setProjectId] = useState('p1')

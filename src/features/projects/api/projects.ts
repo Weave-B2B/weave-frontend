@@ -1,4 +1,4 @@
-/* 프로젝트 (A파트) — 설계 앱(DesignApp)의 프로젝트 홈·생성용. 로그인 JWT + X-Company-Id로 호출한다.
+/* 프로젝트 (A파트) — 설계 앱(App)의 프로젝트 홈·생성용. 로그인 JWT + X-Company-Id로 호출한다.
  * AI 분석 화면(Live*)은 api/workflow.ts를 따로 쓴다. */
 import { api, allPages, apiDownload, jsonBody } from '../../../shared/api/client'
 

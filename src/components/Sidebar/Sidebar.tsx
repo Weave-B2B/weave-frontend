@@ -12,7 +12,7 @@ import invoiceIcon from '../../shared/assets/icons/invoice.svg'
 import settingsIcon from '../../shared/assets/icons/settings.svg'
 import './app-sidebar.css'
 
-/** 화면과 무관한 공통 정보·이동 — DesignApp이 한 번 넣어 준다 */
+/** 화면과 무관한 공통 정보·이동 — App이 한 번 넣어 준다 */
 export type SidebarAccount = {
   workspace: string; role: string
   onProjects?: () => void; onRequests?: () => void; onSettings?: () => void
