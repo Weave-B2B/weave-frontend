@@ -3,7 +3,7 @@ import { RequestAttachments } from '../../../features/requests/requestAttachment
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, ExternalLink, Filter, ArrowUpDown, Check, Star } from 'lucide-react'
 import type { ChangeRequestListItem } from '../../../features/requests/api/changeRequests'
 import type { BaselineDetail, DocumentSummary } from '../../../features/documents/api/documents'
-import type { EstimateSummaryResponse } from '../../../api/estimateAgreement'
+import type { EstimateSummaryResponse } from '../../../features/agreements/api/estimateAgreement'
 import type {
   JudgmentHistoryDto,
   OrchestrationQuestionDto,

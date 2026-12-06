@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import * as workflow from '../../api/workflow'
-import * as ea from '../../api/estimateAgreement'
+import * as ea from '../../features/agreements/api/estimateAgreement'
 import { createImpactEditor, isImpactRunning } from './impactEditor'
 import '../../shared/styles/design.css'
 import './live-request.css'

@@ -1,4 +1,4 @@
-import type { ProposalResponse, RegistrationDetails } from '../../api/estimateAgreement'
+import type { ProposalResponse, RegistrationDetails } from '../../features/agreements/api/estimateAgreement'
 import type { SettlementPlan } from '../../features/billing/api/settlement'
 
 export function registrationMissing(values: RegistrationDetails, today: string) {

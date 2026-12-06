@@ -141,7 +141,7 @@ test('impact recalculation and question answers use the Supervisor route and ver
  assert.equal(calls[1].body.questionId,'q1')
 })
 test('quote registration persists recipient and validity separately from customer delivery',async()=>{
- const agreement=await server.ssrLoadModule('/src/api/estimateAgreement.ts')
+ const agreement=await server.ssrLoadModule('/src/features/agreements/api/estimateAgreement.ts')
  const calls=[]
  globalThis.fetch=async(path,init)=>{calls.push({path,body:JSON.parse(init.body)});return respond({})}
  await agreement.updateProposalDraft('proposal',{proposalText:'조건',proposedAmount:100,currency:'KRW',calculationSnapshotHash:'a'.repeat(64),expectedContentHash:'b'.repeat(64),registrationDetails:{title:'견적',recipient:'고객 담당자',validUntil:'2026-12-09',deliveryImpact:'협의 필요'}})

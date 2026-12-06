@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, errorMessage } from '../../shared/api/client'
-import { createProposalGmailDraft } from '../../api/estimateAgreement'
-import { getMailAuthorizeUrl, getMailConnection, mailAuthorizeTarget, type MailConnection } from '../../features/settings/api/mail'
+import { createProposalGmailDraft } from './api/estimateAgreement'
+import { getMailAuthorizeUrl, getMailConnection, mailAuthorizeTarget, type MailConnection } from '../settings/api/mail'
 
 export function ProposalGmailDraftPanel({ proposalId, contentHash, approvalId, version, title, blocked, emailDraft }: {
   proposalId?: string; contentHash?: string; approvalId?: string; version?: number; title: string; blocked: boolean

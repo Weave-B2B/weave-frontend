@@ -1,4 +1,4 @@
-import { api, apiDownload, jsonBody } from '../shared/api/client'
+import { api, apiDownload, jsonBody } from '../../../shared/api/client'
 
 export interface EstimateLineResponse {
   estimateLineId: string

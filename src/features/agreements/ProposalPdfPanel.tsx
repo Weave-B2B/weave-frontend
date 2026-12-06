@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { errorMessage } from '../../shared/api/client'
-import { fetchProposalPdf, type ProposalPdfKind } from '../../api/estimateAgreement'
+import { fetchProposalPdf, type ProposalPdfKind } from './api/estimateAgreement'
 import { Modal } from '../../components/Modal'
 
 const labels = { QUOTATION: '견적서', AGREEMENT_DRAFT: '변경협의서 초안' }

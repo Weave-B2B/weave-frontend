@@ -1,5 +1,5 @@
 import { ApiError, errorMessage } from '../../../shared/api/client'
-import type { EstimateSummaryResponse } from '../../../api/estimateAgreement'
+import type { EstimateSummaryResponse } from '../../../features/agreements/api/estimateAgreement'
 import {
   getOrchestrationStatus,
   recalculateOrchestrationStepMode,
