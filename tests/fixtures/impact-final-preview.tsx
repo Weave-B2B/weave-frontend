@@ -1,8 +1,8 @@
 /** Development-only visual fixtures. Never calls an actual API or writes project data. */
 import React from 'react'
 import {createRoot} from 'react-dom/client'
-import {FinalImpactEstimateScreen} from '../../src/design/analysis/FinalImpactEstimateScreen'
-import '../../src/design/design.css'
+import {FinalImpactEstimateScreen} from '../../src/features/ai-workspace/FinalImpactEstimateScreen'
+import '../../src/shared/styles/design.css'
 const cases=['default','hidden','missing-rate','recalculating','failed','no-cost-permission','proposal','missing-required','save-failed','changed','pending','review-modal','budget','no-contract','budget-failed','settlement','amount-mismatch','no-schedule','graded-rates'] as const
 const selected=new URLSearchParams(location.search).get('case') || 'default'
 const names=['기본','원가 숨김','단가 미등록','재계산 중','산정 실패','원가 권한 없음','견적 초안','필수 입력 누락','저장 실패','산정 변경','내부 확인 대기','확인 요청 모달','예산','계약 금액 미등록','예산 조회 실패','정산','금액 불일치','정산 일정 없음','직군·등급 단가 선택']
