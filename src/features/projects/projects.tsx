@@ -20,6 +20,7 @@ import { OverviewTab } from './projectOverview'
 import './project-detail.css'
 import { projectSchedule } from './projectSchedule'
 import { ProjectCreationFlow, type ProjectCreationResult } from './ProjectCreationFlow'
+import { statusLabel } from './statusLabel'
 
 /* ───────── 프로젝트 홈 ───────── */
 const greeting = () => {
@@ -232,8 +233,6 @@ export const toRequest = (item: ChangeRequestListItem, sources?: ChangeRequestSo
     itemRows: item.items?.map((value) => ({ content: value.content, judgment: itemJudgmentLabel(value.pmStatus) })),
   }
 }
-const statuses: Record<string, string> = { RECEIVED: '접수', IN_REVIEW: '검토 중', REVIEWING: '검토 중', NEGOTIATING: '고객 협의', APPROVED: '승인', CLOSED: '종료', CANCELLED: '취소' }
-export const statusLabel = (code: string | undefined) => code ? statuses[code] || code : '-'
 
 export function ProjectDetail({ project, live = false, canManage = true, onChange, onAnalyze, onAssistant, onHome, onInbox, openRequestId, openFromInbox = false, onRequestOpened, onDocs, initialTab }: {
   project: Project; live?: boolean; onChange: (project: Project) => void; onAnalyze: (request: ChangeRequest) => void; onAssistant: (request: ChangeRequest) => void; onHome: () => void
