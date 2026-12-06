@@ -1,7 +1,8 @@
 /* 문서 옵션 수정 (A-34 승인 상태·적용일, A-21 색인 재시도) — 프로젝트 상세의 문서 메뉴에서 연다 */
 import { useState, type FormEvent } from 'react'
-import { Field, Modal } from '../core'
-import { ApiError, errorMessage } from '../../api/client'
+import { Field } from '../../components/Field'
+import { Modal } from '../../components/Modal'
+import { ApiError, errorMessage } from '../../shared/api/client'
 import type { DocumentVersionChanges } from '../../api/workflow'
 import './live-request.css'
 

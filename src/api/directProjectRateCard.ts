@@ -1,4 +1,4 @@
-import { api } from './client'
+import { api } from '../shared/api/client'
 import type { CompanyRatePreview } from './companyRateCard'
 
 export type DirectRatePreview = CompanyRatePreview & { normalizedInputHash: string; status: string; registerable: boolean; compatibilityIssue: string | null; currentCompanyVersionId: string | null }

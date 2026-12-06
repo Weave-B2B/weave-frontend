@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Search, Star } from 'lucide-react'
 import { getProjectList, getCustomers, setProjectFavorite, type ProjectListItem, type ProjectListResponse, type ProjectListTab, type ProjectScope, type ProjectListSort, type ProjectContractType } from '../api/projects'
-import { errorMessage } from '../api/client'
+import { errorMessage } from '../shared/api/client'
 import { AppFrame } from './appSidebar'
 import { AppGnb } from './projectShell'
 import { AiActivityPanel } from './aiActivity'
@@ -10,7 +10,7 @@ import { CreateProjectModal } from './projects'
 import type { ProjectCreationResult } from './ProjectCreationFlow'
 import { StatusBadge, type BadgeTone } from './projectRequests'
 import { ProjectTimeline } from './ProjectTimeline'
-import { Modal } from './core'
+import { Modal } from '../components/Modal'
 import './project-list.css'
 
 const statusTone: Record<string, BadgeTone> = { PREPARING: 'neutral', IN_PROGRESS: 'ai', COMPLETED: 'success', CANCELLED: 'danger' }

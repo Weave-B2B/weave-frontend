@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { api } from '../api/client'
+import { api } from '../shared/api/client'
 
 type Access = { projectId: string; projectRole: string; readOnly: boolean }
 const ProjectAccessContext = createContext<Access | null>(null)

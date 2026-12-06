@@ -1,4 +1,4 @@
-import { ApiError, errorMessage } from '../../../api/client'
+import { ApiError, errorMessage } from '../../../shared/api/client'
 import type { EstimateSummaryResponse } from '../../../api/estimateAgreement'
 import {
   getOrchestrationStatus,

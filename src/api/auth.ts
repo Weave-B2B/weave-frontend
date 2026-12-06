@@ -1,7 +1,7 @@
 /* 인증 API (G-04~G-07 + 이메일 인증·비밀번호 재설정)
  * access token은 메모리에만 두고, refresh token은 서버가 HttpOnly 쿠키(weave_refresh)로 관리한다.
  * 새로고침하면 메모리의 access token이 사라지므로 restoreSession()이 refresh 쿠키로 다시 받아 온다. */
-import { ApiError, api, jsonBody, setApiSession, setRefreshHandler } from './client'
+import { ApiError, api, jsonBody, setApiSession, setRefreshHandler } from '../shared/api/client'
 
 export type UserInfo = { userId: string; name: string; email: string }
 export type ProjectMembership = { projectId: string; projectRole: string }

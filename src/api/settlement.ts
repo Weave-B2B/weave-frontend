@@ -1,4 +1,4 @@
-import { api, jsonBody } from './client'
+import { api, jsonBody } from '../shared/api/client'
 export type SettlementRow = { id: string; installment: string; name: string; basis: string; amount: number; billingDate: string | null; invoiceId: string | null }
 export type SettlementPlan = { revision: number; confirmedChangeAmount?: number; contextHash: string; currency: string; targetAmount: number | null; plannedAmount: number | null; difference: number | null; contextStale: boolean; issuedAmount: number | null; awaitingReceipt: number | null; plannedBilling: number | null; rows: SettlementRow[]; receipts: { invoiceId: string; receivedAt: string; note: string; actor: string }[] }
 export type FinancialChange = { requestId: string; agreementId: string; agreedAmount: number; estimatedCost: number | null; currency: string; decision: string }

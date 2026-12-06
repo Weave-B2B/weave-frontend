@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { errorMessage } from '../../api/client'
+import { errorMessage } from '../../shared/api/client'
 import { getEstimateRateCard, listRateCards, listProjects, type ProjectListItem, type EstimateRateCard, type RateCardSummary } from '../../api/projects'
 import { RateCardViews, type RateCardListItem, type RateCardRow } from './RateCardViews'
 import { CompanyRateImport } from './CompanyRateImport'
 import { getCompanyRateCurrent, type CompanyRateCurrent } from '../../api/companyRateCard'
-import { Modal } from '../core'
+import { Modal } from '../../components/Modal'
 
 const COMPANY_CARD_ID = '__company_standard__'
 const todayInSeoul = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())

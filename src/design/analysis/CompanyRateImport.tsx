@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
-import { errorMessage } from '../../api/client'
+import { errorMessage } from '../../shared/api/client'
 import { isAcceptedWorkbookFile } from '../../api/documents'
 import { confirmCompanyRate, previewCompanyRate, type CompanyRatePreview } from '../../api/companyRateCard'
 import { confirmDirectProjectRate, previewDirectProjectRate, type DirectRatePreview } from '../../api/directProjectRateCard'
-import { Modal } from '../core'
+import { Modal } from '../../components/Modal'
 
 export function CompanyRateImport({ onClose, onRegistered, projectId }: { onClose: () => void; onRegistered: () => void; projectId?: string }) {
   const title = projectId ? '프로젝트 특약 단가표' : '회사 표준 단가표'

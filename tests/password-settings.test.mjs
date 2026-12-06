@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
 const auth = await server.ssrLoadModule('/src/api/auth.ts')
-const client = await server.ssrLoadModule('/src/api/client.ts')
+const client = await server.ssrLoadModule('/src/shared/api/client.ts')
 const originalFetch = globalThis.fetch
 const response = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
 after(async () => { globalThis.fetch = originalFetch; await server.close() })

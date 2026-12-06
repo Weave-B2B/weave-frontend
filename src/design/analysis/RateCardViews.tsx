@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Modal } from '../core'
+import { Modal } from '../../components/Modal'
 import './rate-card.css'
 
 /** Presentation only. Data, policy and persistence are supplied by the calling flow. */

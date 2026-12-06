@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ApiError, errorMessage } from '../../api/client'
+import { ApiError, errorMessage } from '../../shared/api/client'
 import { createProposalGmailDraft } from '../../api/estimateAgreement'
 import { getMailAuthorizeUrl, getMailConnection, mailAuthorizeTarget, type MailConnection } from '../../api/mail'
 

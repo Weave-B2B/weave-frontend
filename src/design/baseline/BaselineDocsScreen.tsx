@@ -10,8 +10,9 @@ import {
 } from '../../api/documents'
 import { deleteBaseline, listBaselineTrash, restoreBaseline, purgeBaseline, type BaselineSummary, addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, createDocumentWithSubtype, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions, getDocumentReview, handleReviewFinding, getProcessingStatus, listDocumentReviews, listVersionAiJudgments, retryProcessing, stopProcessing, listVersionChunks, parseItemKey, requestDocumentReview,
   type DocumentJudgmentRef, type DocumentReview, type ProcessingStatusView, type DocumentReviewSummary, type DocumentSubtype, type DocumentSummaryExtra, type FindingHandling, type FindingType, type ReviewFinding } from '../../api/baselineDocs'
-import { ApiError, errorMessage } from '../../api/client'
-import { Modal, MoreMenu } from '../core'
+import { ApiError, errorMessage } from '../../shared/api/client'
+import { Modal } from '../../components/Modal'
+import { MoreMenu } from '../../components/MoreMenu'
 import { AppFrame } from '../appSidebar'
 import './baseline-docs.css'
 

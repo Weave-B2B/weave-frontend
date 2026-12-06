@@ -1,4 +1,4 @@
-import { api, jsonBody } from './client'
+import { api, jsonBody } from '../shared/api/client'
 export type CompanyVerificationStatus = {
  companyMemberId: string; verified: boolean; companyName: string; name: string; email: string;
  businessRegistrationNumber: string | null; verifiedAt: string | null;

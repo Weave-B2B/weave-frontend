@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ApiError, errorMessage } from '../../../api/client'
+import { ApiError, errorMessage } from '../../../shared/api/client'
 import { listChangeRequests, type ChangeRequestListItem } from '../../../api/changeRequests'
 import { getCurrentBaseline, listDocuments, type BaselineDetail, type DocumentSummary } from '../../../api/documents'
 import { getEstimateSummary, type EstimateSummaryResponse } from '../../../api/estimateAgreement'

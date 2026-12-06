@@ -2,14 +2,14 @@
  * 화면 CSS가 새지 않도록 각 화면 최상위 요소 바깥(AppFrame)에 그리고, 접힘 상태는 화면을 옮겨도 그대로 유지한다 */
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react'
 import { ChevronDown, CircleHelp, type LucideIcon } from 'lucide-react'
-import brandIcon from './analysis/impact-assets/brand.svg'
-import sidebarIcon from './analysis/impact-assets/sidebar.svg'
-import folderIcon from './analysis/impact-assets/folder.svg'
-import requestIcon from './analysis/impact-assets/request.svg'
-import opportunityIcon from './analysis/impact-assets/opportunity.svg'
-import agreementIcon from './analysis/impact-assets/agreement.svg'
-import invoiceIcon from './analysis/impact-assets/invoice.svg'
-import settingsIcon from './analysis/impact-assets/settings.svg'
+import brandIcon from '../shared/assets/icons/brand.svg'
+import sidebarIcon from '../shared/assets/icons/sidebar.svg'
+import folderIcon from '../shared/assets/icons/folder.svg'
+import requestIcon from '../shared/assets/icons/request.svg'
+import opportunityIcon from '../shared/assets/icons/opportunity.svg'
+import agreementIcon from '../shared/assets/icons/agreement.svg'
+import invoiceIcon from '../shared/assets/icons/invoice.svg'
+import settingsIcon from '../shared/assets/icons/settings.svg'
 import './app-sidebar.css'
 
 /** 화면과 무관한 공통 정보·이동 — DesignApp이 한 번 넣어 준다 */

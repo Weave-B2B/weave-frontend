@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { errorMessage } from '../api/client'
+import { errorMessage } from '../shared/api/client'
 import { confirmCompanyVerification, getCompanyVerification, sendCompanyVerification, type CompanyVerificationStatus } from '../api/companyVerification'
 import './company-verification.css'
 import { AccountLogoutButton } from './AccountLogoutButton'

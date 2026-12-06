@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
-import { errorMessage } from '../../../api/client'
+import { errorMessage } from '../../../shared/api/client'
 import {
   getFileDownloadUrl,
   listDocumentChunks,
@@ -8,7 +8,7 @@ import {
   type OrchestrationView,
 } from '../../../api/workflow'
 import type { ChangeRequestListItem } from '../../../api/changeRequests'
-import { Modal } from '../../core'
+import { Modal } from '../../../components/Modal'
 import { AiStatusBadge, type AiTaskSubview } from './AiTaskSharedShell'
 import type { BadgeVariant, ResolvedContractEvidence } from './orchestrationRunner'
 

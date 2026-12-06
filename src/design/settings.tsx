@@ -1,8 +1,10 @@
 /* Figma "Login & Sign up (v0.4)" setting-* — 설정(개인·시스템·팀 관리·권한) */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { ApiError, errorMessage } from '../api/client'
+import { ApiError, errorMessage } from '../shared/api/client'
 import { inviteMember, listMembers, type CompanyMember } from '../api/auth'
-import { Field, Modal, useNav, type Screen } from './core'
+import { Field } from '../components/Field'
+import { Modal } from '../components/Modal'
+import { useNav, type Screen } from '../shared/navigation'
 import { useCompanyEmailVerification } from './CompanyEmailVerification'
 import { AccountPasswordSettings, usePasswordSettings } from './AccountPasswordSettings'
 import { RateCardSettings } from './analysis/RateCardSettings'

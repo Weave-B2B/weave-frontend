@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { errorMessage } from '../api/client'
+import { errorMessage } from '../shared/api/client'
 
 /** Available even before company verification; delegates server session revocation to the existing auth flow. */
 export function AccountLogoutButton({ onLogout }: { onLogout: () => Promise<void> }) {

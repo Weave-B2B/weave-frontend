@@ -1,4 +1,4 @@
-import { ApiError, errorMessage } from '../../api/client'
+import { ApiError, errorMessage } from '../../shared/api/client'
 import type { ImpactStatusDto, RequestDetailDto, ReviewDto } from '../../api/workflow'
 import type { EstimateLineResponse, EstimateLineUpdateRequest, EstimateSummaryResponse } from '../../api/estimateAgreement'
 

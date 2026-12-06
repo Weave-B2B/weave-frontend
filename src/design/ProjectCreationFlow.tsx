@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { AppFrame } from './appSidebar'
 import { AppGnb } from './projectShell'
-import { Modal, useNav } from './core'
+import { Modal } from '../components/Modal'
+import { useNav } from '../shared/navigation'
 import './project-creation.css'
 
 export type ProjectCreationValues = {

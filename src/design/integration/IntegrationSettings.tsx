@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronRight, FolderGit2, Mail, RefreshCw, Unplug, X } from 'lucide-react'
-import { errorMessage } from '../../api/client'
+import { errorMessage } from '../../shared/api/client'
 import {
   deleteJiraMapping,
   disconnectJira,
@@ -20,7 +20,7 @@ import {
 } from '../../api/jira'
 import { addSenderRule, disableSenderRule, disconnectMail, getMailAuthorizeUrl, getMailConnection, listSenderRules, mailAuthorizeTarget, mailCallback, syncMail, syncResultMessage, type MailConnection, type SenderRule } from '../../api/mail'
 import { listProjects } from '../../api/projects'
-import { Modal } from '../core'
+import { Modal } from '../../components/Modal'
 import './integration.css'
 
 const JIRA_PENDING_PROJECT_KEY = 'weave.jira.pendingProjectId'

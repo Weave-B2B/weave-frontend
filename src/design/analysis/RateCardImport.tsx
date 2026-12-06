@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { errorMessage } from '../../api/client'
+import { errorMessage } from '../../shared/api/client'
 import { createDocument, isAcceptedWorkbookFile, listDocuments, uploadFile, type DocumentSummary } from '../../api/documents'
 import { confirmRateImport, previewRateImport, type RateImportPreview, type RateImportResult } from '../../api/rateCardImport'
-import { Modal } from '../core'
+import { Modal } from '../../components/Modal'
 
 type Props = { projectId: string; canEdit: boolean; onRegistered: () => void; onClose?: () => void }
 const gradeLabels = { UNSPECIFIED: '등급 미구분', JUNIOR: '초급', MID: '중급', SENIOR: '고급' }

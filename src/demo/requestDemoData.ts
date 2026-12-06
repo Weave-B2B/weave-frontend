@@ -1,6 +1,6 @@
 /* Figma 핸드오프 "04 요청 수신함·목록"의 예시 데이터 (flows/request-data.md) — 로그인 전 '화면 목록' 데모에서만 쓴다.
  * 실제 연동은 요청 ID로 조회한 값으로 같은 화면을 그린다 */
-import type { ChangeRequest } from './core'
+import type { ChangeRequest } from '../shared/types/domain'
 
 export type DemoTone = 'ai' | 'warn' | 'neutral' | 'success' | 'danger'
 export type RequestDemo = {

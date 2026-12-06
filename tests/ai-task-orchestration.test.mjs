@@ -5,7 +5,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
-const { ApiError } = await server.ssrLoadModule('/src/api/client.ts')
+const { ApiError } = await server.ssrLoadModule('/src/shared/api/client.ts')
 const workflow = await server.ssrLoadModule('/src/api/workflow.ts')
 const runnerMod = await server.ssrLoadModule('/src/design/analysis/ai-task/orchestrationRunner.ts')
 const { DynamicExecutionSteps } = await server.ssrLoadModule('/src/design/analysis/ai-task/DynamicExecutionSteps.tsx')

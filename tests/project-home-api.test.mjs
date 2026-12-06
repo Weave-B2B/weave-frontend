@@ -4,7 +4,7 @@ import { createServer } from 'vite'
 
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
 const project = await server.ssrLoadModule('/src/api/projects.ts')
-const client = await server.ssrLoadModule('/src/api/client.ts')
+const client = await server.ssrLoadModule('/src/shared/api/client.ts')
 const edit = await server.ssrLoadModule('/src/design/projectEdit.ts')
 const savedFetch = globalThis.fetch
 after(async () => { globalThis.fetch = savedFetch; await server.close() })

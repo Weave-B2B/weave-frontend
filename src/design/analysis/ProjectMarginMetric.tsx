@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ApiError, errorMessage } from '../../api/client'
+import { ApiError, errorMessage } from '../../shared/api/client'
 import { getProjectMargin, saveMarginBasis, type MarginPreview } from '../../api/projectMargin'
-import { Modal } from '../core'
+import { Modal } from '../../components/Modal'
 
 const hints: Record<MarginPreview['status'], string> = {
   READY: '이번 변경을 반영한 예상치',

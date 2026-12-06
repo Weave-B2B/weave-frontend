@@ -2,12 +2,12 @@
  * "요청 등록 전 수집 메시지"는 백엔드가 아직 없어(후속 과제) 데모 화면에서만 예시로 보여 준다 */
 import { useEffect, useMemo, useState } from 'react'
 import { Search, X } from 'lucide-react'
-import type { ChangeRequest, Project } from './core'
+import type { ChangeRequest, Project } from '../shared/types/domain'
 import { AppFrame } from './appSidebar'
 import { AppGnb, ProjectLnb } from './projectShell'
 import { ContentState, InboxCard, confirmDelete, STATE_TEXT, StatusBadge, SyncStoppedBanner, useDemoKeys, type ViewState } from './projectRequests'
 import { toRequest } from './projects'
-import { demoCollectedMessage as sample } from './requestDemoData'
+import { demoCollectedMessage as sample } from '../demo/requestDemoData'
 import { deleteChangeRequest, listWorkspaceRequests } from '../api/changeRequests'
 import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from './requestFavorites'
 

@@ -1,6 +1,8 @@
 /* Figma "⭐ Projects (확인용)" ai-analysis — 분석 화면 4단계와 AI 패널(오버레이) */
 import { useEffect, useState, type FormEvent } from 'react'
-import { Slot, won, type ChangeRequest, type Project } from './core'
+import { Slot } from '../components/Slot'
+import { won } from '../shared/lib/format'
+import { type ChangeRequest, type Project } from '../shared/types/domain'
 
 export type AiStep = 'ready' | 'analyzing' | 'result' | 'impact'
 const sampleText = '구매한 고객이 상품에 별점과 텍스트 리뷰를 남길 수 있도록 추가해 주세요.\n관리자가 부적절한 리뷰를 숨길 수 있으면 좋겠어요.\n기존 상품 상세 화면과 같은 스타일로 맞춰 주세요.'

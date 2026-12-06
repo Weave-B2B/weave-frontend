@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ApiError, errorMessage } from '../../api/client'
+import { ApiError, errorMessage } from '../../shared/api/client'
 import * as agreement from '../../api/estimateAgreement'
 import { getEstimateRateCard, getProjectDetail } from '../../api/projects'
 import * as workflow from '../../api/workflow'

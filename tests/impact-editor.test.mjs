@@ -4,7 +4,7 @@ import { createServer } from 'vite'
 
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
 const { createImpactEditor } = await server.ssrLoadModule('/src/design/analysis/impactEditor.ts')
-const { ApiError } = await server.ssrLoadModule('/src/api/client.ts')
+const { ApiError } = await server.ssrLoadModule('/src/shared/api/client.ts')
 after(() => server.close())
 const settle = () => new Promise((resolve) => setImmediate(resolve))
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no }); return { promise, resolve, reject } }

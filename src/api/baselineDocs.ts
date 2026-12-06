@@ -1,6 +1,6 @@
 /* 문서·기준선 최종 디자인 화면(design/baseline) 전용 조회 API.
  * 업로드·문서 등록·기준선 변경은 api/documents.ts를 그대로 쓰고, 여기에는 그 파일에 없는 조회만 둔다. */
-import { api, allPages, jsonBody } from './client'
+import { api, allPages, jsonBody } from '../shared/api/client'
 import type { ApprovalStatus, BaselineDetail, BaselineInput, DocumentType, JudgmentRole, ProcessingStatus } from './documents'
 
 export type DocumentVersion = {
