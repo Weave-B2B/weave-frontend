@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { RequestAttachments } from '../../../features/requests/requestAttachments'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, ExternalLink, Filter, ArrowUpDown, Check, Star } from 'lucide-react'
 import type { ChangeRequestListItem } from '../../../features/requests/api/changeRequests'
-import type { BaselineDetail, DocumentSummary } from '../../../api/documents'
+import type { BaselineDetail, DocumentSummary } from '../../../features/documents/api/documents'
 import type { EstimateSummaryResponse } from '../../../api/estimateAgreement'
 import type {
   JudgmentHistoryDto,

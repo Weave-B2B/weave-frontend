@@ -7,13 +7,13 @@ import { AlarmClock, ArrowLeft, ArrowLeftRight, ArrowRight, Bell, Calendar, Chec
 import {
   deleteDocument, checkDuplicateFile, listTrash, restoreDocument, purgeDocument, type TrashDocument, getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile,
   MAX_FILE_BYTES, MAX_WORKBOOK_BYTES, type ApprovalStatus, type DocumentType, type JudgmentRole,
-} from '../../api/documents'
+} from './api/documents'
 import { deleteBaseline, listBaselineTrash, restoreBaseline, purgeBaseline, type BaselineSummary, addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, createDocumentWithSubtype, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions, getDocumentReview, handleReviewFinding, getProcessingStatus, listDocumentReviews, listVersionAiJudgments, retryProcessing, stopProcessing, listVersionChunks, parseItemKey, requestDocumentReview,
-  type DocumentJudgmentRef, type DocumentReview, type ProcessingStatusView, type DocumentReviewSummary, type DocumentSubtype, type DocumentSummaryExtra, type FindingHandling, type FindingType, type ReviewFinding } from '../../api/baselineDocs'
+  type DocumentJudgmentRef, type DocumentReview, type ProcessingStatusView, type DocumentReviewSummary, type DocumentSubtype, type DocumentSummaryExtra, type FindingHandling, type FindingType, type ReviewFinding } from './api/baselineDocs'
 import { ApiError, errorMessage } from '../../shared/api/client'
 import { Modal } from '../../components/Modal'
 import { MoreMenu } from '../../components/MoreMenu'
-import { AppFrame } from '../appSidebar'
+import { AppFrame } from '../../design/appSidebar'
 import './baseline-docs.css'
 
 /* ───────── 분류 ─────────

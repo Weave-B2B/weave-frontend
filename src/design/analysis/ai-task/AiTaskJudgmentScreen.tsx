@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ApiError, errorMessage } from '../../../shared/api/client'
 import { listChangeRequests, type ChangeRequestListItem } from '../../../features/requests/api/changeRequests'
-import { getCurrentBaseline, listDocuments, type BaselineDetail, type DocumentSummary } from '../../../api/documents'
+import { getCurrentBaseline, listDocuments, type BaselineDetail, type DocumentSummary } from '../../../features/documents/api/documents'
 import { getEstimateSummary, type EstimateSummaryResponse } from '../../../api/estimateAgreement'
 import { getProjectDetail, type ProjectDetailData } from '../../../features/projects/api/projects'
 import {

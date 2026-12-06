@@ -20,7 +20,7 @@ import { AiTaskJudgmentScreen, type AiTaskSubview } from './analysis/ai-task/AiT
 import { listChangeRequests } from '../features/requests/api/changeRequests'
 import { Settings } from './settings'
 import { WorkspaceRequests } from '../features/requests/workspaceRequests'
-import { BaselineDocsScreen } from './baseline/BaselineDocsScreen'
+import { BaselineDocsScreen } from '../features/documents/BaselineDocsScreen'
 import { SidebarContext } from './appSidebar'
 import { AiActivityContext } from './aiActivity'
 import '../shared/styles/design.css'

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'lucide-react'
-import { getPreviewUrl } from '../../api/baselineDocs'
-import { PreviewModal } from '../../design/baseline/BaselineDocsScreen'
+import { getPreviewUrl } from '../documents/api/baselineDocs'
+import { PreviewModal } from '../documents/BaselineDocsScreen'
 import './request-attachments.css'
 
 export type RequestAttachmentFile = { fileObjectId: string; fileName: string; fileSize: number | null }

@@ -5,7 +5,7 @@ import { createServer } from 'vite'
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
 const client = await server.ssrLoadModule('/src/shared/api/client.ts')
 const workflow = await server.ssrLoadModule('/src/api/workflow.ts')
-const documents = await server.ssrLoadModule('/src/api/documents.ts')
+const documents = await server.ssrLoadModule('/src/features/documents/api/documents.ts')
 const originalFetch = globalThis.fetch
 const respond = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 after(async () => { globalThis.fetch = originalFetch; await server.close() })

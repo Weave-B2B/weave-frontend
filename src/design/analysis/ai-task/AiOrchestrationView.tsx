@@ -1,5 +1,5 @@
 import { rateCardIssueText } from '../rateCardIssue'
-import type { BaselineDetail } from '../../../api/documents'
+import type { BaselineDetail } from '../../../features/documents/api/documents'
 import type { ProjectDetailData } from '../../../features/projects/api/projects'
 import { AiStatusBadge, type AiTaskSubview } from './AiTaskSharedShell'
 import { DynamicExecutionSteps } from './DynamicExecutionSteps'
