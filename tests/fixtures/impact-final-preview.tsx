@@ -1,7 +1,7 @@
 /** Development-only visual fixtures. Never calls an actual API or writes project data. */
 import React from 'react'
 import {createRoot} from 'react-dom/client'
-import {FinalImpactEstimateScreen} from '../../src/design/analysis/FinalImpactEstimateScreen'
+import {FinalImpactEstimateScreen} from '../../src/features/ai-workspace/FinalImpactEstimateScreen'
 import '../../src/shared/styles/design.css'
 const cases=['default','hidden','missing-rate','recalculating','failed','no-cost-permission','proposal','missing-required','save-failed','changed','pending','review-modal','budget','no-contract','budget-failed','settlement','amount-mismatch','no-schedule','graded-rates'] as const
 const selected=new URLSearchParams(location.search).get('case') || 'default'

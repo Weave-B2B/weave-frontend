@@ -1,5 +1,5 @@
 import { ApiError, errorMessage } from '../../../shared/api/client'
-import type { EstimateSummaryResponse } from '../../../features/agreements/api/estimateAgreement'
+import type { EstimateSummaryResponse } from '../../agreements/api/estimateAgreement'
 import {
   getOrchestrationStatus,
   recalculateOrchestrationStepMode,
@@ -11,7 +11,7 @@ import {
   stepOrchestration,
   type OrchestrationItemDto,
   type OrchestrationView,
-} from '../../../api/workflow'
+} from '../api/workflow'
 
 export type BadgeVariant = 'info' | 'success' | 'warning' | 'error' | 'neutral'
 export type ExecutionStepTone = 'running' | 'completed' | 'delayed' | 'warning' | 'error' | 'cancelled'

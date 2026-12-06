@@ -4,7 +4,7 @@ import { createServer } from 'vite'
 
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
 const client = await server.ssrLoadModule('/src/shared/api/client.ts')
-const workflow = await server.ssrLoadModule('/src/api/workflow.ts')
+const workflow = await server.ssrLoadModule('/src/features/ai-workspace/api/workflow.ts')
 const documents = await server.ssrLoadModule('/src/features/documents/api/documents.ts')
 const originalFetch = globalThis.fetch
 const respond = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -75,7 +75,7 @@ test('proxy HTML errors and network failures are actionable errors', async () =>
 })
 
 test('document options send only changed fields and map backend rule errors', async () => {
-  const dialog = await server.ssrLoadModule('/src/design/analysis/DocumentOptionsDialog.tsx')
+  const dialog = await server.ssrLoadModule('/src/features/ai-workspace/DocumentOptionsDialog.tsx')
   assert.deepEqual(dialog.documentChanges({ approved: false, effectiveDate: '2026-11-01' }, 'APPROVED', '2026-11-01'), { documentApprovalStatus: 'APPROVED' })
   assert.deepEqual(dialog.documentChanges({ approved: true, effectiveDate: null }, 'APPROVED', '2026-12-01'), { documentEffectiveDate: '2026-12-01' })
   assert.deepEqual(dialog.documentChanges({ approved: true, effectiveDate: '2026-11-01' }, 'APPROVED', ''), {})
@@ -123,7 +123,7 @@ test('workbook type mismatch is rejected before any upload', async()=>{
 test('stored workbook shows embedding exclusion and no contract-baseline guidance',async()=>{
   const document={title:'일정',version:'V1',approved:true,effectiveDate:null,processingStatus:'STORED'}
   const React=await import('react'); const {renderToStaticMarkup}=await import('react-dom/server')
-  const {DocumentOptionsDialog}=await server.ssrLoadModule('/src/design/analysis/DocumentOptionsDialog.tsx')
+  const {DocumentOptionsDialog}=await server.ssrLoadModule('/src/features/ai-workspace/DocumentOptionsDialog.tsx')
   const markup=renderToStaticMarkup(React.createElement(DocumentOptionsDialog,{document,onClose(){},onSave(){},onRetry(){}}))
   assert.match(markup,/계약 기준선과 임베딩에는 포함되지 않습니다/)
   assert.doesNotMatch(markup,/색인 재시도|승인 완료 문서만 기준선에/)

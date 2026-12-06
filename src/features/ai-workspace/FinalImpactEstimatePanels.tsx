@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import * as agreement from '../../features/agreements/api/estimateAgreement'
+import * as agreement from '../agreements/api/estimateAgreement'
 import { errorMessage } from '../../shared/api/client'
-import { answerOrchestration, reviewOrchestration, saveReviewQuestions, type OrchestrationView, type ReviewQuestionDto, type ReviewQuestionInput } from '../../api/workflow'
+import { answerOrchestration, reviewOrchestration, saveReviewQuestions, type OrchestrationView, type ReviewQuestionDto, type ReviewQuestionInput } from './api/workflow'
 import { Modal } from '../../components/Modal'
-import { ProposalPdfPanel } from '../../features/agreements/ProposalPdfPanel'
-import { ProposalGmailDraftPanel } from '../../features/agreements/ProposalGmailDraftPanel'
+import { ProposalPdfPanel } from '../agreements/ProposalPdfPanel'
+import { ProposalGmailDraftPanel } from '../agreements/ProposalGmailDraftPanel'
 import { amount, numeric, percent } from './FinalImpactEstimateScreen'
 import type { FinalImpactData } from './useFinalImpactEstimate'
 import { registrationMissing, proposalIsStale, kstToday } from './impactViewState'
-export { ProjectFinancialView } from '../../features/billing/ProjectFinancialView'
+export { ProjectFinancialView } from '../billing/ProjectFinancialView'
 
 export function ImpactCommercialTerms({ data, snapshot, showCosts, canViewCosts, canEditPricing }: {
   data: FinalImpactData; snapshot: agreement.EstimateSummaryResponse | null; showCosts: boolean; canViewCosts: boolean; canEditPricing: boolean

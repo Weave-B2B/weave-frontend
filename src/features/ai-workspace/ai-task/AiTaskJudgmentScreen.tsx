@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ApiError, errorMessage } from '../../../shared/api/client'
-import { listChangeRequests, type ChangeRequestListItem } from '../../../features/requests/api/changeRequests'
-import { getCurrentBaseline, listDocuments, type BaselineDetail, type DocumentSummary } from '../../../features/documents/api/documents'
-import { getEstimateSummary, type EstimateSummaryResponse } from '../../../features/agreements/api/estimateAgreement'
-import { getProjectDetail, type ProjectDetailData } from '../../../features/projects/api/projects'
+import { listChangeRequests, type ChangeRequestListItem } from '../../requests/api/changeRequests'
+import { getCurrentBaseline, listDocuments, type BaselineDetail, type DocumentSummary } from '../../documents/api/documents'
+import { getEstimateSummary, type EstimateSummaryResponse } from '../../agreements/api/estimateAgreement'
+import { getProjectDetail, type ProjectDetailData } from '../../projects/api/projects'
 import {
   answerOrchestration,
   getJudgments,
@@ -16,7 +16,7 @@ import {
   type RequestDetailDto,
   type ReviewDto,
   type ScopeAnalysisDto,
-} from '../../../api/workflow'
+} from '../api/workflow'
 import { AiOrchestrationView } from './AiOrchestrationView'
 import { AiChatView, AiExecutionLogsView, AiRunListView } from './AiSubViews'
 import {
@@ -38,7 +38,7 @@ import {
   resolveContractEvidences,
   type ResolvedContractEvidence,
 } from './orchestrationRunner'
-import { isFavorite, toggleFavorite, useFavoriteOverrides } from '../../../features/requests/requestFavorites'
+import { isFavorite, toggleFavorite, useFavoriteOverrides } from '../../requests/requestFavorites'
 import './ai-task-judgment.css'
 
 export { DynamicExecutionSteps, createOrchestrationRunner }

@@ -2,7 +2,7 @@ import {after,test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createServer} from 'vite'
 const server=await createServer({server:{middlewareMode:true,hmr:false,ws:false},appType:'custom'})
-const {registrationMissing,proposalIsStale,settlementDisplayState}=await server.ssrLoadModule('/src/design/analysis/impactViewState.ts')
+const {registrationMissing,proposalIsStale,settlementDisplayState}=await server.ssrLoadModule('/src/features/ai-workspace/impactViewState.ts')
 after(()=>server.close())
 test('registration requires a named recipient and a current validity date, while retaining other inputs',()=>{
  const values={title:'견적',recipient:'',validUntil:'',deliveryImpact:'협의 필요'}

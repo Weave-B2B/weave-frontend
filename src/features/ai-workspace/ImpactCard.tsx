@@ -1,5 +1,5 @@
 /* 영향 산정(Agent 3) 결과 — D에 동기화된 견적 라인. 실행·조회는 상세 화면(LiveRequestDetail)이 맡는다 */
-import type * as workflow from '../../api/workflow'
+import type * as workflow from './api/workflow'
 
 const roleNames: Record<string, string> = { PM: '기획·PM', UX: '디자인', FE: '프론트엔드', BE: '백엔드', QA: 'QA' }
 const resultText: Record<string, string> = {

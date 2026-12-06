@@ -1,7 +1,7 @@
 /* 범위 분석(Agent 2) 결과 — 선택한 요청 항목의 판정·계약 근거와 PM 판단 확정 */
 import { useEffect, useState } from 'react'
 import { errorMessage } from '../../shared/api/client'
-import * as workflow from '../../api/workflow'
+import * as workflow from './api/workflow'
 
 export const scopeLabels: Record<workflow.ScopeLabel, string> = { IN_SCOPE: '범위 안', OUT_OF_SCOPE: '범위 밖', UNCLEAR: '판단 보류', APPROVED_CHANGE: '변경 합의됨' }
 const pmScopes = [{ value: 'IN_SCOPE', label: '범위 안' }, { value: 'UNCLEAR', label: '판단 보류' }, { value: 'OUT_OF_SCOPE', label: '범위 밖' }] as const

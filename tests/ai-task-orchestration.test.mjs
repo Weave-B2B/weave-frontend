@@ -6,11 +6,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
 const { ApiError } = await server.ssrLoadModule('/src/shared/api/client.ts')
-const workflow = await server.ssrLoadModule('/src/api/workflow.ts')
-const runnerMod = await server.ssrLoadModule('/src/design/analysis/ai-task/orchestrationRunner.ts')
-const { DynamicExecutionSteps } = await server.ssrLoadModule('/src/design/analysis/ai-task/DynamicExecutionSteps.tsx')
-const { AiOrchestrationView } = await server.ssrLoadModule('/src/design/analysis/ai-task/AiOrchestrationView.tsx')
-const { AiWorkspaceView, WorkspaceQuestionCard } = await server.ssrLoadModule('/src/design/analysis/ai-task/AiWorkspaceView.tsx')
+const workflow = await server.ssrLoadModule('/src/features/ai-workspace/api/workflow.ts')
+const runnerMod = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/orchestrationRunner.ts')
+const { DynamicExecutionSteps } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/DynamicExecutionSteps.tsx')
+const { AiOrchestrationView } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/AiOrchestrationView.tsx')
+const { AiWorkspaceView, WorkspaceQuestionCard } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/AiWorkspaceView.tsx')
 
 const originalFetch = globalThis.fetch
 

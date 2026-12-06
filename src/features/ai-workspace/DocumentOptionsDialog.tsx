@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Field } from '../../components/Field'
 import { Modal } from '../../components/Modal'
 import { ApiError, errorMessage } from '../../shared/api/client'
-import type { DocumentVersionChanges } from '../../api/workflow'
+import type { DocumentVersionChanges } from './api/workflow'
 import './live-request.css'
 
 /** 옵션 창이 읽는 문서 버전 정보 */

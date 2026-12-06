@@ -5,7 +5,7 @@ import { getProjectList, getCustomers, setProjectFavorite, type ProjectListItem,
 import { errorMessage } from '../../shared/api/client'
 import { AppFrame } from '../../design/appSidebar'
 import { AppGnb } from '../../design/projectShell'
-import { AiActivityPanel } from '../../design/aiActivity'
+import { AiActivityPanel } from '../ai-workspace/aiActivity'
 import { CreateProjectModal } from './projects'
 import type { ProjectCreationResult } from './ProjectCreationFlow'
 import { StatusBadge, type BadgeTone } from '../requests/projectRequests'

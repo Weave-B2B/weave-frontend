@@ -1,6 +1,6 @@
 /* AI 분석 화면(design/analysis) API — 변경 요청 상세·요청 항목·범위 분석(Agent 2)·영향 산정(Agent 3)·문서 옵션.
  * 프로젝트·문서·기준선 목록과 업로드는 api/projects.ts·api/documents.ts를 쓴다. */
-import { api, jsonBody } from '../shared/api/client'
+import { api, jsonBody } from '../../../shared/api/client'
 
 export type RequestDto = { changeRequestId: string; projectId: string; title: string; crNumber: string; progressStatus: string; createdAt: string; reviewVersionId: string | null }
 export type SourceDto = { requestSourceId: string; originalText: string; summary?: string | null; requester: string; channel: string; receivedAt: string

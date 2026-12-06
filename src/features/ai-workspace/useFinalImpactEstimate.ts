@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ApiError, errorMessage } from '../../shared/api/client'
-import * as agreement from '../../features/agreements/api/estimateAgreement'
-import { getEstimateRateCard, getProjectDetail } from '../../features/projects/api/projects'
-import * as workflow from '../../api/workflow'
+import * as agreement from '../agreements/api/estimateAgreement'
+import { getEstimateRateCard, getProjectDetail } from '../projects/api/projects'
+import * as workflow from './api/workflow'
 import { createImpactEditor, isImpactRunning } from './impactEditor'
 
 type Resource<T> = { data: T | null; loading: boolean; error: string; errorStatus?: number }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import type { EstimateLineResponse, EstimationBasis } from '../../features/agreements/api/estimateAgreement'
-import type { WorkActivitySnapshotDto } from '../../api/workflow'
+import type { EstimateLineResponse, EstimationBasis } from '../agreements/api/estimateAgreement'
+import type { WorkActivitySnapshotDto } from './api/workflow'
 
 const legacyRule = /\s*\[(작업 유형별 임시 기준 · 적용 적합성 PM 확인 필요|테스트 공수 기준) [\w.+-]+:[\w.-]+\]\s*$/
 

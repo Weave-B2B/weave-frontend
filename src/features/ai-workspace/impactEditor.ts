@@ -1,6 +1,6 @@
 import { ApiError, errorMessage } from '../../shared/api/client'
-import type { ImpactStatusDto, RequestDetailDto, ReviewDto } from '../../api/workflow'
-import type { EstimateLineResponse, EstimateLineUpdateRequest, EstimateSummaryResponse } from '../../features/agreements/api/estimateAgreement'
+import type { ImpactStatusDto, RequestDetailDto, ReviewDto } from './api/workflow'
+import type { EstimateLineResponse, EstimateLineUpdateRequest, EstimateSummaryResponse } from '../agreements/api/estimateAgreement'
 
 type EditorRequest = {
   review: (Pick<ReviewDto, 'reviewVersionId' | 'reviewStatus'> & Partial<ReviewDto>) | null

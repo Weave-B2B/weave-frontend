@@ -1,18 +1,18 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { RequestAttachments } from '../../../features/requests/requestAttachments'
+import { RequestAttachments } from '../../requests/requestAttachments'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, ExternalLink, Filter, ArrowUpDown, Check, Star } from 'lucide-react'
-import type { ChangeRequestListItem } from '../../../features/requests/api/changeRequests'
-import type { BaselineDetail, DocumentSummary } from '../../../features/documents/api/documents'
-import type { EstimateSummaryResponse } from '../../../features/agreements/api/estimateAgreement'
+import type { ChangeRequestListItem } from '../../requests/api/changeRequests'
+import type { BaselineDetail, DocumentSummary } from '../../documents/api/documents'
+import type { EstimateSummaryResponse } from '../../agreements/api/estimateAgreement'
 import type {
   JudgmentHistoryDto,
   OrchestrationQuestionDto,
   RequestDetailDto,
   ReviewDto,
   ScopeAnalysisDto,
-} from '../../../api/workflow'
+} from '../api/workflow'
 import { AiStatusBadge, AiTaskLnbContext, type AiTaskSubview } from './AiTaskSharedShell'
-import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from '../../../features/requests/requestFavorites'
+import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from '../../requests/requestFavorites'
 import { PM_SCOPE_LABELS, type PmScopeChoice } from './AiTaskOverlays'
 import {
   canMemberViewCosts,

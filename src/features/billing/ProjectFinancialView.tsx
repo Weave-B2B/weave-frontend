@@ -6,9 +6,9 @@ import { getEstimateSummary, type EstimateSummaryResponse } from '../agreements/
 import { getProjectMargin, type MarginPreview } from './api/projectMargin'
 import type { ProjectDetailData } from '../projects/api/projects'
 import { getSettlementPlan, saveSettlementPlan, getFinancialChanges, confirmSettlementReceipt, type FinancialChange, type SettlementPlan, type SettlementRow } from './api/settlement'
-import { settlementDisplayState } from '../../design/analysis/impactViewState'
+import { settlementDisplayState } from '../ai-workspace/impactViewState'
 import { Modal } from '../../components/Modal'
-import { amount, ImpactMetric, numeric, percent } from '../../design/analysis/FinalImpactEstimateScreen'
+import { amount, ImpactMetric, numeric, percent } from '../ai-workspace/FinalImpactEstimateScreen'
 
 type Invoice = { id: string; status: 'DRAFT' | 'ISSUED'; description: string | null; subtotal: number; tax: number; total: number; billingDate: string | null; dueDate: string | null }
 type BudgetRow = { request: ChangeRequestListItem; summary: EstimateSummaryResponse | null; error?: string }
