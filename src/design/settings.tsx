@@ -1,14 +1,14 @@
 /* Figma "Login & Sign up (v0.4)" setting-* — 설정(개인·시스템·팀 관리·권한) */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { ApiError, errorMessage } from '../shared/api/client'
-import { inviteMember, listMembers, type CompanyMember } from '../api/auth'
+import { inviteMember, listMembers, type CompanyMember } from '../features/auth/api/auth'
 import { Field } from '../components/Field'
 import { Modal } from '../components/Modal'
 import { useNav, type Screen } from '../shared/navigation'
 import { useCompanyEmailVerification } from './CompanyEmailVerification'
-import { AccountPasswordSettings, usePasswordSettings } from './AccountPasswordSettings'
+import { AccountPasswordSettings, usePasswordSettings } from '../features/auth/components/AccountPasswordSettings'
 import { RateCardSettings } from './analysis/RateCardSettings'
-import { AccountLogoutButton } from './AccountLogoutButton'
+import { AccountLogoutButton } from '../features/auth/components/AccountLogoutButton'
 import { IntegrationSettings } from './integration/IntegrationSettings'
 
 const tabs: [Screen, string][] = [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정'], ['settings-integration', '외부 연동'], ['settings-rate-cards', '단가·산정'], ['settings-security', '보안']]

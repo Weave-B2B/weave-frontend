@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { changeAccountPassword, getPasswordSettings, type PasswordSettings } from '../api/auth'
-import { errorMessage } from '../shared/api/client'
+import { errorMessage } from '../../../shared/api/client'
 
 export function usePasswordSettings(enabled: boolean) {
  const [settings, setSettings] = useState<PasswordSettings | null>(null)

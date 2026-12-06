@@ -1,10 +1,10 @@
 /* Figma "Login & Sign up (v0.4)" — 로그인·회원가입·비밀번호 재설정·온보딩
  * 로그인·회원가입·비밀번호 재설정은 백엔드 인증 API(api/auth.ts)와 연동. 온보딩은 아직 데모 */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { errorMessage } from '../shared/api/client'
+import { errorMessage } from '../../../shared/api/client'
 import { loadGoogleIdentity, setGoogleCredentialHandler, type Invitation } from '../api/auth'
-import { Field } from '../components/Field'
-import { useNav, type Screen } from '../shared/navigation'
+import { Field } from '../../../components/Field'
+import { useNav, type Screen } from '../../../shared/navigation'
 
 function BrandPanel() {
   return <div className="wv-auth-brand">
