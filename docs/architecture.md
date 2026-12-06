@@ -4,7 +4,7 @@
 
 | 폴더 | 내용 |
 | --- | --- |
-| `src/app` | `App.tsx`(상태·화면 분기), `routes.ts`(해시 라우트 해석), `providers/Providers.tsx`(Nav > Sidebar > AiActivity 컨텍스트) |
+| `src/app` | `App.tsx`(상태·화면 분기), `routes.ts`(해시 라우트 해석), `providers/Providers.tsx`(Nav > Sidebar > AiActivity 컨텍스트), `styles.ts`(전역 CSS 진입점) |
 | `src/layouts` | `AppLayout`(사이드바 + 본문), `ProjectLayout`(GNB·LNB·헤더·탭) |
 | `src/components` | 공용 UI: Sidebar, Modal, Badge, Field, MoreMenu, Slot. 폴더마다 `Xxx.tsx`, CSS, `index.ts` |
 | `src/features/<이름>` | 도메인별 화면과 API: auth, projects, requests, documents, ai-workspace, agreements, billing, settings. API는 `api/`, 공개 API는 `index.ts` |
@@ -16,18 +16,21 @@
 - `app`는 다른 모든 폴더를 쓸 수 있다. feature는 `index.ts`를 통해서만 import한다.
 - `features/*`는 `app`을 import하지 않는다.
 - `components`·`shared`는 `features`·`app`·`layouts`를 import하지 않는다.
-- feature 간 참조, layouts↔features 참조는 **파일 경로로 직접** import한다. `index.ts`를 거치면 그 feature의 모듈과 CSS가 먼저 로드되어 CSS 번들 순서가 바뀌기 때문이다.
+- feature 간 참조, layouts↔features 참조는 **파일 경로로 직접** import한다. `index.ts`를 거치면 그 feature 전체가 함께 로드되어 순환 의존이 생기기 쉽기 때문이다.
 - 파일 단위 순환 의존은 0개다. 새 순환을 만들지 않는다. 확인: `npx madge --circular --extensions ts,tsx src`
 
 ## CSS 순서
 
-CSS 번들 순서는 import 순서로 정해진다. 파일을 옮길 때 import 문 순서를 바꾸지 않는다. `features/*/index.ts`의 re-export 순서는 `App.tsx`의 import 순서에 맞춰 두었다.
+- CSS 파일은 컴포넌트 옆에 두되, import는 `src/app/styles.ts`에서만 한다(`tests/css-imports.test.mjs`가 검사). `main.tsx`가 `App`보다 먼저 불러온다.
+- `styles.ts`의 import 순서가 곧 cascade 순서다. 새 CSS 파일을 추가하면 `styles.ts`에 넣고 위치를 정한다.
+- 그래서 JS import 순서나 `index.ts` re-export 순서를 바꿔도 CSS 순서는 바뀌지 않는다.
+- 나중에 화면을 lazy load(코드 분할)하게 되면 CSS가 청크별로 나뉘므로 이 방식을 다시 검토해야 한다.
 
 ## 새 화면 추가
 
 1. `shared/navigation`의 `Screen` 유니온에 이름을 추가한다.
 2. 화면 목록에 보일 화면이면 `demo/ScreenCatalog.tsx`의 `screens`에 넣는다. 목록 밖 화면은 `app/routes.ts`의 `allScreens` 뒤쪽 배열에 넣는다.
-3. 화면 컴포넌트는 해당 feature에 만들고 `index.ts`에서 export한 뒤, `App.tsx`의 화면 분기에 추가한다.
+3. 화면 컴포넌트는 해당 feature에 만들고 `index.ts`에서 export한 뒤, `App.tsx`의 화면 분기에 추가한다. CSS 파일이 있으면 `app/styles.ts`에 import를 추가한다.
 
 ## 새 API 추가
 
