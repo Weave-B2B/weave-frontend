@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { AppFrame } from '../../design/appSidebar'
-import { AppGnb } from '../../design/projectShell'
+import { AppFrame } from '../../layouts/AppLayout'
+import { AppGnb } from '../../layouts/ProjectLayout'
 import { Modal } from '../../components/Modal'
 import { useNav } from '../../shared/navigation'
 import './project-creation.css'

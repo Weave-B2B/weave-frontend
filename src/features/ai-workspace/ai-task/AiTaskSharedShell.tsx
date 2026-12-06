@@ -1,8 +1,8 @@
 import { createContext, type ReactNode } from 'react'
 import { Copy, Link2, MoreHorizontal, Share2, Star, Users } from 'lucide-react'
 import type { BadgeVariant } from './orchestrationRunner'
-import { AppFrame } from '../../../design/appSidebar'
-import { AppGnb } from '../../../design/projectShell'
+import { AppFrame } from '../../../layouts/AppLayout'
+import { AppGnb } from '../../../layouts/ProjectLayout'
 
 /** 작업 화면 본문이 경로·액션 바를 직접 그릴 때 쓴다 (그 외 화면은 null) */
 export const AiTaskLnbContext = createContext<ReactNode>(null)

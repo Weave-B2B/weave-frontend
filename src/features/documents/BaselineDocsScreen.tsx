@@ -13,7 +13,7 @@ import { deleteBaseline, listBaselineTrash, restoreBaseline, purgeBaseline, type
 import { ApiError, errorMessage } from '../../shared/api/client'
 import { Modal } from '../../components/Modal'
 import { MoreMenu } from '../../components/MoreMenu'
-import { AppFrame } from '../../design/appSidebar'
+import { AppFrame } from '../../layouts/AppLayout'
 import './baseline-docs.css'
 
 /* ───────── 분류 ─────────

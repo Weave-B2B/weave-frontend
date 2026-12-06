@@ -7,7 +7,7 @@ import { getProjectOverview, type ProjectOverviewDetail, type ProjectStatus } fr
 import { listChangeRequests, type ChangeRequestListItem } from '../requests/api/changeRequests'
 import { getCurrentBaseline, type CurrentBaseline } from '../documents/api/documents'
 import { errorMessage } from '../../shared/api/client'
-import { StatusBadge } from '../requests/projectRequests'
+import { StatusBadge } from '../../components/Badge'
 import { statusLabel } from './projects'
 import { ProjectStatusSettings } from './ProjectStatusSettings'
 import { ProjectEditSettings } from './ProjectEditSettings'

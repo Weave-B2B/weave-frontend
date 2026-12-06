@@ -3,63 +3,31 @@
  * AI 분석: #/ai-analysis?project=<프로젝트 ID>&request=<변경 요청 ID>[&view=impact] (새로고침해도 같은 요청을 연다) */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, errorMessage, saveFile } from '../shared/api/client'
-import { type CompanyMembership, type Invitation, type LoginResponse, type MyProfile, acceptInvitation, activeCompanyOf, confirmEmailVerification, createWorkspace, inviteMember, listInvitations, listMembers, confirmPasswordReset, disableGoogleAutoSelect, loginWithGoogle, loginWithPassword, logout as apiLogout, registerWithPassword, requestEmailVerification, requestPasswordReset, restoreSession } from '../features/auth/api/auth'
-import { createProject, exportProjects, listProjects, type ProjectListItem, type ProjectListQuery } from '../features/projects/api/projects'
-import { NavContext, type Screen } from '../shared/navigation'
+import { type CompanyMembership, type Invitation, type LoginResponse, type MyProfile, acceptInvitation, activeCompanyOf, confirmEmailVerification, createWorkspace, inviteMember, listInvitations, listMembers, confirmPasswordReset, disableGoogleAutoSelect, loginWithGoogle, loginWithPassword, logout as apiLogout, registerWithPassword, requestEmailVerification, requestPasswordReset, restoreSession } from '../features/auth'
+import { createProject, exportProjects, listProjects, type ProjectListItem, type ProjectListQuery } from '../features/projects'
+import { type Screen } from '../shared/navigation'
 import { initialProjects } from '../demo/demoProjects'
 import { type ChangeRequest, type Project } from '../shared/types/domain'
-import { LoginScreen, OnboardingInvitationScreen, OnboardingInviteScreen, OnboardingProfileScreen, OnboardingProjectsScreen, OnboardingScreen, OnboardingWorkspaceScreen, PasswordNewScreen, PasswordResetScreen, PasswordResetSentScreen, SignupPasswordScreen, SignupProfileScreen, SignupVerifyScreen } from '../features/auth/pages/auth'
-import { ProjectDetail, ProjectHome, RequestCreateModal } from '../features/projects/projects'
-import { ProjectListScreen } from '../features/projects/projectList'
-import { parsePrimaryTab, type PrimaryTab } from './projectShell'
+import { LoginScreen, OnboardingInvitationScreen, OnboardingInviteScreen, OnboardingProfileScreen, OnboardingProjectsScreen, OnboardingScreen, OnboardingWorkspaceScreen, PasswordNewScreen, PasswordResetScreen, PasswordResetSentScreen, SignupPasswordScreen, SignupProfileScreen, SignupVerifyScreen } from '../features/auth'
+import { ProjectDetail, ProjectHome, RequestCreateModal } from '../features/projects'
+import { ProjectListScreen } from '../features/projects'
+import { parsePrimaryTab, type PrimaryTab } from '../layouts/ProjectLayout'
 import { AiAnalysis, AiDrawer, type AiStep, type DrawerMode } from '../demo/legacyAi'
-import { LiveRequestDetail } from '../features/ai-workspace/LiveRequestScreens'
-import { LiveImpactProposalScreen } from '../features/ai-workspace/LiveImpactProposalScreen'
-import { FinalImpactEstimateScreen } from '../features/ai-workspace/FinalImpactEstimateScreen'
-import { AiTaskJudgmentScreen, type AiTaskSubview } from '../features/ai-workspace/ai-task/AiTaskJudgmentScreen'
-import { listChangeRequests } from '../features/requests/api/changeRequests'
-import { Settings } from '../features/settings/settings'
-import { WorkspaceRequests } from '../features/requests/workspaceRequests'
-import { BaselineDocsScreen } from '../features/documents/BaselineDocsScreen'
-import { SidebarContext } from './appSidebar'
-import { AiActivityContext } from '../features/ai-workspace/aiActivity'
+import { LiveRequestDetail } from '../features/ai-workspace'
+import { LiveImpactProposalScreen } from '../features/ai-workspace'
+import { FinalImpactEstimateScreen } from '../features/ai-workspace'
+import { AiTaskJudgmentScreen, type AiTaskSubview } from '../features/ai-workspace'
+import { listChangeRequests } from '../features/requests'
+import { Settings } from '../features/settings'
+import { WorkspaceRequests } from '../features/requests'
+import { BaselineDocsScreen } from '../features/documents'
+import { Providers } from './providers/Providers'
 import '../shared/styles/design.css'
-import { CompanyEmailVerification } from '../features/settings/CompanyEmailVerification'
-import { ProjectAccessNotice } from '../features/projects/ProjectAccessNotice'
+import { CompanyEmailVerification } from '../features/settings'
+import { ProjectAccessNotice } from '../features/projects'
+import { readHash, readQuery, readTarget, readAiSubview, readStep, readResetToken, type AnalysisTarget } from './routes'
+import { ScreenCatalog, screens } from '../demo/ScreenCatalog'
 
-/** 화면 목록. 세 번째 값이 있으면 프로젝트 상세의 그 탭으로 연다 */
-const screens: { group: string; items: [Screen, string, PrimaryTab?][] }[] = [
-  { group: '로그인 · 회원가입', items: [['login', '로그인'], ['signup-profile', '회원가입 1 · 이름/이메일'], ['signup-verify', '회원가입 2 · 이메일 인증'], ['signup-password', '회원가입 3 · 비밀번호'], ['password-reset', '비밀번호 재설정'], ['password-reset-sent', '재설정 메일 발송'], ['password-new', '새 비밀번호 설정']] },
-  { group: '온보딩', items: [['onboarding', '시작 방법 선택'], ['onboarding-workspace', '워크스페이스 생성'], ['onboarding-profile', '프로필 설정'], ['onboarding-invite', '팀원 초대'], ['onboarding-projects', '첫 프로젝트 등록'], ['onboarding-invitation', '초대 확인']] },
-  { group: '프로젝트', items: [['home', '프로젝트 홈'], ['project', '프로젝트 상세 · 개요', 'overview'], ['project', '프로젝트 상세 · 변경 요청', 'requests'], ['baseline-docs', '프로젝트 상세 · 문서']] },
-  { group: 'AI 분석', items: [['requests', '변경 요청 (통합 수신함)'], ['ai-task-judgment', 'AI 작업 및 판단'], ['impact-estimate', '영향·견적'], ['ai-analysis', 'AI 분석 (이전 화면)']] },
-  { group: '설정', items: [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정'], ['settings-rate-cards', '단가·산정']] },
-]
-const allScreens = screens.flatMap((group) => group.items.map(([id]) => id)).concat(['settings-integration', 'settings-security'])
-const readHash = (): Screen => {
-  const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0] as Screen
-  return allScreens.includes(raw) ? raw : 'login'
-}
-const readQuery = () => new URLSearchParams(window.location.hash.split('?')[1] || '')
-/** 실제 AI 분석 대상 (로그인 상태). 주소에 없으면 null */
-type AnalysisTarget = { projectId: string; requestId: string; impact: boolean }
-const readTarget = (): AnalysisTarget | null => {
-  const current = readHash()
-  if (current !== 'ai-analysis' && current !== 'impact-estimate' && current !== 'ai-task-judgment') return null
-  const params = readQuery()
-  const projectId = params.get('project'), requestId = params.get('request')
-  return projectId && requestId ? { projectId, requestId, impact: params.get('view') === 'impact' } : null
-}
-const readAiSubview = (): AiTaskSubview => {
-  const raw = readQuery().get('subview')
-  return raw === 'orchestration' || raw === 'runs' || raw === 'logs' || raw === 'chat' ? raw : 'workspace'
-}
-const readStep = (): AiStep => {
-  const step = readQuery().get('step')
-  return (step === 'impact' || step === 'result' || step === 'analyzing') ? step : 'ready'
-}
-/** 비밀번호 재설정 메일의 링크(#/password-new?token=...)에서 토큰을 읽는다 */
-const readResetToken = () => new URLSearchParams(window.location.hash.split('?')[1] || '').get('token') || ''
 type Provider = 'google' | 'email'
 type User = { name: string; email: string; provider: Provider }
 /** 로그인 방법은 서버 응답에 없어서 화면 표시용으로만 브라우저에 기억한다 (비밀값 아님) */
@@ -344,8 +312,25 @@ export default function DesignApp() {
     },
     quickCreate: (nextProjectId?: string) => setQuickCreate({ projectId: nextProjectId }),
   }), [liveProjects, companyId])
+  // 화면 목록(ScreenCatalog) 버튼 동작
+  const openFromCatalog = (id: Screen, tab?: PrimaryTab) => {
+    if (id === 'impact-estimate') openFinalImpact()
+    else if (id === 'ai-task-judgment') openAiTaskJudgment()
+    else if (id === 'project') {
+      // 프로젝트 상세는 고른 탭으로 새로 연다 (이전에 연 원문 검토는 비운다)
+      setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1)
+      setDrawer(null); setScreen('project'); window.location.hash = `/project?tab=${tab || 'overview'}`; window.scrollTo(0, 0)
+    } else go(id)
+  }
+  const openCatalogPanel = (mode: DrawerMode) => { if (!appScreen) go('project'); window.setTimeout(() => setDrawer(mode)) }
+  const openDevScreen = (hash: string) => {
+    const activeProjectId = companyId && projects.some((item) => item.id === project.id) ? project.id : (companyId && projects[0]?.id ? projects[0].id : '')
+    const query = activeProjectId ? `?projectId=${encodeURIComponent(activeProjectId)}` : ''
+    window.location.assign(`http://localhost:8000/prototype/${query}${hash}`)
+  }
+  const resetFromCatalog = () => { setProjects(initialProjects()); void logout() }
 
-  return <NavContext.Provider value={nav}><SidebarContext.Provider value={sidebar}><AiActivityContext.Provider value={aiActivity}><div className="wv-app">
+  return <Providers nav={nav} sidebar={sidebar} aiActivity={aiActivity}><div className="wv-app">
     <CompanyEmailVerification companyId={!restoring && user ? (companyId ?? null) : null} userName={userName} workspace={workspace} onLogout={logout}>
     <ProjectAccessNotice inline={screen === 'project'} projectId={!restoring && user && company && ['project','baseline-docs','ai-analysis','ai-task-judgment','impact-estimate'].includes(screen) ? (screen === 'project' ? project.id : readQuery().get('project') || target?.projectId || null) : null}>
     {serverDown && !user && !publicScreens.includes(screen) ? <main className="wv-auth-page"><h1>서버에 연결하지 못했어요</h1>
@@ -491,31 +476,7 @@ export default function DesignApp() {
       }} />}
 
     {/* 개발용 화면 목록: Figma 화면을 바로 열어 보기 위한 도구 */}
-    <div className="wv-index" ref={indexRef}>
-      <button type="button" className="wv-index-toggle" aria-expanded={indexOpen} onClick={() => setIndexOpen((open) => !open)}>화면 목록</button>
-      {indexOpen && <nav className="wv-index-panel" aria-label="화면 목록">
-        {screens.map((group) => <section key={group.group}><h2>{group.group}</h2>{group.items.map(([id, label, tab]) => {
-          const current = screen === id && (!tab || (parsePrimaryTab(readQuery().get('tab')) || 'overview') === tab)
-          return <button type="button" key={label} aria-current={current ? 'page' : undefined} className={current ? 'current' : ''} onClick={() => {
-            if (id === 'impact-estimate') openFinalImpact()
-            else if (id === 'ai-task-judgment') openAiTaskJudgment()
-            else if (id === 'project') {
-              // 프로젝트 상세는 고른 탭으로 새로 연다 (이전에 연 원문 검토는 비운다)
-              setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1)
-              setDrawer(null); setScreen('project'); window.location.hash = `/project?tab=${tab || 'overview'}`; window.scrollTo(0, 0)
-            } else go(id)
-            setIndexOpen(false)
-          }}>{label}</button>
-        })}</section>)}
-        <section><h2>AI 패널</h2>{([['home', '첫 화면'], ['items', '요청 항목'], ['summary', '요약']] as [DrawerMode, string][]).map(([mode, label]) => <button type="button" key={mode} onClick={() => { if (!appScreen) go('project'); window.setTimeout(() => setDrawer(mode)); setIndexOpen(false) }}>{label}</button>)}</section>
-        <section><h2>AI 개발자 화면</h2>{([['신규 요청', '#/analysis'], ['문서 기준', '#/projects'], ['변경 요청', '#/requests']] as const).map(([label, hash]) => <button type="button" key={label} onClick={() => {
-          setIndexOpen(false)
-          const activeProjectId = companyId && projects.some((item) => item.id === project.id) ? project.id : (companyId && projects[0]?.id ? projects[0].id : '')
-          const query = activeProjectId ? `?projectId=${encodeURIComponent(activeProjectId)}` : ''
-          window.location.assign(`http://localhost:8000/prototype/${query}${hash}`)
-        }}>{label}</button>)}</section>
-        <button type="button" className="wv-index-reset" onClick={() => { setIndexOpen(false); setProjects(initialProjects()); void logout() }}>로그아웃하고 처음으로</button>
-      </nav>}
-    </div>
-  </div></AiActivityContext.Provider></SidebarContext.Provider></NavContext.Provider>
+    <ScreenCatalog containerRef={indexRef} open={indexOpen} setOpen={setIndexOpen} screen={screen} currentTab={parsePrimaryTab(readQuery().get('tab'))}
+      onScreen={openFromCatalog} onPanel={openCatalogPanel} onDevScreen={openDevScreen} onReset={resetFromCatalog} />
+  </div></Providers>
 }

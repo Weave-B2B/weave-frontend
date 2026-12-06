@@ -10,7 +10,7 @@ import type { EstimateRoleRate, RoleRateGrade } from '../projects/api/projects'
 import type { ReviewQuestionDto } from './api/workflow'
 import { ImpactCommercialTerms, ImpactProposalDraft, ImpactQuestionDraft, ProjectFinancialView, SupervisorReview } from './FinalImpactEstimatePanels'
 import { isSupervisorRunning, useFinalImpactEstimate, type FinalImpactData } from './useFinalImpactEstimate'
-import { AppFrame } from '../../design/appSidebar'
+import { AppFrame } from '../../layouts/AppLayout'
 import backIcon from '../../shared/assets/icons/navigate-back.svg'
 import './final-impact-estimate.css'
 

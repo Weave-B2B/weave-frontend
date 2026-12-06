@@ -1,15 +1,15 @@
 /* 전 화면 공통 사이드바 (Figma Navigation/Sidebar 240 / 64) — 프로젝트 상세·통합 수신함·문서·기준선·AI 작업 화면이 같이 쓴다.
  * 화면 CSS가 새지 않도록 각 화면 최상위 요소 바깥(AppFrame)에 그리고, 접힘 상태는 화면을 옮겨도 그대로 유지한다 */
-import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useContext, useSyncExternalStore } from 'react'
 import { ChevronDown, CircleHelp, type LucideIcon } from 'lucide-react'
-import brandIcon from '../shared/assets/icons/brand.svg'
-import sidebarIcon from '../shared/assets/icons/sidebar.svg'
-import folderIcon from '../shared/assets/icons/folder.svg'
-import requestIcon from '../shared/assets/icons/request.svg'
-import opportunityIcon from '../shared/assets/icons/opportunity.svg'
-import agreementIcon from '../shared/assets/icons/agreement.svg'
-import invoiceIcon from '../shared/assets/icons/invoice.svg'
-import settingsIcon from '../shared/assets/icons/settings.svg'
+import brandIcon from '../../shared/assets/icons/brand.svg'
+import sidebarIcon from '../../shared/assets/icons/sidebar.svg'
+import folderIcon from '../../shared/assets/icons/folder.svg'
+import requestIcon from '../../shared/assets/icons/request.svg'
+import opportunityIcon from '../../shared/assets/icons/opportunity.svg'
+import agreementIcon from '../../shared/assets/icons/agreement.svg'
+import invoiceIcon from '../../shared/assets/icons/invoice.svg'
+import settingsIcon from '../../shared/assets/icons/settings.svg'
 import './app-sidebar.css'
 
 /** 화면과 무관한 공통 정보·이동 — DesignApp이 한 번 넣어 준다 */
@@ -77,10 +77,4 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
       <ChevronDown size={16} strokeWidth={1.5} className="wv-sb-fold" aria-hidden="true" />
     </div>
   </aside>
-}
-
-/** 사이드바 + 화면 본문. children은 각 화면 최상위 요소(.wv-pd·.wv-bd·.wv-aitask) */
-export function AppFrame({ sidebar, children }: { sidebar: AppSidebarProps; children: ReactNode }) {
-  const collapsed = useSidebarCollapsed()
-  return <div className={`wv-frame${collapsed ? ' collapsed' : ''}`}><AppSidebar {...sidebar} />{children}</div>
 }

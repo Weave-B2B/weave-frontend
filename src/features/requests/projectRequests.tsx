@@ -4,12 +4,7 @@ import { createPortal } from 'react-dom'
 import { ChevronDown, Ellipsis, EllipsisVertical, LayoutGrid, List, Star, Trash2 } from 'lucide-react'
 import type { ChangeRequest } from '../../shared/types/domain'
 import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from './requestFavorites'
-
-/* 상태 뱃지 — ai(Info)·warn(Warning)·neutral(Neutral)·success(Success)·danger(Error) */
-export type BadgeTone = 'ai' | 'warn' | 'neutral' | 'success' | 'danger'
-export function StatusBadge({ tone, children }: { tone: BadgeTone; children: ReactNode }) {
-  return <span className={`wv-pd-tag ${tone}`}>{children}</span>
-}
+import { StatusBadge, type BadgeTone } from '../../components/Badge'
 
 /** 메일 발신자 `"이름" <주소>` → 이름. 이름이 없거나 형식이 다르면 그대로 */
 export const senderName = (value: string) => value.match(/^\s*"?([^"<]*?)"?\s*<[^>]*>\s*$/)?.[1].trim() || value
