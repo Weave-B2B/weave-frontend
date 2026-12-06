@@ -15,12 +15,8 @@ import { AiStatusBadge, type AiTaskSubview } from './aiTaskStatus'
 import { AiTaskLnbContext } from './AiTaskSharedShell'
 import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from '../../requests/requestFavorites'
 import { PM_SCOPE_LABELS, type PmScopeChoice } from './AiTaskOverlays'
-import {
-  canMemberViewCosts,
-  resolveContractEvidences,
-  type OrchestrationRunnerSnapshot,
-  type ResolvedContractEvidence,
-} from './orchestrationRunner'
+import { canMemberViewCosts, resolveContractEvidences, type ResolvedContractEvidence } from './contractEvidence'
+import type { OrchestrationRunnerSnapshot } from './orchestrationTypes'
 
 export interface MergedWorkspaceItem {
   key: string

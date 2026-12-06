@@ -4,7 +4,7 @@ import type { ProjectDetailData } from '../../projects/api/projects'
 import { AiStatusBadge, type AiTaskSubview } from './aiTaskStatus'
 import { DynamicExecutionSteps } from './DynamicExecutionSteps'
 import { WorkspaceQuestionCard } from './AiWorkspaceView'
-import type { BadgeVariant, OrchestrationRunnerSnapshot, OrchestrationScreenVariant } from './orchestrationRunner'
+import type { BadgeVariant, OrchestrationRunnerSnapshot, OrchestrationScreenVariant } from './orchestrationTypes'
 
 export interface AiOrchestrationViewProps {
   crNumber: string

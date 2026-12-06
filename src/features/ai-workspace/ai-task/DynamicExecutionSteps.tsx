@@ -1,4 +1,4 @@
-import type { BadgeVariant, ExecutionStepItem, ExecutionStepTone } from './orchestrationRunner'
+import type { BadgeVariant, ExecutionStepItem, ExecutionStepTone } from './orchestrationTypes'
 
 export interface DynamicExecutionStepsProps {
   steps: ExecutionStepItem[]

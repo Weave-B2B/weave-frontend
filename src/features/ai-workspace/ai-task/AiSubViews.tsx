@@ -4,12 +4,9 @@ import type { ChangeRequestListItem } from '../../requests/api/changeRequests'
 import type { BaselineDetail } from '../../documents/api/documents'
 import { AiStatusBadge, type AiTaskSubview } from './aiTaskStatus'
 import { classifyRunBucket, type ProjectRunSummaryRow } from './AiTaskOverlays'
-import {
-  hydrateStepsFromView,
-  type ExecutionLogEvent,
-  type OrchestrationRunnerSnapshot,
-  type ResolvedContractEvidence,
-} from './orchestrationRunner'
+import { hydrateStepsFromView } from './orchestrationSteps'
+import type { ExecutionLogEvent, OrchestrationRunnerSnapshot } from './orchestrationTypes'
+import type { ResolvedContractEvidence } from './contractEvidence'
 
 /** 2184:23990 — AI 작업 / 실행 목록 / 기본 */
 export function AiRunListView({

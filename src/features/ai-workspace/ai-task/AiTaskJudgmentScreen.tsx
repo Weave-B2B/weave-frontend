@@ -33,12 +33,9 @@ import { AiTaskSharedShell, type AiTaskToastState } from './AiTaskSharedShell'
 import { type AiTaskSubview } from './aiTaskStatus'
 import { AiWorkspaceView, type MergedWorkspaceItem } from './AiWorkspaceView'
 import { DynamicExecutionSteps } from './DynamicExecutionSteps'
-import {
-  buildSyntheticViewFromDomain,
-  createOrchestrationRunner,
-  resolveContractEvidences,
-  type ResolvedContractEvidence,
-} from './orchestrationRunner'
+import { buildSyntheticViewFromDomain } from './syntheticView'
+import { createOrchestrationRunner } from './orchestrationRunner'
+import { resolveContractEvidences, type ResolvedContractEvidence } from './contractEvidence'
 import { isFavorite, toggleFavorite, useFavoriteOverrides } from '../../requests/requestFavorites'
 
 export { DynamicExecutionSteps, createOrchestrationRunner }
