@@ -12,7 +12,8 @@ const stepsMod = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/
 const evidenceMod = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/contractEvidence.ts')
 const { DynamicExecutionSteps } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/DynamicExecutionSteps.tsx')
 const { AiOrchestrationView } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/AiOrchestrationView.tsx')
-const { AiWorkspaceView, WorkspaceQuestionCard } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/AiWorkspaceView.tsx')
+const { AiWorkspaceView } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/AiWorkspaceView.tsx')
+const { WorkspaceQuestionCard } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/WorkspaceQuestionCard.tsx')
 
 const originalFetch = globalThis.fetch
 
