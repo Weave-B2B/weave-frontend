@@ -11,7 +11,6 @@ import type { ProjectCreationResult } from './ProjectCreationFlow'
 import { StatusBadge, type BadgeTone } from '../../components/Badge'
 import { ProjectTimeline } from './ProjectTimeline'
 import { Modal } from '../../components/Modal'
-import './project-list.css'
 
 const statusTone: Record<string, BadgeTone> = { PREPARING: 'neutral', IN_PROGRESS: 'ai', COMPLETED: 'success', CANCELLED: 'danger' }
 const statusText: Record<string, string> = { PREPARING: '준비 중', IN_PROGRESS: '진행 중', COMPLETED: '완료', CANCELLED: '취소' }

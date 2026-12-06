@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { Modal } from '../../components/Modal'
-import './rate-card.css'
 
 /** Presentation only. Data, policy and persistence are supplied by the calling flow. */
 export type RateCardRow = { id: string; role: string; grade: string; cost: string; price: string; margin: string; source: string; changed?: boolean; error?: string }

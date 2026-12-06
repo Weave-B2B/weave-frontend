@@ -14,7 +14,6 @@ import { AppFrame } from '../../layouts/AppLayout'
 import backIcon from '../../shared/assets/icons/navigate-back.svg'
 import { amount, numeric } from './impactFormat'
 import { ImpactMetric } from './ImpactMetric'
-import './final-impact-estimate.css'
 
 export type FinalImpactEstimateProps = {
   projectId: string

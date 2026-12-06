@@ -3,7 +3,6 @@ import { AppFrame } from '../../layouts/AppLayout'
 import { AppGnb } from '../../layouts/ProjectLayout'
 import { Modal } from '../../components/Modal'
 import { useNav } from '../../shared/navigation'
-import './project-creation.css'
 
 export type ProjectCreationValues = {
   name: string; client: string; start?: string; end?: string;

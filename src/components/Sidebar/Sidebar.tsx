@@ -10,7 +10,6 @@ import opportunityIcon from '../../shared/assets/icons/opportunity.svg'
 import agreementIcon from '../../shared/assets/icons/agreement.svg'
 import invoiceIcon from '../../shared/assets/icons/invoice.svg'
 import settingsIcon from '../../shared/assets/icons/settings.svg'
-import './app-sidebar.css'
 
 /** 화면과 무관한 공통 정보·이동 — App이 한 번 넣어 준다 */
 export type SidebarAccount = {

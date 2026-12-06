@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { errorMessage } from '../../shared/api/client'
 import { confirmCompanyVerification, getCompanyVerification, sendCompanyVerification, type CompanyVerificationStatus } from './api/companyVerification'
-import './company-verification.css'
 import { AccountLogoutButton } from '../auth/components/AccountLogoutButton'
 import { useProjectAccess } from '../projects/ProjectAccessNotice'
 

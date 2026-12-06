@@ -14,7 +14,6 @@ import { ApiError, errorMessage } from '../../shared/api/client'
 import { Modal } from '../../components/Modal'
 import { MoreMenu } from '../../components/MoreMenu'
 import { AppFrame } from '../../layouts/AppLayout'
-import './baseline-docs.css'
 
 /* ───────── 분류 ─────────
  * 화면 분류(대분류·세부 유형)는 v1.2 디자인을 따른다. 세부 유형은 BE #126 documentSubtype으로 저장하고,

@@ -1,4 +1,3 @@
-import './project-timeline.css'
 import { deadlineLabel, projectSchedule } from './projectSchedule'
 export function ProjectTimeline({ start,end }: { start?: string | null;end?: string | null }) {
   const {remaining,elapsedPercent}=projectSchedule(start,end)

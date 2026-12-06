@@ -40,7 +40,6 @@ import {
   type ResolvedContractEvidence,
 } from './orchestrationRunner'
 import { isFavorite, toggleFavorite, useFavoriteOverrides } from '../../requests/requestFavorites'
-import './ai-task-judgment.css'
 
 export { DynamicExecutionSteps, createOrchestrationRunner }
 export type { AiTaskSubview }

@@ -2,8 +2,6 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import * as workflow from './api/workflow'
 import * as ea from '../agreements/api/estimateAgreement'
 import { createImpactEditor, isImpactRunning } from './impactEditor'
-import '../../shared/styles/design.css'
-import './live-request.css'
 
 function MdInput({ line, disabled, save }: { line: ea.EstimateLineResponse; disabled: boolean; save: (md: number) => Promise<boolean> }) {
   const [draft, setDraft] = useState<string | null>(null)
