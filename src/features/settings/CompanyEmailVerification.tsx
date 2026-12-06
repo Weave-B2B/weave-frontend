@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { errorMessage } from '../shared/api/client'
-import { confirmCompanyVerification, getCompanyVerification, sendCompanyVerification, type CompanyVerificationStatus } from '../api/companyVerification'
+import { errorMessage } from '../../shared/api/client'
+import { confirmCompanyVerification, getCompanyVerification, sendCompanyVerification, type CompanyVerificationStatus } from './api/companyVerification'
 import './company-verification.css'
-import { AccountLogoutButton } from '../features/auth/components/AccountLogoutButton'
-import { useProjectAccess } from '../features/projects/ProjectAccessNotice'
+import { AccountLogoutButton } from '../auth/components/AccountLogoutButton'
+import { useProjectAccess } from '../projects/ProjectAccessNotice'
 
 type View = 'required' | 'form' | 'code' | null
 const readView = (): View => {

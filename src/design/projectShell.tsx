@@ -5,7 +5,7 @@ import {
   AlarmClock, Bell, ChevronLeft, ChevronRight, CircleUserRound, Copy, Ellipsis, Link, Plus, Search, Share2, UserPlus, type LucideIcon,
 } from 'lucide-react'
 import { ProjectTimeline } from '../features/projects/ProjectTimeline'
-import { CompanyVerificationNotice } from './CompanyEmailVerification'
+import { CompanyVerificationNotice } from '../features/settings/CompanyEmailVerification'
 import '../features/projects/project-detail.css'
 
 /** 상단 GNB 동작 — 모든 화면 공통 기본 동작(AiActivityContext)을 쓰고, 넘긴 값이 있으면 그 화면 동작으로 바꾼다.

@@ -17,9 +17,9 @@ import {
   type JiraMapping,
   type JiraProjectOption,
   type JiraSite,
-} from '../../api/jira'
-import { addSenderRule, disableSenderRule, disconnectMail, getMailAuthorizeUrl, getMailConnection, listSenderRules, mailAuthorizeTarget, mailCallback, syncMail, syncResultMessage, type MailConnection, type SenderRule } from '../../api/mail'
-import { listProjects } from '../../features/projects/api/projects'
+} from './api/jira'
+import { addSenderRule, disableSenderRule, disconnectMail, getMailAuthorizeUrl, getMailConnection, listSenderRules, mailAuthorizeTarget, mailCallback, syncMail, syncResultMessage, type MailConnection, type SenderRule } from './api/mail'
+import { listProjects } from '../projects/api/projects'
 import { Modal } from '../../components/Modal'
 import './integration.css'
 

@@ -1,4 +1,4 @@
-import { api, jsonBody } from '../shared/api/client'
+import { api, jsonBody } from '../../../shared/api/client'
 
 const root = '/api/v1/integrations/jira'
 
