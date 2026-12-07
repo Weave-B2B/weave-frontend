@@ -92,7 +92,7 @@ export async function createWorkspace(companyName: string, usagePurpose: string)
   selectCompany(membership.companyId)
   return membership
 }
-/** 팀원 초대: 초대 기록만 만든다 (메일 발송 없음). 초대받은 사람이 같은 이메일로 가입·로그인하면 초대 확인 화면에서 수락한다 */
+/** 팀원 초대: 초대 기록 저장과 안내 메일 발송. 초대받은 사람이 같은 이메일로 가입·로그인하면 초대 확인 화면에서 수락한다 */
 export const inviteMember = (company: string, memberEmail: string, memberRole: InviteRole) =>
   api<unknown>(`/api/v1/companies/${encodeURIComponent(company)}/members`, jsonBody({
     memberName: memberEmail.split('@')[0], memberEmail, memberRole, ...(memberRole === 'ADMIN' ? { canApprove: true } : {}),

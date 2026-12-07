@@ -109,7 +109,7 @@ function TeamTab({ userName, company }: { userName: string; company?: { companyI
   </>
 }
 
-/** 팀원 초대: 초대 기록만 만든다 (메일 발송 없음). 초대받은 사람이 같은 이메일로 가입·로그인한 뒤 초대 확인 화면에서 수락한다 */
+/** 팀원 초대: 초대 기록 저장과 안내 메일 발송. 초대받은 사람이 같은 이메일로 가입·로그인한 뒤 초대 확인 화면에서 수락한다 */
 function InviteDialog({ companyId, onClose, onInvited }: { companyId: string; onClose: () => void; onInvited: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -125,7 +125,7 @@ function InviteDialog({ companyId, onClose, onInvited }: { companyId: string; on
         .finally(() => setBusy(false))
     }}>
       <h2>팀원 초대</h2>
-      <p className="wv-auth-desc">초대한 이메일로 가입한 뒤 &apos;초대 확인하기&apos;에서 참여할 수 있어요.</p>
+      <p className="wv-auth-desc">입력한 이메일로 초대 안내를 보냅니다. 같은 이메일로 가입·로그인한 뒤 초대를 수락할 수 있어요.</p>
       <Field label="이메일 주소"><input type="email" name="email" placeholder="username@company.com" required autoComplete="off" /></Field>
       <Field label="워크스페이스 권한"><select name="role" defaultValue="구성원"><option>구성원</option><option>관리자</option></select></Field>
       {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}

@@ -1,3 +1,4 @@
+import { hasInvitationEntry } from './invitationEntry'
 /* Weave 웹 앱 — 로그인(JWT) 후 모든 화면이 백엔드와 연동된다. 주소의 #/화면이름 으로 화면을 기억한다.
  * 로그인 전 왼쪽 아래 '화면 목록'으로 여는 화면은 Figma 확인용 데모 데이터를 보여 준다.
  * AI 분석: #/ai-analysis?project=<프로젝트 ID>&request=<변경 요청 ID>[&view=impact] (새로고침해도 같은 요청을 연다) */
@@ -148,7 +149,13 @@ export default function DesignApp() {
     providerStore.set(provider)
     setUser({ name: profile.user.name, email: profile.user.email, provider })
     setCompanies(profile.companies)
-    const next = target || (activeCompanyOf(profile.companies) ? 'home' : 'onboarding')
+    const fromInvitation = hasInvitationEntry(window.location.search)
+    const next = target || (fromInvitation ? 'onboarding-invitation' : activeCompanyOf(profile.companies) ? 'home' : 'onboarding')
+    if (fromInvitation) {
+      const url = new URL(window.location.href)
+      url.searchParams.delete('invitation')
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+    }
     // 이미 그 화면이면 주소를 다시 쓰지 않는다 (#/ai-analysis?step=…, #/password-new?token=… 의 값 유지)
     if (next !== readHash()) go(next)
   }, [go])
