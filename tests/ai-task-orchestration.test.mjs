@@ -8,6 +8,7 @@ const server = await createServer({ server: { middlewareMode: true, hmr: false, 
 const { ApiError } = await server.ssrLoadModule('/src/shared/api/client.ts')
 const workflow = await server.ssrLoadModule('/src/features/ai-workspace/api/workflow.ts')
 const runnerMod = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/orchestrationRunner.ts')
+const { answerQuestionSafely } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/questionAnswer.ts')
 const stepsMod = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/orchestrationSteps.ts')
 const evidenceMod = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/contractEvidence.ts')
 const { DynamicExecutionSteps } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/DynamicExecutionSteps.tsx')
@@ -1014,4 +1015,36 @@ test('supplement response removes the obsolete hold immediately without a refres
   assert.equal(snapshot.steps.at(-1).key, 'estimate_impact')
   assert.equal(snapshot.steps.at(-1).tone, 'running')
   runner.dispose()
+})
+
+
+test('a stored answer followed by dispatch failure continues from the latest ready revision without another answer or resume', async () => {
+  const base = { runId: 'saved-answer-idle', action: null, reason: null, agentStates: makeAgentStates('COMPLETED'), estimateSummary: {} }
+  const pending = { ...base, status: 'waiting_input', stateRevision: 3,
+    questions: [{ question_id: 'q', text: 'API 제공 여부는?', status: 'open', blocking: true }] }
+  const saved = { ...base, status: 'ready', stateRevision: 8,
+    questions: [{ question_id: 'q', text: 'API 제공 여부는?', status: 'resolved', answer: 'API', disposition: 'provided', blocking: true }] }
+  let reads = 0, answers = 0, resumes = 0
+  const stepRevisions = []
+  const recovered = await answerQuestionSafely('p', 'dispatch-recovery', pending, 'q', 'API', 'provided', {
+    getStatus: async () => ++reads === 1 ? pending : saved,
+    answer: async () => { answers++; throw new ApiError(500, 'DISPATCH_FAILED', '실행 접수 응답 실패') },
+  })
+  const runner = runnerMod.createOrchestrationRunner('p', 'dispatch-recovery', { useSessionCache: false,
+    api: {
+      resume: async () => { resumes++; throw new Error('must not resend resume') },
+      step: async (_p, _r, revision) => {
+        stepRevisions.push(revision)
+        return { ...saved, status: 'waiting_final_review', stateRevision: 12 }
+      },
+    },
+  })
+  try {
+    await runner.continueAfterAnswer(recovered)
+    assert.equal(answers, 1)
+    assert.equal(resumes, 0)
+    assert.deepEqual(stepRevisions, [8])
+    assert.equal(runner.getSnapshot().view.status, 'waiting_final_review')
+    assert.equal(runner.getSnapshot().errorDetail, null)
+  } finally { runner.dispose() }
 })
