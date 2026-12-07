@@ -1,4 +1,5 @@
 import { ApiError } from '../../../shared/api/client'
+import { createContinuationRecovery } from './orchestrationRecovery'
 import {
   getOrchestrationStatus,
   recalculateOrchestrationStepMode,
@@ -211,6 +212,14 @@ export function createOrchestrationRunner(
     })
   }
 
+  const recoverContinuation = createContinuationRecovery({
+    request: (signal) => adapter.continueRun(projectId, requestId, signal),
+    signal: () => activeController?.signal,
+    now: () => nowFn().getTime(),
+    isCurrent: (view, runEpoch) => !isStaleEpoch(runEpoch) && !snapshot.cancelledByUser
+      && view.runId === snapshot.view?.runId && view.stateRevision >= (snapshot.view?.stateRevision ?? -1),
+  })
+
   const poller = createOrchestrationPoller({
     projectId,
     requestId,
@@ -225,6 +234,7 @@ export function createOrchestrationRunner(
     getSignal: () => activeController?.signal,
     emit,
     onStepResponse: applyStepResponse,
+    recoverContinuation,
     onAutoStartDetected: () => {
       void loadInitialStatus()
     },
@@ -348,10 +358,15 @@ export function createOrchestrationRunner(
             : null,
       })
 
-      if (view.status === 'running' && !immediateWaitingInput) {
+      if (view.status === 'ready' && !view.reason && !hasOpenQuestions(view) && !snapshot.cancelledByUser) {
+        const continued = await recoverContinuation(view, loadEpoch)
+        if (isStaleEpoch(loadEpoch)) return null
+        if (continued) applyStepResponse(continued, 'step')
+        if (!continued || ['running', 'ready'].includes(continued.status)) poller.startBackgroundRunningWatch(loadEpoch)
+      } else if (view.status === 'running' && !immediateWaitingInput) {
         poller.startBackgroundRunningWatch(loadEpoch)
       }
-      return view
+      return snapshot.view
     } catch (error) {
       if (isStaleEpoch(loadEpoch)) return null
       if (error instanceof ApiError && error.status === 404) {
