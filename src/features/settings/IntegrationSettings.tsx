@@ -216,6 +216,11 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
 
   const selectedJiraProject = jiraSiteProjects.find(p => p.projectKey === jiraProjectKey)
   const available = !!companyId && !loading && !busy
+  /* 같은 발신자의 기존 규칙: 다른 프로젝트에서 수집 중이면 막고, 중지된 규칙이면 선택한 프로젝트로 옮긴다고 미리 알린다 (msa #72) */
+  const existingRule = rules.find(rule => rule.senderEmail === sender.trim().toLowerCase())
+  const ruleMove = existingRule && projectId && existingRule.projectId !== projectId
+    ? { kind: existingRule.enabled ? 'blocked' as const : 'move' as const, from: projects.find(project => project.projectId === existingRule.projectId)?.projectName || '다른 프로젝트' }
+    : null
   return <div className="wv-integration">
     <header className="wv-int-heading"><div><h2>외부 연동</h2><p>외부 서비스의 고객 요청을 연결하고 프로젝트별로 데이터를 수집하세요.</p></div><button type="button" disabled={!available} onClick={() => setRefresh(value => value + 1)}><RefreshCw size={14} />상태 새로고침</button></header>
     <div className="wv-int-tabs"><span className="active">연동 관리 / 데이터 수집</span></div>
@@ -445,10 +450,10 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
     <aside className="wv-int-help"><strong>Gmail 권한 안내</strong><ul><li>메일 읽기와 임시저장 권한을 요청합니다. Google은 임시저장 권한에 이메일 전송 기능도 포함해 표시합니다.</li><li>Weave에서 만드는 메일은 Gmail에 임시저장되며 자동 발송되지 않습니다.</li><li>수집 대상 등록 전 메일은 동기화에서 최근 1~30일 범위로 다시 수집할 수 있습니다.</li><li>연결을 해제해도 이미 수집된 변경 요청과 원문은 삭제되지 않습니다.</li></ul></aside>
     {dialog && <Modal label={dialog === 'rule' ? '수집 대상 추가' : dialog === 'sync' ? '메일 동기화' : dialog === 'jira-disconnect' ? 'Jira 연결 해제' : 'Gmail 연결 해제'} onClose={() => { if (!busy) setDialog(null) }} className="wv-int-modal">
       <h2>{dialog === 'rule' ? '수집 대상 추가' : dialog === 'sync' ? '메일 동기화' : dialog === 'jira-disconnect' ? 'Jira 연결을 해제할까요?' : 'Gmail 연결을 해제할까요?'}</h2>
-      {dialog === 'rule' ? <form onSubmit={event => { event.preventDefault(); void run(async () => { await addSenderRule(projectId, sender); await reload(); setDialog(null); setNotice('수집 대상을 추가했습니다.') }) }}>
+      {dialog === 'rule' ? <form onSubmit={event => { event.preventDefault(); void run(async () => { await addSenderRule(projectId, sender); await reload(); setDialog(null); setNotice(ruleMove?.kind === 'move' ? `발신자를 이 프로젝트로 옮겼습니다. 이미 수집한 요청은 ${ruleMove.from}에 남습니다.` : '수집 대상을 추가했습니다.') }) }}>
         <label>프로젝트<select required value={projectId} onChange={event => setProjectId(event.target.value)}><option value="">프로젝트 선택</option>{projects.map(project => <option key={project.projectId} value={project.projectId}>{project.projectName}</option>)}</select></label>
-        <label>발신자 이메일<input required type="email" value={sender} onChange={event => setSender(event.target.value)} placeholder="customer@company.com" /></label><p>발신자 한 명은 하나의 프로젝트에만 연결할 수 있습니다. 프로젝트의 변경 요청 등록 권한이 필요합니다.</p>{!projects.length && <p role="status">선택할 프로젝트가 없습니다. 프로젝트를 먼저 생성하거나 접근 권한을 요청해 주세요.</p>}
-        {error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={() => setDialog(null)}>취소</button><button type="submit" className="primary" disabled={busy || !projects.length}>추가하기</button></footer>
+        <label>발신자 이메일<input required type="email" value={sender} onChange={event => setSender(event.target.value)} placeholder="customer@company.com" /></label><p>발신자 한 명은 하나의 프로젝트에만 연결할 수 있습니다. 다른 프로젝트로 옮기려면 기존 프로젝트에서 수집을 중지한 뒤 여기서 새 프로젝트를 골라 추가하세요. 프로젝트의 변경 요청 등록 권한이 필요합니다.</p>{ruleMove && <p role="status" className={ruleMove.kind === 'blocked' ? 'wv-int-rule-hint warn' : 'wv-int-rule-hint'}>{ruleMove.kind === 'blocked' ? `이 발신자는 ${ruleMove.from}에서 수집 중입니다. 먼저 목록에서 수집 중지를 눌러 주세요.` : `이 발신자는 ${ruleMove.from}에서 수집 중지된 상태입니다. 추가하면 선택한 프로젝트로 옮겨지고 수집이 다시 시작됩니다.`}</p>}{!projects.length && <p role="status">선택할 프로젝트가 없습니다. 프로젝트를 먼저 생성하거나 접근 권한을 요청해 주세요.</p>}
+        {error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={() => setDialog(null)}>취소</button><button type="submit" className="primary" disabled={busy || !projects.length || ruleMove?.kind === 'blocked'}>{ruleMove?.kind === 'move' ? '옮기기' : '추가하기'}</button></footer>
       </form> : dialog === 'sync' ? <><p>등록된 발신자의 메일을 다시 확인합니다. 이미 수집한 메일은 중복 등록하지 않습니다. 기간 재수집은 최근 메일 최대 200건을 확인하며 마지막 증분 동기화 시각은 변경하지 않습니다.</p><label>재수집 기간<select value={days} onChange={event => setDays(Number(event.target.value))}><option value={0}>마지막 동기화 이후</option>{[1, 7, 14, 30].map(day => <option key={day} value={day}>최근 {day}일</option>)}</select></label>{error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={() => setDialog(null)}>취소</button><button type="button" className="primary" disabled={busy} onClick={() => void run(async () => {
         const result = await syncMail(days || undefined)
         await reload()
