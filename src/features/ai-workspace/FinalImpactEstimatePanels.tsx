@@ -7,7 +7,8 @@ import { ProposalPdfPanel } from '../agreements/ProposalPdfPanel'
 import { ProposalGmailDraftPanel } from '../agreements/ProposalGmailDraftPanel'
 import { amount, numeric, percent } from './impactFormat'
 import type { FinalImpactData } from './useFinalImpactEstimate'
-import { registrationMissing, proposalIsStale, kstToday } from './impactViewState'
+import { registrationMissing, proposalIsStale } from './impactViewState'
+import { today } from '../../shared/lib/format'
 export { ProjectFinancialView } from '../billing/ProjectFinancialView'
 
 export function ImpactCommercialTerms({ data, snapshot, showCosts, canViewCosts, canEditPricing }: {
@@ -80,7 +81,7 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
   const [reviewers,setReviewers]=useState<{companyMemberId:string;memberName:string}[]>([]),[reviewer,setReviewer]=useState(''),[memo,setMemo]=useState(''),[reviewerError,setReviewerError]=useState('')
   const savedForReview = useRef<Pick<agreement.ProposalResponse, 'proposalVersionId' | 'contentHash'> | null>(null)
   const writable=canUseCurrent && data.state.reviewStatus==='FROZEN' && !pending && (!approved || newVersion) && (proposal?.status!=='DELIVERED' || newVersion) && !data.proposal.loading && !data.proposal.error
-  const missing=registrationMissing(values,kstToday())
+  const missing=registrationMissing(values,today())
   const draftSaveFailed = data.actionError.startsWith(`${saveDraftAction} 실패 · `)
   const reviewRequestFailed = data.actionError.startsWith(`${requestReviewAction} 실패 · `)
   useEffect(()=>{

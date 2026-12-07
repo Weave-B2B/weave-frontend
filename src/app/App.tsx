@@ -3,6 +3,7 @@
  * AI 분석: #/ai-analysis?project=<프로젝트 ID>&request=<변경 요청 ID>[&view=impact] (새로고침해도 같은 요청을 연다) */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, errorMessage, saveFile } from '../shared/api/client'
+import { today } from '../shared/lib/format'
 import { type CompanyMembership, type Invitation, type LoginResponse, type MyProfile, acceptInvitation, activeCompanyOf, confirmEmailVerification, createWorkspace, inviteMember, listInvitations, listMembers, confirmPasswordReset, disableGoogleAutoSelect, loginWithGoogle, loginWithPassword, logout as apiLogout, registerWithPassword, requestEmailVerification, requestPasswordReset, restoreSession } from '../features/auth'
 import { createProject, exportProjects, listProjects, type ProjectListItem, type ProjectListQuery } from '../features/projects'
 import { type Screen } from '../shared/navigation'
@@ -194,7 +195,7 @@ export default function App() {
   /* 목록 CSV 내보내기 — 화면 조건 그대로 받아 브라우저 다운로드로 저장한다 */
   const downloadProjects = useCallback(async (query: Omit<ProjectListQuery, 'page' | 'size'>) => {
     const { blob, filename } = await exportProjects(query)
-    saveFile(blob, filename || `프로젝트목록_${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).replace(/-/g, '')}.csv`)
+    saveFile(blob, filename || `프로젝트목록_${today().replace(/-/g, '')}.csv`)
   }, [])
   useEffect(() => {
     setProjectsFor(null)
@@ -223,6 +224,9 @@ export default function App() {
   const addProject = async (...args: Parameters<typeof createProjectForFlow>) => { const result = await createProjectForFlow(...args); return typeof result === 'string' ? result : null }
   const joinInvitation = (invitation: Invitation) => attempt(async () => { joinCompany(await acceptInvitation(invitation.companyMemberId)); go('home') })
   const finishOnboarding = () => go('home')
+  // 실제 연동 프로젝트. 로그인했어도 서버 목록을 받기 전에는 데모 목록(p1…)이 남아 있으므로 비워 둔다 (데모 ID로 API를 부르지 않게)
+  const projectsReady = !companyId || projectsFor === companyId
+  const liveProjects = companyId && projectsReady ? projects : []
   // 프로젝트가 0개일 수 있다 (워크스페이스가 없거나 막 만든 경우). 상세·AI 화면이 비어 있는 값을 읽지 않도록 데모 프로젝트로 대신한다
   const project = projects.find((item) => item.id === projectId) || projects[0] || initialProjects()[0]
   const activeRequest = request || project.requests[0] || initialProjects()[0].requests[0]
@@ -277,7 +281,7 @@ export default function App() {
   const openAnalysis = (target: ChangeRequest, step: AiStep = 'ready') => {
     setRequest(target)
     // 실제 연동: [AI 상세 검토]는 AI 작업 및 판단(최종 디자인)으로. 로그인 전 데모는 예전 AI 분석 화면
-    if (companyId && target.id && projects.some((item) => item.id === project.id)) { goAiTaskJudgment(project.id, target.id); return }
+    if (companyId && target.id && liveProjects.some((item) => item.id === project.id)) { goAiTaskJudgment(project.id, target.id); return }
     setAiStep(step); go('ai-analysis')
   }
   const backToProject = (id: string) => { setProjectId(id); go('project') }
@@ -290,8 +294,7 @@ export default function App() {
     onProjects: () => go('home'), onRequests: () => go('requests'), onSettings: () => go('settings-profile'),
   }), [workspace, company, userName, go])
 
-  // GNB [AI 작업]: 실제 연동 프로젝트의 실행 현황 → 고른 요청의 AI 작업 및 판단으로
-  const liveProjects = companyId ? projects : []
+  // GNB [AI 작업]: 실제 연동 프로젝트(liveProjects)의 실행 현황 → 고른 요청의 AI 작업 및 판단으로
   /** GNB [빠른 생성] 팝업: projectId 없으면 팝업에서 프로젝트를 고른다 */
   const [quickCreate, setQuickCreate] = useState<{ projectId?: string } | null>(null)
   const aiActivity = useMemo(() => ({
@@ -323,7 +326,7 @@ export default function App() {
   }
   const openCatalogPanel = (mode: DrawerMode) => { if (!appScreen) go('project'); window.setTimeout(() => setDrawer(mode)) }
   const openDevScreen = (hash: string) => {
-    const activeProjectId = companyId && projects.some((item) => item.id === project.id) ? project.id : (companyId && projects[0]?.id ? projects[0].id : '')
+    const activeProjectId = liveProjects.some((item) => item.id === project.id) ? project.id : (liveProjects[0]?.id || '')
     const query = activeProjectId ? `?projectId=${encodeURIComponent(activeProjectId)}` : ''
     window.location.assign(`http://localhost:8000/prototype/${query}${hash}`)
   }
@@ -358,10 +361,11 @@ export default function App() {
           onOpenWorkspace={(id, requestId) => { setProjectId(id); goAiTaskJudgment(id, requestId, 'workspace') }} />
       /* 로그인 전(화면 목록 미리보기)은 예시 데이터로 그린 기존 화면 */
       : <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); go('project') }} managers={managers} onCreate={(created) => setProjects((current) => [created, ...current])} onDownload={downloadProjects} />)}
-    {screen === 'project' && <ProjectDetail key={`${project.id}:${projectVisit}`} project={project}
+    {screen === 'project' && !projectsReady && <main className="wv-page"><p className="wv-empty">프로젝트를 불러오는 중…</p></main>}
+    {screen === 'project' && projectsReady && <ProjectDetail key={`${project.id}:${projectVisit}`} project={project}
       // 요청 완전 삭제는 프로젝트 PM 또는 회사 관리자 (BE UPDATE 권한). 로그인 전 미리보기는 모두 허용
       canManage={!companyId || !!company && (['OWNER', 'ADMIN'].includes(company.memberRole)
-        || company.projects?.find((item) => item.projectId === project.id)?.projectRole === 'PM')} live={!!companyId && projects.some((item) => item.id === project.id)} initialTab={parsePrimaryTab(readQuery().get('tab'))} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')}
+        || company.projects?.find((item) => item.projectId === project.id)?.projectRole === 'PM')} live={liveProjects.some((item) => item.id === project.id)} initialTab={parsePrimaryTab(readQuery().get('tab'))} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')}
       onInbox={() => go('requests')} openRequestId={openRequestId} openFromInbox={openFromInbox} onRequestOpened={() => setOpenRequestId(undefined)}
       onDocs={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(project.id)}` }} />}
     {screen === 'requests' && <WorkspaceRequests projects={projects} live={!!companyId} onHome={() => go('home')}
@@ -450,7 +454,7 @@ export default function App() {
         /* #42: 「개요」 탭 — 프로젝트 상세를 개요로 열고 주소에 탭을 남긴다 */
         onOverview={() => { setProjectId(selected.id); setScreen('project'); window.location.hash = `/project?tab=overview`; window.scrollTo(0, 0) }} />
     })()}
-    {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} project={user && company ? projects.find(item => item.id === projectId) : undefined} onHome={() => go('home')} onLogout={logout} onPasswordChanged={() => { disableGoogleAutoSelect(); impactSelection.current = null; setUser(null); setCompanies([]); go('login') }} />}
+    {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} project={user && company ? liveProjects.find(item => item.id === projectId) : undefined} onHome={() => go('home')} onLogout={logout} onPasswordChanged={() => { disableGoogleAutoSelect(); impactSelection.current = null; setUser(null); setCompanies([]); go('login') }} />}
     </>}
 
     </ProjectAccessNotice>

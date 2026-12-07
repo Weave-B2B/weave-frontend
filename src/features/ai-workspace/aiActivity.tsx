@@ -29,7 +29,9 @@ export function AiActivityPanel({ projectId, onClose }: { projectId?: string; on
     Promise.all(targets.map((project) => listChangeRequests(project.id).catch(() => [])))
       .then((lists) => Promise.all(lists.flat().map(async (request) => ({
         request, loading: false,
-        view: await getOrchestrationStatus(request.projectId, request.changeRequestId, controller.signal).catch(() => null),
+        // 목록의 실행 상태가 null이면 실행이 없다 (status는 404). 값이 없으면(구 백엔드) 조회한다
+        view: request.analysisRunStatus === null ? null
+          : await getOrchestrationStatus(request.projectId, request.changeRequestId, controller.signal).catch(() => null),
       }))))
       .then((next) => { if (!controller.signal.aborted) setRows(next) })
     return () => controller.abort()

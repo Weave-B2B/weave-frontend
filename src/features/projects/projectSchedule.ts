@@ -1,3 +1,5 @@
+import { today as seoulToday } from '../../shared/lib/format'
+
 /** Calendar-day calculations in the business timezone; not a measure of task completion. */
 export function dateDay(value: string | null | undefined): number | null {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
@@ -5,7 +7,7 @@ export function dateDay(value: string | null | undefined): number | null {
   const ms=Date.UTC(year,month-1,day);const parsed=new Date(ms)
   return parsed.getUTCFullYear()===year && parsed.getUTCMonth()===month-1 && parsed.getUTCDate()===day ? ms/86400000 : null
 }
-export function projectSchedule(start: string | null | undefined,end: string | null | undefined,today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})) {
+export function projectSchedule(start: string | null | undefined,end: string | null | undefined,today=seoulToday()) {
   const first=dateDay(start),last=dateDay(end),now=dateDay(today)
   const remaining=last!==null && now!==null ? last-now : null
   const elapsedPercent=first!==null && last!==null && now!==null && last>=first

@@ -76,7 +76,6 @@ export const reviewKind = (r: { targets?: { documentId: string }[] }) => r.targe
 export const reviewTitle = (r: { targets?: { documentId: string; documentTitle: string; documentVersionNo: number }[]; targetCount: number }) => !r.targets?.length ? `문서 ${r.targetCount}개`
   : reviewKind(r) === 'diff' ? `${r.targets[0].documentTitle} · V${r.targets.map((t) => t.documentVersionNo).sort((a, b) => a - b).join('·V')}`
   : r.targets.map((t) => `${t.documentTitle} V${t.documentVersionNo}`).join(', ')
-export const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
 export const isWorkbook = (file: File) => /\.xlsx$/i.test(file.name)
 export const isPdf = (file: File) => /\.pdf$/i.test(file.name) || file.type === 'application/pdf'
 export const size = (bytes: number) => bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1)}MB` : bytes === 0 ? '0KB' : `${Math.max(1, Math.round(bytes / 1024))}KB`

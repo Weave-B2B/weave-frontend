@@ -91,6 +91,8 @@ export interface OrchestrationRunnerOptions {
   stallThresholdMs?: number
   /** 화면을 열었을 때 실행이 아직 없으면(등록 직후 자동 시작 중) 이 시간 동안 상태를 다시 조회한다 */
   autoStartWatchMs?: number
+  /** 실행이 없을 때 위 감시를 할지 정한다 (예: 등록한 지 오래된 요청이면 false). 없거나 실패하면 감시한다 */
+  shouldWatchAutoStart?: () => Promise<boolean>
   maxLoopSteps?: number
   now?: () => Date
   makeOperationId?: () => string

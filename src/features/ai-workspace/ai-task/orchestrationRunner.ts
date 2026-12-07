@@ -722,7 +722,10 @@ export function createOrchestrationRunner(
           steps: [],
           errorDetail: null,
         })
-        watchForAutoStart(loadEpoch)
+        if (!options.shouldWatchAutoStart) watchForAutoStart(loadEpoch)
+        else void options.shouldWatchAutoStart().catch(() => true).then((watch) => {
+          if (watch && !disposed && loadEpoch === epoch) watchForAutoStart(loadEpoch)
+        })
         return null
       }
       handleExecutionFailure(error)

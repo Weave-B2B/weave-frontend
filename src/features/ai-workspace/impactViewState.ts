@@ -14,6 +14,3 @@ export function settlementDisplayState(plan: SettlementPlan) {
   if (plan.targetAmount == null) return 'unverified'
   return 'ready'
 }
-export function kstToday() {
-  return new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
-}

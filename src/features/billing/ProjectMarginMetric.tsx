@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, errorMessage } from '../../shared/api/client'
 import { getProjectMargin, saveMarginBasis, type MarginPreview } from './api/projectMargin'
 import { Modal } from '../../components/Modal'
+import { today } from '../../shared/lib/format'
 
 const hints: Record<MarginPreview['status'], string> = {
   READY: '이번 변경을 반영한 예상치',
@@ -19,9 +20,6 @@ const hints: Record<MarginPreview['status'], string> = {
 const percent = (value: number | null) => value === null ? '—' :
   new Intl.NumberFormat('ko-KR', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value)
 const points = new Intl.NumberFormat('ko-KR', { signDisplay: 'exceptZero', maximumFractionDigits: 1 })
-const today = () => new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
-}).format(new Date())
 
 export function ProjectMarginMetric({ projectId, requestId, canView, show, hash, refreshVersion }: {
   projectId: string; requestId: string; canView: boolean; show: boolean; hash: string | null; refreshVersion: number

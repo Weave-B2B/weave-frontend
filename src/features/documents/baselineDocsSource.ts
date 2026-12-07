@@ -1,7 +1,8 @@
 import { deleteDocument, checkDuplicateFile, listTrash, restoreDocument, purgeDocument, getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile, type ApprovalStatus, type DocumentType, type JudgmentRole } from './api/documents'
 import { deleteBaseline, listBaselineTrash, restoreBaseline, purgeBaseline, addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, createDocumentWithSubtype, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions, getDocumentReview, handleReviewFinding, getProcessingStatus, listDocumentReviews, listVersionAiJudgments, retryProcessing, stopProcessing, listVersionChunks, requestDocumentReview, type DocumentReview, type DocumentSummaryExtra, type ReviewFinding } from './api/baselineDocs'
 import { errorMessage } from '../../shared/api/client'
-import { type BaseDoc, type Baseline, type Doc, failedNote, type Group, groupOf, type RegisterResult, shownTitle, type Source, subtypeInfo, today, typeName, type Version, workbookRegistered } from './baselineDocsModel'
+import { type BaseDoc, type Baseline, type Doc, failedNote, type Group, groupOf, type RegisterResult, shownTitle, type Source, subtypeInfo, typeName, type Version, workbookRegistered } from './baselineDocsModel'
+import { today } from '../../shared/lib/format'
 
 export function liveSource(projectId: string): Source {
   let current: Baseline | null = null
