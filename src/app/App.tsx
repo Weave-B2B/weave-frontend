@@ -3,6 +3,7 @@
  * AI 분석: #/ai-analysis?project=<프로젝트 ID>&request=<변경 요청 ID>[&view=impact] (새로고침해도 같은 요청을 연다) */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, errorMessage, saveFile } from '../shared/api/client'
+import { today } from '../shared/lib/format'
 import { type CompanyMembership, type Invitation, type LoginResponse, type MyProfile, acceptInvitation, activeCompanyOf, confirmEmailVerification, createWorkspace, inviteMember, listInvitations, listMembers, confirmPasswordReset, disableGoogleAutoSelect, loginWithGoogle, loginWithPassword, logout as apiLogout, registerWithPassword, requestEmailVerification, requestPasswordReset, restoreSession } from '../features/auth'
 import { createProject, exportProjects, listProjects, type ProjectListItem, type ProjectListQuery } from '../features/projects'
 import { type Screen } from '../shared/navigation'
@@ -194,7 +195,7 @@ export default function App() {
   /* 목록 CSV 내보내기 — 화면 조건 그대로 받아 브라우저 다운로드로 저장한다 */
   const downloadProjects = useCallback(async (query: Omit<ProjectListQuery, 'page' | 'size'>) => {
     const { blob, filename } = await exportProjects(query)
-    saveFile(blob, filename || `프로젝트목록_${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).replace(/-/g, '')}.csv`)
+    saveFile(blob, filename || `프로젝트목록_${today().replace(/-/g, '')}.csv`)
   }, [])
   useEffect(() => {
     setProjectsFor(null)
