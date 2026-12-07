@@ -8,9 +8,12 @@ const server = await createServer({ server: { middlewareMode: true, hmr: false, 
 const { ApiError } = await server.ssrLoadModule('/src/shared/api/client.ts')
 const workflow = await server.ssrLoadModule('/src/features/ai-workspace/api/workflow.ts')
 const runnerMod = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/orchestrationRunner.ts')
+const stepsMod = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/orchestrationSteps.ts')
+const evidenceMod = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/contractEvidence.ts')
 const { DynamicExecutionSteps } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/DynamicExecutionSteps.tsx')
 const { AiOrchestrationView } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/AiOrchestrationView.tsx')
-const { AiWorkspaceView, WorkspaceQuestionCard } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/AiWorkspaceView.tsx')
+const { AiWorkspaceView } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/AiWorkspaceView.tsx')
+const { WorkspaceQuestionCard } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/WorkspaceQuestionCard.tsx')
 
 const originalFetch = globalThis.fetch
 
@@ -427,7 +430,7 @@ test('waiting_input pauses cleanly and Workspace/Orchestration render read-only 
 })
 
 test('cold hydration reconstructs only executed steps and excludes NOT_STARTED / SKIPPED agents', () => {
-  const hydrated = runnerMod.hydrateStepsFromView({
+  const hydrated = stepsMod.hydrateStepsFromView({
     runId: 'cold-99990000',
     status: 'waiting_input',
     action: null,
@@ -687,29 +690,29 @@ test('AI 재분석: 최종 검토 대기 결과를 보던 중 재분석을 누�
 
 test('단계 사이 공백: 실행 중인데 다음 에이전트가 아직 시작 전이면 다음 단계를 바로 진행 중으로 보여 준다', () => {
   const base = { runId: 'gap-run-1', status: 'running', action: null, reason: null, stateRevision: 11, items: [{ item_id: 'i1', text: '항목' }], estimateSummary: {} }
-  const afterA1 = runnerMod.hydrateStepsFromView({ ...base, agentStates: makeAgentStates('COMPLETED', 'NOT_STARTED', 'NOT_STARTED') })
+  const afterA1 = stepsMod.hydrateStepsFromView({ ...base, agentStates: makeAgentStates('COMPLETED', 'NOT_STARTED', 'NOT_STARTED') })
   assert.deepEqual(afterA1.map((s) => [s.key, s.tone]), [['accepted', 'completed'], ['analyze_request', 'completed'], ['assess_scope', 'running']])
-  const afterA2 = runnerMod.hydrateStepsFromView({ ...base, agentStates: makeAgentStates('COMPLETED', 'COMPLETED', 'NOT_STARTED') })
+  const afterA2 = stepsMod.hydrateStepsFromView({ ...base, agentStates: makeAgentStates('COMPLETED', 'COMPLETED', 'NOT_STARTED') })
   assert.equal(afterA2.at(-1).key, 'estimate_impact')
   assert.equal(afterA2.at(-1).tone, 'running')
   // 에이전트가 모두 끝났어도 서버가 초안을 정리하는 동안은 진행 중으로 보인다
-  const afterA3 = runnerMod.hydrateStepsFromView({ ...base, agentStates: makeAgentStates('COMPLETED', 'COMPLETED', 'COMPLETED'), estimateSummary: { estimates: [{}] } })
+  const afterA3 = stepsMod.hydrateStepsFromView({ ...base, agentStates: makeAgentStates('COMPLETED', 'COMPLETED', 'COMPLETED'), estimateSummary: { estimates: [{}] } })
   assert.deepEqual(afterA3.slice(-2).map((s) => [s.key, s.tone]), [['estimate_impact', 'completed'], ['draft_documents', 'running']])
   // 실행이 끝났거나 멈춘 상태에서는 다음 단계를 추정해 붙이지 않는다
-  const held = runnerMod.hydrateStepsFromView({ ...base, status: 'waiting', agentStates: makeAgentStates('COMPLETED', 'NOT_STARTED', 'NOT_STARTED') })
+  const held = stepsMod.hydrateStepsFromView({ ...base, status: 'waiting', agentStates: makeAgentStates('COMPLETED', 'NOT_STARTED', 'NOT_STARTED') })
   assert.equal(held.some((s) => s.tone === 'running'), false)
 })
 
 test('진행 중 표시는 하나만: 끝난 단계가 진행 중으로 남아 두 개가 동시에 돌지 않는다', () => {
   const base = { runId: 'one-run-1', status: 'running', action: null, reason: null, stateRevision: 12, items: [{ item_id: 'i1', text: '항목' }], estimateSummary: {} }
-  const prev = runnerMod.reconcileStepsWithView([], { ...base, agentStates: makeAgentStates('COMPLETED', 'RUNNING', 'NOT_STARTED') })
+  const prev = stepsMod.reconcileStepsWithView([], { ...base, agentStates: makeAgentStates('COMPLETED', 'RUNNING', 'NOT_STARTED') })
   assert.equal(prev.find((s) => s.key === 'assess_scope').tone, 'running')
-  const next = runnerMod.reconcileStepsWithView(prev, { ...base, agentStates: makeAgentStates('COMPLETED', 'COMPLETED', 'RUNNING') })
+  const next = stepsMod.reconcileStepsWithView(prev, { ...base, agentStates: makeAgentStates('COMPLETED', 'COMPLETED', 'RUNNING') })
   assert.equal(next.find((s) => s.key === 'assess_scope').tone, 'completed')
   assert.deepEqual(next.filter((s) => s.tone === 'running').map((s) => s.key), ['estimate_impact'])
   // 추정으로 붙인 단계는 실행이 멈추면 사라진다
-  const guessed = runnerMod.reconcileStepsWithView([], { ...base, agentStates: makeAgentStates('COMPLETED', 'NOT_STARTED', 'NOT_STARTED') })
-  const held = runnerMod.reconcileStepsWithView(guessed, { ...base, status: 'waiting', reason: '보류', agentStates: makeAgentStates('COMPLETED', 'NOT_STARTED', 'NOT_STARTED') })
+  const guessed = stepsMod.reconcileStepsWithView([], { ...base, agentStates: makeAgentStates('COMPLETED', 'NOT_STARTED', 'NOT_STARTED') })
+  const held = stepsMod.reconcileStepsWithView(guessed, { ...base, status: 'waiting', reason: '보류', agentStates: makeAgentStates('COMPLETED', 'NOT_STARTED', 'NOT_STARTED') })
   assert.equal(held.some((s) => s.tone === 'running'), false)
   assert.equal(held.at(-1).key, 'waiting_hold')
 })
@@ -717,15 +720,15 @@ test('진행 중 표시는 하나만: 끝난 단계가 진행 중으로 남아 �
 test('근거 재검토: 한 번 끝난 근거 검토가 다시 돌면 별도 단계로 진행되고 끝나면 완료로 바뀐다', () => {
   const base = { runId: 'retry-run-1', status: 'running', action: null, reason: null, stateRevision: 13, items: [{ item_id: 'i1', text: '항목' }], estimateSummary: {} }
   const agents = (a2, rev) => { const s = makeAgentStates('COMPLETED', a2, 'NOT_STARTED'); s.agent2.resultRevision = rev; return s }
-  const first = runnerMod.reconcileStepsWithView([], { ...base, agentStates: agents('COMPLETED', 1) })
-  const retry = runnerMod.reconcileStepsWithView(first, { ...base, agentStates: agents('RUNNING', 1) })
+  const first = stepsMod.reconcileStepsWithView([], { ...base, agentStates: agents('COMPLETED', 1) })
+  const retry = stepsMod.reconcileStepsWithView(first, { ...base, agentStates: agents('RUNNING', 1) })
   assert.equal(retry.find((s) => s.key === 'assess_scope').tone, 'completed')
   assert.deepEqual(retry.filter((s) => s.tone === 'running').map((s) => s.key), ['assess_scope_retry_2'])
-  const done = runnerMod.reconcileStepsWithView(retry, { ...base, agentStates: agents('COMPLETED', 2) })
+  const done = stepsMod.reconcileStepsWithView(retry, { ...base, agentStates: agents('COMPLETED', 2) })
   assert.equal(done.find((s) => s.key === 'assess_scope_retry_2').tone, 'completed')
   assert.deepEqual(done.filter((s) => s.tone === 'running').map((s) => s.key), ['estimate_impact'])
   // 세 번째 검토도 끝난 재검토 단계를 되살리지 않고 새 단계로 진행한다
-  const third = runnerMod.reconcileStepsWithView(done, { ...base, agentStates: agents('RUNNING', 2) })
+  const third = stepsMod.reconcileStepsWithView(done, { ...base, agentStates: agents('RUNNING', 2) })
   assert.equal(third.find((s) => s.key === 'assess_scope_retry_2').tone, 'completed')
   assert.deepEqual(third.filter((s) => s.tone === 'running').map((s) => s.key), ['assess_scope_retry_3'])
 })
@@ -772,13 +775,13 @@ test('AI 재분석 순서: 재산정이 끝나면 완료로 남고 초안 정리
 test('근거 보강 재검토: 영향 산정 뒤에 근거 검토가 다시 돌면 위가 아니라 맨 아래에 진행 중으로 붙는다', () => {
   const base = { runId: 'loop-run-1', status: 'running', action: null, reason: null, stateRevision: 20, items: [{ item_id: 'i1', text: '항목' }], estimateSummary: {} }
   const agents = (a2, a2rev, a3) => { const s = makeAgentStates('COMPLETED', a2, a3); s.agent2.resultRevision = a2rev; return s }
-  let steps = runnerMod.reconcileStepsWithView([], { ...base, agentStates: agents('COMPLETED', 1, 'RUNNING') })
-  steps = runnerMod.reconcileStepsWithView(steps, { ...base, agentStates: agents('COMPLETED', 1, 'COMPLETED') })
+  let steps = stepsMod.reconcileStepsWithView([], { ...base, agentStates: agents('COMPLETED', 1, 'RUNNING') })
+  steps = stepsMod.reconcileStepsWithView(steps, { ...base, agentStates: agents('COMPLETED', 1, 'COMPLETED') })
   // A3가 근거 보강을 요청해 A2가 다시 실행된다
-  steps = runnerMod.reconcileStepsWithView(steps, { ...base, agentStates: agents('RUNNING', 1, 'COMPLETED') })
+  steps = stepsMod.reconcileStepsWithView(steps, { ...base, agentStates: agents('RUNNING', 1, 'COMPLETED') })
   assert.deepEqual(steps.map((s) => `${s.key}:${s.tone}`).slice(-2), ['estimate_impact:completed', 'assess_scope_retry_2:running'])
   // 보강 뒤 영향 산정이 다시 돌면 그 단계도 맨 아래로 내려온다
-  steps = runnerMod.reconcileStepsWithView(steps, { ...base, agentStates: agents('COMPLETED', 2, 'RUNNING') })
+  steps = stepsMod.reconcileStepsWithView(steps, { ...base, agentStates: agents('COMPLETED', 2, 'RUNNING') })
   assert.deepEqual(steps.map((s) => `${s.key}:${s.tone}`).slice(-2), ['assess_scope_retry_2:completed', 'estimate_impact:running'])
 })
 
@@ -824,7 +827,7 @@ test('등록 직후 화면: 정해진 시간 안에 실행이 생기지 않으�
 })
 
 test('resolveContractEvidences matches backend documentVersionId UUID to real baseline document title and version', () => {
-  const resolved = runnerMod.resolveContractEvidences({
+  const resolved = evidenceMod.resolveContractEvidences({
     itemId: 'req-item-1',
     orchestrationItemId: 'orch-item-1',
     view: {

@@ -10,7 +10,8 @@ import {
 import type { ChangeRequestListItem } from '../../requests/api/changeRequests'
 import { Modal } from '../../../components/Modal'
 import { AiStatusBadge, type AiTaskSubview } from './aiTaskStatus'
-import type { BadgeVariant, ResolvedContractEvidence } from './orchestrationRunner'
+import type { BadgeVariant } from './orchestrationTypes'
+import type { ResolvedContractEvidence } from './contractEvidence'
 
 export type PmScopeChoice = 'IN_SCOPE' | 'OUT_OF_SCOPE' | 'UNCLEAR'
 

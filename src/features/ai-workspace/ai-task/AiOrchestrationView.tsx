@@ -3,8 +3,8 @@ import type { BaselineDetail } from '../../documents/api/documents'
 import type { ProjectDetailData } from '../../projects/api/projects'
 import { AiStatusBadge, type AiTaskSubview } from './aiTaskStatus'
 import { DynamicExecutionSteps } from './DynamicExecutionSteps'
-import { WorkspaceQuestionCard } from './AiWorkspaceView'
-import type { BadgeVariant, OrchestrationRunnerSnapshot, OrchestrationScreenVariant } from './orchestrationRunner'
+import { WorkspaceQuestionCard } from './WorkspaceQuestionCard'
+import type { BadgeVariant, OrchestrationRunnerSnapshot, OrchestrationScreenVariant } from './orchestrationTypes'
 
 export interface AiOrchestrationViewProps {
   crNumber: string
