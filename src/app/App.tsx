@@ -44,7 +44,7 @@ const toProject = (item: ProjectListItem): Project => {
     delay: item.expectedDelayDays ? `+${item.expectedDelayDays}일` : undefined,
     impactMd: `+${Number(impact?.additionalMd || 0)}MD`, impactAmount: Number(impact?.additionalAmount || 0).toLocaleString('ko-KR'),
     status: item.projectStatus === 'COMPLETED' ? '완료' : item.projectStatus === 'CANCELLED' ? '취소' : item.projectStatus === 'PREPARING' ? '준비 중' : '진행 중', mine: item.myProjectRole !== null,
-    baselineNo: item.currentBaseline?.baselineVersionNo ?? 0, docs: [], requests: [],
+    baselineNo: item.currentBaseline?.baselineVersionNo ?? 0, docs: [], requests: [], favorite: item.favorite === true,
     stats: { requestCount: item.changeRequestCount, openRequestCount: item.openChangeRequestCount, currentBaselineVersionNo: item.currentBaseline?.baselineVersionNo ?? (item.currentBaseline === null ? null : undefined), needsReview: item.needsReviewCount, additionalMd: impact?.additionalMd ?? null,
       additionalAmount: impact?.additionalAmount ?? null, scheduleDays: impact?.scheduleImpactDays ?? null },
   }
@@ -287,12 +287,16 @@ export default function App() {
   const backToProject = (id: string) => { setProjectId(id); go('project') }
   const nav = useMemo(() => ({ screen, go }), [screen, go])
   const appScreen = ['home', 'project', 'ai-analysis'].includes(screen)
+  const openProject = useCallback((id: string) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); go('project') }, [go])
+  // 사이드바 즐겨찾기: 로그인 후에는 서버 목록의 내 즐겨찾기 (로그인 전 미리보기는 화면이 넘긴 값)
+  const favoriteProjects = useMemo(() => !companyId ? undefined : !projectsReady ? [] : projects.filter((item) => item.favorite).map((item) => ({ id: item.id, name: item.name })), [companyId, projectsReady, projects])
   // 공통 사이드바: 작업 공간·역할과 화면 간 이동 (모든 화면이 같은 값을 쓴다)
   const sidebar = useMemo(() => ({
     workspace: workspace || `${company?.memberName || userName}님의 작업 공간`,
     role: company && ['OWNER', 'ADMIN'].includes(company.memberRole) ? '관리자' : '멤버',
     onProjects: () => go('home'), onRequests: () => go('requests'), onSettings: () => go('settings-profile'),
-  }), [workspace, company, userName, go])
+    favorites: favoriteProjects, onOpenFavorite: openProject,
+  }), [workspace, company, userName, go, favoriteProjects, openProject])
 
   // GNB [AI 작업]: 실제 연동 프로젝트(liveProjects)의 실행 현황 → 고른 요청의 AI 작업 및 판단으로
   /** GNB [빠른 생성] 팝업: projectId 없으면 팝업에서 프로젝트를 고른다 */
@@ -355,12 +359,13 @@ export default function App() {
     {screen === 'home' && (user
       /* 로그인: Figma "프로젝트" 목록 — 요약 4개·조건 패널·6열 표. 모든 값은 서버 결과를 쓴다 */
       ? <ProjectListScreen onRequests={() => go('requests')} managers={managers}
-          onOpen={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); go('project') }}
+          onFavoriteChange={(id, favorite) => setProjects((current) => current.map((item) => item.id === id ? { ...item, favorite } : item))}
+          onOpen={openProject}
           onCreate={(values, pm) => user ? createProjectForFlow(values, pm) : Promise.resolve(null)}
           onOpenRequest={(id, requestId) => { setProjectId(id); setOpenRequestId(requestId); setOpenFromInbox(true); setProjectVisit(value => value + 1); go('project') }}
           onOpenWorkspace={(id, requestId) => { setProjectId(id); goAiTaskJudgment(id, requestId, 'workspace') }} />
       /* 로그인 전(화면 목록 미리보기)은 예시 데이터로 그린 기존 화면 */
-      : <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); go('project') }} managers={managers} onCreate={(created) => setProjects((current) => [created, ...current])} onDownload={downloadProjects} />)}
+      : <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={openProject} managers={managers} onCreate={(created) => setProjects((current) => [created, ...current])} onDownload={downloadProjects} />)}
     {screen === 'project' && !projectsReady && <main className="wv-page"><p className="wv-empty">프로젝트를 불러오는 중…</p></main>}
     {screen === 'project' && projectsReady && <ProjectDetail key={`${project.id}:${projectVisit}`} project={project}
       // 요청 완전 삭제는 프로젝트 PM 또는 회사 관리자 (BE UPDATE 권한). 로그인 전 미리보기는 모두 허용

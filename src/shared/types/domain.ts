@@ -25,6 +25,8 @@ export type Project = {
   id: string; name: string; client: string; role: string; manager: string; start: string; end: string; amount: number
   delay?: string; impactMd: string; impactAmount: string; status: '준비 중' | '진행 중' | '완료' | '취소'; mine: boolean
   baselineNo: number; docs: ProjectDoc[]; requests: ChangeRequest[]
+  /** 내 즐겨찾기 (실제 연동일 때만) */
+  favorite?: boolean
   /** 실제 연동일 때만: 프로젝트 목록 API의 집계 (null = 아직 집계되지 않음) */
   stats?: { requestCount: number; openRequestCount?: number; currentBaselineVersionNo?: number | null; needsReview: number | null; additionalMd: number | null; additionalAmount: number | null; scheduleDays: number | null }
 }

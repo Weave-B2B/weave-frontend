@@ -15,6 +15,8 @@ import settingsIcon from '../../shared/assets/icons/settings.svg'
 export type SidebarAccount = {
   workspace: string; role: string
   onProjects?: () => void; onRequests?: () => void; onSettings?: () => void
+  /** 로그인 후: 내 즐겨찾기 프로젝트와 이동. 없으면(로그인 전 미리보기) 화면이 넘긴 favorite을 쓴다 */
+  favorites?: { id: string; name: string }[]; onOpenFavorite?: (projectId: string) => void
 }
 export const SidebarContext = createContext<SidebarAccount>({ workspace: '', role: '' })
 
@@ -47,6 +49,7 @@ function Item({ icon, label, active, onClick }: { icon: string | LucideIcon; lab
 export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoice, onRequests }: AppSidebarProps) {
   const account = useContext(SidebarContext)
   const collapsed = useSidebarCollapsed()
+  const favorites = account.favorites ?? (favorite ? [{ id: '', name: favorite }] : [])
   return <aside className={`wv-sb${collapsed ? ' collapsed' : ''}`} aria-label="사이드바">
     <div className="wv-sb-brand">
       <span className="wv-sb-brand-name"><img src={brandIcon} alt="" /><span className="wv-sb-label">Product</span></span>
@@ -60,9 +63,12 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
         <Item icon={agreementIcon} label="제안 합의" active={active === '제안 합의'} onClick={onAgreement} />
         <Item icon={invoiceIcon} label="청구" active={active === '청구'} onClick={onInvoice} />
       </div>
-      {favorite && <>
+      {favorites.length > 0 && <>
         <hr className="wv-sb-divider" />
-        <div className="wv-sb-group"><p><ChevronDown size={14} strokeWidth={1.5} className="wv-sb-fold" aria-hidden="true" />즐겨찾기</p><Item icon={folderIcon} label={favorite} onClick={onFavorite} /></div>
+        <div className="wv-sb-group"><p><ChevronDown size={14} strokeWidth={1.5} className="wv-sb-fold" aria-hidden="true" />즐겨찾기</p>
+          {favorites.map((item) => <Item key={item.id || item.name} icon={folderIcon} label={item.name}
+            onClick={account.favorites ? (account.onOpenFavorite && (() => account.onOpenFavorite!(item.id))) : onFavorite} />)}
+        </div>
       </>}
     </nav>
     <div className="wv-sb-group utility">
