@@ -1,0 +1,80 @@
+import { after, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+
+const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
+const vm = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/workspaceViewModel.ts')
+
+after(async () => {
+  await server.close()
+})
+
+test('buildImpactDisplaySummary masks cost for non-approver and formats schedule/hours when agent3 completed', () => {
+  const summary = vm.buildImpactDisplaySummary({
+    view: {
+      runId: 'run-1',
+      status: 'waiting_final_review',
+      stateRevision: 3,
+      action: null,
+      reason: null,
+      agentStates: {
+        agent1: { status: 'COMPLETED', currentResultId: 'r1', resultRevision: 1, stale: false },
+        agent2: { status: 'COMPLETED', currentResultId: 'r2', resultRevision: 1, stale: false },
+        agent3: { status: 'COMPLETED', currentResultId: 'r3', resultRevision: 1, stale: false },
+      },
+      estimateSummary: {
+        pricing: {
+          total_hours: 16,
+          total_md: 2,
+          direct_cost: 1200000,
+          supply_amount: 1500000,
+          currency: 'KRW',
+        },
+        plan_detail: {
+          plan: { impact_business_days: 3, estimated_end_date: '2026-12-20' },
+        },
+        estimates: [{ lines: [{ role: 'FE', task: 'UI 개발', md: 2 }] }],
+      },
+    },
+    estimateSummary: null,
+    canApprove: false,
+    companyRole: 'MEMBER',
+    projectRole: 'DEVELOPER',
+  })
+
+  assert.equal(summary.totalHoursText, '16h (2 MD)')
+  assert.deepEqual(summary.groupLinesSummary, ['FE · UI 개발: 2 MD'])
+  assert.equal(summary.scheduleText, '+3 영업일')
+  assert.equal(summary.scheduleSubText, '예상 완료일 2026-12-20')
+  assert.equal(summary.canViewCosts, false)
+  assert.equal(summary.costText, '권한 없음')
+  assert.equal(summary.supplyText, '1,500,000원')
+})
+
+test('deriveOverallScopeStatus prioritizes OUT_OF_SCOPE over UNCLEAR and IN_SCOPE', () => {
+  assert.equal(vm.deriveOverallScopeStatus([]), '검토 항목 분석 전')
+  assert.equal(
+    vm.deriveOverallScopeStatus([{ aiLabel: 'IN_SCOPE' }, { aiLabel: 'OUT_OF_SCOPE' }]),
+    '범위 밖 가능성 · 담당자 검토 필요',
+  )
+  assert.equal(
+    vm.deriveOverallScopeStatus([{ aiLabel: 'IN_SCOPE' }, { aiLabel: 'APPROVED_CHANGE' }]),
+    '기존 계약 범위 내 가능성',
+  )
+})
+
+test('buildDisplayQuestions hides orchestration questions when run is completed', () => {
+  const res = vm.buildDisplayQuestions({
+    view: {
+      runId: 'run-done',
+      status: 'completed',
+      questions: [{ question_id: 'q1', text: '질문', status: 'open' }],
+    },
+    reviewDetail: {
+      questions: [{ questionAnswerId: 'qa1', question: '이전 질문', retired: false, questionStatus: 'OPEN' }],
+    },
+  })
+
+  assert.equal(res.openOrchQuestions.length, 0)
+  assert.equal(res.displayQuestions.length, 0)
+})
