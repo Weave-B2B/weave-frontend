@@ -8,7 +8,7 @@
 | `src/layouts` | `AppLayout`(사이드바 + 본문), `ProjectLayout`(GNB·LNB·헤더·탭) |
 | `src/components` | 공용 UI: Sidebar, Modal, Badge, Field, MoreMenu, Slot. 폴더마다 `Xxx.tsx`, CSS, `index.ts` |
 | `src/features/<이름>` | 도메인별 화면과 API: auth, projects, requests, documents, ai-workspace, agreements, billing, settings. API는 `api/`, 공개 API는 `index.ts` |
-| `src/shared` | `api/client.ts`(공통 fetch), `navigation`(Screen·NavContext), `types/domain.ts`, `lib/format.ts`, `assets/icons`, `styles/design.css` |
+| `src/shared` | `api/client.ts`(공통 fetch), `navigation`(Screen·NavContext), `types/domain.ts`, `lib/format.ts`, `assets/icons`, `styles/design.css`, `styles/tokens.css`(공통 색 토큰) |
 | `src/demo` | 로그인 전 "화면 목록" 전용: `ScreenCatalog`, 데모 데이터, 이전 AI 분석 화면(`legacyAi`) |
 
 ## 의존 방향
@@ -25,6 +25,7 @@
 - `styles.ts`의 import 순서가 곧 cascade 순서다. 새 CSS 파일을 추가하면 `styles.ts`에 넣고 위치를 정한다.
 - CSS 파일 안에서 다른 로컬 CSS를 `@import`하지 않는다. 숨은 순서가 생기기 때문이다(외부 URL만 허용, 같은 테스트가 검사).
 - 그래서 JS import 순서나 `index.ts` re-export 순서를 바꿔도 CSS 순서는 바뀌지 않는다.
+- 색 값은 `src/shared/styles/tokens.css`의 공통 토큰(`--wv-*`)에 둔다. 기능별 변수(`--ait-`·`--bd-`·`--pd-`·`--sb-`·`--impact-`)는 같은 값을 다시 적지 않고 토큰을 가리킨다(`tests/css-tokens.test.mjs`가 검사). `--wv-color-*`는 TSX 인라인 스타일이 기본값과 함께 쓰는 이름이라 CSS에서 정의하지 않는다.
 - 나중에 화면을 lazy load(코드 분할)하게 되면 CSS가 청크별로 나뉘므로 이 방식을 다시 검토해야 한다.
 
 ## 새 화면 추가

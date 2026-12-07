@@ -1,17 +1,17 @@
 /* 문서·기준선 최종 디자인 — Figma 05 / Dev Handoff 섹션 06 토큰 */
 body:has(.wv-bd) { margin: 0; }
 .wv-bd {
-  --bd-strong: #2a3038;
-  --bd-text: #55616d;
-  --bd-weak: #868b94;
-  --bd-placeholder: #b0b3ba;
-  --bd-line: #eeeff1;
-  --bd-line-weak: #f3f4f5;
-  --bd-basement: #fafafa;
-  --bd-subtle: #f9f9f7;
-  --bd-brand: #218df9;
-  --bd-positive: #075445;
-  --bd-positive-weak: #edfaf6;
+  --bd-strong: var(--wv-fg-strong);
+  --bd-text: var(--wv-fg-neutral);
+  --bd-weak: var(--wv-fg-weak);
+  --bd-placeholder: var(--wv-fg-placeholder);
+  --bd-line: var(--wv-border-neutral);
+  --bd-line-weak: var(--wv-border-weak);
+  --bd-basement: var(--wv-bg-basement);
+  --bd-subtle: var(--wv-bg-subtle);
+  --bd-brand: var(--wv-brand);
+  --bd-positive: var(--wv-pos);
+  --bd-positive-weak: var(--wv-pos-weak);
   --bd-danger: #d83a3a;
   min-height: 100vh;
   display: flex;

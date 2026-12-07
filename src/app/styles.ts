@@ -1,4 +1,5 @@
 /* 전역 CSS 진입점 — CSS는 이 파일에서만 import한다. 아래 순서가 곧 cascade 순서다 (#87 시점 프로덕션 번들 순서 그대로). */
+import '../shared/styles/tokens.css'
 import '../components/Sidebar/app-sidebar.css'
 import '../features/projects/project-timeline.css'
 import '../features/settings/company-verification.css'

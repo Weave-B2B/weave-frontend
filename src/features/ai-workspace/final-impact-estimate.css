@@ -1,11 +1,11 @@
 body:has(.wv-final-impact) { margin: 0; }
 .wv-final-impact {
-  --impact-text: #2a3038;
-  --impact-secondary: #55616d;
-  --impact-muted: #868b94;
-  --impact-line: #eeeff1;
-  --impact-subtle: #f9f9f7;
-  --impact-accent: #218df9;
+  --impact-text: var(--wv-fg-strong);
+  --impact-secondary: var(--wv-fg-neutral);
+  --impact-muted: var(--wv-fg-weak);
+  --impact-line: var(--wv-border-neutral);
+  --impact-subtle: var(--wv-bg-subtle);
+  --impact-accent: var(--wv-brand);
   min-height: 100vh;
   display: flex;
   color: var(--impact-text);

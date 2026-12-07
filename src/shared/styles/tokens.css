@@ -1,0 +1,27 @@
+/* 공통 색 토큰 — Figma 팔레트 값을 한 곳에 둔다. 기능별 변수(--ait-·--bd-·--pd-·--sb-·--impact-)는 이 값을 가리킨다.
+ * 이름은 디자인 합의 후 Figma 변수 이름으로 바꿀 수 있다. --wv-color-* 는 TSX 인라인 스타일이 기본값과 함께 쓰는 이름이라 여기서 정의하지 않는다. */
+:root {
+  --wv-brand: #218df9;
+  --wv-brand-contrast: #0b5196;
+  --wv-fg-strong: #2a3038;
+  --wv-fg-neutral: #55616d;
+  --wv-fg-weak: #868b94;
+  --wv-fg-placeholder: #b0b3ba;
+  --wv-bg-surface: #ffffff;
+  --wv-bg-basement: #fafafa;
+  --wv-bg-subtle: #f9f9f7;
+  --wv-bg-pressed: #f3f4f5;
+  --wv-border-neutral: #eeeff1;
+  --wv-border-weak: #f3f4f5;
+  --wv-border-strong: #d1d3d8;
+  --wv-border-focus: #218df9;
+  --wv-border-selected: #5eaefe;
+  --wv-info-weak: #eff7ff;
+  --wv-pos: #075445;
+  --wv-pos-weak: #edfaf6;
+  --wv-warn: #fbe765;
+  --wv-warn-contrast: #665d24;
+  --wv-warn-weak: #fffad9;
+  --wv-crit: #fa342c;
+  --wv-crit-weak: #fdf0f0;
+}

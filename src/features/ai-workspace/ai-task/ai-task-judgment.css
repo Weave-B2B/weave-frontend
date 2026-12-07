@@ -4,29 +4,29 @@ body:has(.wv-aitask) {
 }
 
 .wv-aitask {
-  --ait-bg-basement: #fafafa;
-  --ait-bg-surface: #ffffff;
-  --ait-bg-subtle: #f9f9f7;
-  --ait-bg-pressed: #f3f4f5;
-  --ait-border-neutral: #eeeff1;
-  --ait-border-weak: #f3f4f5;
-  --ait-border-strong: #d1d3d8;
-  --ait-border-focus: #218df9;
-  --ait-border-selected: #5eaefe;
-  --ait-fg-strong: #2a3038;
-  --ait-fg-neutral: #55616d;
-  --ait-fg-weak: #868b94;
-  --ait-fg-placeholder: #b0b3ba;
-  --ait-brand: #218df9;
-  --ait-brand-contrast: #0b5196;
-  --ait-info-weak: #eff7ff;
-  --ait-pos: #075445;
-  --ait-pos-weak: #edfaf6;
-  --ait-warn: #fbe765;
-  --ait-warn-contrast: #665d24;
-  --ait-warn-weak: #fffad9;
-  --ait-crit: #fa342c;
-  --ait-crit-weak: #fdf0f0;
+  --ait-bg-basement: var(--wv-bg-basement);
+  --ait-bg-surface: var(--wv-bg-surface);
+  --ait-bg-subtle: var(--wv-bg-subtle);
+  --ait-bg-pressed: var(--wv-bg-pressed);
+  --ait-border-neutral: var(--wv-border-neutral);
+  --ait-border-weak: var(--wv-border-weak);
+  --ait-border-strong: var(--wv-border-strong);
+  --ait-border-focus: var(--wv-border-focus);
+  --ait-border-selected: var(--wv-border-selected);
+  --ait-fg-strong: var(--wv-fg-strong);
+  --ait-fg-neutral: var(--wv-fg-neutral);
+  --ait-fg-weak: var(--wv-fg-weak);
+  --ait-fg-placeholder: var(--wv-fg-placeholder);
+  --ait-brand: var(--wv-brand);
+  --ait-brand-contrast: var(--wv-brand-contrast);
+  --ait-info-weak: var(--wv-info-weak);
+  --ait-pos: var(--wv-pos);
+  --ait-pos-weak: var(--wv-pos-weak);
+  --ait-warn: var(--wv-warn);
+  --ait-warn-contrast: var(--wv-warn-contrast);
+  --ait-warn-weak: var(--wv-warn-weak);
+  --ait-crit: var(--wv-crit);
+  --ait-crit-weak: var(--wv-crit-weak);
 
   display: flex;
   min-height: 100vh;

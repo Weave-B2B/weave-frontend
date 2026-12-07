@@ -1,14 +1,14 @@
 /* 프로젝트 상세 (Figma "요청 / 수신함 · 목록") — 이 화면에만 새 디자인 토큰을 쓴다 */
 body:has(.wv-pd){margin:0}
 .wv-pd{
-  --pd-ink:#2a3038;--pd-sub:#55616d;--pd-muted:#868b94;--pd-soft:#b0b3ba;--pd-line:#d1d3d8;--pd-border:#eeeff1;--pd-fill:#f3f4f5;--pd-bg:#fafafa;
-  --pd-primary:#0b5196;--pd-accent:#218df9;--pd-danger:#fe5050;--pd-success-bg:#edfaf6;--pd-success:#075445;--pd-paper:#f9f9f7;
+  --pd-ink:var(--wv-fg-strong);--pd-sub:var(--wv-fg-neutral);--pd-muted:var(--wv-fg-weak);--pd-soft:var(--wv-fg-placeholder);--pd-line:var(--wv-border-strong);--pd-border:var(--wv-border-neutral);--pd-fill:var(--wv-bg-pressed);--pd-bg:var(--wv-bg-basement);
+  --pd-primary:var(--wv-brand-contrast);--pd-accent:var(--wv-brand);--pd-danger:#fe5050;--pd-success-bg:var(--wv-pos-weak);--pd-success:var(--wv-pos);--pd-paper:var(--wv-bg-subtle);
   display:flex;min-height:100vh;background:var(--pd-bg);color:var(--pd-ink);letter-spacing:0
 }
 /* GNB는 .wv-pd 밖(AI 판단 화면 등)에서도 쓰므로 토큰을 따로 둔다 */
 .wv-pd-gnb{
-  --pd-ink:#2a3038;--pd-sub:#55616d;--pd-muted:#868b94;--pd-soft:#b0b3ba;--pd-line:#d1d3d8;--pd-border:#eeeff1;--pd-fill:#f3f4f5;--pd-bg:#fafafa;
-  --pd-primary:#0b5196;--pd-accent:#218df9;--pd-danger:#fe5050;color:var(--pd-ink)
+  --pd-ink:var(--wv-fg-strong);--pd-sub:var(--wv-fg-neutral);--pd-muted:var(--wv-fg-weak);--pd-soft:var(--wv-fg-placeholder);--pd-line:var(--wv-border-strong);--pd-border:var(--wv-border-neutral);--pd-fill:var(--wv-bg-pressed);--pd-bg:var(--wv-bg-basement);
+  --pd-primary:var(--wv-brand-contrast);--pd-accent:var(--wv-brand);--pd-danger:#fe5050;color:var(--pd-ink)
 }
 /* 기본값만 깐다: :where로 우선순위를 0으로 둬 버튼별 글꼴(.wv-pd-ai-task 등)이 이기게 한다 */
 :where(.wv-pd, .wv-pd-gnb) button{font:inherit}
