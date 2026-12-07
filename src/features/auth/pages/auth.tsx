@@ -258,7 +258,7 @@ export function OnboardingInviteScreen({ onInvite }: { onInvite: (rows: { email:
   return <OnboardCard title="팀원을 초대해 보세요." description="함께 프로젝트를 관리할 팀원을 이메일로 초대할 수 있어요." step={2}
     aside={<div className="wv-onboard-aside"><strong>고객사 담당자도 초대할 수 있나요?</strong><span>고객사 담당자는 필요한 프로젝트에만 접근하도록 별도로 초대할 수 있어요.</span></div>}>
     <form className="wv-auth-fields wv-fill" onSubmit={(event) => { event.preventDefault(); if (!event.currentTarget.reportValidity() || busy) return; const filled = rows.filter((row) => row.email.trim()); if (!filled.length) { go('onboarding-projects'); return } void run(() => onInvite(filled), () => go('onboarding-projects')) }}>
-      <div className="wv-invite-head"><h2>초대할 팀원</h2><p className="wv-auth-desc">팀원은 나중에도 초대할 수 있어요.</p></div>
+      <div className="wv-invite-head"><h2>초대할 팀원</h2><p className="wv-auth-desc">입력한 이메일로 초대 안내를 보냅니다. 팀원은 나중에도 초대할 수 있어요.</p></div>
       <div className="wv-invite-rows">{rows.map((row, index) => <div className="wv-invite-row" key={index}>
         <Field label={index === 0 ? '이메일 주소' : ''}><input type="email" aria-label={`초대할 팀원 ${index + 1} 이메일`} placeholder="username@company.com" value={row.email} onChange={(event) => setRows((current) => current.map((item, position) => position === index ? { ...item, email: event.target.value } : item))} /></Field>
         <Field label={index === 0 ? '워크스페이스 권한' : ''}><select aria-label={`초대할 팀원 ${index + 1} 권한`} value={row.role} onChange={(event) => setRows((current) => current.map((item, position) => position === index ? { ...item, role: event.target.value } : item))}><option>관리자</option><option>구성원</option></select></Field>
