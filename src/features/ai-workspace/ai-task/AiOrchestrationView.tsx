@@ -1,9 +1,10 @@
+import { isPendingQuestion } from './questionAnswer'
 import { rateCardIssueText } from '../../billing/rateCardIssue'
 import type { BaselineDetail } from '../../documents/api/documents'
 import type { ProjectDetailData } from '../../projects/api/projects'
 import { AiStatusBadge, type AiTaskSubview } from './aiTaskStatus'
 import { DynamicExecutionSteps } from './DynamicExecutionSteps'
-import { WorkspaceQuestionCard } from './WorkspaceQuestionCard'
+import { WorkspaceQuestionCard, QuestionAnswerHistory } from './WorkspaceQuestionCard'
 import type { BadgeVariant, OrchestrationRunnerSnapshot, OrchestrationScreenVariant } from './orchestrationTypes'
 
 export interface AiOrchestrationViewProps {
@@ -93,7 +94,7 @@ function getStatusCardConfig(
         description: `${snapshot.errorDetail?.stageTitle || '분석'} 단계에서 작업이 중단되었습니다. 입력한 요청과 이전 완료 단계 결과는 그대로 유지됩니다.`,
       }
     case 'needs_info': {
-      const openQuestions = (view?.questions ?? []).filter((q) => q.status === 'open')
+      const openQuestions = (view?.questions ?? []).filter(isPendingQuestion)
       const desc =
         openQuestions.length > 0
           ? `기술 오류가 아닙니다. 확인 필요 질문 ${openQuestions.length}건에 대한 담당자 확인 대기 상태입니다. AI Workspace에서 질문 목록과 원문을 확인할 수 있습니다.`
@@ -433,23 +434,23 @@ export function AiOrchestrationView({
           </section>
 
           {/* 추가 정보 필요 노란색 박스 하단 확인 질문 카드 (사용자 요구사항: 2번 질문창을 3번째 사진의 추가 정보 필요 노란색 박스 하단에 표시) */}
-          {(view?.questions ?? []).filter((q) => q.status === 'open').length > 0 && (
+          {view?.status !== 'completed' && (view?.questions ?? []).filter(isPendingQuestion).length > 0 && (
             <section
               className="wv-aitask__card"
               aria-label="확인 질문 필요"
               style={{ marginTop: 12 }}
             >
               <h3 className="wv-aitask__card-title" style={{ fontSize: '14px', marginBottom: 12 }}>
-                확인 질문 필요 ({(view?.questions ?? []).filter((q) => q.status === 'open').length})
+                확인 질문 필요 ({(view?.questions ?? []).filter(isPendingQuestion).length})
               </h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {(view?.questions ?? [])
-                  .filter((q) => q.status === 'open')
+                  .filter(isPendingQuestion)
                   .map((q) => (
                     <WorkspaceQuestionCard
                       key={q.question_id}
                       question={q}
-                      canAnswer={canAnalyze && !snapshot.busy}
+                      canAnswer={canAnalyze && !snapshot.busy && view?.status !== 'completed' && view?.status !== 'error'}
                       onAnswer={(ans, disp) =>
                         onAnswerQuestion?.(q.question_id, ans, disp) ?? Promise.resolve()
                       }
@@ -459,6 +460,7 @@ export function AiOrchestrationView({
             </section>
           )}
 
+          <QuestionAnswerHistory questions={view?.questions ?? []} />
           {/* 우측 공통 Card · 작업 대상 */}
           <section className="wv-aitask__card" aria-label="작업 대상">
             <h2 className="wv-aitask__card-title">작업 대상</h2>

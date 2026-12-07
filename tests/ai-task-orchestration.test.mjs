@@ -13,7 +13,7 @@ const evidenceMod = await server.ssrLoadModule('/src/features/ai-workspace/ai-ta
 const { DynamicExecutionSteps } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/DynamicExecutionSteps.tsx')
 const { AiOrchestrationView } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/AiOrchestrationView.tsx')
 const { AiWorkspaceView } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/AiWorkspaceView.tsx')
-const { WorkspaceQuestionCard } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/WorkspaceQuestionCard.tsx')
+const { WorkspaceQuestionCard, QuestionAnswerHistory } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/WorkspaceQuestionCard.tsx')
 
 const originalFetch = globalThis.fetch
 
@@ -63,6 +63,35 @@ test('answer response continues from its latest revision without a duplicate res
   assert.deepEqual(revisions, [6])
   assert.equal(resumes, 0)
   assert.equal(runner.getSnapshot().view.status, 'waiting_final_review')
+  runner.dispose()
+})
+
+test('resume timeout after server restart of execution recovers latest state without another resume', async () => {
+  let resumes = 0
+  const base = { runId: 'resume-run', action: null, reason: null, agentStates: makeAgentStates('COMPLETED'), estimateSummary: {} }
+  const runner = runnerMod.createOrchestrationRunner('p', 'resume-recovery', { useSessionCache: false, pollIntervalMs: 50_000,
+    api: {
+      startStepMode: async () => ({ ...base, status: 'error', stateRevision: 3 }),
+      resume: async () => { resumes++; throw new ApiError(0, 'TIMEOUT', '시간 초과') },
+      getStatus: async () => ({ ...base, status: 'running', stateRevision: 6 }),
+    },
+  })
+  await runner.start()
+  await runner.resume()
+  assert.equal(resumes, 1)
+  assert.equal(runner.getSnapshot().view.stateRevision, 6)
+  assert.equal(runner.getSnapshot().errorDetail, null)
+  runner.dispose()
+})
+
+test('optional confirmations do not turn a running analysis into blocking question wait', async () => {
+  const view = { runId: 'optional-run', status: 'running', action: null, reason: null, stateRevision: 5,
+    agentStates: makeAgentStates('COMPLETED', 'COMPLETED', 'COMPLETED'), documents: { email: { body: '초안' } },
+    questions: [{ question_id: 'q', text: '선호 문구는?', status: 'open', blocking: false }], estimateSummary: {} }
+  const runner = runnerMod.createOrchestrationRunner('p', 'optional', { useSessionCache: false, pollIntervalMs: 50_000,
+    api: { getStatus: async () => view } })
+  await runner.loadInitialStatus()
+  assert.equal(runner.getSnapshot().variant, 'running')
   runner.dispose()
 })
 
@@ -909,7 +938,7 @@ test('Agent 3 완료·초안 생성 후에도 open 질문과 함께 status=runni
   runner.dispose()
 })
 
-test('질문이 없어도 Agent 3 완료·초안 생성 후 동일 리비전 running이 지속되면 확인·판단 대기로 전환하고 폴링을 멈춘다', async () => {
+test('질문 없는 running은 반복 조회만으로 담당자 대기로 바꾸거나 감시를 중단하지 않는다', async () => {
   let polls = 0
   const view = {
     runId: 'wait-hold-run-1',
@@ -937,11 +966,52 @@ test('질문이 없어도 Agent 3 완료·초안 생성 후 동일 리비전 run
   const pollsAtStop = polls
   await new Promise((r) => setTimeout(r, 50))
   const snap = runner.getSnapshot()
-  assert.equal(snap.variant, 'needs_info')
-  assert.equal(snap.steps.some((s) => s.key === 'finalize_review'), false)
+  runner.dispose()
+  assert.equal(snap.variant, 'running')
+  assert.equal(snap.steps.some((s) => s.key === 'finalize_review' && s.tone === 'completed'), false)
   const waitStep = snap.steps.find((s) => s.key === 'waiting_input')
-  assert.equal(waitStep?.title, '담당자 확인·판단 대기')
-  assert.equal(waitStep?.tone, 'warning')
-  assert.equal(polls, pollsAtStop)
+  assert.equal(waitStep, undefined)
+  assert.ok(polls > pollsAtStop)
+  runner.dispose()
+})
+
+
+test('unknown question survives refresh as a supplement action with prior answer', () => {
+  const markup = renderToStaticMarkup(React.createElement(WorkspaceQuestionCard, {
+    question: { question_id: 'held', text: '데이터 제공 형태는?', status: 'resolved', disposition: 'unknown', answer: '모름', choices: [] },
+    canAnswer: true, onAnswer: async () => {},
+  }))
+  assert.match(markup, /미확인 · 답변 보완 필요/)
+  assert.match(markup, /이전 답변: 모름/)
+  assert.match(markup, /답변 보완/)
+  assert.doesNotMatch(markup, /<textarea/)
+})
+
+test('both the prior unknown and later provided answer remain visible in history', () => {
+  const markup = renderToStaticMarkup(React.createElement(QuestionAnswerHistory, { questions: [{
+    question_id: 'held', text: '데이터 제공 형태는?', status: 'resolved', disposition: 'provided', answer: 'JSON API',
+    answer_history: [{ answer: '모름', disposition: 'unknown' }, { answer: 'JSON API', disposition: 'provided' }],
+  }] }))
+  assert.match(markup, /미확인 · 모름/)
+  assert.match(markup, /답변 제공 · JSON API/)
+})
+
+
+test('supplement response removes the obsolete hold immediately without a refresh', async () => {
+  const base = { runId: 'supplement-running', action: null, agentStates: makeAgentStates('COMPLETED', 'COMPLETED', 'COMPLETED'),
+    questions: [{ question_id: 'q', status: 'resolved', disposition: 'unknown', blocking: true }], estimateSummary: {} }
+  const runner = runnerMod.createOrchestrationRunner('p', 'supplement-running', { useSessionCache: false, pollIntervalMs: 60_000,
+    api: { startStepMode: async () => ({ ...base, status: 'waiting', stateRevision: 5, reason: '모름으로 분석 보류' }) },
+  })
+  await runner.start()
+  assert.ok(runner.getSnapshot().steps.some((s) => s.key === 'waiting_hold'))
+  const agents = makeAgentStates('COMPLETED', 'COMPLETED', 'COMPLETED')
+  agents.agent3.stale = true
+  await runner.continueAfterAnswer({ ...base, status: 'running', stateRevision: 6, reason: null, agentStates: agents,
+    questions: [{ question_id: 'q', status: 'resolved', disposition: 'provided', answer: 'API', blocking: true }] })
+  const snapshot = runner.getSnapshot()
+  assert.ok(!snapshot.steps.some((s) => s.key === 'waiting_hold' || s.key === 'waiting_input'))
+  assert.equal(snapshot.steps.at(-1).key, 'estimate_impact')
+  assert.equal(snapshot.steps.at(-1).tone, 'running')
   runner.dispose()
 })

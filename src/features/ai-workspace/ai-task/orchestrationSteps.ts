@@ -1,3 +1,4 @@
+import { isPendingQuestion } from './questionAnswer'
 import type { OrchestrationView } from '../api/workflow'
 import type { ExecutionStepItem, OrchestrationErrorDetail, OrchestrationScreenVariant } from './orchestrationTypes'
 
@@ -244,7 +245,7 @@ export function hydrateStepsFromView(
 export const isActiveTone = (tone: ExecutionStepItem['tone']) => tone === 'running' || tone === 'delayed'
 
 export const hasOpenQuestions = (view: OrchestrationView | null | undefined): boolean =>
-  Boolean(view?.questions?.some((q) => q.status === 'open'))
+  Boolean(view?.questions?.some((q) => isPendingQuestion(q) && q.blocking !== false))
 
 const hasDraftDocuments = (view: OrchestrationView | null | undefined): boolean =>
   Object.keys(view?.documents ?? {}).some((k) => Boolean(view?.documents?.[k]?.body?.trim()))
@@ -316,7 +317,8 @@ export function reconcileStepsWithView(
   awaitingInputFallback = false,
 ): ExecutionStepItem[] {
   const hydrated = hydrateStepsFromView(view, nowLabel, awaitingInputFallback)
-  let steps = [...base]
+  // Terminal notices reflect the current server state; execution history remains in logs.
+  let steps = base.filter((s) => !TERMINAL_STEP_KEYS.has(s.key))
   for (const h of hydrated) {
     let item = h
     const idx = steps.findIndex((s) => s.key === item.key)
@@ -381,7 +383,7 @@ function appendTerminalStepFromView(
   }
 
   if (effectiveViewStatus(view, awaitingInputFallback) === 'waiting_input') {
-    const openCount = (view.questions ?? []).filter((q) => q.status === 'open').length
+    const openCount = (view.questions ?? []).filter(isPendingQuestion).length
     const hasQuestions = openCount > 0 || (view.status === 'waiting_input' && (view.questions?.length ?? 0) > 0)
     upsert({
       key: 'waiting_input',

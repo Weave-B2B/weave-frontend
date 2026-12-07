@@ -1,3 +1,4 @@
+import { isPendingQuestion } from './questionAnswer'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { RequestAttachments } from '../../requests/requestAttachments'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, ExternalLink, Filter, ArrowUpDown, Check, Star } from 'lucide-react'
@@ -17,7 +18,7 @@ import { PM_SCOPE_LABELS, type PmScopeChoice } from './AiTaskOverlays'
 import { canMemberViewCosts, resolveContractEvidences, type ResolvedContractEvidence } from './contractEvidence'
 import type { OrchestrationRunnerSnapshot } from './orchestrationTypes'
 import { aiScopeText, channelKorean, formatMoney, normalizeScopeLabel, type MergedWorkspaceItem } from './workspaceItem'
-import { WorkspaceQuestionCard } from './WorkspaceQuestionCard'
+import { WorkspaceQuestionCard, QuestionAnswerHistory } from './WorkspaceQuestionCard'
 
 export interface AiWorkspaceViewProps {
   projectId: string
@@ -257,12 +258,12 @@ export function AiWorkspaceView({
   const costText = !canViewCosts ? '권한 없음' : formatMoney(rawCost, currency)
   const supplyText = formatMoney(rawSupply, currency)
 
-  // 확인 질문 목록 (읽기 전용 표시, 답변 입력 모달/창 금지)
-  const openOrchQuestions = (view?.questions ?? []).filter((q) => q.status === 'open')
+  // Run 질문이 있으면 해당 상태를 기준으로 표시한다. 도메인 질문은 이전 실행의 보조 표시다.
+  const openOrchQuestions = view?.status === 'completed' ? [] : (view?.questions ?? []).filter(isPendingQuestion)
   const openReviewQuestions = (reviewDetail?.questions ?? []).filter((q) => !q.retired && q.questionStatus === 'OPEN')
   const displayQuestions = [
     ...openOrchQuestions.map((q) => ({ id: `orch-${q.question_id}`, text: q.text })),
-    ...openReviewQuestions.map((q) => ({ id: `rev-${q.questionAnswerId}`, text: q.question })),
+    ...(!view || view.runId.startsWith('legacy-') ? openReviewQuestions : []).map((q) => ({ id: `rev-${q.questionAnswerId}`, text: q.question })),
   ]
 
   const activeCrItem = requests.find((r) => r.changeRequestId === selectedRequestId)
@@ -936,14 +937,20 @@ export function AiWorkspaceView({
             확인 질문 필요 {openOrchQuestions.length > 0 ? `(${openOrchQuestions.length})` : displayQuestions.length > 0 ? `(${displayQuestions.length})` : ''}
           </h3>
           {openOrchQuestions.length === 0 && displayQuestions.length === 0 ? (
-            <p className="wv-aitask__muted-caption">현재 미해결 확인 질문이 없습니다.</p>
+            <p className="wv-aitask__muted-caption" role="status">
+              {view?.status === 'waiting_input'
+                ? '확인 대기 상태이지만 질문이 조회되지 않았습니다. 실행 상세에서 최신 상태와 보류 사유를 확인해 주세요.'
+                : view?.status === 'waiting' && view.reason
+                  ? `표시할 질문이 없습니다. ${view.reason}`
+                  : '현재 미해결 확인 질문이 없습니다.'}
+            </p>
           ) : openOrchQuestions.length > 0 && onAnswerQuestion ? (
             <div className="wv-aitask-ws__question-cards" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {openOrchQuestions.map((q) => (
                 <WorkspaceQuestionCard
                   key={q.question_id}
                   question={q}
-                  canAnswer={canAnalyze && !runnerSnapshot.busy}
+                  canAnswer={canAnalyze && !runnerSnapshot.busy && view?.status !== 'completed' && view?.status !== 'error'}
                   onAnswer={(answer, disposition) => onAnswerQuestion(q.question_id, answer, disposition)}
                 />
               ))}
@@ -958,6 +965,7 @@ export function AiWorkspaceView({
               ))}
             </ul>
           )}
+          <QuestionAnswerHistory questions={view?.questions ?? []} />
         </section>
 
         {/* 생성된 문서 초안 요약 (존재할 때만 열람 제공) */}
