@@ -1,0 +1,398 @@
+/* 05 · AI 작업 및 판단 전용 스타일시트 — 모든 선택자를 .wv-aitask* 네임스페이스로 격리 */
+body:has(.wv-aitask) {
+  margin: 0;
+}
+
+.wv-aitask {
+  --ait-bg-basement: var(--wv-bg-basement);
+  --ait-bg-surface: var(--wv-bg-surface);
+  --ait-bg-subtle: var(--wv-bg-subtle);
+  --ait-bg-pressed: var(--wv-bg-pressed);
+  --ait-border-neutral: var(--wv-border-neutral);
+  --ait-border-weak: var(--wv-border-weak);
+  --ait-border-strong: var(--wv-border-strong);
+  --ait-border-focus: var(--wv-border-focus);
+  --ait-border-selected: var(--wv-border-selected);
+  --ait-fg-strong: var(--wv-fg-strong);
+  --ait-fg-neutral: var(--wv-fg-neutral);
+  --ait-fg-weak: var(--wv-fg-weak);
+  --ait-fg-placeholder: var(--wv-fg-placeholder);
+  --ait-brand: var(--wv-brand);
+  --ait-brand-contrast: var(--wv-brand-contrast);
+  --ait-info-weak: var(--wv-info-weak);
+  --ait-pos: var(--wv-pos);
+  --ait-pos-weak: var(--wv-pos-weak);
+  --ait-warn: var(--wv-warn);
+  --ait-warn-contrast: var(--wv-warn-contrast);
+  --ait-warn-weak: var(--wv-warn-weak);
+  --ait-crit: var(--wv-crit);
+  --ait-crit-weak: var(--wv-crit-weak);
+
+  display: flex;
+  min-height: 100vh;
+  background: var(--ait-bg-basement);
+  color: var(--ait-fg-strong);
+  font-family: var(--wv-font-sans);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.wv-aitask :is(h1, h2, h3, p, dl, dd, ul, blockquote, pre) {
+  margin: 0;
+}
+
+.wv-aitask ul {
+  padding: 0;
+  list-style: none;
+}
+
+/* ── 공통 버튼 & 배지 ── */
+.wv-aitask__btn,
+.wv-aitask-overlay .wv-aitask__btn,
+.wv-aitask-drawer .wv-aitask__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: 4px;
+  border: 1px solid var(--ait-border-neutral);
+  background: var(--ait-bg-surface);
+  color: var(--ait-fg-neutral);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.wv-aitask__btn:hover:not(:disabled),
+.wv-aitask-overlay .wv-aitask__btn:hover:not(:disabled),
+.wv-aitask-drawer .wv-aitask__btn:hover:not(:disabled) {
+  border-color: #9dccfa;
+}
+
+.wv-aitask__btn.is-primary,
+.wv-aitask-overlay .wv-aitask__btn.is-primary {
+  background: var(--ait-brand);
+  border-color: var(--ait-brand);
+  color: #ffffff;
+  padding-inline: 16px;
+  min-width: 96px;
+}
+
+.wv-aitask__btn.is-neutral-solid {
+  background: var(--ait-fg-weak);
+  border-color: var(--ait-fg-weak);
+  color: #ffffff;
+  min-width: 96px;
+}
+
+.wv-aitask__btn.is-disabled-send {
+  background: var(--ait-fg-placeholder);
+  border-color: var(--ait-fg-placeholder);
+  color: #ffffff;
+  min-width: 88px;
+}
+
+.wv-aitask__btn.is-plain {
+  border-color: transparent;
+  background: transparent;
+  padding-inline: 6px;
+}
+
+.wv-aitask__btn.is-size-40,
+.wv-aitask-overlay .wv-aitask__btn.is-size-40,
+.wv-aitask-drawer .wv-aitask__btn.is-size-40 {
+  min-height: 40px;
+  min-width: 100px;
+}
+
+.wv-aitask__btn.is-full,
+.wv-aitask-overlay .wv-aitask__btn.is-full,
+.wv-aitask-drawer .wv-aitask__btn.is-full {
+  width: 100%;
+}
+
+.wv-aitask__btn.is-left,
+.wv-aitask-overlay .wv-aitask__btn.is-left {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.wv-aitask__btn.is-active-choice,
+.wv-aitask-overlay .wv-aitask__btn.is-active-choice {
+  background: var(--ait-info-weak);
+  border-color: var(--ait-brand);
+  color: var(--ait-brand-contrast);
+  font-weight: 600;
+}
+
+.wv-aitask__btn:disabled,
+.wv-aitask-overlay .wv-aitask__btn:disabled {
+  background: #f3f4f5;
+  border-color: var(--ait-border-neutral);
+  color: var(--ait-fg-placeholder);
+  cursor: not-allowed;
+}
+
+.wv-aitask__icon-btn,
+.wv-aitask-drawer .wv-aitask__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ait-fg-neutral);
+  cursor: pointer;
+}
+
+.wv-aitask__icon-btn.is-small {
+  width: 26px;
+  height: 26px;
+}
+
+.wv-aitask__icon-btn.is-selected {
+  background: var(--ait-info-weak);
+  color: var(--ait-brand);
+}
+
+.wv-aitask__icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.wv-aitask__badge,
+.wv-aitask-overlay .wv-aitask__badge,
+.wv-aitask-drawer .wv-aitask__badge {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.wv-aitask__badge.is-info,
+.wv-aitask-overlay .wv-aitask__badge.is-info,
+.wv-aitask-drawer .wv-aitask__badge.is-info {
+  background: var(--ait-info-weak);
+  color: var(--ait-brand-contrast);
+}
+
+.wv-aitask__badge.is-success,
+.wv-aitask-overlay .wv-aitask__badge.is-success,
+.wv-aitask-drawer .wv-aitask__badge.is-success {
+  background: var(--ait-pos-weak);
+  color: var(--ait-pos);
+}
+
+.wv-aitask__badge.is-warning,
+.wv-aitask-overlay .wv-aitask__badge.is-warning,
+.wv-aitask-drawer .wv-aitask__badge.is-warning {
+  background: var(--ait-warn-weak);
+  color: var(--ait-warn-contrast);
+}
+
+.wv-aitask__badge.is-error,
+.wv-aitask-overlay .wv-aitask__badge.is-error,
+.wv-aitask-drawer .wv-aitask__badge.is-error {
+  background: var(--ait-crit-weak);
+  color: var(--ait-crit);
+}
+
+.wv-aitask__badge.is-neutral,
+.wv-aitask-overlay .wv-aitask__badge.is-neutral,
+.wv-aitask-drawer .wv-aitask__badge.is-neutral {
+  background: var(--ait-fg-weak);
+  color: #ffffff;
+}
+
+/* ── 상단 글로벌 헤더 (56px) & LNB ── */
+.wv-aitask__shell-main {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ait-bg-surface);
+}
+
+.wv-aitask__global-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--ait-border-neutral);
+  background: var(--ait-bg-surface);
+}
+
+.wv-aitask__header-left,
+.wv-aitask__header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wv-aitask__activity-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--ait-border-neutral);
+  background: var(--ait-bg-surface);
+  color: var(--ait-fg-strong);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.wv-aitask__activity-trigger:hover {
+  border-color: var(--ait-brand);
+}
+
+.wv-aitask__activity-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+}
+
+.wv-aitask__activity-pill.is-running {
+  background: var(--ait-brand);
+  color: #ffffff;
+}
+
+.wv-aitask__activity-pill.is-warning {
+  background: var(--ait-warn-weak);
+  color: var(--ait-warn-contrast);
+}
+
+.wv-aitask__activity-pill.is-neutral {
+  background: var(--ait-bg-pressed);
+  color: var(--ait-fg-neutral);
+}
+
+.wv-aitask__ai-pill-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  border: 0;
+  background: var(--ait-brand-contrast);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.wv-aitask__lnb {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 14px 24px 14px;
+  border-bottom: 1px solid var(--ait-border-neutral);
+}
+
+.wv-aitask__lnb-left,
+.wv-aitask__lnb-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wv-aitask__project-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  background: #d1d3d8;
+  flex-shrink: 0;
+}
+
+.wv-aitask__breadcrumb {
+  font-size: 14px;
+  color: var(--ait-fg-weak);
+}
+
+.wv-aitask__muted-icon {
+  color: var(--ait-fg-placeholder);
+}
+
+/* 즐겨찾기 — 수신함 카드와 같은 색 */
+.wv-aitask__star {
+  color: var(--ait-fg-placeholder);
+}
+
+.wv-aitask__star.is-on {
+  color: #f5b301;
+}
+
+.wv-aitask__content-area {
+  /* flex-basis 0이면 본문이 길어져도 영역 높이가 뷰포트에 묶여 좌우 패널 배경·테두리가 중간에 끊긴다 */
+  flex: 1 0 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── 공통 카드 & 타이포 ── */
+.wv-aitask__card {
+  background: var(--ait-bg-surface);
+  border: 1px solid var(--ait-border-weak);
+  border-radius: 8px;
+  padding: 20px;
+}
+
+.wv-aitask__card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.wv-aitask__card-title {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--ait-fg-strong);
+}
+
+.wv-aitask__card-caption,
+.wv-aitask__muted-caption {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ait-fg-weak);
+}
+
+.wv-aitask__section-title {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--ait-fg-neutral);
+}
+
+.wv-aitask__empty-box {
+  padding: 18px;
+  border-radius: 6px;
+  background: var(--ait-bg-subtle);
+  color: var(--ait-fg-weak);
+  font-size: 13px;
+}
+

@@ -2,8 +2,8 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
-const auth = await server.ssrLoadModule('/src/api/auth.ts')
-const client = await server.ssrLoadModule('/src/api/client.ts')
+const auth = await server.ssrLoadModule('/src/features/auth/api/auth.ts')
+const client = await server.ssrLoadModule('/src/shared/api/client.ts')
 const originalFetch = globalThis.fetch
 const response = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
 after(async () => { globalThis.fetch = originalFetch; await server.close() })
@@ -32,7 +32,7 @@ test('invalid current password keeps session and does not silently retry a crede
  await client.api('/api/v1/users/me')
 })
 test('Google account shows provider guidance instead of a password change button', async () => {
- const { AccountPasswordSettings } = await server.ssrLoadModule('/src/design/AccountPasswordSettings.tsx')
+ const { AccountPasswordSettings } = await server.ssrLoadModule('/src/features/auth/components/AccountPasswordSettings.tsx')
  const React = await import('react'); const { renderToStaticMarkup } = await import('react-dom/server')
  const html = renderToStaticMarkup(React.createElement(AccountPasswordSettings, { state: { enabled: true, error: '', reload() {}, settings: { provider: 'GOOGLE', passwordChangeAllowed: false } }, onChanged() {} }))
  assert.match(html, /Google 계정은 Google에서 비밀번호를 관리해요/)
@@ -40,7 +40,7 @@ test('Google account shows provider guidance instead of a password change button
 })
 
 test('settings and company verification pages expose the common logout action', async () => {
- const { AccountLogoutButton } = await server.ssrLoadModule('/src/design/AccountLogoutButton.tsx')
+ const { AccountLogoutButton } = await server.ssrLoadModule('/src/features/auth/components/AccountLogoutButton.tsx')
  const React = await import('react'); const { renderToStaticMarkup } = await import('react-dom/server')
  const html = renderToStaticMarkup(React.createElement(AccountLogoutButton, { onLogout: async () => {} }))
  assert.match(html, /<button[^>]*type="button"/)

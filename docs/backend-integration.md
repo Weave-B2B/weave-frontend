@@ -1,6 +1,6 @@
 # 로그인 이후 백엔드 연동
 
-> **2026-11-20 변경**: `?live=1`(로그인 생략 연동 화면)과 `?demo=1`(이전 샘플 화면)을 없애고, 실제 AI 분석·공수 편집·문서 옵션 수정을 기본 화면(`src/design`)으로 합쳤다. 로컬에서도 회원가입·로그인 후 사용한다. 아래 `연결 설정`·개발 헤더·시드 ID 관련 설명은 이전 방식의 기록이다.
+> **2026-11-20 변경**: `?live=1`(로그인 생략 연동 화면)과 `?demo=1`(이전 샘플 화면)을 없애고, 실제 AI 분석·공수 편집·문서 옵션 수정을 기본 화면(현재 `src/app`·`src/features`)으로 합쳤다. 로컬에서도 회원가입·로그인 후 사용한다. 아래 `연결 설정`·개발 헤더·시드 ID 관련 설명은 이전 방식의 기록이다.
 
 > **최신 상태 (2026-11-03 복구 후)**: 기존 500/401 문제를 백엔드에서 수정했다. 최신 8080 서버와 5173 프록시를 통해 프로젝트·문서·기준선·변경 요청·항목·수동 범위 판단의 실제 저장과 재조회가 성공했다. 아래 초기 진단 기록은 복구 전 이력이다. Google 로그인·AI 자동 분석의 프런트 연결은 아직 미구현이며, 브라우저 클릭/시각 검증은 수행하지 못했다.
 
@@ -22,7 +22,7 @@
 
 (이전) 홈 상단 `연결 설정`에서 **이미 DB에 등록된** 회사 UUID, 회사 구성원 UUID, 실제 역할(ADMIN/PM/MEMBER)을 입력한다. 이 설정은 현재 탭의 sessionStorage에 보관하며, local 프로필의 `DevHeaderCurrentMemberProvider`에 맞춰 `X-Dev-Company-Id`, `X-Dev-Member-Id`, `X-Dev-Member-Role`을 보낸다. 입력값만으로 회사·구성원을 생성하거나 접근 권한을 보장하지 않는다. 프로젝트 멤버십 등은 백엔드가 확인한다.
 
-운영 빌드에서는 개발 헤더와 개발 설정 폼이 비활성화된다. Google 인증 연결 시 `src/api/client.ts`의 `setApiSession(accessToken, companyId)`를 호출하고 인증된 워크스페이스에 연결해야 한다. 현재 운영용 Google 로그인·refresh 자동화는 구현하지 않았다. access token을 localStorage에 보관하지 않는다.
+운영 빌드에서는 개발 헤더와 개발 설정 폼이 비활성화된다. Google 인증 연결 시 `src/shared/api/client.ts`의 `setApiSession(accessToken, companyId)`를 호출하고 인증된 워크스페이스에 연결해야 한다. 현재 운영용 Google 로그인·refresh 자동화는 구현하지 않았다. access token을 localStorage에 보관하지 않는다.
 
 ## 연결한 API
 

@@ -1,0 +1,340 @@
+/* AI 분석 화면(features/ai-workspace) API — 변경 요청 상세·요청 항목·범위 분석(Agent 2)·영향 산정(Agent 3)·문서 옵션.
+ * 프로젝트·문서·기준선 목록과 업로드는 api/projects.ts·api/documents.ts를 쓴다. */
+import { api, jsonBody } from '../../../shared/api/client'
+
+export type RequestDto = { changeRequestId: string; projectId: string; title: string; crNumber: string; progressStatus: string; createdAt: string; reviewVersionId: string | null }
+export type SourceDto = { requestSourceId: string; originalText: string; summary?: string | null; requester: string; channel: string; receivedAt: string
+  attachments?: { fileObjectId: string; fileName: string; fileSize: number | null; contentType: string | null }[] }
+export type RequestDetailDto = RequestDto & { sources: SourceDto[]; aiTitle?: string | null }
+export type ReviewQuestionDto = { questionAnswerId: string; requestItemId: string | null; question: string; answer: string | null; questionStatus: string; retired?: boolean }
+export type ReviewDto = { reviewVersionId: string; reviewStatus: string; itemRevision: number; reviewVersionNo?: number; questionRevision?: number; questions?: ReviewQuestionDto[]; items: { requestItemId: string; itemType: string; content: string; requestSourceId: string | null; sourceStart: number | null; sourceEnd: number | null; changeKind?: string | null }[] }
+export type RequestItem = { id: string; content: string; kind: string }
+export type RequestModel = { id: string; number: string; projectId: string; title: string; status: string; received: string; requester: string; channel: string; originalText: string; items: RequestItem[]; reviewVersionId?: string }
+const date = (value: string | null) => value ? value.slice(0, 10).replace(/-/g, '.') : '미지정'
+const base = (id: string) => `/api/v1/projects/${encodeURIComponent(id)}`
+export type DocumentVersionChanges = { documentApprovalStatus?: 'DRAFT' | 'APPROVED'; documentEffectiveDate?: string }
+const versionPath = (id: string, documentId: string, versionId: string) => `${base(id)}/documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}`
+/** A-34 승인 상태·적용일 변경. 바뀐 필드만 보낸다 (null·누락 필드는 백엔드가 그대로 둔다) */
+export const updateDocumentVersion = (id: string, documentId: string, versionId: string, changes: DocumentVersionChanges) =>
+  api(versionPath(id, documentId, versionId), { method: 'PATCH', body: JSON.stringify(changes) })
+/** A-21 색인 재시도 */
+export const retryDocumentProcessing = (id: string, documentId: string, versionId: string) =>
+  api(`${versionPath(id, documentId, versionId)}/processing/retry`, jsonBody({}))
+export function requestModel(value: RequestDto): RequestModel {
+  return { id: value.changeRequestId, number: value.crNumber, projectId: value.projectId, title: value.title, status: value.progressStatus,
+    received: date(value.createdAt), requester: '상세에서 확인', channel: '미지정', originalText: '', items: [], reviewVersionId: value.reviewVersionId || undefined }
+}
+export async function getRequest(id: string, requestId: string, signal?: AbortSignal) {
+  const value = await api<RequestDetailDto>(`${base(id)}/change-requests/${requestId}`, { signal })
+  const review = value.reviewVersionId ? await api<ReviewDto>(`${base(id)}/change-requests/${requestId}/review-versions/${value.reviewVersionId}`, { signal }) : null
+  const items: RequestItem[] = review?.items.map((item) => ({ id: item.requestItemId, content: item.content, kind: item.itemType })) || []
+  return { value, review, model: { ...requestModel(value), requester: value.sources[0]?.requester || '미지정', channel: value.sources[0]?.channel || '미지정', originalText: value.sources.map((source) => source.originalText).join('\n\n'), items } }
+}
+export const createReview = (id: string, requestId: string) => api<{ reviewVersionId: string }>(`${base(id)}/change-requests/${requestId}/review-versions`, jsonBody({ sourceReviewVersionId: null }))
+// Agent1 항목 분리는 비동기다. 요청(202) 후 latest로 진행 상태를 확인하고, 완료되면 서버가 항목을 저장해 둔다
+const reviewPath = (id: string, requestId: string, reviewId: string) => `${base(id)}/change-requests/${requestId}/review-versions/${reviewId}`
+export type DecompositionStatusDto = { reviewVersionId: string; aiAnalysisId: string | null; status: string | null; errorCode: string | null; retryable: boolean | null; requestedAt: string | null; completedAt: string | null }
+export const requestDecomposition = (id: string, requestId: string, reviewId: string) => api<{ aiAnalysisId: string }>(`${reviewPath(id, requestId, reviewId)}/decompositions`, jsonBody({}))
+export const getDecomposition = (id: string, requestId: string, reviewId: string) => api<DecompositionStatusDto>(`${reviewPath(id, requestId, reviewId)}/decompositions/latest`)
+export const saveItems = (id: string, requestId: string, reviewId: string, payload: unknown) => api<ReviewDto>(`${base(id)}/change-requests/${requestId}/review-versions/${reviewId}/items`, { method: 'PUT', body: JSON.stringify(payload) })
+export type ReviewQuestionInput = Pick<ReviewQuestionDto, 'requestItemId' | 'question' | 'answer'> & { questionAnswerId: string | null }
+export const saveReviewQuestions = (id: string, requestId: string, reviewId: string, payload: {
+  expectedItemRevision: number; expectedQuestionRevision: number; reason: string; questions: ReviewQuestionInput[]
+}) => api<ReviewDto>(`${reviewPath(id, requestId, reviewId)}/questions`, { method: 'PUT', body: JSON.stringify(payload) })
+export const saveJudgment = (id: string, itemId: string, scopeStatus: string, judgmentReason: string | null, evidenceIds: string[] = []) => api(`${base(id)}/request-items/${itemId}/judgments`, jsonBody({ scopeStatus, judgmentReason, evidenceIds }))
+
+/* C-01·C-04 범위 분석(Agent 2) */
+export type ScopeLabel = 'IN_SCOPE' | 'OUT_OF_SCOPE' | 'UNCLEAR' | 'APPROVED_CHANGE'
+export type EvidenceSourceDto = { documentChunkId: string; documentId: string; documentTitle: string; documentType: string; documentVersionId: string; documentVersionNo: number; pageNumber: number | null; paragraphRef: string | null; startOffset: number | null; endOffset: number | null }
+export type ScopeItemDto = { requestItemId: string; label: ScopeLabel | null; rationale: string | null; evidenceLevel: string | null; missingInfo: string[] | null; uncertainties: string[] | null; approvedChangeRef: string | null; evidences: { itemEvidenceId: string; quote: string; locationVerified: boolean | null; excluded: boolean; source: EvidenceSourceDto | null }[] }
+export type ScopeAnalysisDto = { changeRequestId: string; reviewVersionId: string | null; latestStatus: string | null; analysis: { aiAnalysisId: string; analysisStatus: string; resultStatus: string | null; requestedAt: string; completedAt: string | null } | null; items: ScopeItemDto[] }
+export type JudgmentHistoryDto = { requestItemId: string; judgments: { pmJudgmentId: string; version: number; scopeStatus: 'IN_SCOPE' | 'OUT_OF_SCOPE' | 'UNCLEAR'; judgmentReason: string | null; judgedAt: string }[] }
+export const requestScopeAnalysis = (id: string, requestId: string) => api<{ aiAnalysisId: string; reviewVersionId: string; status: string }>(`${base(id)}/change-requests/${requestId}/scope-analysis`, jsonBody({}))
+export const getScopeAnalysis = (id: string, requestId: string, signal?: AbortSignal) => api<ScopeAnalysisDto>(`${base(id)}/change-requests/${requestId}/scope-analysis`, { signal })
+export const getJudgments = (id: string, itemId: string, signal?: AbortSignal) => api<JudgmentHistoryDto>(`${base(id)}/request-items/${itemId}/judgments`, { signal })
+
+/* D 견적 라인 (EST-READ) */
+export type EstimateLineDto = { estimateLineId: string; requestItemId: string; jobRoleCode: string; task: string; estimatedMd: number; internalAmount: number; sellingAmount: number; assumptions: string | null; estimateStatus: string; itemIds: string[] | null }
+export type EstimateSummaryDto = { totalMd: number | null; mdByRole: Record<string, number> | null; totalCost: number | null; totalPrice: number | null; margin: number | null; currency: string | null; lines: EstimateLineDto[] }
+export const getEstimate = (reviewVersionId: string, signal?: AbortSignal) => api<EstimateSummaryDto>(`/api/v1/estimates/reviews/${reviewVersionId}`, { signal })
+
+/* D 영향 산정(Agent 3) 단독 실행 — 현재 검토 버전의 DB 항목·범위 분석·PM 판단·현재 단가표로 산정한다 */
+export type ImpactStatusDto = { changeRequestId: string; reviewVersionId: string | null; aiAnalysisId: string | null; analysisStatus: string | null; resultStatus: string | null; errorCode: string | null; retryable: boolean; requestedAt: string | null; completedAt: string | null; estimateApplicationStatus?: 'APPLIED' | 'PRESERVED_PM_EDIT' | 'PRESERVED_CONFIRMED' | null }
+export const requestImpactAnalysis = (id: string, requestId: string) => api<{ aiAnalysisId: string; reviewVersionId: string; status: string }>(`${base(id)}/change-requests/${requestId}/impact-analysis`, jsonBody({}))
+export const getImpactAnalysis = (id: string, requestId: string, signal?: AbortSignal) => api<ImpactStatusDto>(`${base(id)}/change-requests/${requestId}/impact-analysis`, { signal })
+
+export type EvidenceRefDto = {
+  source_type: 'request' | 'contract' | 'activity' | string
+  system?: 'doc' | 'jira' | 'github' | 'workbook' | string
+  ref: string
+  title?: string | null
+  url?: string | null
+}
+
+export type AssumptionDto = {
+  gap_ids?: string[]
+  slot?: string
+  item_ids?: string[]
+  stage?: string
+  kind?: 'unasked' | 'resolved' | string
+  text: string
+  evidence?: EvidenceRefDto[]
+}
+
+export type WorkActivitySnapshotDto = {
+  issues?: {
+    key: string
+    title: string
+    status: string
+    status_category?: string
+    assignee?: string | null
+    remaining_estimate_hours?: number | null
+    url?: string | null
+  }[]
+  pull_requests?: {
+    repo: string
+    number: number
+    title: string
+    state: string
+    url?: string | null
+  }[]
+  unavailable_reason?: string | null
+  fetched_at?: string | null
+}
+
+export type OrchestrationQuestionDto = {
+  question_id: string
+  text: string
+  status: string
+  choices?: string[]
+  stage?: string
+  field?: string
+  item_ids?: string[]
+  allow_other?: boolean
+  blocking?: boolean
+  answer?: string | null
+  disposition?: 'provided' | 'unknown' | null
+  answer_history?: { answer: string; disposition: 'provided' | 'unknown'; answer_id?: string | null; answered_at?: string | null; actor_member_id?: string | null }[] | null
+  choice_evidence?: Record<string, EvidenceRefDto[]>
+  assumption_if_unknown?: string | null
+  gap_ids?: string[]
+  slot?: string | null
+  reason?: string | null
+}
+
+export type OrchestrationItemDto = {
+  item_id: string
+  case_id?: string
+  display_no?: string
+  item_type?: string
+  change_kind?: string | null
+  intent?: string
+  conditional_followup?: boolean
+  text: string
+  spans?: { start: number; end: number; quote?: string }[]
+}
+
+export type OrchestrationEvidenceDto = {
+  doc_id: string
+  doc_version: string
+  section_id: string
+  page?: number | null
+  locator?: string | null
+  quote: string
+  verified: boolean
+}
+
+export type OrchestrationAssessmentDto = {
+  item_id: string
+  label: 'in_scope' | 'out_of_scope' | 'unclear' | 'approved_change' | string
+  rationale: string
+  evidence_level?: string | null
+  evidence?: OrchestrationEvidenceDto[]
+  missing_info?: string[]
+  uncertainties?: string[]
+  approved_change_ref?: string | null
+}
+
+export type OrchestrationScopeAnalysisDto = {
+  context?: Record<string, unknown>
+  status?: 'READY_FOR_REVIEW' | 'NEEDS_INPUT' | 'ERROR' | string
+  assessments?: OrchestrationAssessmentDto[]
+  questions?: Record<string, unknown>[]
+  input_item_hashes?: Record<string, string>
+  meta?: Record<string, unknown>
+}
+
+export type OrchestrationEstimateGroupDto = {
+  item_ids: string[]
+  status: string
+  rate_card_id?: string
+  lines: {
+    task: string
+    role: string
+    md: number
+    assumption: string
+    shared_work_key?: string | null
+    item_ids: string[]
+  }[]
+  totals?: {
+    md: number
+    md_by_role?: Record<string, number>
+    cost: number
+    price: number
+    margin?: number | null
+  } | null
+  schedule?: {
+    business_days?: number | null
+    basis?: string[]
+    reason?: string | null
+  }
+}
+
+export type OrchestrationPricingDto = {
+  input_hash?: string
+  formula_version?: string
+  currency?: string
+  vat_included?: boolean
+  rate_card_id?: string
+  hours_per_md?: string
+  policy_status?: string
+  expenses_state?: string
+  provisional?: boolean
+  provisional_reasons?: string[]
+  lines?: { key: string; role: string; md: string; hours: string; sell_rate: number; cost_rate: number; amount: number; cost_amount: number }[]
+  total_md?: string
+  total_hours?: string
+  md_by_role?: Record<string, string>
+  labor_price?: number
+  labor_cost?: number
+  expense_cost?: number
+  expense_billable?: number
+  separate_amount?: number
+  separate_cost?: number
+  direct_cost?: number | null
+  subtotal?: number
+  discount_amount?: number
+  discounted_amount?: number
+  contingency_amount?: number
+  supply_amount?: number
+  vat_ratio?: string
+  vat_amount?: number
+  total_with_vat?: number
+  profit?: number | null
+  profit_ratio?: string | null
+  markup_ratio?: string | null
+  md_delta?: string | null
+  supply_delta?: number | null
+  policy_hash?: string
+  inputs?: Record<string, unknown>
+}
+
+export type OrchestrationView = {
+  runId: string; status: string; action: string | null; reason: string | null; stateRevision: number
+  questions?: OrchestrationQuestionDto[]
+  agentStates: Record<string, { status: string; currentResultId: string | null; resultRevision: number | null; stale: boolean }>
+  documents?: Record<string, { body?: string | null; subject?: string | null; status?: string; result_id?: string; model?: string }>
+  items?: OrchestrationItemDto[]
+  latestScopeAnalysis?: OrchestrationScopeAnalysisDto
+  assumptions?: AssumptionDto[]
+  estimateSummary: {
+    estimates?: OrchestrationEstimateGroupDto[]
+    pricing?: OrchestrationPricingDto
+    work_activity?: WorkActivitySnapshotDto
+    plan_detail?: {
+      formula_version?: string
+      unavailable_reason?: string
+      unassigned?: string[]
+      plan?: {
+        formula_version?: string
+        change_start_date?: string | null
+        estimated_end_date?: string | null
+        planned_end?: string | null
+        impact_business_days?: number | null
+        impact_vs_baseline_business_days?: number | null
+        change_hours?: number
+      } | null
+    }
+    impact_workbook?: {
+      source?: { title?: string; version?: number; documentVersionId?: string; sha256?: string }
+    }
+  }
+}
+const ORCHESTRATION_STEP_TIMEOUT_MS = 70_000
+const orchestrationPath = (id: string, requestId: string) => `${base(id)}/change-requests/${encodeURIComponent(requestId)}/orchestrations`
+export const getOrchestrationStatus = (id: string, requestId: string, signal?: AbortSignal) =>
+  api<OrchestrationView>(`${orchestrationPath(id, requestId)}/status`, { signal })
+export const startOrchestration = (id: string, requestId: string) =>
+  api<OrchestrationView>(`${orchestrationPath(id, requestId)}/start`, jsonBody({ autoExecute: true }))
+export const startOrchestrationStepMode = (id: string, requestId: string, rateCardId?: string | null, signal?: AbortSignal) =>
+  api<OrchestrationView>(`${orchestrationPath(id, requestId)}/start`, {
+    ...jsonBody({ autoExecute: false, ...(rateCardId !== undefined ? { rateCardId } : {}) }),
+    timeoutMs: ORCHESTRATION_STEP_TIMEOUT_MS,
+    signal,
+  })
+export const recalculateOrchestration = (id: string, requestId: string) =>
+  api<OrchestrationView>(`${orchestrationPath(id, requestId)}/recalculate`, jsonBody({ autoExecute: true, reason: '영향·견적 산정 규칙 재계산' }))
+export const recalculateOrchestrationStepMode = (id: string, requestId: string, reason = 'AI 작업 산정 규칙 재계산', rateCardId?: string | null, signal?: AbortSignal) =>
+  api<OrchestrationView>(`${orchestrationPath(id, requestId)}/recalculate`, {
+    ...jsonBody({ autoExecute: false, reason, ...(rateCardId !== undefined ? { rateCardId } : {}) }),
+    timeoutMs: ORCHESTRATION_STEP_TIMEOUT_MS,
+    signal,
+  })
+export const stepOrchestration = (id: string, requestId: string, expectedStateRevision: number, signal?: AbortSignal) =>
+  api<OrchestrationView>(`${orchestrationPath(id, requestId)}/step`, {
+    ...jsonBody({ expectedStateRevision }),
+    timeoutMs: ORCHESTRATION_STEP_TIMEOUT_MS,
+    signal,
+  })
+/** PM의 'AI 재분석': 1차 결과(항목·범위 판단)는 두고 PM이 바꾼 내용을 반영해 영향 산정·문서 초안부터 다시 만든다 */
+export const reanalyzeOrchestration = (id: string, requestId: string, signal?: AbortSignal) =>
+  api<OrchestrationView>(`${orchestrationPath(id, requestId)}/reanalyze`, { method: 'POST', signal })
+/** 서버가 실행을 이끄는 모드에서 진행이 멈춘 것처럼 보일 때 이어 실행을 다시 요청한다 (사람이 할 일이 남았으면 서버가 무시) */
+export const continueOrchestration = (id: string, requestId: string, signal?: AbortSignal) =>
+  api<OrchestrationView>(`${orchestrationPath(id, requestId)}/continue`, { method: 'POST', signal })
+export const resumeOrchestration = (id: string, requestId: string, payload: {
+  expectedStateRevision: number; operationId: string
+}, signal?: AbortSignal) => api<OrchestrationView>(`${orchestrationPath(id, requestId)}/resume`, {
+  ...jsonBody(payload),
+  timeoutMs: ORCHESTRATION_STEP_TIMEOUT_MS,
+  signal,
+})
+export const reviewOrchestration = (id: string, requestId: string, payload: {
+  expectedStateRevision: number; operationId: string; decision: 'approve' | 'hold' | 'reject'
+}) => api<OrchestrationView>(`${orchestrationPath(id, requestId)}/final-review`, jsonBody(payload))
+
+export const answerOrchestration = (id: string, requestId: string, payload: { expectedStateRevision: number; operationId: string; questionId: string; answer: string; disposition: 'provided' | 'unknown'; runId?: string; supplement?: boolean }) => api<OrchestrationView>(`${orchestrationPath(id, requestId)}/answers`, { ...jsonBody(payload), timeoutMs: ORCHESTRATION_STEP_TIMEOUT_MS })
+
+export type DocumentVersionSummaryDto = {
+  documentVersionId: string
+  documentVersionNo: number
+  fileObjectId: string | null
+  originalFilename: string | null
+  documentApprovalStatus: string
+  documentEffectiveDate: string | null
+  processingStatus: string
+}
+export type DocumentChunkDto = {
+  documentChunkId: string
+  chunkText: string
+  pageNumber: number | null
+  paragraphRef: string | null
+  startOffset: number | null
+  endOffset: number | null
+  chunkOrigin: string | null
+}
+export type FileDownloadUrlDto = {
+  downloadUrl: string
+  originalFilename: string
+  mimeType: string
+  expiresAt: string
+}
+export const listDocumentVersions = (projectId: string, documentId: string, signal?: AbortSignal) =>
+  api<{ content: DocumentVersionSummaryDto[]; totalPages: number }>(`${base(projectId)}/documents/${encodeURIComponent(documentId)}/versions?page=0&size=50`, { signal })
+export const listDocumentChunks = (projectId: string, documentId: string, documentVersionId: string, pageNumber?: number | null, signal?: AbortSignal) =>
+  api<{ content: DocumentChunkDto[]; totalPages: number }>(
+    `${base(projectId)}/documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(documentVersionId)}/chunks?page=0&size=50${pageNumber != null ? `&pageNumber=${encodeURIComponent(String(pageNumber))}` : ''}`,
+    { signal },
+  )
+export const getFileDownloadUrl = (projectId: string, fileObjectId: string, disposition: 'inline' | 'attachment' = 'inline', signal?: AbortSignal) =>
+  api<FileDownloadUrlDto>(`${base(projectId)}/files/${encodeURIComponent(fileObjectId)}/download-url?disposition=${disposition}`, { signal })

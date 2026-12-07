@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
-const auth = await server.ssrLoadModule('/src/api/auth.ts')
-const client = await server.ssrLoadModule('/src/api/client.ts')
-const entry = await server.ssrLoadModule('/src/design/invitationEntry.ts')
+const auth = await server.ssrLoadModule('/src/features/auth/api/auth.ts')
+const client = await server.ssrLoadModule('/src/shared/api/client.ts')
+const entry = await server.ssrLoadModule('/src/features/auth/invitationEntry.ts')
 const savedFetch = globalThis.fetch
 after(async () => { globalThis.fetch = savedFetch; await server.close() })
 

@@ -1,0 +1,86 @@
+/* 변경 요청 (B파트) — 설계 앱(App) 프로젝트 상세 "요청 목록" 탭용.
+ * 요청 항목 분해·범위 분석은 AI(Agent1·3) 단계에서 연결한다. AI 분석 화면(Live*)은 api/workflow.ts를 따로 쓴다. */
+import { api, jsonBody } from '../../../shared/api/client'
+
+export type ChangeRequestListItem = {
+  changeRequestId: string; projectId: string; crNumber: string; title: string; priority: string; progressStatus: string
+  /** Agent1이 만든 목록용 제목 (공백 포함 20자). 분석 전이면 null, 목록 응답에만 있다 */
+  aiTitle?: string | null
+  needsReanalysis: boolean | null; createdAt: string; reviewVersionId: string | null
+  scopeSummary: {
+    totalItems: number; pm: { unclear: number; unjudged: number } | null; analysisStatus: string | null
+    /** 항목별 최근 담당자 판단·AI 라벨 (검토 버전 항목 순서). 구 백엔드면 없다 */
+    items?: { requestItemId: string; pmStatus: string | null; aiLabel: string | null }[]
+  } | null
+  /** 첫 원문 출처·요약과 출처 최대 3건 (#124 백엔드부터, 목록 응답에만 있다) */
+  requester?: string | null; channel?: string | null; receivedAt?: string | null; summary?: string | null
+  sources?: { channel: string; receivedAt: string }[]
+  /** 현재 검토 버전의 요청 항목(항목 순서)과 최근 담당자 판단 (목록 응답에만 있다) */
+  items?: { requestItemId: string; content: string; pmStatus: string | null; aiLabel: string | null }[]
+  /** AI 분석 실행 상태 (QUEUED·RUNNING이면 진행 중). 실행이 없거나 구 백엔드면 null·없음 */
+  analysisRunStatus?: string | null
+  /** 로그인 사용자의 즐겨찾기 여부 */
+  favorite?: boolean
+}
+export type ChangeRequestSource = { requestSourceId: string; originalText: string; requester: string | null; channel: string; receivedAt: string }
+export type ChangeRequestDetail = Omit<ChangeRequestListItem, 'scopeSummary' | 'sources'> & { sources: ChangeRequestSource[] }
+
+const base = (projectId: string) => `/api/v1/projects/${encodeURIComponent(projectId)}/change-requests`
+
+/** 목록 응답은 페이지 형식이 다르다 (items·hasNext) */
+export async function listChangeRequests(projectId: string) {
+  const values: ChangeRequestListItem[] = []
+  for (let page = 0; ; page++) {
+    const response = await api<{ items: ChangeRequestListItem[]; hasNext: boolean }>(`${base(projectId)}?page=${page}&size=100`)
+    values.push(...response.items)
+    if (!response.hasNext) return values
+  }
+}
+
+export const getChangeRequest = (projectId: string, changeRequestId: string) =>
+  api<ChangeRequestDetail>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}`)
+
+/** 즐겨찾기 추가·해제 (로그인 사용자 본인) */
+export const setChangeRequestFavorite = (projectId: string, changeRequestId: string, favorite: boolean) =>
+  api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}/favorite`, { method: favorite ? 'PUT' : 'DELETE' })
+
+/** 변경 요청 삭제 — 휴지통으로 옮긴다 */
+export const deleteChangeRequest = (projectId: string, changeRequestId: string) =>
+  api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}`, { method: 'DELETE' })
+/** 휴지통 요청. usedInProposal이면 제안·합의 기록 때문에 완전 삭제할 수 없다 */
+export type ChangeRequestTrashItem = {
+  changeRequestId: string; crNumber: string; title: string; aiTitle: string | null
+  requester: string | null; channel: string | null; receivedAt: string | null; deletedAt: string; usedInProposal: boolean
+}
+export const listRequestTrash = (projectId: string) => api<ChangeRequestTrashItem[]>(`${base(projectId)}/trash`)
+export const restoreChangeRequest = (projectId: string, changeRequestId: string) =>
+  api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}/restore`, { method: 'POST' })
+/** 완전 삭제 — 휴지통 요청만. 되돌릴 수 없다 */
+export const purgeChangeRequest = (projectId: string, changeRequestId: string) =>
+  api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}/permanent`, { method: 'DELETE' })
+
+export type ChannelCode = 'EMAIL' | 'MEETING' | 'PHONE' | 'MESSENGER' | 'OTHER'
+/** 직접 입력 선택지 [표시명, 코드] */
+export const channels: [string, ChannelCode][] = [['이메일', 'EMAIL'], ['회의 메모', 'MEETING'], ['전화', 'PHONE'], ['메신저', 'MESSENGER'], ['기타', 'OTHER']]
+/** 표시용. GMAIL_AUTO(Gmail 자동 수집)는 직접 입력 선택지에 없으므로 따로 둔다 */
+export const channelLabel = (code: string | null | undefined) => code === 'GMAIL_AUTO' ? '이메일(자동)' : channels.find(([, value]) => value === code)?.[0] || code || '-'
+export const createChangeRequest = (projectId: string, values: {
+  title: string; originalText: string; channel: ChannelCode; requester: string | null; receivedAt: string; fileObjectIds: string[]
+}) => api<{ changeRequestId: string; crNumber: string; progressStatus: string }>(base(projectId), jsonBody({ ...values, priority: 'NORMAL', recipient: null, assigneeMemberId: null }))
+
+/** 워크스페이스 전체 변경 요청 (#124, 사이드바 "변경 요청" 통합 수신함). 참여 중인 프로젝트의 요청만 온다 */
+export type WorkspaceRequestQuery = { projectIds?: string[]; keyword?: string; progressStatus?: string; sort?: 'NEWEST' | 'OLDEST' }
+export type WorkspaceRequestItem = { request: ChangeRequestListItem; projectName: string | null; customerName: string | null }
+export async function listWorkspaceRequests(query: WorkspaceRequestQuery, signal?: AbortSignal) {
+  const values: WorkspaceRequestItem[] = []
+  for (let page = 0; page < 10; page++) {
+    const params = new URLSearchParams({ page: String(page), size: '100', sort: query.sort || 'NEWEST' })
+    query.projectIds?.forEach((id) => params.append('projectIds', id))
+    if (query.keyword?.trim()) params.set('keyword', query.keyword.trim())
+    if (query.progressStatus) params.set('progressStatus', query.progressStatus)
+    const response = await api<{ items: WorkspaceRequestItem[]; hasNext: boolean }>(`/api/v1/change-requests?${params}`, { signal })
+    values.push(...response.items)
+    if (!response.hasNext) break
+  }
+  return values
+}
