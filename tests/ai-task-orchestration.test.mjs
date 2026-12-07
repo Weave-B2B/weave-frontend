@@ -826,6 +826,36 @@ test('등록 직후 화면: 정해진 시간 안에 실행이 생기지 않으�
   runner.dispose()
 })
 
+test('등록한 지 오래된 요청: 실행이 없으면(404) 자동 시작 감시를 하지 않는다', async () => {
+  let calls = 0
+  const runner = runnerMod.createOrchestrationRunner('p', 'r-old', {
+    useSessionCache: false,
+    pollIntervalMs: 10,
+    shouldWatchAutoStart: async () => false,
+    api: { getStatus: async () => { calls++; throw new ApiError(404, 'GLOBAL_NOT_FOUND', 'Run not found') } },
+  })
+  await runner.loadInitialStatus()
+  await new Promise((r) => setTimeout(r, 60))
+  assert.equal(calls, 1)
+  assert.equal(runner.getSnapshot().notStarted, true)
+  runner.dispose()
+})
+
+test('자동 시작 감시 여부를 확인하지 못하면 이전처럼 감시한다', async () => {
+  let calls = 0
+  const runner = runnerMod.createOrchestrationRunner('p', 'r-unknown', {
+    useSessionCache: false,
+    pollIntervalMs: 10,
+    autoStartWatchMs: 40,
+    shouldWatchAutoStart: async () => { throw new Error('network') },
+    api: { getStatus: async () => { calls++; throw new ApiError(404, 'GLOBAL_NOT_FOUND', 'Run not found') } },
+  })
+  await runner.loadInitialStatus()
+  await new Promise((r) => setTimeout(r, 60))
+  assert.ok(calls > 1)
+  runner.dispose()
+})
+
 test('resolveContractEvidences matches backend documentVersionId UUID to real baseline document title and version', () => {
   const resolved = evidenceMod.resolveContractEvidences({
     itemId: 'req-item-1',

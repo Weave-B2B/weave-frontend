@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ApiError, errorMessage } from '../../../shared/api/client'
-import { listChangeRequests, type ChangeRequestListItem } from '../../requests/api/changeRequests'
+import { getChangeRequest, listChangeRequests, type ChangeRequestListItem } from '../../requests/api/changeRequests'
 import { getCurrentBaseline, listDocuments, type BaselineDetail, type DocumentSummary } from '../../documents/api/documents'
 import { getEstimateSummary, type EstimateSummaryResponse } from '../../agreements/api/estimateAgreement'
 import { getProjectDetail, type ProjectDetailData } from '../../projects/api/projects'
@@ -40,6 +40,9 @@ import { resolveContractEvidences, type ResolvedContractEvidence } from './contr
 import { isFavorite, toggleFavorite, useFavoriteOverrides } from '../../requests/requestFavorites'
 
 export { DynamicExecutionSteps, createOrchestrationRunner }
+
+/** 등록 후 서버가 AI 분석을 자동 시작하는 데 걸리는 여유. 이보다 오래된 요청은 실행이 없어도(404) 다시 조회하지 않는다 */
+const AUTO_START_WINDOW_MS = 120_000
 export type { AiTaskSubview }
 
 export interface AiTaskJudgmentScreenProps {
@@ -109,7 +112,10 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
 
   // 선택된 (projectId, selectedRequestId) 전용 오케스트레이션 러너 인스턴스
   const runner = useMemo(
-    () => createOrchestrationRunner(projectId, selectedRequestId),
+    () => createOrchestrationRunner(projectId, selectedRequestId, {
+      shouldWatchAutoStart: async () =>
+        Date.now() - Date.parse((await getChangeRequest(projectId, selectedRequestId)).createdAt) < AUTO_START_WINDOW_MS,
+    }),
     [projectId, selectedRequestId],
   )
   const runnerSnapshot = useSyncExternalStore(runner.subscribe, runner.getSnapshot, runner.getSnapshot)
@@ -165,6 +171,8 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
     async (crList: ChangeRequestListItem[], signal?: AbortSignal) => {
       const entries = await Promise.all(
         crList.map(async (cr) => {
+          // 목록의 실행 상태가 null이면 실행이 없다 (status는 404). 값이 없으면(구 백엔드) 조회한다
+          if (cr.analysisRunStatus === null) return [cr.changeRequestId, null] as const
           try {
             const status = await getOrchestrationStatus(projectId, cr.changeRequestId, signal)
             return [cr.changeRequestId, status] as const
@@ -527,7 +535,10 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
       onSettings={onSettings}
       onNavigateSubview={(next) => navigateSubview(next)}
       onOpenDrawer={() => {
-        void refreshProjectRuns(requests)
+        // 화면을 연 뒤 다른 요청의 실행이 시작됐을 수 있어, 목록(실행 상태 포함)을 새로 받아 조회한다
+        void listChangeRequests(projectId)
+          .then((crs) => { setRequests(crs); return refreshProjectRuns(crs) })
+          .catch(() => refreshProjectRuns(requests))
         setDrawerOpen(true)
       }}
       onOpenImpactEstimate={
