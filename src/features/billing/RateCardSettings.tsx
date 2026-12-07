@@ -5,9 +5,9 @@ import { RateCardViews, type RateCardListItem, type RateCardRow } from './RateCa
 import { CompanyRateImport } from './CompanyRateImport'
 import { getCompanyRateCurrent, type CompanyRateCurrent } from './api/companyRateCard'
 import { Modal } from '../../components/Modal'
+import { today } from '../../shared/lib/format'
 
 const COMPANY_CARD_ID = '__company_standard__'
-const todayInSeoul = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 const gradeLabels = { UNSPECIFIED: '등급 미구분', JUNIOR: '초급', MID: '중급', SENIOR: '고급' } as const
 const displayRate = (rate: number | null | undefined, hours: number | null) => rate == null || !hours ? '—' : (Number(rate) / hours).toLocaleString('ko-KR', { maximumFractionDigits: 2 })
 
@@ -98,7 +98,7 @@ export function RateCardSettings({ project: initialProject, canEdit }: { project
   }
   if (project && list) {
     for (const item of list) {
-      const isFuture = item.rateEffectiveDate > todayInSeoul()
+      const isFuture = item.rateEffectiveDate > today()
       listItems.push({
         id: item.rateCardVersionId,
         title: `${project.name} 프로젝트 특약 단가`,
