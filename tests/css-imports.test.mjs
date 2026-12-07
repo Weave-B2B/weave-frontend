@@ -28,3 +28,12 @@ test('CSS 파일 안에서 로컬 CSS를 @import하지 않는다', () => {
       .map(({ index }) => `${file}:${index + 1}`))
   assert.deepEqual(offenders, [])
 })
+
+// styles.ts는 토큰·전역(shared) → 공용 컴포넌트(components) → 레이아웃(layouts) → 기능(features) 순서로 둔다
+test('styles.ts의 CSS import는 shared → components → layouts → features 순서다', () => {
+  const rank = { shared: 0, components: 1, layouts: 2, features: 3 }
+  const folders = fs.readFileSync('src/app/styles.ts', 'utf8').split('\n')
+    .map((line) => line.match(/^import '\.\.\/([^/]+)\/.+\.css'/)?.[1]).filter(Boolean)
+  assert.ok(folders.every((folder) => folder in rank), `알 수 없는 폴더: ${folders.join(', ')}`)
+  assert.deepEqual(folders, [...folders].sort((a, b) => rank[a] - rank[b]))
+})

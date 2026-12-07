@@ -53,7 +53,7 @@
 .cv-form-helper { font-size:13px; margin:20px 0 16px; font-weight:600; }
 .cv-form-actions { width:440px; max-width:100%; }
 .cv-form-actions .cv-secondary { width:204px; margin-top:16px; }
-.cv-readonly-banner { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:12px 24px; background:#eff7ff; color:#64748b; border-bottom:1px solid #e3effb; font-size:12px; line-height:1.6; }
+.cv-readonly-banner { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:12px 24px; background:#eff7ff; color:#64748b; border-bottom:1px solid #e3effb; font-size:12px; line-height:1.6; font-family:var(--wv-font-sans); letter-spacing:0; }
 .cv-readonly-banner button { background:white; border:1px solid #e5e7eb; border-radius:3px; color:#334155; padding:5px 10px; cursor:pointer; font:inherit; }
 .cv-readonly-banner p { margin:0; }
 .cv-company-state { margin-left:12px; font-size:12px; color:#ef4444; }

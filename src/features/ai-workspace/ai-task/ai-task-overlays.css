@@ -12,7 +12,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-family: var(--wv-font-sans);
   color: #2a3038;
 }
 

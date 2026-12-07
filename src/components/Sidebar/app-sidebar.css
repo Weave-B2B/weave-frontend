@@ -6,9 +6,9 @@ body:has(.wv-frame){margin:0}
 .wv-frame>:not(.wv-sb){flex:1;min-width:0}
 
 .wv-sb{
-  --sb-ink:#2a3038;--sb-sub:#55616d;--sb-muted:#868b94;--sb-line:#d1d3d8;--sb-fill:#f3f4f5;--sb-bg:#fafafa;--sb-soft:#b0b3ba;--sb-accent:#218df9;
+  --sb-ink:var(--wv-fg-strong);--sb-sub:var(--wv-fg-neutral);--sb-muted:var(--wv-fg-weak);--sb-line:var(--wv-border-strong);--sb-fill:var(--wv-bg-pressed);--sb-bg:var(--wv-bg-basement);--sb-soft:var(--wv-fg-placeholder);--sb-accent:var(--wv-brand);
   position:fixed;top:0;bottom:0;left:0;z-index:10;display:flex;flex-direction:column;width:240px;box-sizing:border-box;overflow:hidden;
-  background:var(--sb-bg);color:var(--sb-ink);font-family:'Pretendard Variable',Pretendard,system-ui,sans-serif;font-size:14px;line-height:20px;letter-spacing:0;transition:width .15s
+  background:var(--sb-bg);color:var(--sb-ink);font-family:var(--wv-font-sans);font-size:14px;line-height:20px;letter-spacing:0;transition:width .15s
 }
 .wv-sb *{box-sizing:border-box}
 .wv-sb p{margin:0}

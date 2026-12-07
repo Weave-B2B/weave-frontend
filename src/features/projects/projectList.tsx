@@ -19,8 +19,10 @@ const tabs: [ProjectListTab, string][] = [['ALL', '전체'], ['IN_PROGRESS', '�
 type Filters = { scope: ProjectScope; tab: ProjectListTab; customer: string; contractType: ProjectContractType | ''; sort: ProjectListSort; keyword: string; page: number }
 const initialFilters: Filters = { scope: 'ALL', tab: 'ALL', customer: '', contractType: '', sort: 'RECENTLY_VIEWED', keyword: '', page: 0 }
 
-export function ProjectListScreen({ onOpen, onCreate, onRequests, onOpenRequest, onOpenWorkspace, managers }: {
+export function ProjectListScreen({ onOpen, onCreate, onRequests, onOpenRequest, onOpenWorkspace, onFavoriteChange, managers }: {
   onOpen: (projectId: string) => void
+  /** 즐겨찾기 저장 성공 (사이드바 반영용) */
+  onFavoriteChange?: (projectId: string, favorite: boolean) => void
   onCreate: (values: { name: string; client: string; role?: string; start?: string; end?: string; amount?: number; contractType?: ProjectContractType; projectDescription?: string }, pmCompanyMemberId?: string) => Promise<ProjectCreationResult>
   onRequests: () => void
   onOpenRequest: (projectId: string, requestId: string) => void
@@ -57,7 +59,7 @@ export function ProjectListScreen({ onOpen, onCreate, onRequests, onOpenRequest,
     setActionError(''); setSaving(current => new Set(current).add(item.projectId))
     const value = !item.favorite
     setResult(current => current ? { ...current, content: current.content.map(row => row.projectId === item.projectId ? { ...row, favorite: value } : row) } : current)
-    try { await setProjectFavorite(item.projectId, value); setRetry(current => current + 1) }
+    try { await setProjectFavorite(item.projectId, value); onFavoriteChange?.(item.projectId, value); setRetry(current => current + 1) }
     catch (reason) {
       setResult(current => current ? { ...current, content: current.content.map(row => row.projectId === item.projectId ? { ...row, favorite: item.favorite } : row) } : current)
       setActionError(`즐겨찾기를 저장하지 못했습니다. ${errorMessage(reason)}`)

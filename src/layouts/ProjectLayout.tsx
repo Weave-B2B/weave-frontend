@@ -93,7 +93,7 @@ export const parsePrimaryTab = (value: string | null): PrimaryTab | null =>
 /** '작업·일정' 같은 복합 라벨은 가운뎃점 대신 2px 점으로 나눈다 */
 const compound = (label: string) => label.split('·').map((part, index) => <Fragment key={part}>{index > 0 && <i aria-hidden="true" />}{part}</Fragment>)
 
-/** 1단 탭 + (변경 요청일 때) 그 아래에 붙는 2단 탭 */
+/** 1단 탭 + 그 아래에 붙는 2단 탭 (subTabs가 있을 때, 선택된 1단 탭 아래에서 시작) */
 export function ProjectTabs<S extends string>({ tab, onTab, sub, subTabs, onSub }: { tab: PrimaryTab; onTab: (tab: PrimaryTab) => void; sub: S; subTabs: { id: S; label: string }[]; onSub: (sub: S) => void }) {
   const active = useRef<HTMLButtonElement>(null)
   const [offset, setOffset] = useState(0)
@@ -101,7 +101,7 @@ export function ProjectTabs<S extends string>({ tab, onTab, sub, subTabs, onSub 
   return <>
     <div className="wv-pd-tabs" role="tablist">{primaryTabs.map((item) => <button type="button" role="tab" key={item.id} ref={item.id === tab ? active : undefined}
       aria-selected={item.id === tab} aria-label={item.label} disabled={!item.enabled} className={item.id === tab ? 'active' : ''} onClick={() => onTab(item.id)}>{compound(item.label)}</button>)}</div>
-    {tab === 'requests' && <div className="wv-pd-subtabs" role="tablist" style={{ paddingLeft: offset + 8 }}>{subTabs.map((item) => <button type="button" role="tab" key={item.id}
+    {subTabs.length > 0 && <div className="wv-pd-subtabs" role="tablist" style={{ paddingLeft: offset + 8 }}>{subTabs.map((item) => <button type="button" role="tab" key={item.id}
       aria-selected={item.id === sub} className={item.id === sub ? 'active' : ''} onClick={() => onSub(item.id)}>{item.label}</button>)}</div>}
   </>
 }
