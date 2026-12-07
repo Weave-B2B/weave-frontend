@@ -22,6 +22,7 @@ export interface OrchestrationPollerDeps {
   getSignal: () => AbortSignal | undefined
   emit: (patch: Partial<OrchestrationRunnerSnapshot>) => void
   onStepResponse: (view: OrchestrationView, source: StepTransitionSource) => void
+  recoverContinuation: (view: OrchestrationView, runEpoch: number) => Promise<OrchestrationView | null>
   onAutoStartDetected: () => void
 }
 
@@ -81,17 +82,22 @@ export function createOrchestrationPoller(deps: OrchestrationPollerDeps) {
     // 큐 지연·서버 재시작으로 리비전이 오래 그대로면 이어 실행을 한 번 다시 요청한다.
     let lastRevision = deps.getSnapshot().view?.stateRevision ?? -1
     let lastChangeAtMs = deps.nowFn().getTime()
+    let pollInFlight = false
 
     pollTimer = setInterval(() => {
       if (deps.isStaleEpoch(runEpoch) || deps.getSnapshot().cancelledByUser) {
         stopPolling()
         return
       }
+      if (pollInFlight) return
+      pollInFlight = true
       void deps.adapter
         .getStatus(deps.projectId, deps.requestId, deps.getSignal())
-        .then((latest) => {
+        .then(async (latest) => {
           if (deps.isStaleEpoch(runEpoch)) return
           const snap = deps.getSnapshot()
+          if (latest.runId !== snap.view?.runId) { stopPolling(); return }
+          if (latest.stateRevision < snap.view.stateRevision) return
           const settledPipeline = isCompletedPipelineStillRunning(latest)
           // Elapsed polls are not evidence of a question or a PM decision.
           // Optional draft confirmations must not stop watching server execution.
@@ -104,6 +110,15 @@ export function createOrchestrationPoller(deps: OrchestrationPollerDeps) {
             return
           }
           applyPolledStatus(latest)
+          if (latest.status === 'ready' && !latest.reason && !hasOpenQuestions(latest) && !snap.cancelledByUser) {
+            const continued = await deps.recoverContinuation(latest, runEpoch)
+            if (deps.isStaleEpoch(runEpoch)) return
+            if (continued) {
+              deps.onStepResponse(continued, 'step')
+              if (!['running', 'ready'].includes(continued.status)) stopPolling()
+            }
+            return
+          }
           if (latest.status !== 'running') {
             stopPolling()
             deps.onStepResponse(latest, 'step')
@@ -115,14 +130,17 @@ export function createOrchestrationPoller(deps: OrchestrationPollerDeps) {
             lastChangeAtMs = nowMs
           } else if (nowMs - lastChangeAtMs >= deps.stallThresholdMs) {
             lastChangeAtMs = nowMs
-            void deps.adapter.continueRun(deps.projectId, deps.requestId, deps.getSignal()).catch(() => {
-              /* 다음 주기에 다시 확인한다 */
-            })
+            const continued = await deps.recoverContinuation(latest, runEpoch)
+            if (continued && !deps.isStaleEpoch(runEpoch)) {
+              deps.onStepResponse(continued, 'step')
+              if (!['running', 'ready'].includes(continued.status)) stopPolling()
+            }
           }
         })
         .catch(() => {
           /* 일시적 조회 오류 시 다음 주기에 재확인 */
         })
+        .finally(() => { pollInFlight = false })
     }, deps.pollIntervalMs)
   }
 

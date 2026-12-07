@@ -9,6 +9,7 @@ const { ApiError } = await server.ssrLoadModule('/src/shared/api/client.ts')
 const workflow = await server.ssrLoadModule('/src/features/ai-workspace/api/workflow.ts')
 const runnerMod = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/orchestrationRunner.ts')
 const { answerQuestionSafely } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/questionAnswer.ts')
+const { createContinuationRecovery } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/orchestrationRecovery.ts')
 const stepsMod = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/orchestrationSteps.ts')
 const evidenceMod = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/contractEvidence.ts')
 const { DynamicExecutionSteps } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/DynamicExecutionSteps.tsx')
@@ -34,6 +35,85 @@ function makeAgentStates(a1 = 'NOT_STARTED', a2 = 'NOT_STARTED', a3 = 'NOT_START
     agent3: { status: a3, currentResultId: a3 === 'COMPLETED' ? 'r-a3' : null, resultRevision: a3 === 'COMPLETED' ? 1 : null, stale: false },
   }
 }
+
+test('continuation recovery coalesces requests, backs off failures and ignores a disposed or changed run', async () => {
+  const view = { runId: 'recovery', status: 'ready', stateRevision: 8 }
+  let clock = 0, calls = 0, current = true, release
+  const recover = createContinuationRecovery({ now: () => clock, signal: () => undefined,
+    isCurrent: () => current,
+    request: () => { calls++; return new Promise((resolve) => { release = resolve }) },
+  })
+  const pending = recover(view, 1)
+  assert.equal(await recover(view, 1), null)
+  assert.equal(calls, 1)
+  current = false
+  release({ ...view, status: 'running', stateRevision: 9 })
+  assert.equal(await pending, null)
+  current = true
+  clock += 1000
+  const changed = recover(view, 2)
+  release({ ...view, runId: 'different', stateRevision: 9 })
+  assert.equal(await changed, null)
+  let failedCalls = 0
+  const retry = createContinuationRecovery({ now: () => clock, signal: () => undefined, isCurrent: () => true,
+    request: async () => { failedCalls++; throw new ApiError(409, 'CONFLICT', 'moved') } })
+  assert.equal(await retry(view, 2), null)
+  assert.equal(await retry(view, 2), null)
+  assert.equal(failedCalls, 1)
+  clock += 1000
+  assert.equal(await retry(view, 2), null)
+  assert.equal(failedCalls, 2)
+})
+
+test('ready reentry recovers once through continue without replaying answers, step or resume', async () => {
+  let continues = 0, steps = 0, resumes = 0
+  const ready = { runId: 'reentry', status: 'ready', stateRevision: 8, action: null, reason: null,
+    agentStates: makeAgentStates('COMPLETED'), estimateSummary: {}, questions: [] }
+  const runner = runnerMod.createOrchestrationRunner('p', 'ready-reentry', { useSessionCache: false,
+    api: { getStatus: async () => ready, continueRun: async () => { continues++; return { ...ready, status: 'waiting_final_review', stateRevision: 12 } },
+      step: async () => { steps++; throw new Error('unexpected step') }, resume: async () => { resumes++; throw new Error('unexpected resume') } },
+  })
+  try {
+    const loaded = await runner.loadInitialStatus()
+    assert.equal(loaded.status, 'waiting_final_review')
+    assert.equal(continues, 1)
+    assert.equal(steps, 0)
+    assert.equal(resumes, 0)
+    assert.equal(runner.getSnapshot().view.status, 'waiting_final_review')
+  } finally { runner.dispose() }
+})
+
+test('running watch recovers an expired lease reported ready without waiting for stall timeout', async () => {
+  let reads = 0, continues = 0
+  const base = { runId: 'expired', stateRevision: 8, action: null, reason: null,
+    agentStates: makeAgentStates('RUNNING'), estimateSummary: {} }
+  const runner = runnerMod.createOrchestrationRunner('p', 'expired', { useSessionCache: false,
+    pollIntervalMs: 10, stallThresholdMs: 60_000,
+    api: { getStatus: async () => ({ ...base, status: ++reads === 1 ? 'running' : 'ready' }),
+      continueRun: async () => { continues++; return { ...base, status: 'waiting_final_review', stateRevision: 12 } } },
+  })
+  try {
+    await runner.loadInitialStatus()
+    await new Promise((r) => setTimeout(r, 60))
+    assert.equal(continues, 1)
+    assert.equal(runner.getSnapshot().view.status, 'waiting_final_review')
+  } finally { runner.dispose() }
+})
+
+test('ready recovery never advances unknown questions or PM hold', async () => {
+  for (const extra of [{ questions: [{ question_id: 'q', status: 'resolved', disposition: 'unknown', blocking: true }] }, { reason: 'PM hold' }]) {
+    let continues = 0
+    const view = { runId: 'held', status: 'ready', stateRevision: 8, action: null, reason: null,
+      agentStates: makeAgentStates(), estimateSummary: {}, ...extra }
+    const runner = runnerMod.createOrchestrationRunner('p', 'held', { useSessionCache: false, pollIntervalMs: 10,
+      api: { getStatus: async () => view, continueRun: async () => { continues++; return view } } })
+    try {
+      await runner.loadInitialStatus()
+      await new Promise((r) => setTimeout(r, 35))
+      assert.equal(continues, 0)
+    } finally { runner.dispose() }
+  }
+})
 
 test('a question without choices offers a free-text answer', () => {
   const markup = renderToStaticMarkup(React.createElement(WorkspaceQuestionCard, {
