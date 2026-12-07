@@ -465,7 +465,7 @@ export default function App() {
         canManageDocs={!live || company?.projects?.find((item) => item.projectId === selected.id)?.projectRole === 'PM'}
         onProject={() => backToProject(selected.id)} />
     })()}
-    {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} project={user && company ? liveProjects.find(item => item.id === projectId) : undefined} onHome={() => go('home')} onLogout={logout} onPasswordChanged={() => { disableGoogleAutoSelect(); impactSelection.current = null; setUser(null); setCompanies([]); go('login') }} />}
+    {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} project={user && company ? liveProjects.find(item => item.id === projectId) : undefined} onHome={() => go('home')} onLogout={logout} onMembershipChanged={profile => enter(profile, user?.provider || 'email')} onPasswordChanged={() => { disableGoogleAutoSelect(); impactSelection.current = null; setUser(null); setCompanies([]); go('login') }} />}
     </>}
 
     </ProjectAccessNotice>

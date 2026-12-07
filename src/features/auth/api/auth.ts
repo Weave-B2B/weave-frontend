@@ -158,3 +158,33 @@ export async function changeAccountPassword(values: { currentPassword: string; n
   companyId = null
   apply()
 }
+
+/** 로그인 세션·현재 비밀번호와 Google ID Token을 함께 검증한다. 토큰·비밀번호는 저장하지 않는다. */
+export type GoogleAccountLinkStatus = { linked: boolean; passwordLoginAvailable: boolean }
+export const getGoogleAccountLinkStatus = (signal?: AbortSignal) => api<GoogleAccountLinkStatus>('/api/v1/auth/google/link', { signal })
+export const linkGoogleAccount = (idToken: string, currentPassword: string) =>
+  api<void>('/api/v1/auth/google/link', jsonBody({ idToken, currentPassword }))
+
+
+export type DepartureProof = { currentPassword?: string; idToken?: string; confirmation: 'LEAVE_COMPANY' | 'TRANSFER_OWNERSHIP' | 'WITHDRAW_ACCOUNT' }
+export type DepartureMembership = { companyId: string; companyName: string; companyMemberId: string; memberRole: string; lastOwner: boolean; canLeave: boolean; transferTargets: { companyMemberId: string; memberName: string }[] }
+export type DepartureOptions = { passwordRequired: boolean; googleReauthenticationAvailable: boolean; canWithdraw: boolean; memberships: DepartureMembership[] }
+export const getDepartureOptions = (signal?: AbortSignal) => api<DepartureOptions>('/api/v1/users/me/departure-options', { signal })
+async function refreshMemberships() {
+  const profile = await getMe()
+  companyId = profile.companies.find(item => item.companyId === companyId && item.memberStatus === 'ACTIVE')?.companyId || activeCompanyOf(profile.companies)?.companyId || null
+  apply()
+  return profile
+}
+export async function leaveCompany(id: string, proof: DepartureProof) {
+  await api<void>(`/api/v1/companies/${encodeURIComponent(id)}/leave`, jsonBody(proof))
+  return refreshMemberships()
+}
+export async function transferCompanyOwnership(id: string, targetCompanyMemberId: string, proof: DepartureProof) {
+  await api<void>(`/api/v1/companies/${encodeURIComponent(id)}/ownership-transfer`, jsonBody({ targetCompanyMemberId, proof }))
+  return refreshMemberships()
+}
+export async function withdrawAccount(proof: DepartureProof) {
+  await api<void>('/api/v1/users/me/withdraw', jsonBody(proof))
+  accessToken = null; companyId = null; apply()
+}
