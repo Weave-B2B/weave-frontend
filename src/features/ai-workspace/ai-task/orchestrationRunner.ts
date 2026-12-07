@@ -1,3 +1,4 @@
+import { isPendingQuestion } from './questionAnswer'
 import { ApiError, errorMessage } from '../../../shared/api/client'
 import {
   getOrchestrationStatus,
@@ -439,7 +440,7 @@ export function createOrchestrationRunner(
         isRetry: false,
       })
     } else if (view.status === 'waiting_input') {
-      const openCount = (view.questions ?? []).filter((q) => q.status === 'open').length
+      const openCount = (view.questions ?? []).filter(isPendingQuestion).length
       appendLog({
         runLabel: runShortLabelOf(view.runId),
         stageTitle: '담당자 확인 질문 대기',
@@ -581,7 +582,6 @@ export function createOrchestrationRunner(
     // 큐 지연·서버 재시작으로 리비전이 오래 그대로면 이어 실행을 한 번 다시 요청한다.
     let lastRevision = snapshot.view?.stateRevision ?? -1
     let lastChangeAtMs = nowFn().getTime()
-    let settledRunningPolls = 0
     pollTimer = setInterval(() => {
       if (disposed || runEpoch !== epoch || snapshot.cancelledByUser) {
         stopPolling()
@@ -592,12 +592,9 @@ export function createOrchestrationRunner(
         .then((latest) => {
           if (disposed || runEpoch !== epoch) return
           const settledPipeline = isCompletedPipelineStillRunning(latest)
-          if (settledPipeline && latest.stateRevision === lastRevision) {
-            settledRunningPolls += 1
-          } else {
-            settledRunningPolls = settledPipeline ? 1 : 0
-          }
-          const awaitingInputFallback = settledPipeline && (hasOpenQuestions(latest) || settledRunningPolls >= 3)
+          // Elapsed polls are not evidence of a question or a PM decision.
+          // Optional draft confirmations must not stop watching server execution.
+          const awaitingInputFallback = settledPipeline && hasOpenQuestions(latest)
           if (awaitingInputFallback) {
             stopPolling()
             const timeLabel = formatTimeStamp(nowFn())
@@ -864,6 +861,15 @@ export function createOrchestrationRunner(
     } catch (error) {
       stopPolling()
       if (disposed || runEpoch !== epoch || snapshot.cancelledByUser) return null
+      const latest = await adapter.getStatus(projectId, requestId, activeController.signal).catch(() => null)
+      if (disposed || runEpoch !== epoch || snapshot.cancelledByUser) return null
+      if (latest && latest.runId === snapshot.view?.runId && latest.stateRevision > revision) {
+        clearOperationId(opKey)
+        applyStepResponse(latest, 'resume')
+        await runContinuousSteps(latest, runEpoch)
+        if (!disposed && runEpoch === epoch) emit({ busy: false })
+        return snapshot.view
+      }
       handleExecutionFailure(error)
       return null
     }
@@ -905,7 +911,10 @@ export function createOrchestrationRunner(
 
   const continueAfterAnswer = async (view: OrchestrationView): Promise<OrchestrationView | null> => {
     disposed = false
-    if (snapshot.busy) return snapshot.view
+    if (snapshot.busy) {
+      if (snapshot.view?.runId === view.runId && view.stateRevision >= snapshot.view.stateRevision) applyStepResponse(view, 'resume')
+      return snapshot.view
+    }
     const runEpoch = ++epoch
     activeController?.abort()
     activeController = new AbortController()

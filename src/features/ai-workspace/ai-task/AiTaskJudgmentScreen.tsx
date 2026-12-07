@@ -1,3 +1,4 @@
+import { answerQuestionSafely } from './questionAnswer'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ApiError, errorMessage } from '../../../shared/api/client'
 import { listChangeRequests, type ChangeRequestListItem } from '../../requests/api/changeRequests'
@@ -5,7 +6,6 @@ import { getCurrentBaseline, listDocuments, type BaselineDetail, type DocumentSu
 import { getEstimateSummary, type EstimateSummaryResponse } from '../../agreements/api/estimateAgreement'
 import { getProjectDetail, type ProjectDetailData } from '../../projects/api/projects'
 import {
-  answerOrchestration,
   getJudgments,
   getOrchestrationStatus,
   getRequest,
@@ -376,24 +376,8 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
       if (!currentView) return
       // 초안 모드의 확인 필요 사항(비차단)은 답만 저장하고, 'AI 재분석'을 누를 때 영향 산정에 반영된다
       const draftQuestion = currentView.questions?.find((q) => q.question_id === questionId)?.blocking === false
-      const submit = (revision: number) => answerOrchestration(projectId, selectedRequestId, {
-        expectedStateRevision: revision,
-        operationId: crypto.randomUUID(),
-        questionId,
-        answer,
-        disposition,
-      })
       try {
-        let updated
-        try {
-          updated = await submit(currentView.stateRevision)
-        } catch (err) {
-          // AI가 뒤에서 진행하는 사이 상태가 바뀌었으면(409) 최신 상태로 한 번 다시 보낸다
-          if (!(err instanceof ApiError) || err.status !== 409) throw err
-          const latest = await getOrchestrationStatus(projectId, selectedRequestId)
-          if (latest.questions?.find((q) => q.question_id === questionId)?.status !== 'open') throw err
-          updated = await submit(latest.stateRevision)
-        }
+        const updated = await answerQuestionSafely(projectId, selectedRequestId, currentView, questionId, answer, disposition)
         setToast({
           kind: 'notice',
           message: draftQuestion
@@ -405,18 +389,12 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
         })
         void runner.continueAfterAnswer(updated)
       } catch (err) {
-        // 답변 저장 후 서버의 후속 분석 요청이 실패했을 수 있다. 중복 제출 전에 서버 상태를 확인한다.
-        const latest = await getOrchestrationStatus(projectId, selectedRequestId).catch(() => null)
-        const savedQuestion = latest?.questions?.find((q) => q.question_id === questionId)
-        if (latest && latest.stateRevision > currentView.stateRevision && savedQuestion && savedQuestion.status !== 'open') {
-          void runner.continueAfterAnswer(latest)
-          return
-        }
         setToast({
           kind: 'notice',
           message: err instanceof Error ? err.message : '답변을 저장하지 못했습니다.',
           isError: true,
         })
+        throw err // 질문 카드에도 실패를 표시하고 입력을 보존한다
       }
     },
     [projectId, runner, runnerSnapshot.view, selectedRequestId],

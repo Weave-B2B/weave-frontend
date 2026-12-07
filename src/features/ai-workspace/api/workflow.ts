@@ -114,6 +114,7 @@ export type OrchestrationQuestionDto = {
   blocking?: boolean
   answer?: string | null
   disposition?: 'provided' | 'unknown' | null
+  answer_history?: { answer: string; disposition: 'provided' | 'unknown'; answer_id?: string | null; answered_at?: string | null; actor_member_id?: string | null }[] | null
   choice_evidence?: Record<string, EvidenceRefDto[]>
   assumption_if_unknown?: string | null
   gap_ids?: string[]
@@ -302,7 +303,7 @@ export const reviewOrchestration = (id: string, requestId: string, payload: {
   expectedStateRevision: number; operationId: string; decision: 'approve' | 'hold' | 'reject'
 }) => api<OrchestrationView>(`${orchestrationPath(id, requestId)}/final-review`, jsonBody(payload))
 
-export const answerOrchestration = (id: string, requestId: string, payload: { expectedStateRevision: number; operationId: string; questionId: string; answer: string; disposition: 'provided' | 'unknown' }) => api<OrchestrationView>(`${orchestrationPath(id, requestId)}/answers`, { ...jsonBody(payload), timeoutMs: ORCHESTRATION_STEP_TIMEOUT_MS })
+export const answerOrchestration = (id: string, requestId: string, payload: { expectedStateRevision: number; operationId: string; questionId: string; answer: string; disposition: 'provided' | 'unknown'; runId?: string; supplement?: boolean }) => api<OrchestrationView>(`${orchestrationPath(id, requestId)}/answers`, { ...jsonBody(payload), timeoutMs: ORCHESTRATION_STEP_TIMEOUT_MS })
 
 export type DocumentVersionSummaryDto = {
   documentVersionId: string
