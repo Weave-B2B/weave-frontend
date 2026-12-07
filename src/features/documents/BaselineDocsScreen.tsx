@@ -9,23 +9,25 @@ import { AppFrame } from '../../layouts/AppLayout'
 import { type BaselineDocsProject, busy, type Doc, docLabel, type Draft, hashWithView, type Page, pageOf, type Panel, type Preview, readView, roleLabel, type Snapshot, viewOf } from './baselineDocsModel'
 import { today } from '../../shared/lib/format'
 import { demoSource, liveSource } from './baselineDocsSource'
-import { Header } from './baselineDocsParts'
 import { BaselineTrashView, BaselineView, DraftView, EmptyBaseline, HistoryView } from './BaselineViews'
 import { RegisterPanel } from './DocumentRegister'
 import { ArchiveView, DeleteModal, DetailView, TrashView } from './DocumentArchive'
-import { AiReview, CompareView, DiffView, ReviewDetail, ReviewHistory } from './DocumentReview'
+import { AiReview, CompareView, DiffView, ReviewDetail } from './DocumentReview'
 import { PreviewModal } from './PreviewModal'
 
 /* ───────── 공통 틀 ───────── */
+export type DocsSubTab = 'baseline' | 'archive'
+export type DocsSubTabs = { sub: DocsSubTab; subTabs: { id: DocsSubTab; label: string }[]; onSub: (sub: DocsSubTab) => void }
+const docsSubTabs: { id: DocsSubTab; label: string }[] = [{ id: 'baseline', label: '기준선' }, { id: 'archive', label: '문서함' }]
 export type BaselineDocsProps = {
   project: BaselineDocsProject; live: boolean; memberName: string; roleLabel: string
-  projectOptions: { id: string; name: string }[]; onSwitch: (projectId: string) => void
+  /** 프로젝트 공통 상단(GNB·경로·머리말·탭). 문서 화면의 2단 탭(기준선·문서함)을 함께 넘긴다 */
+  top: (sub: DocsSubTabs) => ReactNode
   /** 판단 근거 지정·변경·새 기준선 저장 권한 (프로젝트 PM 또는 회사 관리자) */
   canJudge: boolean
   /** 문서 등록·새 버전·삭제·복원·완전 삭제·다시 색인 권한 (서버 규칙: 프로젝트 PM만). 없으면 canJudge를 따른다 */
   canManageDocs?: boolean
-  onHome: () => void; onSettings: () => void; onProject: () => void; onRequests: () => void
-  /** 「개요」 탭: 프로젝트 상세의 개요로 이동 (#42) */ onOverview?: () => void
+  onProject: () => void
 }
 
 export function BaselineDocsScreen(props: BaselineDocsProps) {
@@ -111,8 +113,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
       onBack={() => go({ kind: 'archive' })} onNewVersion={() => setPanel({ tab: 'new', target: 'baseline', versionOf: page.documentId })}
       onPreview={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId, filename: v.filename })} onCompare={(versions) => go({ kind: 'diff', documentId: page.documentId, versions })} />
     else if (page.kind === 'diff') content = <DiffView data={data} doc={data.docs.find((x) => x.documentId === page.documentId)} versions={page.versions} source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'detail', documentId: page.documentId })} />
-    else if (page.kind === 'reviews') content = <ReviewHistory source={source} onOpen={(id) => go({ kind: 'review', reviewId: id })} onBack={() => go({ kind: 'baseline' })} />
-    else if (page.kind === 'review') content = <ReviewDetail key={page.reviewId} reviewId={page.reviewId} source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'reviews' })} />
+    else if (page.kind === 'review') content = <ReviewDetail key={page.reviewId} reviewId={page.reviewId} source={source} canJudge={props.canJudge} onBack={() => { if (window.history.length > 1) window.history.back(); else go({ kind: 'baseline' }) }} />
     else if (page.kind === 'compare') content = <CompareView data={data} source={source} draft={draft} targetId={page.targetId} setTarget={(id) => setPage({ kind: 'compare', targetId: id })}
       onBack={() => go({ kind: 'baseline' })} onAi={() => go({ kind: 'ai', step: 'confirm', base: page.targetId })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
       onPreview={(x) => void openPreview(x.title, docLabel(data.docs, x.documentId, x.type)[1], x.documentId, x.documentVersionId)} />
@@ -151,11 +152,7 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
 
   return <AppFrame sidebar={{ active: '프로젝트', favorite: props.project.name, onFavorite: props.onProject }}><div className="wv-bd">
     <main className="wv-bd__main">
-      <Header project={props.project} options={props.projectOptions} onSwitch={props.onSwitch} onHome={props.onHome} onAiJobs={() => go({ kind: 'reviews' })} onRequests={props.onRequests} onOverview={props.onOverview} />
-      <div className="wv-bd__subtabs" role="tablist">
-        <button type="button" role="tab" aria-selected={!docTab} className={!docTab ? 'is-selected' : ''} onClick={() => go(draft ? { kind: 'draft' } : { kind: 'baseline' })}>기준선</button>
-        <button type="button" role="tab" aria-selected={docTab} className={docTab ? 'is-selected' : ''} onClick={() => go({ kind: 'archive' })}>문서함</button>
-      </div>
+      {props.top({ sub: docTab ? 'archive' : 'baseline', subTabs: docsSubTabs, onSub: (next) => go(next === 'archive' ? { kind: 'archive' } : draft ? { kind: 'draft' } : { kind: 'baseline' }) })}
       {!props.live && <p className="wv-bd__demo">미리보기 데이터예요. 로그인 후 프로젝트를 고르면 실제 문서와 기준선을 보여 줘요.</p>}
       {error && <p className="wv-bd__error" role="alert">{error}<button type="button" className="wv-bd__retry" onClick={() => { setError(''); void reload() }}>다시 불러오기</button><button type="button" onClick={() => setError('')} aria-label="닫기"><X size={14} /></button></p>}
       {notice && <p className="wv-bd__toast" role="status">{notice}</p>}

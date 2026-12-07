@@ -11,7 +11,7 @@ import { initialProjects } from '../demo/demoProjects'
 import { type ChangeRequest, type Project } from '../shared/types/domain'
 import { LoginScreen, OnboardingInvitationScreen, OnboardingInviteScreen, OnboardingProfileScreen, OnboardingProjectsScreen, OnboardingScreen, OnboardingWorkspaceScreen, PasswordNewScreen, PasswordResetScreen, PasswordResetSentScreen, SignupPasswordScreen, SignupProfileScreen, SignupVerifyScreen } from '../features/auth'
 import { ProjectDetail, ProjectHome } from '../features/projects'
-import { ProjectListScreen } from '../features/projects'
+import { ProjectListScreen, ProjectTop } from '../features/projects'
 import { parsePrimaryTab, type PrimaryTab } from '../layouts/ProjectLayout'
 import { AiAnalysis, AiDrawer, type AiStep, type DrawerMode } from '../demo/legacyAi'
 import { LiveRequestDetail } from '../features/ai-workspace'
@@ -445,8 +445,9 @@ export default function App() {
       const live = !!companyId && projects.some((item) => item.id === selected.id)
       return <BaselineDocsScreen key={`${companyId || 'demo'}:${selected.id}`} live={live}
         project={{ id: selected.id, name: selected.name, client: selected.client, start: selected.start, end: selected.end, status: selected.status }}
-        projectOptions={live ? projects.map((item) => ({ id: item.id, name: item.name })) : []}
-        onSwitch={(id) => { setProjectId(id); window.location.hash = `/baseline-docs?project=${encodeURIComponent(id)}` }}
+        top={(sub) => <ProjectTop project={selected} live={live} tab="docs" onHome={() => go('home')} {...sub}
+          /* 개요·변경 요청 탭: 프로젝트 상세를 그 탭으로 열고 주소에 탭을 남긴다 (#42) */
+          onTab={(tab) => { if (tab === 'docs') return; setProjectId(selected.id); setScreen('project'); window.location.hash = `/project?tab=${tab}`; window.scrollTo(0, 0) }} />}
         memberName={company?.memberName || userName} roleLabel={company && ['OWNER', 'ADMIN'].includes(company.memberRole) ? '관리자' : '멤버'}
         // 판단 근거 지정은 프로젝트 PM 또는 회사 관리자 (BE #125). 로그인 전 미리보기는 모두 허용
         // 읽기 전용(VIEWER)이면 회사 관리자여도 판단·변경하지 않는다 (#49)
@@ -455,9 +456,7 @@ export default function App() {
           || company.projects?.find((item) => item.projectId === selected.id)?.projectRole === 'PM')}
         // 문서 등록·새 버전·삭제·복원은 서버가 프로젝트 PM에게만 허용한다 (관리자 예외 없음)
         canManageDocs={!live || company?.projects?.find((item) => item.projectId === selected.id)?.projectRole === 'PM'}
-        onHome={() => go('home')} onSettings={() => go('settings-profile')} onProject={() => backToProject(selected.id)} onRequests={() => backToProject(selected.id)}
-        /* #42: 「개요」 탭 — 프로젝트 상세를 개요로 열고 주소에 탭을 남긴다 */
-        onOverview={() => { setProjectId(selected.id); setScreen('project'); window.location.hash = `/project?tab=overview`; window.scrollTo(0, 0) }} />
+        onProject={() => backToProject(selected.id)} />
     })()}
     {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} project={user && company ? liveProjects.find(item => item.id === projectId) : undefined} onHome={() => go('home')} onLogout={logout} onPasswordChanged={() => { disableGoogleAutoSelect(); impactSelection.current = null; setUser(null); setCompanies([]); go('login') }} />}
     </>}

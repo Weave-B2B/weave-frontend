@@ -10,7 +10,7 @@ const [command, a, b] = process.argv.slice(2)
 const SCREENS = ['login', 'signup-profile', 'signup-verify', 'signup-password', 'password-reset', 'password-reset-sent', 'password-new',
   'onboarding', 'onboarding-workspace', 'onboarding-profile', 'onboarding-invite', 'onboarding-projects', 'onboarding-invitation',
   'home', 'project', 'requests', 'ai-analysis', 'impact-estimate', 'ai-task-judgment', 'baseline-docs']
-const DOC_VIEWS = ['archive', 'trash', 'baselineTrash', 'history', 'reviews', 'draft', 'detail:d1', 'compare:draft', 'compare:b1', 'baseline:b1', 'ai:', 'review:x']
+const DOC_VIEWS = ['archive', 'trash', 'baselineTrash', 'history', 'draft', 'detail:d1', 'compare:draft', 'compare:b1', 'baseline:b1', 'ai:', 'review:x']
 const URLS = [
   ...SCREENS.map((screen) => [`s-${screen}`, `/#/${screen}`]),
   ['q-project-overview', '/#/project?tab=overview'], ['q-project-requests', '/#/project?tab=requests'], ['q-ai-step-impact', '/#/ai-analysis?step=impact'],

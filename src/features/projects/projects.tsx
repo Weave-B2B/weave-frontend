@@ -7,15 +7,14 @@ import { type ChangeRequest, type Project } from '../../shared/types/domain'
 import { getProjectOverview, type ProjectOverviewDetail } from './api/projects'
 import type { CustomerListResponse, ProjectListItem, ProjectListQuery, ProjectListResponse, ProjectScope, ProjectSummary } from './api/projects'
 import { deleteChangeRequest, getChangeRequest, listRequestTrash, purgeChangeRequest, restoreChangeRequest, listChangeRequests, channelLabel } from '../requests/api/changeRequests'
-import { CircleAlert, Inbox, Files, Calendar } from 'lucide-react'
 import { AppFrame } from '../../layouts/AppLayout'
-import { AppGnb, ProjectHeader, ProjectLnb, ProjectTabs, primaryTabLabel, type PrimaryTab } from '../../layouts/ProjectLayout'
+import { AppGnb, ProjectLnb, type PrimaryTab } from '../../layouts/ProjectLayout'
+import { ProjectTop } from './ProjectTop'
 import { RequestDrawer, RequestInbox, RequestTable, RequestTrash, type RequestTrashSource } from '../requests/projectRequests'
 import { RequestReview } from '../requests/requestReview'
 import { RequestCreateModal } from '../requests/RequestCreateModal'
 import { toRequest } from '../requests/toRequest'
 import { OverviewTab } from './projectOverview'
-import { projectSchedule } from './projectSchedule'
 import { ProjectCreationFlow, type ProjectCreationResult } from './ProjectCreationFlow'
 import { statusLabel } from '../requests/statusLabel'
 
@@ -329,16 +328,6 @@ export function ProjectDetail({ project, live = false, canManage = true, onChang
     onRequestOpened?.()
   }, [openRequestId, requests])
   const loadingRequests = live && !liveRequests
-  const headerStart = headerDetail ? headerDetail.startDate || '' : project.start
-  const headerEnd = headerDetail ? headerDetail.endDate || '' : project.end
-  const due = projectSchedule(headerStart, headerEnd).remaining
-  const currentBaseline = headerDetail ? headerDetail.currentBaseline?.baselineVersionNo ?? null : project.stats?.currentBaselineVersionNo
-  const metrics = [
-    { label: '열린 변경 요청', value: live ? (headerDetail?.requestStatus?.openCount !== undefined ? `${headerDetail.requestStatus.openCount}건` : project.stats?.openRequestCount === undefined ? '-' : `${project.stats.openRequestCount}건`) : `${requests.length}건`, icon: Inbox },
-    { label: '지금 처리할 일', value: '-', icon: CircleAlert },
-    { label: '현재 기준선', value: live ? (currentBaseline === undefined ? '-' : currentBaseline === null ? '없음' : `V${currentBaseline}`) : project.baselineNo ? `V${project.baselineNo}` : '없음', icon: Files },
-    { label: '마감까지', value: due === null ? '-' : due < 0 ? `${-due}일 지남` : `${due}일`, icon: Calendar },
-  ]
 
 
   if (review && reviewing) {
@@ -358,12 +347,9 @@ export function ProjectDetail({ project, live = false, canManage = true, onChang
 
   return <AppFrame sidebar={{ active: '프로젝트', favorite: headerDetail?.projectName || project.name }}><div className="wv-pd">
     <main className="wv-pd-main">
-      <AppGnb onBack={onHome} projectId={project.id} />
-      <ProjectLnb path={[headerDetail?.customerName || project.client, headerDetail?.contractType === 'TIME_AND_MATERIAL' ? '준위임 계약' : headerDetail?.contractType === 'FIXED_PRICE' ? '도급 계약' : primaryTabLabel(tab)]} />
-      <ProjectHeader name={headerDetail?.projectName || project.name} status={headerDetail ? ({PREPARING:'준비 중',IN_PROGRESS:'진행 중',COMPLETED:'완료',CANCELLED:'취소'}[headerDetail.projectStatus]) : project.status} start={headerStart} end={headerEnd} metrics={metrics} />
-      <div className="wv-pd-gap" />
-      <ProjectTabs tab={tab} onTab={(next) => { if (next === 'docs') { onDocs(); return } setTab(next); setDrawer(null) }} sub={sub} onSub={(next) => { setSub(next); setDrawer(null); setTrashOpen(false) }}
-        subTabs={[{ id: 'inbox', label: '수신함' }, { id: 'list', label: '요청 목록' }]} />
+      <ProjectTop project={project} live={live} detail={headerDetail} tab={tab} onHome={onHome} requestCount={requests.length}
+        onTab={(next) => { if (next === 'docs') { onDocs(); return } setTab(next); setDrawer(null) }} sub={sub} onSub={(next) => { setSub(next); setDrawer(null); setTrashOpen(false) }}
+        subTabs={tab === 'requests' ? [{ id: 'inbox', label: '수신함' }, { id: 'list', label: '요청 목록' }] : []} />
       <section className="wv-pd-content">
       {tab === 'overview' && <OverviewTab key={`${live ? 'live' : 'demo'}:${project.id}`} projectId={project.id} live={live} onDetail={setHeaderDetail} />}
       {tab === 'requests' && sub === 'inbox' && <RequestInbox projectId={project.id} requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} activeId={drawer?.id ?? null} onOpen={openReview(requests)} onAll={onInbox} onDelete={deleteRequests} />}

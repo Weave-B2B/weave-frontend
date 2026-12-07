@@ -1,10 +1,13 @@
 /* 프로젝트 상세 (Figma "요청 / 수신함 · 목록") — 이 화면에만 새 디자인 토큰을 쓴다 */
 body:has(.wv-pd){margin:0}
-.wv-pd{
+/* .wv-pd-top: 프로젝트 공통 상단(ProjectTop). 문서 화면(.wv-bd) 안에서도 같은 토큰으로 그려지게 같은 변수를 둔다 */
+.wv-pd,.wv-pd-top{
   --pd-ink:var(--wv-fg-strong);--pd-sub:var(--wv-fg-neutral);--pd-muted:var(--wv-fg-weak);--pd-soft:var(--wv-fg-placeholder);--pd-line:var(--wv-border-strong);--pd-border:var(--wv-border-neutral);--pd-fill:var(--wv-bg-pressed);--pd-bg:var(--wv-bg-basement);
   --pd-primary:var(--wv-brand-contrast);--pd-accent:var(--wv-brand);--pd-danger:#fe5050;--pd-success-bg:var(--wv-pos-weak);--pd-success:var(--wv-pos);--pd-paper:var(--wv-bg-subtle);
-  display:flex;min-height:100vh;background:var(--pd-bg);color:var(--pd-ink);letter-spacing:0
+  color:var(--pd-ink);letter-spacing:0
 }
+.wv-pd{display:flex;min-height:100vh;background:var(--pd-bg)}
+.wv-pd-top{display:flex;flex-direction:column;background:var(--pd-bg);font-family:var(--wv-font-sans)}
 /* GNB는 .wv-pd 밖(AI 판단 화면 등)에서도 쓰므로 토큰을 따로 둔다 */
 .wv-pd-gnb{
   --pd-ink:var(--wv-fg-strong);--pd-sub:var(--wv-fg-neutral);--pd-muted:var(--wv-fg-weak);--pd-soft:var(--wv-fg-placeholder);--pd-line:var(--wv-border-strong);--pd-border:var(--wv-border-neutral);--pd-fill:var(--wv-bg-pressed);--pd-bg:var(--wv-bg-basement);
@@ -12,7 +15,7 @@ body:has(.wv-pd){margin:0}
   font-family:var(--wv-font-sans);letter-spacing:0;line-height:1.45
 }
 /* 기본값만 깐다: :where로 우선순위를 0으로 둬 버튼별 글꼴(.wv-pd-ai-task 등)이 이기게 한다 */
-:where(.wv-pd, .wv-pd-gnb) button{font:inherit}
+:where(.wv-pd, .wv-pd-gnb, .wv-pd-top) button{font:inherit}
 .wv-pd dl,.wv-pd dd{margin:0}
 .wv-pd-row{display:flex;align-items:center}.wv-pd-row.gap4{gap:4px}.wv-pd-row.gap8{gap:8px}.wv-pd-row.gap16{gap:16px}
 .wv-pd-icon24{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;color:var(--pd-sub)}

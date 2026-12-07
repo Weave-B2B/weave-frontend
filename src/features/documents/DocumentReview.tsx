@@ -117,7 +117,7 @@ function ReviewProgress({ review, error }: { review: DocumentReview | null; erro
       <span className={`wv-bd__step${i < at ? ' is-done' : i === at ? ' is-now' : ''}`}>{i < at ? <Check size={12} /> : i + 1}</span>
       <span><strong>{name}</strong><small>{desc}</small></span>
       <Pill tone={i < at ? 'ok' : i === at ? (slow ? 'warn' : 'info') : 'dark'}>{i < at ? '완료' : i === at ? (slow ? '응답 대기' : i === 0 ? '진행 중' : '진행 중(예상)') : '대기'}</Pill></div>)}
-    {slow && <p className="wv-bd__warning" role="status">AI 처리가 {Math.floor(sec / 60)}분 넘게 끝나지 않고 있어요. AI 작업 서버가 바쁘거나 멈췄을 수 있어요. 요청은 그대로 남아 있어서 서버가 돌아오면 이어서 처리되고, 끝나면 문서 검토 기록에서 볼 수 있어요. 계속 이러면 담당자에게 알려 주세요.</p>}
+    {slow && <p className="wv-bd__warning" role="status">AI 처리가 {Math.floor(sec / 60)}분 넘게 끝나지 않고 있어요. AI 작업 서버가 바쁘거나 멈췄을 수 있어요. 요청은 그대로 남아 있어서 서버가 돌아오면 이어서 처리되고, 끝나면 이 화면의 최근 결과에서 볼 수 있어요. 계속 이러면 담당자에게 알려 주세요.</p>}
     <p className="wv-bd__muted">"요청 접수" 뒤의 단계는 실제 진행이 아니라 걸린 시간으로 짐작한 표시예요. 문서 수에 따라 몇 분 걸릴 수 있고, 화면을 떠나도 검토는 계속돼요.</p>
   </section>
 }
@@ -187,29 +187,6 @@ function RelatedJudgments({ source, rows }: { source: Source; rows: CompareRow[]
 }
 const judgmentLabel: Record<string, string> = { in_scope: '범위 안', out_of_scope: '범위 밖', approved_change: '승인된 변경', unclear: '판단 보류' }
 
-/** 문서 검토 기록 — 상단 'AI 작업'에서 연다 */
-export function ReviewHistory({ source, onOpen, onBack }: { source: Source; onOpen: (id: string) => void; onBack: () => void }) {
-  const [list, setList] = useState<DocumentReviewSummary[] | null>(null)
-  const [error, setError] = useState('')
-  const load = useCallback(() => { source.review.list().then(setList).catch((e) => setError(errorMessage(e))) }, [source])
-  useEffect(() => { load() }, [load])
-  const running = !!list?.some((r) => r.status === 'QUEUED')
-  useEffect(() => { if (!running) return; const t = setInterval(load, 5000); return () => clearInterval(t) }, [running, load])
-  const state = (r: DocumentReviewSummary): [string, string] => r.status === 'QUEUED' ? ['진행 중', 'info'] : r.status === 'FAILED' ? ['실패', 'danger'] : r.needsReReview ? ['재검토 필요', 'warn'] : ['완료', 'ok']
-  return <>
-    <Back label="기준선" onClick={onBack} />
-    <div className="wv-bd__detail-head"><div><h2>문서 검토 기록</h2><p>이 프로젝트에서 실행한 문서 버전 비교·AI 다중 문서 검토의 최근 20건이에요. 결과는 담당자가 확인할 후보예요.</p></div>
-      {!source.live && <Example />}</div>
-    {error ? <p className="wv-bd__field-error">{error}</p> : <table className="wv-bd__table is-flat is-reviews">
-      <thead><tr><th>요청 시각</th><th>종류</th><th>대상</th><th>상태</th><th>후보</th><th>완료 시각</th><th aria-label="동작" /></tr></thead>
-      <tbody>{list === null ? <tr><td colSpan={7} className="wv-bd__none">불러오는 중…</td></tr> : !list.length ? <tr><td colSpan={7} className="wv-bd__none">아직 실행한 문서 검토가 없어요.</td></tr>
-        : list.map((r) => { const [label, tone] = state(r); return <tr key={r.documentReviewId}>
-          <td>{dotTime(r.requestedAt)}</td><td>{reviewKind(r) === 'diff' ? '버전 비교' : '다중 검토'}</td><td className="wv-bd__name" title={reviewTitle(r)}>{reviewTitle(r)}</td>
-          <td><Pill tone={tone}>{label}</Pill></td><td>{r.status === 'COMPLETED' ? `${r.findingCount}건` : '—'}</td>
-          <td>{r.completedAt ? dotTime(r.completedAt) : '—'}</td><td className="wv-bd__actions"><button type="button" onClick={() => onOpen(r.documentReviewId)}>결과 보기</button></td></tr> })}</tbody></table>}
-  </>
-}
-
 /** 검토 결과 상태 배지. '담당자 확인 필요'는 아직 확인하지 않은 후보가 있을 때만 붙인다 (QA #47) */
 function ReviewBadges({ review }: { review: DocumentReview }) {
   if (review.status === 'QUEUED') return <Pill tone="info">진행 중</Pill>
@@ -233,7 +210,7 @@ export function ReviewDetail({ reviewId, source, canJudge, onBack }: { reviewId:
   const [loadError, setLoadError] = useState('')
   useEffect(() => { source.review.get(reviewId).then(setReview).catch((e) => setLoadError(errorMessage(e))) }, [reviewId, source, setReview])
   return <>
-    <Back label="문서 검토 기록" onClick={onBack} />
+    <Back label="뒤로" onClick={onBack} />
     <div className="wv-bd__detail-head"><div><h2>문서 검토 결과 {review && <ReviewBadges review={review} />}</h2>
       <p>{review ? `기준일 ${dot(review.asOf)} · ${review.targets.map((t) => `${t.documentTitle} V${t.documentVersionNo}`).join(' · ')}` : '불러오는 중…'}</p></div>
       {!source.live && <Example />}</div>

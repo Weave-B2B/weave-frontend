@@ -21,48 +21,21 @@ body:has(.wv-bd) { margin: 0; }
   font-size: 14px;
   letter-spacing: 0;
 }
-.wv-bd :is(h1, h2, h3, p) { margin: 0; }
-.wv-bd button, .wv-bd-modal button {
+/* 공통 상단(.wv-pd-top, ProjectTop)은 프로젝트 상세와 같게 그려지도록 이 화면의 기본 규칙에서 뺀다 (:where라 우선순위는 그대로) */
+.wv-bd :is(h1, h2, h3, p):where(:not(.wv-pd-top *)) { margin: 0; }
+.wv-bd button:where(:not(.wv-pd-top *)), .wv-bd-modal button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 32px; padding: 0 12px; border: 1px solid var(--bd-line); border-radius: 4px;
   color: var(--bd-text); background: white; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
 }
-.wv-bd button:hover:not(:disabled), .wv-bd-modal button:hover:not(:disabled) { border-color: #9dccfa; }
-.wv-bd button:disabled, .wv-bd-modal button:disabled { color: #9aa0a8; background: #f4f5f6; cursor: not-allowed; }
-.wv-bd button.is-primary, .wv-bd-modal button.is-primary { min-width: 100px; padding: 0 16px; color: white; background: var(--bd-brand); border-color: var(--bd-brand); }
-.wv-bd button.is-primary:disabled, .wv-bd-modal button.is-primary:disabled { color: white; background: #9dccfa; border-color: #9dccfa; }
-.wv-bd :is(button, input, select):focus-visible, .wv-bd-modal :is(button, input, select):focus-visible { outline: 2px solid var(--bd-brand); outline-offset: 2px; }
+.wv-bd button:hover:not(:disabled):where(:not(.wv-pd-top *)), .wv-bd-modal button:hover:not(:disabled) { border-color: #9dccfa; }
+.wv-bd button:disabled:where(:not(.wv-pd-top *)), .wv-bd-modal button:disabled { color: #9aa0a8; background: #f4f5f6; cursor: not-allowed; }
+.wv-bd button.is-primary:where(:not(.wv-pd-top *)), .wv-bd-modal button.is-primary { min-width: 100px; padding: 0 16px; color: white; background: var(--bd-brand); border-color: var(--bd-brand); }
+.wv-bd button.is-primary:disabled:where(:not(.wv-pd-top *)), .wv-bd-modal button.is-primary:disabled { color: white; background: #9dccfa; border-color: #9dccfa; }
+.wv-bd :is(button, input, select):focus-visible:where(:not(.wv-pd-top *)), .wv-bd-modal :is(button, input, select):focus-visible { outline: 2px solid var(--bd-brand); outline-offset: 2px; }
 
 /* 본문 */
 .wv-bd__main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.wv-bd__gnb { height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; border-bottom: .5px solid var(--bd-line-weak); }
-.wv-bd__gnb > div { display: flex; align-items: center; gap: 4px; }
-.wv-bd__gnb button { min-height: 32px; width: 32px; padding: 0; border: 0; background: transparent; }
-.wv-bd__gnb button:disabled { background: transparent; }
-.wv-bd__gnb button.wv-bd__quick { width: auto; padding: 0 10px 0 8px; border: 1px solid var(--bd-line); margin: 0 8px 0 12px; gap: 4px; color: var(--bd-text); }
-.wv-bd__ai { display: inline-flex; align-items: center; padding: 6px 8px; border-radius: 4px; background: #0b5196; color: white; font-weight: 500; }
-.wv-bd__lnb { display: flex; align-items: center; justify-content: space-between; padding: 16px 24px 0; color: var(--bd-placeholder); }
-.wv-bd__lnb p { display: flex; align-items: center; gap: 6px; }
-.wv-bd__lnb p i { width: 24px; height: 24px; border-radius: 4px; background: #d1d3d8; }
-.wv-bd__lnb b { font-weight: 400; }
-.wv-bd__lnb > div { display: flex; align-items: center; gap: 12px; color: var(--bd-text); }
-.wv-bd__switch { height: 28px; max-width: 220px; padding: 0 8px; border: 1px solid var(--bd-line); border-radius: 4px; font: inherit; font-size: 12px; color: var(--bd-text); background: white; }
-.wv-bd__title { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 40px 24px 24px; }
-.wv-bd__title > div:first-child { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.wv-bd__title h1 { font-size: 24px; line-height: 32px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wv-bd__badge { padding: 4px 8px; border-radius: 4px; background: var(--bd-positive-weak); color: var(--bd-positive); font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; }
-.wv-bd__period { width: 280px; flex: none; }
-.wv-bd__period p { display: flex; align-items: center; gap: 4px; color: var(--bd-weak); }
-.wv-bd__period small { margin-left: auto; font-size: 12px; }
-.wv-bd__period span { display: block; height: 4px; margin: 4px 0 0 4px; border-radius: 999px; background: var(--bd-subtle); overflow: hidden; }
-.wv-bd__period span i { display: block; height: 100%; background: var(--bd-text); }
-.wv-bd__tabs { display: flex; padding: 0 24px; border-bottom: 1px solid var(--bd-line-weak); overflow-x: auto; }
-.wv-bd__tabs button { height: 48px; padding: 0 24px; border: 0; border-radius: 0; color: var(--bd-weak); background: transparent; white-space: nowrap; }
-.wv-bd__tabs button:disabled { color: var(--bd-weak); background: transparent; cursor: default; }
-.wv-bd__tabs button.is-selected { color: var(--bd-strong); font-weight: 600; }
-.wv-bd__subtabs { display: flex; justify-content: center; height: 40px; }
-.wv-bd__subtabs button { height: 40px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 0; border-bottom: 2px solid transparent; color: var(--bd-weak); font-size: 12px; }
-.wv-bd__subtabs button.is-selected { color: var(--bd-strong); font-weight: 600; border-bottom-color: var(--bd-brand); }
 .wv-bd__demo, .wv-bd__error { margin: 12px 24px 0; padding: 10px 14px; border-radius: 6px; font-size: 13px; }
 .wv-bd__demo { background: #f1f8ff; color: #0b5196; }
 .wv-bd__error { display: flex; align-items: center; gap: 8px; background: #fff1f1; color: var(--bd-danger); }
@@ -243,7 +216,6 @@ body:has(.wv-bd) { margin: 0; }
 .wv-bd-modal__actions button { height: 40px; min-width: 88px; }
 
 /* v1.2 추가 */
-.wv-bd__aijob { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; margin-right: 8px; border: 1px solid var(--bd-line); border-radius: 4px; color: var(--bd-text); font-size: 13px; }
 .wv-bd__pill { display: inline-flex; align-items: center; gap: 3px; padding: 3px 8px; border-radius: 4px; font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; }
 .wv-bd__pill.is-ok { background: var(--bd-positive-weak); color: var(--bd-positive); }
 .wv-bd__pill.is-warn { background: #fff6dc; color: #8a5a00; }
@@ -411,8 +383,6 @@ body:has(.wv-bd) { margin: 0; }
 .wv-bd__pair-step { display: inline-flex; align-items: center; gap: 12px; }
 
 /* 문서 검토 기록·관련 AI 판단 (FE #37) */
-button.wv-bd__aijob { background: none; cursor: pointer; font: inherit; font-size: 13px; white-space: nowrap; flex-shrink: 0; }
-button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 .wv-bd__line.is-judgment > span { display: flex; flex-direction: column; gap: 4px; }
 
 /* 추출 실패 문서 — 기준선에 있어도 AI가 쓰지 못함 (#142) */
@@ -497,14 +467,6 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 .wv-bd__table.is-history :is(th, td):last-child { width: 180px; text-align: right; }
 .wv-bd__table.is-history .wv-bd__actions { justify-content: flex-end; }
 
-/* 문서 검토 기록 */
-.wv-bd__table.is-reviews :is(th, td):nth-child(1) { width: 132px; }
-.wv-bd__table.is-reviews :is(th, td):nth-child(2) { width: 84px; }
-.wv-bd__table.is-reviews :is(th, td):nth-child(3) { width: auto; }
-.wv-bd__table.is-reviews :is(th, td):nth-child(4) { width: 96px; }
-.wv-bd__table.is-reviews :is(th, td):nth-child(5) { width: 64px; }
-.wv-bd__table.is-reviews :is(th, td):nth-child(6) { width: 132px; }
-.wv-bd__table.is-reviews :is(th, td):last-child { width: 104px; text-align: right; }
 .wv-bd__hint.is-warning { color: var(--bd-warn, #9a6700); background: #fff8e6; }
 
 /* QA-1 낮음 항목 */
@@ -516,7 +478,6 @@ button.wv-bd__aijob:hover { background: var(--bd-soft, #f5f6f8); }
 .wv-bd__table-wrap > .wv-bd__table.is-archive :is(th, td):nth-child(7) { width: 104px; }
 .wv-bd__table-wrap > .wv-bd__table.is-archive :is(th, td):nth-child(8) { width: 112px; }
 .wv-bd__table-wrap > .wv-bd__table.is-archive :is(th, td):nth-child(9) { width: 150px; }
-.wv-bd__table.is-reviews :is(th, td):nth-child(1), .wv-bd__table.is-reviews :is(th, td):nth-child(6) { width: 150px; }
 
 /* QA ABC-1: 긴 문서 이름이 등록·불러오기 패널을 옆으로 밀지 않게 */
 .wv-bd__panel { min-width: 0; max-width: 352px; overflow-x: hidden; }

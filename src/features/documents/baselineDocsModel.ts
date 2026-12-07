@@ -151,7 +151,6 @@ export type Page =
   | { kind: 'detail'; documentId: string }
   | { kind: 'diff'; documentId: string; versions: Version[] }
   | { kind: 'ai'; step: 'confirm' | 'run' | 'result'; base?: string }
-  | { kind: 'reviews' }
   | { kind: 'review'; reviewId: string }
 
 /* 화면 이동을 주소(#/baseline-docs?project=…&view=…)에 남겨 브라우저 뒤로·앞으로가 앱 안에서 동작하게 한다 (QA N1) */
@@ -164,9 +163,9 @@ export const pageOf = (view: string | null): Page => {
     case 'baseline': return { kind: 'baseline', viewId: arg }
     case 'compare': return arg ? { kind: 'compare', targetId: arg } : { kind: 'baseline' }
     case 'detail': return arg ? { kind: 'detail', documentId: arg } : { kind: 'archive' }
-    case 'review': return arg ? { kind: 'review', reviewId: arg } : { kind: 'reviews' }
+    case 'review': return arg ? { kind: 'review', reviewId: arg } : { kind: 'baseline' }
     case 'ai': return { kind: 'ai', step: 'confirm', base: arg || undefined }
-    case 'draft': case 'archive': case 'trash': case 'baselineTrash': case 'history': case 'reviews': return { kind } as Page
+    case 'draft': case 'archive': case 'trash': case 'baselineTrash': case 'history': return { kind } as Page
     default: return { kind: 'baseline' }
   }
 }
