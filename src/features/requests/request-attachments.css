@@ -1,6 +1,6 @@
 /* 원문 첨부 (Size 32 · neutral action) */
 .wv-req-attach-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.wv-req-attach{box-sizing:border-box;display:inline-flex;flex-direction:row;justify-content:center;align-items:center;gap:6px;min-width:88px;max-width:100%;height:32px;padding:0 12px;background:#fff;border:1px solid #eeeff1;border-radius:4px;color:#55616d;font-family:'Pretendard',sans-serif;font-size:14px;font-weight:500;line-height:20px;cursor:pointer}
+.wv-req-attach{box-sizing:border-box;display:inline-flex;flex-direction:row;justify-content:center;align-items:center;gap:6px;min-width:88px;max-width:100%;height:32px;padding:0 12px;background:#fff;border:1px solid #eeeff1;border-radius:4px;color:#55616d;font-family:var(--wv-font-sans);font-size:14px;font-weight:500;line-height:20px;cursor:pointer}
 .wv-req-attach:hover:not(:disabled){background:#f3f4f5}
 .wv-req-attach:active:not(:disabled){background:#eeeff1}
 .wv-req-attach:disabled{color:#b0b8c1;cursor:default}

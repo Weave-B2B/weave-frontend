@@ -24,4 +24,6 @@
   --wv-warn-weak: #fffad9;
   --wv-crit: #fa342c;
   --wv-crit-weak: #fdf0f0;
+  /* 글꼴: CDN이 주는 것은 'Pretendard Variable'뿐이다. 'Pretendard'만 쓰면 설치하지 않은 PC에서 시스템 글꼴로 보인다 */
+  --wv-font-sans: 'Pretendard Variable', Pretendard, 'Noto Sans KR', sans-serif;
 }

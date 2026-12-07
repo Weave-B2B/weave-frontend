@@ -8,7 +8,8 @@ body:has(.wv-pd){margin:0}
 /* GNB는 .wv-pd 밖(AI 판단 화면 등)에서도 쓰므로 토큰을 따로 둔다 */
 .wv-pd-gnb{
   --pd-ink:var(--wv-fg-strong);--pd-sub:var(--wv-fg-neutral);--pd-muted:var(--wv-fg-weak);--pd-soft:var(--wv-fg-placeholder);--pd-line:var(--wv-border-strong);--pd-border:var(--wv-border-neutral);--pd-fill:var(--wv-bg-pressed);--pd-bg:var(--wv-bg-basement);
-  --pd-primary:var(--wv-brand-contrast);--pd-accent:var(--wv-brand);--pd-danger:#fe5050;color:var(--pd-ink)
+  --pd-primary:var(--wv-brand-contrast);--pd-accent:var(--wv-brand);--pd-danger:#fe5050;color:var(--pd-ink);
+  font-family:var(--wv-font-sans);letter-spacing:0;line-height:1.45
 }
 /* 기본값만 깐다: :where로 우선순위를 0으로 둬 버튼별 글꼴(.wv-pd-ai-task 등)이 이기게 한다 */
 :where(.wv-pd, .wv-pd-gnb) button{font:inherit}
@@ -80,7 +81,7 @@ body:has(.wv-pd){margin:0}
 .wv-pd-button.primary{margin-left:auto;border-color:var(--pd-ink);background:var(--pd-ink);color:#fff}
 .wv-pd-button.primary:hover{background:var(--pd-sub)}
 .wv-pd-state{max-width:702px;padding:24px 16px;border-radius:8px;background:#fff;font-size:14px;line-height:20px;color:var(--pd-muted)}
-.wv-pd-tag{display:inline-flex;flex:none;padding:4px 8px;border-radius:4px;font-size:12px;font-weight:500;line-height:16px;white-space:nowrap}
+.wv-pd-tag{font-family:var(--wv-font-sans);letter-spacing:0;display:inline-flex;flex:none;padding:4px 8px;border-radius:4px;font-size:12px;font-weight:500;line-height:16px;white-space:nowrap}
 .wv-pd-tag.ai{background:#eff7ff;color:var(--pd-primary)}.wv-pd-tag.warn{background:#fffad9;color:#665d24}.wv-pd-tag.neutral{background:var(--pd-muted);color:#fff}
 .wv-pd-tag.success{background:var(--pd-success-bg);color:var(--pd-success)}.wv-pd-tag.danger{background:#fdf0f0;color:#ca1d13}
 .wv-pd-anchor{position:relative}

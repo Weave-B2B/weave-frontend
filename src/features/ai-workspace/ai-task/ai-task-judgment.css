@@ -32,7 +32,7 @@ body:has(.wv-aitask) {
   min-height: 100vh;
   background: var(--ait-bg-basement);
   color: var(--ait-fg-strong);
-  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-family: var(--wv-font-sans);
   font-size: 14px;
   line-height: 20px;
 }
