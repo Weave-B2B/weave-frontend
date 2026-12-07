@@ -281,6 +281,18 @@
     color: #777
 }
 
+.wv-int-modal p.wv-int-rule-hint {
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: #eef4ff;
+    color: #2f5bb7
+}
+
+.wv-int-modal p.wv-int-rule-hint.warn {
+    background: #fff4e5;
+    color: #9a5b00
+}
+
 .wv-int-modal label {
     display: flex;
     flex-direction: column;
