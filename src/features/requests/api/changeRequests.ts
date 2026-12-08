@@ -21,17 +21,22 @@ export type ChangeRequestListItem = {
   analysisRunStatus?: string | null
   /** 로그인 사용자의 즐겨찾기 여부 */
   favorite?: boolean
+  /** 수집 메일 의도 분류 결과 (#85). 분류하지 않은 요청(수동 등록 등)·구 백엔드면 null·없음 */
+  intake?: ChangeRequestIntake | null
 }
+/** intent: CHANGE_REQUEST · INQUIRY · ACKNOWLEDGEMENT · OTHER (분류 실패면 null) */
+export type ChangeRequestIntake = { intent: string | null; confidence: number | null; reason: string | null; reviewRequired: boolean }
 export type ChangeRequestSource = { requestSourceId: string; originalText: string; requester: string | null; channel: string; receivedAt: string }
 export type ChangeRequestDetail = Omit<ChangeRequestListItem, 'scopeSummary' | 'sources'> & { sources: ChangeRequestSource[] }
 
 const base = (projectId: string) => `/api/v1/projects/${encodeURIComponent(projectId)}/change-requests`
 
-/** 목록 응답은 페이지 형식이 다르다 (items·hasNext) */
-export async function listChangeRequests(projectId: string) {
+/** 목록 응답은 페이지 형식이 다르다 (items·hasNext). 상태를 주지 않으면 변경요청이 아닌 메일(DISMISSED)은 빠진다 */
+export async function listChangeRequests(projectId: string, progressStatus?: string) {
   const values: ChangeRequestListItem[] = []
+  const status = progressStatus ? `&progressStatus=${encodeURIComponent(progressStatus)}` : ''
   for (let page = 0; ; page++) {
-    const response = await api<{ items: ChangeRequestListItem[]; hasNext: boolean }>(`${base(projectId)}?page=${page}&size=100`)
+    const response = await api<{ items: ChangeRequestListItem[]; hasNext: boolean }>(`${base(projectId)}?page=${page}&size=100${status}`)
     values.push(...response.items)
     if (!response.hasNext) return values
   }
@@ -58,6 +63,20 @@ export const restoreChangeRequest = (projectId: string, changeRequestId: string)
 /** 완전 삭제 — 휴지통 요청만. 되돌릴 수 없다 */
 export const purgeChangeRequest = (projectId: string, changeRequestId: string) =>
   api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}/permanent`, { method: 'DELETE' })
+
+/** 수집 메일 분류 확인 (#85) — 제외된 메일 목록, 변경요청 아님으로 제외, 변경요청으로 확정 */
+export const listDismissedRequests = (projectId: string) => listChangeRequests(projectId, 'DISMISSED')
+const intakePath = (projectId: string, changeRequestId: string, action: 'dismiss' | 'accept') =>
+  `${base(projectId)}/${encodeURIComponent(changeRequestId)}/intake/${action}`
+export const dismissIntake = (projectId: string, changeRequestId: string) =>
+  api<void>(intakePath(projectId, changeRequestId, 'dismiss'), { method: 'POST' })
+/** 확정 후 항목이 없으면 Agent 1 분해를 요청한다 (분해 요청 실패는 확정을 되돌리지 않는다) */
+export async function acceptIntake(projectId: string, request: { id: string; reviewVersionId?: string | null; itemCount?: number }) {
+  await api<void>(intakePath(projectId, request.id, 'accept'), { method: 'POST' })
+  if (!request.reviewVersionId || request.itemCount) return
+  await api<unknown>(`${base(projectId)}/${encodeURIComponent(request.id)}/review-versions/${encodeURIComponent(request.reviewVersionId)}/decompositions`, jsonBody({}))
+    .catch(() => undefined)
+}
 
 export type ChannelCode = 'EMAIL' | 'MEETING' | 'PHONE' | 'MESSENGER' | 'OTHER'
 /** 직접 입력 선택지 [표시명, 코드] */

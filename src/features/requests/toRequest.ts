@@ -17,5 +17,7 @@ export const toRequest = (item: ChangeRequestListItem, sources?: ChangeRequestSo
     date: monthDay(receivedAt || item.createdAt), items: [], itemCount: item.scopeSummary?.totalItems ?? 0,
     reviewCount: item.scopeSummary?.pm ? item.scopeSummary.pm.unclear + item.scopeSummary.pm.unjudged : 0,
     itemRows: item.items?.map((value) => ({ content: value.content, judgment: itemJudgmentLabel(value.pmStatus) })),
+    reviewVersionId: item.reviewVersionId,
+    intakeReview: item.intake?.reviewRequired ?? false, intakeClassified: !!item.intake, intakeReason: item.intake?.reason ?? null,
   }
 }
