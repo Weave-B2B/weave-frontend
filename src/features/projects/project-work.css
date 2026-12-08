@@ -1,3 +1,75 @@
-.wv-project-work{display:grid;gap:20px}.wv-project-panel{padding:24px;border:1px solid var(--wv-border-neutral);border-radius:12px;background:var(--wv-bg-surface)}.wv-project-panel header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}.wv-project-panel h2{font-size:17px;margin:0 0 8px}.wv-project-panel p{font-size:12px;color:var(--wv-fg-weak);line-height:1.7}.wv-project-work-notice{padding:14px;background:var(--wv-info-weak);border-radius:6px}.wv-project-work-filters{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:20px 0}.wv-project-work-filters label{display:grid;gap:6px;font-size:12px}.wv-project-work input,.wv-project-work select{padding:8px;border:1px solid var(--wv-border-neutral);border-radius:5px;background:var(--wv-bg-surface);color:var(--wv-fg-strong)}.wv-project-work-filters>input{flex:1;min-width:180px}.wv-project-work-empty{text-align:center;padding:45px 12px}.wv-project-table-wrap{overflow:auto}.wv-project-work-table{width:100%;min-width:700px;border-collapse:collapse;text-align:left;font-size:12px}.wv-project-work-table th,.wv-project-work-table td{padding:14px 8px;border-bottom:1px solid var(--wv-border-neutral)}.wv-project-work-table th{font-weight:500;color:var(--wv-fg-weak)}.wv-project-work-table button{text-align:left}.wv-project-work-month{display:flex;gap:10px;align-items:center;margin:18px 0}.wv-project-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-left:1px solid var(--wv-border-neutral);border-top:1px solid var(--wv-border-neutral);margin-bottom:24px}.wv-project-calendar>div{min-height:90px;padding:8px;border-right:1px solid var(--wv-border-neutral);border-bottom:1px solid var(--wv-border-neutral)}.wv-project-calendar>div[role=columnheader]{min-height:0;text-align:center;background:var(--wv-bg-subtle)}.wv-project-calendar strong{font-size:12px}.wv-project-calendar button{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:5px;padding:5px;border:0;background:var(--wv-info-weak);border-radius:3px;text-align:left;font-size:11px}.wv-project-calendar .is-today{background:var(--wv-info-weak)}.wv-project-calendar button.is-overdue{background:#fff6d6}.wv-project-work-dialog{width:min(640px,95vw);max-height:90vh;overflow:auto;padding:28px}.wv-project-work-dialog dl{display:grid;grid-template-columns:100px 1fr;gap:12px;margin:24px 0}.wv-project-work-dialog dd{margin:0}.wv-project-work-body{white-space:pre-wrap}.wv-project-work-dialog p,.wv-project-work-dialog li{line-height:1.8;font-size:13px}.wv-project-financial{display:block;min-height:0;background:transparent}.wv-project-financial .wv-final-impact__financial{margin:0;padding:24px;border:1px solid var(--wv-border-neutral);border-radius:12px}.wv-project-financial .wv-final-impact__tabs{margin-bottom:20px}.wv-project-financial .wv-final-impact__metrics{gap:14px}.wv-project-financial .wv-final-impact__metric{padding:16px;background:var(--wv-bg-subtle);border-radius:8px}@media(max-width:650px){.wv-project-panel{padding:16px}.wv-project-calendar>div{min-height:65px;padding:3px}.wv-project-calendar button{font-size:10px}.wv-project-financial .wv-final-impact__metrics{grid-template-columns:1fr 1fr}}
+.wv-project-work{display:grid;gap:20px}.wv-project-panel{padding:24px;border:1px solid var(--wv-border-neutral);border-radius:12px;background:var(--wv-bg-surface)}.wv-project-panel header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}.wv-project-panel h2{font-size:17px;margin:0 0 8px}.wv-project-panel p{font-size:12px;color:var(--wv-fg-weak);line-height:1.7}.wv-project-work-notice{padding:14px;background:var(--wv-info-weak);border-radius:6px}.wv-project-work-filters{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:20px 0}.wv-project-work-filters label{display:grid;gap:6px;font-size:12px}.wv-project-work input,.wv-project-work select{padding:8px;border:1px solid var(--wv-border-neutral);border-radius:5px;background:var(--wv-bg-surface);color:var(--wv-fg-strong)}.wv-project-work-filters>input{flex:1;min-width:180px}.wv-project-work-empty{text-align:center;padding:45px 12px}.wv-project-table-wrap{overflow:auto}.wv-project-work-table{width:100%;min-width:700px;border-collapse:collapse;text-align:left;font-size:12px}.wv-project-work-table th,.wv-project-work-table td{padding:14px 8px;border-bottom:1px solid var(--wv-border-neutral)}.wv-project-work-table th{font-weight:500;color:var(--wv-fg-weak)}.wv-project-work-table button{text-align:left}.wv-project-work-month{display:flex;gap:10px;align-items:center;margin:18px 0}.wv-project-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-left:1px solid var(--wv-border-neutral);border-top:1px solid var(--wv-border-neutral);margin-bottom:24px}.wv-project-calendar>div{min-height:90px;padding:8px;border-right:1px solid var(--wv-border-neutral);border-bottom:1px solid var(--wv-border-neutral)}.wv-project-calendar>div[role=columnheader]{min-height:0;text-align:center;background:var(--wv-bg-subtle)}.wv-project-calendar strong{font-size:12px}.wv-project-calendar button{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:5px;padding:5px;border:0;background:var(--wv-info-weak);border-radius:3px;text-align:left;font-size:11px}.wv-project-calendar .is-today{background:var(--wv-info-weak)}.wv-project-calendar button.is-overdue{background:#fff6d6}.wv-project-work-dialog{width:min(960px,calc(100vw - 32px));max-height:90vh;overflow:auto;padding:28px 48px}.wv-project-work-dialog p,.wv-project-work-dialog li{line-height:1.8;font-size:13px}.wv-project-financial{display:block;min-height:0;background:transparent}.wv-project-financial .wv-final-impact__financial{margin:0;padding:24px;border:1px solid var(--wv-border-neutral);border-radius:12px}.wv-project-financial .wv-final-impact__tabs{margin-bottom:20px}.wv-project-financial .wv-final-impact__metrics{gap:14px}.wv-project-financial .wv-final-impact__metric{padding:16px;background:var(--wv-bg-subtle);border-radius:8px}@media(max-width:650px){.wv-project-panel{padding:16px}.wv-project-calendar>div{min-height:65px;padding:3px}.wv-project-calendar button{font-size:10px}.wv-project-financial .wv-final-impact__metrics{grid-template-columns:1fr 1fr}}
 
 .wv-project-calendar small{display:block;font-size:10px;color:var(--wv-brand)}.wv-project-calendar>div:first-child,.wv-project-calendar>div:nth-child(-n+7){min-height:0;text-align:center;background:var(--wv-bg-subtle)}.wv-final-impact-dialog fieldset{border:0;padding:0;display:grid;gap:16px}.wv-final-impact-dialog fieldset label{display:grid;gap:8px}
+/* Jira 업무 설명·댓글(마크다운). 설명은 --card로 테두리 박스 안에 그린다 */
+.wv-project-work-md{--md-pad-x:24px;color:var(--wv-fg-strong);font-size:14px;line-height:1.7;overflow-wrap:anywhere}
+.wv-project-work-md--card{padding:20px var(--md-pad-x) 24px;border:1px solid var(--wv-border-neutral);border-radius:12px;background:var(--wv-bg-surface)}
+.wv-project-work-md h1,.wv-project-work-md h2,.wv-project-work-md h3{margin:24px 0 8px;padding:20px 0 0;border-top:1px solid var(--wv-border-neutral);font-size:16px;font-weight:700;line-height:1.5;color:var(--wv-fg-strong)}
+.wv-project-work-md--card h1,.wv-project-work-md--card h2,.wv-project-work-md--card h3{margin-left:calc(var(--md-pad-x) * -1);margin-right:calc(var(--md-pad-x) * -1);padding-left:var(--md-pad-x);padding-right:var(--md-pad-x)}
+.wv-project-work-md h4,.wv-project-work-md h5,.wv-project-work-md h6{margin:16px 0 4px;font-size:14px;font-weight:700;color:var(--wv-fg-strong)}
+.wv-project-work-md>:first-child{margin-top:0;padding-top:0;border-top:0}
+.wv-project-work-md>:last-child{margin-bottom:0}
+.wv-project-work-md p{margin:0 0 12px;font-size:inherit;line-height:inherit;color:inherit}
+.wv-project-work-md strong{font-weight:700;color:var(--wv-fg-strong)}
+.wv-project-work-md a{color:var(--wv-brand);text-decoration:underline;text-underline-offset:2px}.wv-project-work-md a:hover{color:var(--wv-brand-contrast)}
+.wv-project-work-md ul,.wv-project-work-md ol{margin:0 0 12px;padding:0;list-style:none}
+.wv-project-work-md li{position:relative;padding:10px 0 10px 18px;border-bottom:1px solid var(--wv-border-weak);font-size:inherit;line-height:inherit}
+.wv-project-work-md li:last-child{border-bottom:0}
+.wv-project-work-md li>p{margin:0}
+.wv-project-work-md ul>li::before{content:"";position:absolute;left:4px;top:21px;width:5px;height:5px;border-radius:50%;background:var(--wv-fg-neutral)}
+.wv-project-work-md ol{counter-reset:wv-md-ol}.wv-project-work-md ol>li{counter-increment:wv-md-ol}
+.wv-project-work-md ol>li::before{content:counter(wv-md-ol) ".";position:absolute;left:0;color:var(--wv-fg-neutral);font-variant-numeric:tabular-nums}
+.wv-project-work-md li ul,.wv-project-work-md li ol{margin:4px 0 0}
+.wv-project-work-md li li{padding:2px 0 2px 16px;border-bottom:0}.wv-project-work-md li li::before{top:13px}
+.wv-project-work-md li.task-list-item{padding-left:0}.wv-project-work-md li.task-list-item::before{content:none}.wv-project-work-md li.task-list-item input{margin:0 6px 0 0;vertical-align:middle}
+.wv-project-work-md code{padding:1px 6px;border-radius:4px;background:var(--wv-bg-pressed);color:var(--wv-fg-strong);font-size:12.5px}
+.wv-project-work-md pre{margin:0 0 12px;padding:12px 16px;border:1px solid var(--wv-border-neutral);border-radius:8px;background:var(--wv-bg-subtle);overflow-x:auto}.wv-project-work-md pre code{padding:0;background:none;white-space:pre}
+.wv-project-work-md-table{overflow-x:auto;margin:4px 0 16px}
+.wv-project-work-md table{width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--wv-border-neutral);border-radius:8px;overflow:hidden;font-size:13px}
+.wv-project-work-md th,.wv-project-work-md td{padding:10px 14px;border-bottom:1px solid var(--wv-border-neutral);text-align:left;vertical-align:top}
+.wv-project-work-md th{background:var(--wv-bg-subtle);font-size:12px;font-weight:500;color:var(--wv-fg-neutral);white-space:nowrap}.wv-project-work-md th strong{font-weight:inherit;color:inherit}
+.wv-project-work-md td{font-variant-numeric:tabular-nums}.wv-project-work-md tr:last-child td{border-bottom:0}
+.wv-project-work-md blockquote{margin:0 0 12px;padding:12px 16px;border-radius:8px;background:var(--wv-bg-subtle);color:var(--wv-fg-neutral)}.wv-project-work-md blockquote>:last-child{margin-bottom:0}
+.wv-project-work-md hr{height:1px;margin:20px 0;border:0;background:var(--wv-border-neutral)}.wv-project-work-md--card hr{margin-left:calc(var(--md-pad-x) * -1);margin-right:calc(var(--md-pad-x) * -1)}
+.wv-project-work-md img{max-width:100%;height:auto;border-radius:6px}
+@media(max-width:640px){.wv-project-work-md{--md-pad-x:16px}}
+/* Jira 업무 상세 상단: 이슈 키 · 제목 · 상태/담당자/마감 · Jira 링크 */
+/* 1행: 이슈 키(왼쪽)·Jira 링크(오른쪽), 2·3행: 제목·상태 줄이 전체 폭을 쓴다 */
+.wv-project-work-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 16px;margin-bottom:24px;color:var(--wv-fg-strong)}
+.wv-project-work-head>:not(.wv-project-work-head__eyebrow):not(.wv-project-work-link){grid-column:1/-1}
+.wv-project-work-head__eyebrow{display:flex;align-items:center;gap:8px;min-width:0;font-size:13px;color:var(--wv-fg-neutral)}
+.wv-project-work-head__key{font-weight:500;color:var(--wv-fg-strong)}
+.wv-project-work-dialog .wv-project-work-head__title{margin:0;font-size:24px;line-height:1.4;font-weight:700;letter-spacing:-0.01em;word-break:keep-all;overflow-wrap:anywhere}
+.wv-project-work-link{grid-column:2;text-decoration:none}
+.wv-project-work-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin-top:4px;font-size:13px}
+.wv-project-work-meta__item{display:inline-flex;align-items:center;gap:8px}
+.wv-project-work-meta__label{color:var(--wv-fg-neutral)}
+.wv-project-work-meta__divider{width:1px;height:14px;background:var(--wv-border-strong)}
+.wv-project-work-dday{padding:0 6px;border-radius:4px;font-size:12px;font-weight:700;color:var(--wv-warn-contrast);background:var(--wv-warn-weak)}
+/* 마감 당일(D-day)은 공용 danger 배지(.wv-pd-tag.danger)와 같은 빨간 계열 */
+.wv-project-work-dday[data-today]{color:#ca1d13;background:var(--wv-crit-weak)}
+@media(max-width:640px){.wv-project-work-dialog{padding:24px}}
+.wv-project-work-avatar{object-fit:cover}
+.wv-project-work-dialog .wv-project-work-section{margin:32px 0 12px}
+.wv-project-work-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:24px}
+/* 업무 마감 달력: 표시 항목 선택 · 공수 일정 기간 막대 */
+.wv-project-calendar-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:18px 0}
+.wv-project-calendar-toolbar .wv-project-work-month{margin:0}
+.wv-project-calendar-filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.wv-project-calendar-filters .wv-check{font-size:13px;color:var(--wv-fg-strong);cursor:pointer}
+/* 표시 항목 체크박스: 꺼지면 흰색, 켜지면 달력 항목과 같은 색으로 채운다 */
+.wv-project-calendar-check{appearance:none;position:relative;flex:none;width:16px;height:16px;margin:0;border:1px solid var(--wv-border-strong);border-radius:4px;background:var(--wv-bg-surface);cursor:pointer}
+.wv-project-calendar-check.is-jira{color:var(--wv-brand-contrast)}.wv-project-calendar-check.is-jira:checked{border-color:var(--wv-border-selected);background:var(--wv-info-weak)}
+.wv-project-calendar-check.is-schedule{color:var(--wv-pos)}.wv-project-calendar-check.is-schedule:checked{border-color:var(--wv-pos);background:var(--wv-pos-weak)}
+.wv-project-calendar-check:checked::after{content:"";position:absolute;left:4.5px;top:1.5px;width:4px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.wv-project-calendar-check:focus-visible{outline:2px solid var(--wv-border-focus);outline-offset:2px}
+.wv-project-calendar>div{--cal-pad:8px}
+.wv-project-calendar .wv-project-calendar-lane{display:block;height:22px;margin-top:5px}
+.wv-project-calendar .wv-project-calendar-bar{display:block;width:auto;height:22px;margin:5px calc(var(--cal-pad) * -1) 0;padding:0 6px;border:0;border-radius:0;background:var(--wv-pos-weak);color:var(--wv-pos);font-size:11px;line-height:22px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wv-project-calendar .wv-project-calendar-bar.is-start{margin-left:0;border-top-left-radius:4px;border-bottom-left-radius:4px}
+.wv-project-calendar .wv-project-calendar-bar.is-end{margin-right:0;border-top-right-radius:4px;border-bottom-right-radius:4px}
+.wv-project-calendar button.wv-project-calendar-bar{cursor:pointer}
+.wv-project-calendar button.wv-project-calendar-bar:hover{filter:brightness(.97)}
+.wv-project-calendar-bar__hidden{visibility:hidden}
+.wv-project-calendar .wv-project-calendar-more{margin-top:4px;color:var(--wv-fg-weak)}
+@media(max-width:650px){.wv-project-calendar>div{--cal-pad:3px}}
