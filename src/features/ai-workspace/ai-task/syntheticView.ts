@@ -1,6 +1,11 @@
 import type { EstimateSummaryResponse } from '../../agreements/api/estimateAgreement'
 import type { OrchestrationItemDto, OrchestrationView } from '../api/workflow'
 
+/** 서버 실행이 없을 때 도메인 결과로 만든 임시 실행인지 (#108). 임시 실행은 진행 중이 아니며 재분석할 대상도 없다 */
+export const SYNTHETIC_RUN_PREFIX = 'legacy-'
+export const isSyntheticRunView = (view: Pick<OrchestrationView, 'runId'> | null | undefined) =>
+  Boolean(view?.runId?.startsWith(SYNTHETIC_RUN_PREFIX))
+
 export function buildSyntheticViewFromDomain(
   requestId: string,
   reviewDetail?: {
@@ -61,7 +66,7 @@ export function buildSyntheticViewFromDomain(
   }))
 
   return {
-    runId: `legacy-${requestId.slice(0, 8)}`,
+    runId: `${SYNTHETIC_RUN_PREFIX}${requestId.slice(0, 8)}`,
     status: isCompleted ? 'waiting_final_review' : 'ready',
     action: null,
     reason: null,
