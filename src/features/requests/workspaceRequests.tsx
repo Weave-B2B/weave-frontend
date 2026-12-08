@@ -8,6 +8,7 @@ import { AppGnb, ProjectLnb } from '../../layouts/ProjectLayout'
 import { ContentState, InboxCard, confirmDelete, STATE_TEXT, SyncStoppedBanner, useDemoKeys, type ViewState } from './projectRequests'
 import { StatusBadge } from '../../components/Badge'
 import { toRequest } from './toRequest'
+import { isOpenRequest } from './statusLabel'
 import { demoCollectedMessage as sample } from '../../demo/requestDemoData'
 import { deleteChangeRequest, listWorkspaceRequests } from './api/changeRequests'
 import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from './requestFavorites'
@@ -43,7 +44,9 @@ export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject }:
     setFailed(false); setRows(null)
     listWorkspaceRequests({ keyword: query, sort: newest ? 'NEWEST' : 'OLDEST' }, controller.signal)
       .then((items) => {
-        const next = items.map((item) => ({ request: toRequest(item.request), projectId: item.request.projectId }))
+        // 통합 수신함도 끝나지 않은 요청만 (완료·취소 제외)
+        const next = items.filter((item) => isOpenRequest(item.request.progressStatus))
+          .map((item) => ({ request: toRequest(item.request), projectId: item.request.projectId }))
         setRows(next)
         if (!query.trim()) setCounts(next.reduce<Record<string, number>>((sum, row) => ({ ...sum, [row.projectId]: (sum[row.projectId] || 0) + 1 }), {}))
       })

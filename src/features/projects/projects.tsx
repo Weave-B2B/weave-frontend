@@ -18,7 +18,7 @@ import { RequestCreateModal } from '../requests/RequestCreateModal'
 import { toRequest } from '../requests/toRequest'
 import { OverviewTab } from './projectOverview'
 import { ProjectCreationFlow, type ProjectCreationResult } from './ProjectCreationFlow'
-import { statusLabel } from '../requests/statusLabel'
+import { isOpenRequest, statusLabel } from '../requests/statusLabel'
 
 /* ───────── 프로젝트 홈 ───────── */
 const greeting = () => {
@@ -362,6 +362,8 @@ export function ProjectDetail({ project, live = false, canManage = true, onChang
     setReview({ ids: requests.map((item) => item.id), id: openRequestId, fromInbox: openFromInbox })
     onRequestOpened?.()
   }, [openRequestId, requests])
+  /** 요청 수신함은 끝나지 않은 요청만 (완료·취소 제외) */
+  const openRequests = useMemo(() => requests.filter((request) => isOpenRequest(request.status)), [requests])
   const loadingRequests = live && !liveRequests
 
 
@@ -395,7 +397,7 @@ export function ProjectDetail({ project, live = false, canManage = true, onChang
           if (request) openReview(requests)(request)
           else { setTab('requests'); setSub('list'); flash('요청 목록에서 원문을 확인해 주세요.') }
         }} onAnalysis={item => onAnalyze(toRequest(item))} />}
-      {tab === 'requests' && sub === 'inbox' && <RequestInbox projectId={project.id} requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} activeId={drawer?.id ?? null} onOpen={openReview(requests)} onAll={onInbox} onDelete={deleteRequests} />}
+      {tab === 'requests' && sub === 'inbox' && <RequestInbox projectId={project.id} requests={openRequests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} activeId={drawer?.id ?? null} onOpen={openReview(requests)} onAll={onInbox} onDelete={deleteRequests} />}
       {tab === 'requests' && sub === 'list' && trashOpen && <RequestTrash source={trashSource} canPurge={canManage} onBack={() => setTrashOpen(false)} onChanged={() => { if (live) void loadRequests().catch(() => undefined) }} />}
       {tab === 'requests' && sub === 'list' && dismissedOpen && <RequestDismissed source={dismissedSource} onBack={() => setDismissedOpen(false)} onChanged={() => void loadRequests().catch(() => undefined)} />}
       {tab === 'requests' && sub === 'list' && !trashOpen && !dismissedOpen && <RequestTable requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} statusLabel={statusLabel} client={headerDetail?.customerName || project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} onDelete={deleteRequests} onTrash={() => { setDrawer(null); setTrashOpen(true) }} onDismissed={live ? () => { setDrawer(null); setDismissedOpen(true) } : undefined} />}
