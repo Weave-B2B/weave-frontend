@@ -91,3 +91,26 @@ test('schedule item input requires name and ordered period',async()=>{
  assert.equal(s.scheduleInputError({name:'설계',startDate:'2026-12-02',endDate:'2026-12-01'}),'종료일은 시작일과 같거나 뒤여야 합니다.')
  assert.equal(s.scheduleInputError({name:'설계',startDate:'2026-12-01',endDate:'2026-12-01'}),'')
 })
+test('work gantt draws start-to-due bars, dots without due date, and pads around today',async()=>{
+ const g=await server.ssrLoadModule('/src/features/projects/api/workGantt.ts')
+ const w=(key,startDate,dueDate)=>({...item({key}),startDate,dueDate})
+ const plan=g.workGantt([w('A-1','2026-12-01','2026-12-05'),w('A-2','2026-12-03',null),w('A-3',null,null),w('A-4','2026-12-10','2026-12-08')],'2026-12-04')
+ // 시작일이 마감일보다 늦은 A-4는 마감일 하루짜리 막대. 범위는 11-28(첫 날짜-3) ~ 12-15(마지막 날짜+7)
+ assert.equal(plan.from,'2026-11-28');assert.equal(plan.days,18)
+ assert.equal(g.ganttDay(plan,plan.days-1),'2026-12-15')
+ assert.equal(plan.dayWidth,32);assert.equal(plan.todayOffset,6)
+ assert.deepEqual(plan.marks.map(m=>[m.kind,m.offset,m.length]),[['bar',3,5],['dot',5,1],['none',0,0],['bar',10,1]])
+ assert.deepEqual(plan.months.map(m=>[m.label,m.offset,m.length]),[['2026.11',0,3],['2026.12',3,plan.days-3]])
+})
+test('work gantt groups children under epics, rolls up epic period and collapses',async()=>{
+ const g=await server.ssrLoadModule('/src/features/projects/api/workGantt.ts')
+ const w=(key,parent_key,startDate,dueDate)=>({...item({key,parent_key}),startDate,dueDate})
+ const nodes=g.workTree([w('W-2','W-1','2026-12-03','2026-12-06'),w('W-1',null,'2026-12-01',null),w('W-3','W-1','2026-12-02','2026-12-09'),w('W-4','W-9','2026-12-05','2026-12-07'),w('W-5',null,null,'2026-12-10'),w('W-6','W-3','2026-12-08','2026-12-12')])
+ assert.deepEqual(nodes.map(n=>[n.key,n.depth,n.childCount,!!n.item]),[['W-1',0,2,true],['W-2',1,0,true],['W-3',1,1,true],['W-6',2,0,true],['W-9',0,1,false],['W-4',1,0,true],['W-5',0,0,true]])
+ const epic=nodes[0];assert.deepEqual([epic.startDate,epic.dueDate,epic.rollup],['2026-12-02','2026-12-12',true]) // W-1 has no due → children span incl. grandchild
+ assert.equal(nodes.find(n=>n.key==='W-3').rollup,false) // own due date wins
+ assert.deepEqual(g.visibleNodes(nodes,new Set(['W-1'])).map(n=>n.key),['W-1','W-9','W-4','W-5'])
+ assert.deepEqual(g.visibleNodes(nodes,new Set(['W-3'])).map(n=>n.key),['W-1','W-2','W-3','W-9','W-4','W-5'])
+ const loop=g.workTree([w('L-1','L-2',null,null),w('L-2','L-1',null,null)])
+ assert.deepEqual(loop.map(n=>n.key).sort(),['L-1','L-2'])
+})
