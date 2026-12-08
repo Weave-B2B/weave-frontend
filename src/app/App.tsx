@@ -1,3 +1,4 @@
+import { selectProject, projectUrl } from '../features/projects/projectSelection'
 import { hasInvitationEntry } from '../features/auth/invitationEntry'
 /* Weave 웹 앱 — 로그인(JWT) 후 모든 화면이 백엔드와 연동된다. 주소의 #/화면이름 으로 화면을 기억한다.
  * 로그인 전 왼쪽 아래 '화면 목록'으로 여는 화면은 Figma 확인용 데모 데이터를 보여 준다.
@@ -60,6 +61,7 @@ export default function App() {
   const [projectId, setProjectId] = useState('p1')
   // 서버 프로젝트 목록을 받은 회사 ID. 받기 전에는 데모 목록(p1…)이 남아 있어 실제 API에 쓰면 안 된다
   const [projectsFor, setProjectsFor] = useState<string | null>(null)
+  const [projectsError, setProjectsError] = useState('')
   // 같은 화면 안에서 주소의 project 등 쿼리만 바뀌어도 다시 그리게 한다
   const [, setHashTick] = useState(0)
   const [request, setRequest] = useState<ChangeRequest | null>(null)
@@ -196,6 +198,7 @@ export default function App() {
   }, [companyId, screen, target])
   const reloadProjects = useCallback(async () => {
     if (!companyId) return
+    setProjectsError('')
     setProjects((await listProjects()).map(toProject))
     setProjectsFor(companyId)
   }, [companyId])
@@ -206,7 +209,7 @@ export default function App() {
   }, [])
   useEffect(() => {
     setProjectsFor(null)
-    if (companyId) void reloadProjects().catch(() => { setProjects([]); setProjectsFor(companyId) })
+    if (companyId) void reloadProjects().catch(error => { setProjectsError(errorMessage(error)); setProjects([]); setProjectsFor(companyId) })
     else setProjects(user ? [] : initialProjects())
   }, [companyId, reloadProjects, user])
   // 새 프로젝트의 담당 PM 후보: 회사의 활성 구성원 (목록 권한이 없으면 나만)
@@ -234,8 +237,9 @@ export default function App() {
   // 실제 연동 프로젝트. 로그인했어도 서버 목록을 받기 전에는 데모 목록(p1…)이 남아 있으므로 비워 둔다 (데모 ID로 API를 부르지 않게)
   const projectsReady = !companyId || projectsFor === companyId
   const liveProjects = companyId && projectsReady ? projects : []
-  // 프로젝트가 0개일 수 있다 (워크스페이스가 없거나 막 만든 경우). 상세·AI 화면이 비어 있는 값을 읽지 않도록 데모 프로젝트로 대신한다
-  const project = projects.find((item) => item.id === projectId) || projects[0] || initialProjects()[0]
+  // 실제 프로젝트가 없으면 상세 진입을 막는다. 아래 기본값은 로그인 전 디자인 미리보기와 비활성 화면의 안전한 참조용이다.
+  const selectedProject = selectProject(liveProjects, readQuery().get('project'), projectId)
+  const project = (companyId ? selectedProject : selectProject(projects, readQuery().get('project'), projectId)) || initialProjects()[0]
   const activeRequest = request || project.requests[0] || initialProjects()[0].requests[0]
   /** 실제 AI 분석 화면: 프로젝트·요청 ID를 주소에 넣어 새로고침해도 같은 요청을 연다 */
   const goAnalysis = (next: AnalysisTarget) => {
@@ -291,10 +295,10 @@ export default function App() {
     if (companyId && target.id && liveProjects.some((item) => item.id === project.id)) { goAiTaskJudgment(project.id, target.id); return }
     setAiStep(step); go('ai-analysis')
   }
-  const backToProject = (id: string) => { setProjectId(id); go('project') }
+  const backToProject = (id: string) => { setProjectId(id); setScreen('project'); setDrawer(null); window.location.hash = projectUrl(id); window.scrollTo(0, 0) }
   const nav = useMemo(() => ({ screen, go }), [screen, go])
   const appScreen = ['home', 'project', 'ai-analysis'].includes(screen)
-  const openProject = useCallback((id: string) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); go('project') }, [go])
+  const openProject = useCallback((id: string) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); setScreen('project'); setDrawer(null); window.location.hash = projectUrl(id); window.scrollTo(0, 0) }, [])
   // 사이드바 즐겨찾기: 로그인 후에는 서버 목록의 내 즐겨찾기 (로그인 전 미리보기는 화면이 넘긴 값)
   const favoriteProjects = useMemo(() => !companyId ? undefined : !projectsReady ? [] : projects.filter((item) => item.favorite).map((item) => ({ id: item.id, name: item.name })), [companyId, projectsReady, projects])
   // 공통 사이드바: 작업 공간·역할과 화면 간 이동 (모든 화면이 같은 값을 쓴다)
@@ -345,7 +349,7 @@ export default function App() {
 
   return <Providers nav={nav} sidebar={sidebar} aiActivity={aiActivity}><div className="wv-app">
     <CompanyEmailVerification companyId={!restoring && user ? (companyId ?? null) : null} userName={userName} workspace={workspace} onLogout={logout}>
-    <ProjectAccessNotice inline={screen === 'project'} projectId={!restoring && user && company && ['project','baseline-docs','ai-analysis','ai-task-judgment','impact-estimate'].includes(screen) ? (screen === 'project' ? project.id : readQuery().get('project') || target?.projectId || null) : null}>
+    <ProjectAccessNotice inline={screen === 'project'} projectId={!restoring && user && company && ['project','baseline-docs','ai-analysis','ai-task-judgment','impact-estimate'].includes(screen) ? (screen === 'project' ? selectedProject?.id || null : readQuery().get('project') || target?.projectId || null) : null}>
     {serverDown && !user && !publicScreens.includes(screen) ? <main className="wv-auth-page"><h1>서버에 연결하지 못했어요</h1>
       <p className="wv-notice" role="alert">지금 서버에 닿지 않아 로그인 상태와 데이터를 불러오지 못했어요. 데이터는 그대로 있어요. 잠시 뒤 다시 시도해 주세요.</p>
       <button type="button" className="wv-primary" onClick={() => window.location.reload()}>다시 시도</button></main>
@@ -374,15 +378,16 @@ export default function App() {
       /* 로그인 전(화면 목록 미리보기)은 예시 데이터로 그린 기존 화면 */
       : <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={openProject} managers={managers} onCreate={(created) => setProjects((current) => [created, ...current])} onDownload={downloadProjects} />)}
     {screen === 'project' && !projectsReady && <main className="wv-page"><p className="wv-empty">프로젝트를 불러오는 중…</p></main>}
-    {screen === 'project' && projectsReady && <ProjectDetail key={`${project.id}:${projectVisit}`} project={project}
+    {screen === 'project' && projectsReady && companyId && !selectedProject && <main className="wv-page"><h1>프로젝트를 열 수 없습니다</h1><p className="wv-empty" role="alert">{projectsError || '프로젝트가 없거나 조회 권한이 없습니다. 프로젝트 홈에서 다시 선택해 주세요.'}</p><button className="wv-text" onClick={() => void reloadProjects().catch(error => setProjectsError(errorMessage(error)))}>다시 시도</button><button className="wv-text" onClick={() => go('home')}>프로젝트 홈으로</button></main>}
+    {screen === 'project' && projectsReady && (!companyId || !!selectedProject) && <ProjectDetail key={`${project.id}:${projectVisit}`} project={project}
       // 요청 완전 삭제는 프로젝트 PM 또는 회사 관리자 (BE UPDATE 권한). 로그인 전 미리보기는 모두 허용
       canManage={!companyId || !!company && (['OWNER', 'ADMIN'].includes(company.memberRole)
         || company.projects?.find((item) => item.projectId === project.id)?.projectRole === 'PM')} live={liveProjects.some((item) => item.id === project.id)} initialTab={parsePrimaryTab(readQuery().get('tab'))} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')}
       onInbox={() => go('requests')} openRequestId={openRequestId} openFromInbox={openFromInbox} onRequestOpened={() => setOpenRequestId(undefined)}
       onDocs={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(project.id)}` }} />}
     {screen === 'requests' && <WorkspaceRequests projects={projects} live={!!companyId} onHome={() => go('home')}
-      onOpen={(id, requestId) => { setProjectId(id); setOpenRequestId(requestId); setOpenFromInbox(true); setProjectVisit((value) => value + 1); go('project') }}
-      onProject={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); setScreen('project'); window.location.hash = '/project?tab=requests'; window.scrollTo(0, 0) }} />}
+      onOpen={(id, requestId) => { setProjectId(id); setOpenRequestId(requestId); setOpenFromInbox(true); setProjectVisit((value) => value + 1); setScreen('project'); window.location.hash = projectUrl(id) }}
+      onProject={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); setScreen('project'); window.location.hash = `${projectUrl(id)}&tab=requests`; window.scrollTo(0, 0) }} />}
     {screen === 'ai-analysis' && (!user ? <AiAnalysis key={`${activeRequest.id}-${aiStep}`} project={project} request={activeRequest} userName={userName.slice(1)} initialStep={aiStep} onChangeBaseline={() => go('project')} />
       : !target ? <main className="wv-page"><p className="wv-empty">분석할 변경 요청을 고르지 않았어요. 프로젝트 상세의 요청 목록에서 'AI 분석 화면에서 보기'를 눌러 주세요.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
       : target.impact ? <LiveImpactProposalScreen key={`${target.requestId}-impact`} projectId={target.projectId} requestId={target.requestId}
@@ -486,7 +491,7 @@ export default function App() {
         setProjectId(savedProjectId)
         if (analyze && created.id) { goAiTaskJudgment(savedProjectId, created.id, 'workspace'); return }
         setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); setDrawer(null)
-        setScreen('project'); window.location.hash = '/project?tab=requests'; window.scrollTo(0, 0)
+        setScreen('project'); window.location.hash = `${projectUrl(savedProjectId)}&tab=requests`; window.scrollTo(0, 0)
       }} />}
 
     {/* 개발용 화면 목록: Figma 화면을 바로 열어 보기 위한 도구 */}

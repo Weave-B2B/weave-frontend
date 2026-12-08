@@ -28,10 +28,10 @@ export type ChangeRequestDetail = Omit<ChangeRequestListItem, 'scopeSummary' | '
 const base = (projectId: string) => `/api/v1/projects/${encodeURIComponent(projectId)}/change-requests`
 
 /** 목록 응답은 페이지 형식이 다르다 (items·hasNext) */
-export async function listChangeRequests(projectId: string) {
+export async function listChangeRequests(projectId: string, signal?: AbortSignal) {
   const values: ChangeRequestListItem[] = []
   for (let page = 0; ; page++) {
-    const response = await api<{ items: ChangeRequestListItem[]; hasNext: boolean }>(`${base(projectId)}?page=${page}&size=100`)
+    const response = await api<{ items: ChangeRequestListItem[]; hasNext: boolean }>(`${base(projectId)}?page=${page}&size=100`, { signal })
     values.push(...response.items)
     if (!response.hasNext) return values
   }

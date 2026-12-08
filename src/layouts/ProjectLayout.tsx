@@ -82,8 +82,8 @@ export function ProjectHeader({ name, status, start, end, metrics }: { name: str
 
 export type PrimaryTab = 'overview' | 'tasks' | 'requests' | 'proposal' | 'budget' | 'docs' | 'members'
 const primaryTabs: { id: PrimaryTab; label: string; enabled?: boolean }[] = [
-  { id: 'overview', label: '개요', enabled: true }, { id: 'tasks', label: '작업·일정' }, { id: 'requests', label: '변경 요청', enabled: true },
-  { id: 'proposal', label: '제안·합의' }, { id: 'budget', label: '예산·정산' }, { id: 'docs', label: '문서', enabled: true }, { id: 'members', label: '멤버' },
+  { id: 'overview', label: '개요', enabled: true }, { id: 'tasks', label: '작업·일정', enabled: true }, { id: 'requests', label: '변경 요청', enabled: true },
+  { id: 'proposal', label: '제안·합의' }, { id: 'budget', label: '예산·정산', enabled: true }, { id: 'docs', label: '문서', enabled: true }, { id: 'members', label: '멤버' },
 ]
 export const primaryTabLabel = (id: PrimaryTab) => primaryTabs.find((tab) => tab.id === id)?.label || ''
 /** 주소의 ?tab= 값을 1단 탭으로 읽는다. 모르는 값이면 null (이동하지 않는다) */
