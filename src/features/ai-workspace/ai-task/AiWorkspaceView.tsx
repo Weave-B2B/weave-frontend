@@ -13,6 +13,7 @@ import { AiTaskLnbContext } from './AiTaskSharedShell'
 import type { PmScopeChoice } from './AiTaskOverlays'
 import type { ResolvedContractEvidence } from './contractEvidence'
 import type { OrchestrationRunnerSnapshot } from './orchestrationTypes'
+import { isSyntheticRunView } from './syntheticView'
 import type { MergedWorkspaceItem } from './workspaceItem'
 import {
   buildDisplayQuestions,
@@ -171,7 +172,7 @@ export function AiWorkspaceView({
                 ? '쓰기 권한 필요'
                 : isAnalysisActive
                   ? '분석 진행 중…'
-                  : view
+                  : view && !isSyntheticRunView(view)
                     ? 'AI 재분석 시작'
                     : 'AI 분석 시작'}
             </button>
