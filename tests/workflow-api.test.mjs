@@ -161,3 +161,61 @@ test('settlement plan saves explicit revision and source identity without issuin
  assert.equal(calls[0].body.expectedContextHash,'context')
  assert.equal(calls.some(c=>c.path.endsWith('/issues')),false)
 })
+
+test('conditional NOT_REQUIRED switch API, eligibility helpers, and CTA rendering work end-to-end',async()=>{
+ const calls=[]
+ globalThis.fetch=async(path,init)=>{calls.push({path,method:init?.method,body:init?.body?JSON.parse(init.body):null});return respond({runId:'r1',status:'running',stateRevision:10,agentStates:{},estimateSummary:{}})}
+ await workflow.reanalyzeOrchestration('proj','req')
+ await workflow.runConditionalImpactEstimate('proj','req',['CR-1-1'])
+ assert.match(calls[0].path,/orchestrations\/reanalyze$/)
+ assert.equal(calls[0].body,null)
+ assert.match(calls[1].path,/orchestrations\/reanalyze$/)
+ assert.deepEqual(calls[1].body,{conditionalItemIds:['CR-1-1']})
+
+ const orchestration={
+  runId:'r1',status:'waiting_final_review',action:null,reason:null,stateRevision:9,
+  agentStates:{agent3:{status:'COMPLETED',currentResultId:'res-a3',resultRevision:9,stale:false}},
+  items:[
+   {item_id:'CR-1-1',intent:'confirmation',text:'신규 API 포함 여부 확인'},
+   {item_id:'CR-1-2',intent:'confirmation',text:'근거 미검증 확인 항목'},
+   {item_id:'CR-1-3',intent:'confirmation',text:'범위 내 확인 항목'},
+  ],
+  latestScopeAnalysis:{assessments:[
+   {item_id:'CR-1-1',label:'out_of_scope',rationale:'제외',evidence:[{doc_id:'d1',doc_version:'v1',section_id:'s1',quote:'제외',verified:true}]},
+   {item_id:'CR-1-2',label:'out_of_scope',rationale:'미검증',evidence:[{doc_id:'d1',doc_version:'v1',section_id:'s1',quote:'미검증',verified:false}]},
+   {item_id:'CR-1-3',label:'in_scope',rationale:'포함',evidence:[{doc_id:'d1',doc_version:'v1',section_id:'s1',quote:'포함',verified:true}]},
+  ]},
+  estimateSummary:{resultStatus:'NOT_REQUIRED',estimates:[]},
+ }
+ assert.deepEqual(workflow.findConditionalOutOfScopeItemIds(orchestration),['CR-1-1'])
+ assert.equal(workflow.resolveEffectiveImpactResultStatus(null,orchestration),'NOT_REQUIRED')
+
+ const React=await import('react')
+ const {renderToStaticMarkup}=await import('react-dom/server')
+ const {ImpactCard}=await server.ssrLoadModule('/src/features/ai-workspace/ImpactCard.tsx')
+ const {ConditionalEstimateNotice}=await server.ssrLoadModule('/src/features/ai-workspace/FinalImpactEstimateScreen.tsx')
+
+ const cardShown=renderToStaticMarkup(React.createElement(ImpactCard,{
+  status:null,estimate:null,stale:false,running:false,canRun:true,onRun(){},itemNumbers:new Map(),
+  orchestration,onConvertConditional(){},
+ }))
+ assert.match(cardShown,/별도 유상 건으로 공수·비용 산정 실행/)
+
+ const switchedOrchestration={
+  ...orchestration,
+  agentStates:{agent3:{status:'COMPLETED',currentResultId:'res-a3-2',resultRevision:11,stale:false}},
+  estimateSummary:{resultStatus:'IMPACT_DRAFT_READY',estimates:[{item_ids:['CR-1-1'],status:'draft',lines:[]}]},
+ }
+ assert.equal(workflow.resolveEffectiveImpactResultStatus({resultStatus:'NOT_REQUIRED'},switchedOrchestration),'IMPACT_DRAFT_READY')
+
+ const cardHidden=renderToStaticMarkup(React.createElement(ImpactCard,{
+  status:{resultStatus:'NOT_REQUIRED',analysisStatus:'COMPLETED'},estimate:null,stale:false,running:false,canRun:true,onRun(){},itemNumbers:new Map(),
+  orchestration:switchedOrchestration,onConvertConditional(){},
+ }))
+ assert.doesNotMatch(cardHidden,/별도 유상 건으로 공수·비용 산정 실행/)
+
+ const noticeShown=renderToStaticMarkup(React.createElement(ConditionalEstimateNotice,{visible:true,showSwitch:true,disabled:false,onConvert(){}}))
+ assert.match(noticeShown,/별도 유상 건으로 공수·비용 산정 실행/)
+ const noticeNoEligibility=renderToStaticMarkup(React.createElement(ConditionalEstimateNotice,{visible:true,showSwitch:false,disabled:false,onConvert(){}}))
+ assert.doesNotMatch(noticeNoEligibility,/별도 유상 건으로 공수·비용 산정 실행/)
+})

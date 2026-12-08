@@ -404,7 +404,7 @@ export default function App() {
       onHome={() => go('home')} onSettings={() => go('settings-profile')} onBack={() => backToProject(target.projectId)}
       onRequestInbox={() => { setOpenRequestId(undefined); backToProject(target.projectId) }}
       onRequestWorkspace={() => goAiTaskJudgment(target.projectId, target.requestId)}
-      onRequestReview={() => { setOpenRequestId(target.requestId); setOpenFromInbox(false); backToProject(target.projectId) }}
+      onRequestReview={() => goAiTaskJudgment(target.projectId, target.requestId)}
       onDocuments={() => {
         setProjectId(target.projectId); setDrawer(null); setScreen('baseline-docs')
         window.location.hash = `/baseline-docs?project=${encodeURIComponent(target.projectId)}`

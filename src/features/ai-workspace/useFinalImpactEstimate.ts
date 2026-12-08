@@ -154,9 +154,17 @@ export function useFinalImpactEstimate(projectId: string, requestId: string) {
     const updated = await workflow.stepOrchestration(projectId, requestId, stateRevision)
     return Object.values(updated.documents ?? {}).some((document) => document.body?.trim()) ? '현재 산정의 문서 초안을 조회했습니다.' : 'Supervisor 단계를 실행했습니다. 최신 처리 상태를 확인해 주세요.'
   })
+  const convertConditionalToEstimate = (conditionalItemIds: string[]) => act('별도 유상 공수·비용 산정', async () => {
+    const updated = await workflow.runConditionalImpactEstimate(projectId, requestId, conditionalItemIds)
+    if (active.current) {
+      setSupervisor({ data: updated, loading: false, error: '' })
+      setSupervisorReload((n) => n + 1)
+    }
+    return '확인 질문 항목에 대한 별도 유상 공수·비용 산정을 시작했습니다. 최신 산정 상태를 확인해 주세요.'
+  })
 
   return { refreshVersion: refresh, state, project, supervisor, rateCard, rateCardId, proposal, scope, running, busy, mutation, actionError, actionNotice,
-    reload, act, runStandalone, runSupervisor, regenerateDocuments, saveLine, projectId, requestId }
+    reload, act, runStandalone, runSupervisor, regenerateDocuments, convertConditionalToEstimate, saveLine, projectId, requestId }
 }
 
 export type FinalImpactData = ReturnType<typeof useFinalImpactEstimate>
