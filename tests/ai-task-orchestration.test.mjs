@@ -1158,3 +1158,22 @@ test('a stored answer followed by dispatch failure continues from the latest rea
     assert.equal(runner.getSnapshot().errorDetail, null)
   } finally { runner.dispose() }
 })
+
+test('a synthetic legacy run is not treated as an accepted run (#108)', async () => {
+  const synth = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/syntheticView.ts')
+  const base = { notStarted: true, busy: false, steps: [], attemptCount: 1, elapsedSec: 0,
+    delayThresholdMs: 60000, delayDismissed: false, cancelledByUser: false, errorDetail: null }
+  const legacy = { runId: 'legacy-ed1973cf', status: 'ready', action: null, reason: null, stateRevision: 1, items: [] }
+  assert.equal(synth.isSyntheticRunView(legacy), true)
+  assert.equal(synth.isSyntheticRunView({ ...legacy, runId: '1b48d1c7-real' }), false)
+  assert.equal(stepsMod.deriveScreenVariant({ ...base, view: legacy }), 'idle')
+  assert.equal(stepsMod.deriveScreenVariant({ ...base, notStarted: false, view: { ...legacy, runId: 'real-run' } }), 'accepted')
+})
+
+test('starting analysis without a real run calls start, not reanalyze (#108)', () => {
+  const synth = { runId: 'legacy-ed1973cf', status: 'ready' }
+  const real = { runId: '1b48d1c7-real', status: 'waiting' }
+  assert.equal(runnerMod.analysisCommand(synth), 'start')
+  assert.equal(runnerMod.analysisCommand(null), 'start')
+  assert.equal(runnerMod.analysisCommand(real), 'reanalyze')
+})

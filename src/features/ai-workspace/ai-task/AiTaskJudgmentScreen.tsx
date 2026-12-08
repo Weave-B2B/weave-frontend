@@ -35,7 +35,7 @@ import { AiWorkspaceView } from './AiWorkspaceView'
 import type { MergedWorkspaceItem } from './workspaceItem'
 import { DynamicExecutionSteps } from './DynamicExecutionSteps'
 import { buildSyntheticViewFromDomain } from './syntheticView'
-import { createOrchestrationRunner } from './orchestrationRunner'
+import { analysisCommand, createOrchestrationRunner } from './orchestrationRunner'
 import { resolveContractEvidences, type ResolvedContractEvidence } from './contractEvidence'
 import { isFavorite, toggleFavorite, useFavoriteOverrides } from '../../requests/requestFavorites'
 
@@ -329,8 +329,8 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
     (autoStart: boolean) => {
       navigateSubview('orchestration')
       if (autoStart && canAnalyze && !runnerSnapshot.busy) {
-        // 이미 1차 분석이 있으면 'AI 재분석'(PM 수정 반영, 영향 산정부터 다시), 없으면 처음 시작
-        void (runnerSnapshot.view ? runner.reanalyze() : runner.start())
+        // 서버 실행이 있으면 'AI 재분석'(PM 수정 반영, 영향 산정부터 다시), 없거나 임시 실행이면 처음 시작 (#108)
+        void (analysisCommand(runnerSnapshot.view) === 'reanalyze' ? runner.reanalyze() : runner.start())
       }
     },
     [canAnalyze, navigateSubview, runner, runnerSnapshot.busy, runnerSnapshot.view],

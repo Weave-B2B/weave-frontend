@@ -1,4 +1,5 @@
 import { isPendingQuestion } from './questionAnswer'
+import { isSyntheticRunView } from './syntheticView'
 import type { OrchestrationView } from '../api/workflow'
 import type { ExecutionStepItem, OrchestrationErrorDetail, OrchestrationScreenVariant } from './orchestrationTypes'
 
@@ -481,6 +482,8 @@ export function deriveScreenVariant(state: {
     return 'running'
   }
   if (state.notStarted && !state.view) return 'idle'
+  // 서버 실행이 없는 임시 실행은 접수·진행 중으로 보지 않는다 (#108)
+  if (state.view?.status === 'ready' && isSyntheticRunView(state.view)) return 'idle'
   if (state.view?.status === 'waiting_input' || state.view?.status === 'waiting' || waitingInputFallback) return 'needs_info'
   if (hasPartialEvidenceWarning(state.view)) return 'partial_failure'
   if (state.view?.status === 'waiting_final_review' || state.view?.status === 'completed') return 'completed'

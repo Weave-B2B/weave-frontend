@@ -1,4 +1,5 @@
 import { ApiError } from '../../../shared/api/client'
+import { isSyntheticRunView } from './syntheticView'
 import { createContinuationRecovery } from './orchestrationRecovery'
 import {
   getOrchestrationStatus,
@@ -47,6 +48,10 @@ import type {
 } from './orchestrationTypes'
 
 export { clearOrchestrationSessionCache }
+
+/** 'AI 분석 시작' 버튼이 부를 명령: 서버 실행이 있으면 재분석, 없거나 임시 실행이면 처음 시작 (#108) */
+export const analysisCommand = (view: Pick<OrchestrationView, 'runId'> | null): 'start' | 'reanalyze' =>
+  view && !isSyntheticRunView(view) ? 'reanalyze' : 'start'
 
 const defaultAdapter: OrchestrationApiAdapter = {
   getStatus: getOrchestrationStatus,
@@ -644,7 +649,7 @@ export function createOrchestrationRunner(
 
   const syncDomainFallback = (fallbackView: OrchestrationView) => {
     if (disposed) return
-    if (snapshot.view && snapshot.view.runId && !snapshot.view.runId.startsWith('legacy-')) return
+    if (snapshot.view && snapshot.view.runId && !isSyntheticRunView(snapshot.view)) return
     if (snapshot.busy) return
     const timeLabel = formatTimeStamp(nowFn())
     const hydrated = hydrateStepsFromView(fallbackView, timeLabel)
