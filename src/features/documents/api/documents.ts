@@ -19,12 +19,18 @@ export type BaselineDocument = {
 export type BaselineDetail = {
   baselineId: string; baselineVersionNo: number; baselineStatus: string; baselineEffectiveDate: string
   changeReason: string | null; createdAt: string; documents: BaselineDocument[]
+  totalDocumentCount?: number; searchableDocumentCount?: number; failedDocumentCount?: number
 }
 export type CurrentBaseline = { currentBaseline: BaselineDetail | null; excludedDocuments: unknown[] }
+export type SameFileDocument = {
+  documentId: string; documentCode: string; documentTitle: string; documentType: DocumentType
+  documentVersionNo: number; documentApprovalStatus: ApprovalStatus; processingStatus: ProcessingStatus
+  includedInCurrentBaseline: boolean
+}
 export type DocumentSummary = {
   documentId: string; documentTitle: string; documentCode: string; documentType: DocumentType; category: DocumentCategory
   latestVersion: { documentVersionId: string; documentVersionNo: number; documentApprovalStatus: ApprovalStatus; documentEffectiveDate: string | null; processingStatus: ProcessingStatus; originalFilename?: string | null } | null
-  includedInCurrentBaseline: boolean; createdAt: string
+  includedInCurrentBaseline: boolean; createdAt: string; sameFileDocuments?: SameFileDocument[]
 }
 export type BaselineInput = { documentVersionId: string; judgmentRole: JudgmentRole }
 type BaselineCreated = { baselineId: string; baselineVersionNo: number }
@@ -84,8 +90,10 @@ export const purgeDocument = (projectId: string, documentId: string) =>
   api<void>(`${base(projectId)}/documents/${id(documentId)}/permanent`, { method: 'DELETE' })
 
 /** 같은 내용의 파일이 이 프로젝트에 이미 있는지 — 파일을 고른 순간 확인. 중복이면 안내 문구, 아니면 null */
-export const checkDuplicateFile = async (projectId: string, file: File) => {
-  const r = await api<{ duplicate: boolean; message: string | null }>(`${base(projectId)}/documents/duplicate-check?sha256=${await sha256Hex(file)}`)
+export const checkDuplicateFile = async (projectId: string, file: File, options?: { documentType?: DocumentType }) => {
+  const qs = new URLSearchParams({ sha256: await sha256Hex(file) })
+  if (options?.documentType) qs.set('documentType', options.documentType)
+  const r = await api<{ duplicate: boolean; message: string | null }>(`${base(projectId)}/documents/duplicate-check?${qs.toString()}`)
   return r.duplicate ? r.message || '같은 파일이 이미 올라가 있어요.' : null
 }
 
