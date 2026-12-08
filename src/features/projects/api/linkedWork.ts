@@ -1,7 +1,7 @@
 import { api } from '../../../shared/api/client'
 import type { BadgeTone } from '../../../components/Badge'
-export type WorkIssue = { key: string; title: string; issue_type: string | null; status: string; status_category: string; assignee: string | null; updated_at: string | null; url: string | null; description?: string | null; recent_comments?: string[]; remaining_estimate_hours?: number | null }
-export type WorkItem = { issue: WorkIssue; dueDate: string | null; assigneeAvatarUrl?: string | null }
+export type WorkIssue = { key: string; title: string; issue_type: string | null; status: string; status_category: string; assignee: string | null; parent_key?: string | null; updated_at: string | null; url: string | null; description?: string | null; recent_comments?: string[]; remaining_estimate_hours?: number | null }
+export type WorkItem = { issue: WorkIssue; dueDate: string | null; startDate?: string | null; assigneeAvatarUrl?: string | null }
 export type WorkPage = { scope: { connected: boolean; jira_projects: string[]; site_url: string | null; reason: string | null }; items: WorkItem[]; nextCursor: string | null; fetchedAt: string }
 const base = (projectId: string) => `/api/v1/integrations/jira/projects/${encodeURIComponent(projectId)}/work`
 export function getLinkedWork(projectId: string, query: string, cursor: string | null, signal?: AbortSignal) {

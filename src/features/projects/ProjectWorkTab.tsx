@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { RotateCcw } from 'lucide-react'
 import { useNav } from '../../shared/navigation'
 import { errorMessage } from '../../shared/api/client'
 import { today } from '../../shared/lib/format'
@@ -9,6 +10,7 @@ import type { Project } from '../../shared/types/domain'
 import { ProjectTimeline } from './ProjectTimeline'
 import { listScheduleItems, scheduleCalendar, type ScheduleItem } from './api/scheduleItems'
 import { ScheduleItemDialog } from './ScheduleItemDialog'
+import { WorkGantt } from './WorkGantt'
 
 export function ProjectWorkTab({project, view, live, canEditSchedule = false}: {project: Project; view: 'schedule' | 'linked'; live: boolean; canEditSchedule?: boolean}) {
   const {go} = useNav()
@@ -17,6 +19,7 @@ export function ProjectWorkTab({project, view, live, canEditSchedule = false}: {
   const [query,setQuery]=useState(''),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[assignee,setAssignee]=useState(''),[type,setType]=useState('')
   const [selected,setSelected]=useState<string|null>(null),[month,setMonth]=useState(today().slice(0,7))
   const [schedules,setSchedules]=useState<ScheduleItem[]>([]),[scheduleError,setScheduleError]=useState(''),[scheduleReload,setScheduleReload]=useState(0)
+  const [layout,setLayout]=useState<'list'|'gantt'>('list')
   const [shown,setShown]=useState({jira:true,schedule:true}),[editing,setEditing]=useState<ScheduleItem|'new'|null>(null)
   useEffect(()=>{
     if(view!=='schedule'||!live)return
@@ -36,8 +39,7 @@ export function ProjectWorkTab({project, view, live, canEditSchedule = false}: {
   const retry=()=>setReload(n=>n+1)
   return <div className="wv-project-work">
     {view==='schedule'&&<section className="wv-project-panel"><header><h2>프로젝트 일정</h2><span>{project.start||'시작일 미정'} – {project.end||'마감일 미정'}</span></header><ProjectTimeline start={project.start} end={project.end}/><p>등록된 프로젝트 기간과 연동 업무의 마감일을 표시합니다. AI 예상 일정은 확정 일정에 자동 반영하지 않습니다.</p></section>}
-    <section className="wv-project-panel"><header><div><h2>{view==='schedule'?'업무 마감 일정':'업무 진행 현황'}</h2>{view==='linked'&&<p>읽기 전용 · 업무 상태와 담당자는 Jira에서 변경합니다.</p>}</div><button className="wv-pd-button" onClick={()=>go('settings-integration')}>범위·연동 설정</button></header>
-    {page?.scope.connected&&<p className="wv-project-work-notice">Jira · {page.scope.jira_projects.join(', ')} → {project.name}<br/>실시간 조회 · {new Date(page.fetchedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}에 확인. 동기화 이력과는 다릅니다.</p>}
+    <section className="wv-project-panel"><header><div><h2>{view==='schedule'?'업무 마감 일정':'업무 진행 현황'}</h2>{view==='linked'&&page?.scope.connected&&<p>{new Date(page.fetchedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})} 동기화 · {page.items.length}건</p>}</div><button className="wv-pd-button" onClick={()=>go('settings-integration')}>범위·연동 설정</button></header>
       {view==='schedule'&&<>
       <div className="wv-project-calendar-toolbar"><label className="wv-project-work-month">조회 월 <input aria-label="조회 월" type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label>
         <div className="wv-project-calendar-filters" role="group" aria-label="달력 표시 항목">
@@ -56,10 +58,10 @@ export function ProjectWorkTab({project, view, live, canEditSchedule = false}: {
       {editing&&<ScheduleItemDialog projectId={project.id} item={editing==='new'?null:editing} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);setScheduleReload(n=>n+1)}}/>}
     </>}
     {!live?<p>로그인한 프로젝트에서 업무 진행 현황을 조회할 수 있습니다.</p>:loading?<p role="status">업무 진행 현황을 불러오는 중…</p>:!page&&error?<div role="alert"><p>업무 목록을 불러오지 못했습니다. {error}</p><button className="wv-pd-button" onClick={retry}>다시 시도</button></div>:!page?.scope.connected?<div className="wv-project-work-empty"><h3>연결된 Jira 업무가 없습니다</h3><p>{page?.scope.reason||'Jira를 연결하고 이 프로젝트에 표시할 업무 범위를 선택해 주세요.'}</p><button className="wv-pd-button" onClick={()=>go('settings-integration')}>연동 설정</button></div>:<>
-      {view==='linked'&&<><div className="wv-project-work-filters"><input aria-label="업무 키 또는 제목 검색" placeholder="업무 키 또는 제목 검색" value={query} onChange={e=>setQuery(e.target.value)}/>{([['외부 상태',status,setStatus,'status'],['담당자',assignee,setAssignee,'assignee'],['유형',type,setType,'issue_type']] as const).map(([label,value,setter,field])=><label key={label}>{label}<select aria-label={label} value={value} onChange={e=>setter(e.target.value)}><option value="">전체</option>{values(field).map(v=><option key={v}>{v}</option>)}</select></label>)}<button className="wv-pd-button" onClick={()=>{setQuery('');setStatus('');setAssignee('');setType('')}}>필터 초기화</button><button className="wv-pd-button" onClick={retry}>새로고침</button></div>
-      <p>불러온 업무 {page.items.length}건 중 {items.length}건 표시{page.nextCursor?' · 다음 업무가 더 있습니다.':''} · 상태·담당자·유형 필터는 불러온 업무 기준입니다. 요청 연결 정보는 아직 제공되지 않습니다.</p>
+      {view==='linked'&&<><div className="wv-project-work-filters"><div className="wv-tabs-small" role="tablist" aria-label="보기 방식">{([['list','목록'],['gantt','타임라인']] as const).map(([value,label])=><button type="button" role="tab" key={value} aria-selected={layout===value} className={layout===value?'active':''} onClick={()=>setLayout(value)}>{label}</button>)}</div><input aria-label="업무 키 또는 제목 검색" placeholder="업무 키 또는 제목 검색" value={query} onChange={e=>setQuery(e.target.value)}/>{([['외부 상태',status,setStatus,'status'],['담당자',assignee,setAssignee,'assignee'],['유형',type,setType,'issue_type']] as const).map(([label,value,setter,field])=><label key={label}>{label}<select aria-label={label} value={value} onChange={e=>setter(e.target.value)}><option value="">전체</option>{values(field).map(v=><option key={v}>{v}</option>)}</select></label>)}<button type="button" className="wv-pd-icon-button" aria-label="필터 초기화" title="필터 초기화" onClick={()=>{setQuery('');setStatus('');setAssignee('');setType('')}}><RotateCcw size={16} strokeWidth={1.5}/></button></div>
+      
 
-      {!items.length?<div className="wv-project-work-empty"><h3>{page.items.length?'조건에 맞는 업무가 없습니다':'가져온 업무가 없습니다'}</h3><p>검색어나 필터를 바꾸거나 Jira의 프로젝트 연결 범위를 확인해 주세요.</p></div>:<div className="wv-project-table-wrap"><table className="wv-project-work-table"><thead><tr>{['키','제목','유형','외부 상태','담당자','마감일','갱신'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{items.map(item=><tr key={item.issue.key}><td><button className="wv-text" onClick={()=>setSelected(item.issue.key)}>{item.issue.key}</button></td><td><button className="wv-text" onClick={()=>setSelected(item.issue.key)}>{item.issue.title}</button></td><td>{item.issue.issue_type||'미지정'}</td><td><StatusBadge tone={workTone(item,today())}>{item.issue.status}</StatusBadge></td><td>{item.issue.assignee||'미지정'}</td><td>{item.dueDate||'미정'}</td><td>{item.issue.updated_at?new Date(item.issue.updated_at).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'}):'미확인'}</td></tr>)}</tbody></table></div>}</>}
+      {!items.length?<div className="wv-project-work-empty"><h3>{page.items.length?'조건에 맞는 업무가 없습니다':'가져온 업무가 없습니다'}</h3><p>검색어나 필터를 바꾸거나 Jira의 프로젝트 연결 범위를 확인해 주세요.</p></div>:layout==='gantt'?<WorkGantt items={items} onOpen={setSelected}/>:<div className="wv-project-table-wrap"><table className="wv-project-work-table"><thead><tr>{['키','제목','유형','외부 상태','담당자','마감일','갱신'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{items.map(item=><tr key={item.issue.key}><td><button className="wv-text" onClick={()=>setSelected(item.issue.key)}>{item.issue.key}</button></td><td><button className="wv-text" onClick={()=>setSelected(item.issue.key)}>{item.issue.title}</button></td><td>{item.issue.issue_type||'미지정'}</td><td><StatusBadge tone={workTone(item,today())}>{item.issue.status}</StatusBadge></td><td>{item.issue.assignee||'미지정'}</td><td>{item.dueDate||'미정'}</td><td>{item.issue.updated_at?new Date(item.issue.updated_at).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'}):'미확인'}</td></tr>)}</tbody></table></div>}</>}
       {error&&<p role="alert">추가 조회 실패 · {error}</p>}{page.nextCursor&&<button disabled={more} className="wv-pd-button" onClick={()=>void loadMore()}>{more?'불러오는 중…':'업무 더 보기'}</button>}
     </>}
     </section>{selected&&<WorkDetail projectId={project.id} issueKey={selected} site={page?.scope.site_url||null} onClose={()=>setSelected(null)}/>}
