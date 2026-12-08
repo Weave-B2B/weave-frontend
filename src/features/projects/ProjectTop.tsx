@@ -21,11 +21,12 @@ export function useProjectOverviewDetail(projectId: string, live: boolean, given
   return own ? loaded : given
 }
 
-export function ProjectTop<S extends string>({ project, live, detail, tab, onTab, onHome, requestCount, sub, subTabs = [], onSub }: {
+export function ProjectTop<S extends string>({ project, live, detail, tab, onTab, onHome, requestCount, attentionRequestCount, sub, subTabs = [], onSub }: {
   project: Project; live: boolean
   /** 프로젝트 상세가 이미 불러온 값. 없으면 이 부품이 불러온다 */ detail?: ProjectOverviewDetail | null
   tab: PrimaryTab; onTab: (tab: PrimaryTab) => void; onHome: () => void
   /** 미리보기(데모)에서 열린 변경 요청 수 */ requestCount?: number
+  /** 개요에서 확인한 요청 기준 건수. 항목별 작업 수와 구분한다. */ attentionRequestCount?: number | null
   sub?: S; subTabs?: { id: S; label: string }[]; onSub?: (sub: S) => void
 }) {
   const header = useProjectOverviewDetail(project.id, live, detail)
@@ -35,7 +36,7 @@ export function ProjectTop<S extends string>({ project, live, detail, tab, onTab
   const baseline = header ? header.currentBaseline?.baselineVersionNo ?? null : project.stats?.currentBaselineVersionNo
   const metrics = [
     { label: '열린 변경 요청', value: live ? (header?.requestStatus?.openCount !== undefined ? `${header.requestStatus.openCount}건` : project.stats?.openRequestCount === undefined ? '-' : `${project.stats.openRequestCount}건`) : `${requestCount ?? project.requests.length}건`, icon: Inbox },
-    { label: '지금 처리할 일', value: '-', icon: CircleAlert },
+    { label: '지금 처리할 일', value: attentionRequestCount == null ? '-' : `요청 ${attentionRequestCount}건`, icon: CircleAlert },
     { label: '현재 기준선', value: live ? (baseline === undefined ? '-' : baseline === null ? '없음' : `V${baseline}`) : project.baselineNo ? `V${project.baselineNo}` : '없음', icon: Files },
     { label: '마감까지', value: due === null ? '-' : due < 0 ? `${-due}일 지남` : `${due}일`, icon: Calendar },
   ]

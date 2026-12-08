@@ -32,11 +32,11 @@ export type ChangeRequestDetail = Omit<ChangeRequestListItem, 'scopeSummary' | '
 const base = (projectId: string) => `/api/v1/projects/${encodeURIComponent(projectId)}/change-requests`
 
 /** 목록 응답은 페이지 형식이 다르다 (items·hasNext). 상태를 주지 않으면 변경요청이 아닌 메일(DISMISSED)은 빠진다 */
-export async function listChangeRequests(projectId: string, progressStatus?: string) {
+export async function listChangeRequests(projectId: string, signal?: AbortSignal, progressStatus?: string) {
   const values: ChangeRequestListItem[] = []
   const status = progressStatus ? `&progressStatus=${encodeURIComponent(progressStatus)}` : ''
   for (let page = 0; ; page++) {
-    const response = await api<{ items: ChangeRequestListItem[]; hasNext: boolean }>(`${base(projectId)}?page=${page}&size=100${status}`)
+    const response = await api<{ items: ChangeRequestListItem[]; hasNext: boolean }>(`${base(projectId)}?page=${page}&size=100${status}`, { signal })
     values.push(...response.items)
     if (!response.hasNext) return values
   }
@@ -65,7 +65,7 @@ export const purgeChangeRequest = (projectId: string, changeRequestId: string) =
   api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}/permanent`, { method: 'DELETE' })
 
 /** 수집 메일 분류 확인 (#85) — 제외된 메일 목록, 변경요청 아님으로 제외, 변경요청으로 확정 */
-export const listDismissedRequests = (projectId: string) => listChangeRequests(projectId, 'DISMISSED')
+export const listDismissedRequests = (projectId: string) => listChangeRequests(projectId, undefined, 'DISMISSED')
 const intakePath = (projectId: string, changeRequestId: string, action: 'dismiss' | 'accept') =>
   `${base(projectId)}/${encodeURIComponent(changeRequestId)}/intake/${action}`
 export const dismissIntake = (projectId: string, changeRequestId: string) =>

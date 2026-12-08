@@ -82,14 +82,20 @@ export const size = (bytes: number) => bytes >= 1_048_576 ? `${(bytes / 1_048_57
 
 /* ───────── 화면 모델 ───────── */
 export type BaselineDocsProject = { id: string; name: string; client: string; start: string; end: string; status: string }
+export type SameFileDoc = {
+  documentId: string; documentCode: string; documentTitle: string; documentType: DocumentType
+  documentVersionNo: number; documentApprovalStatus: ApprovalStatus; processingStatus: string
+  includedInCurrentBaseline: boolean
+}
 export type Doc = {
   documentId: string; code: string; title: string; type: DocumentType; latestVersionId: string | null; latestNo: number | null
   approval: ApprovalStatus | null; processing: string | null; createdAt: string; inBaseline: boolean
   /** 대분류·세부 유형 이름 (BE #126, 없으면 유형의 대표 이름) */
   group: Group; subtype: string; versionCount: number; createdByName: string | null
+  sameFiles?: SameFileDoc[]
 }
 export type BaseDoc = { documentId: string; documentVersionId: string; title: string; type: DocumentType; versionNo: number; role: JudgmentRole; processing: string }
-export type Baseline = { id: string; no: number; effective: string; docs: BaseDoc[] }
+export type Baseline = { id: string; no: number; effective: string; docs: BaseDoc[]; totalCount?: number; searchableCount?: number; failedCount?: number }
 export type BaselineOption = { id: string; no: number; effective: string; count: number; current: boolean; blocked?: string | null; reason?: string | null }
 export type Version = { id: string; no: number; fileObjectId: string; createdAt: string; baselineNos: number[]; effective: string | null; approval: ApprovalStatus; note: string | null; by: string | null; filename: string; processing: string }
 export type NewFile = { key: string; file: File; title: string; label: string; type: DocumentType | ''; subtype: DocumentSubtype | null; note: string; workbook: boolean; auto?: boolean }
