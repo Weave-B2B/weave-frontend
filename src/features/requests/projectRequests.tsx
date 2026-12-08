@@ -211,6 +211,7 @@ function ListCard({ request, client, statusLabel, active, onOpen, onReview }: { 
       <strong>{request.number || '-'}</strong>
       <span>{request.demo ? values.requester : <>{client && `${client} · `}<Sender value={request.owner} /></>}</span>
       <StatusBadge tone="neutral">출처 · {request.channel}</StatusBadge>
+      {request.intakeReview && <StatusBadge tone="warn">검토 필요</StatusBadge>}
       {active && <StatusBadge tone="ai">선택</StatusBadge>}
     </div>
     <p className="wv-pd-list-card-title">{request.title}</p>
@@ -257,11 +258,12 @@ function RowActionMenu({ label, onDelete, vertical = false, cell = false }: { la
 
 const byNumber = (a: ChangeRequest, b: ChangeRequest) => (a.number || '').localeCompare(b.number || '', 'ko', { numeric: true }) || (a.createdAt || '').localeCompare(b.createdAt || '')
 
-export function RequestTable({ requests, loading, failed, onRetry, statusLabel, onOpen, onReview, activeId, onCreate, onDelete, onTrash, client, demo }: {
+export function RequestTable({ requests, loading, failed, onRetry, statusLabel, onOpen, onReview, activeId, onCreate, onDelete, onTrash, onDismissed, client, demo }: {
   requests: ChangeRequest[]; loading: boolean; failed: boolean; onRetry: () => void; statusLabel: (code?: string) => string
   onOpen: (request: ChangeRequest) => void; onReview: (request: ChangeRequest) => void; activeId: string | null; onCreate: () => void; client: string; demo: boolean
   /** 요청 삭제 (한 건·선택한 여러 건). 끝나면 성공한 id를 돌려준다 */ onDelete: (ids: string[]) => Promise<string[]>
   /** 휴지통 화면으로 */ onTrash: () => void
+  /** 제외된 메일 화면으로 (실제 연동일 때만) */ onDismissed?: () => void
 }) {
   const [ascending, setAscending] = useState(true)
   const [view, setView] = useState<'list' | 'card'>('list')
@@ -311,6 +313,7 @@ export function RequestTable({ requests, loading, failed, onRetry, statusLabel, 
         <button type="button" aria-label="카드형 보기" aria-pressed={view === 'card'} onClick={() => setView('card')}><LayoutGrid size={16} strokeWidth={2} /></button>
       </span>
       {view === 'list' && selected.length > 0 && <button type="button" className="wv-pd-button danger" disabled={deleting} onClick={() => void remove(selected)}>선택 삭제 ({selected.length})</button>}
+      {onDismissed && <button type="button" className="wv-pd-button" onClick={onDismissed}>제외된 메일</button>}
       <button type="button" className="wv-pd-button" onClick={onTrash}><Trash2 size={14} strokeWidth={1.5} />휴지통</button>
       <button type="button" className="wv-pd-button primary" onClick={onCreate}>변경 요청 등록</button>
     </div>
@@ -327,7 +330,7 @@ export function RequestTable({ requests, loading, failed, onRetry, statusLabel, 
           onClick={() => onOpen(request)} onKeyDown={(event) => { if (event.key === 'Enter' && event.target === event.currentTarget) onOpen(request) }}>
           <input type="checkbox" className="wv-pd-check" aria-label={`${request.title} 선택`} checked={checked.includes(request.id)} onClick={(event) => event.stopPropagation()} onChange={() => toggle(request.id)} />
           <span role="cell" className="w72 ink">{request.number || '-'}</span>
-          <span role="cell" className="w200 ink">{request.title}</span>
+          <span role="cell" className="w200 ink">{request.title}{request.intakeReview && <> <StatusBadge tone="warn">검토 필요</StatusBadge></>}</span>
           <span role="cell" className="w140 ink">{request.channel || '-'}</span>
           <span role="cell" className="w120">{values.stage}</span>
           <span role="cell" className="w200 stack">{values.judgment.split('\n').map((line) => <span key={line}>{line}</span>)}</span>
@@ -415,8 +418,77 @@ export function RequestTrash({ source, canPurge, onBack, onChanged }: {
   </>
 }
 
+/* ───────── 제외된 메일 — 변경요청이 아닌 것으로 분류된 수집 메일 (#85). 변경요청으로 확정하면 요청 목록으로 돌아간다 ───────── */
+export type DismissedRequest = { id: string; number: string; title: string; channel: string; requester: string; receivedAt: string | null; reason: string | null }
+/** 확정은 여러 건을 한 번에 처리하고 성공한 id를 돌려준다 */
+export type RequestDismissedSource = { list: () => Promise<DismissedRequest[]>; accept: (ids: string[]) => Promise<string[]> }
+
+export function RequestDismissed({ source, onBack, onChanged }: { source: RequestDismissedSource; onBack: () => void; onChanged: () => void }) {
+  const [list, setList] = useState<DismissedRequest[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [picked, setPicked] = useState<string[]>([])
+  const load = () => {
+    setFailed(false)
+    source.list().then((rows) => { setList(rows); setPicked((current) => current.filter((id) => rows.some((row) => row.id === id))) })
+      .catch(() => { setList(null); setFailed(true) })
+  }
+  useEffect(load, [source])
+  useEffect(() => { if (!notice) return; const timer = window.setTimeout(() => setNotice(''), 4000); return () => window.clearTimeout(timer) }, [notice])
+  const rows = list || []
+  const selected = rows.filter((row) => picked.includes(row.id))
+  const all = rows.length > 0 && rows.every((row) => picked.includes(row.id))
+  const toggle = (id: string) => setPicked((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
+  const accept = async () => {
+    if (busy || !selected.length) return
+    setBusy(true)
+    const ids = selected.map((row) => row.id)
+    const done = await source.accept(ids).catch(() => [] as string[])
+    const failedCount = ids.length - done.length
+    setNotice([done.length ? `요청 ${done.length}건을 변경요청으로 확정했어요.` : '', failedCount ? `${failedCount}건을 확정하지 못했어요.` : ''].filter(Boolean).join(' '))
+    setBusy(false); setPicked([]); load(); if (done.length) onChanged()
+  }
+  return <>
+    <div className="wv-pd-section">
+      <button type="button" className="wv-pd-button" onClick={onBack}>요청 목록</button>
+      <h2>제외된 메일</h2>
+      <span className="wv-rv-spacer" />
+      <button type="button" className="wv-pd-button primary" disabled={!selected.length || busy} onClick={() => void accept()}>{busy ? '확정 중…' : `변경요청으로 확정${selected.length ? ` (${selected.length})` : ''}`}</button>
+    </div>
+    {notice && <p className="wv-toast" role="status">{notice}</p>}
+    {failed ? <ContentState state={{ kind: 'Error', title: '제외된 메일을 불러오지 못했습니다', description: '다시 시도' }} onRetry={load} />
+      : list === null ? <ContentState state={{ kind: 'Loading', title: '제외된 메일을 불러오고 있습니다', description: '' }} />
+      : !rows.length ? <ContentState state={{ kind: 'Empty', title: '제외된 메일이 없습니다', description: '' }} />
+      : <div className="wv-pd-table" role="table" aria-label="제외된 메일">
+        <div className="wv-pd-tr head" role="row">
+          <input type="checkbox" className="wv-pd-check" aria-label="제외된 메일 모두 선택" checked={all} onChange={() => setPicked(all ? [] : rows.map((row) => row.id))} />
+          <span role="columnheader" className="w72">요청 ID</span><span role="columnheader" className="w200">요청 요약</span><span role="columnheader" className="w140">수신 출처</span>
+          <span role="columnheader" className="w120 sub">수신일</span><span role="columnheader" className="grow sub">제외 사유</span>
+        </div>
+        {rows.map((row) => <div key={row.id} role="row" className="wv-pd-tr" onClick={() => toggle(row.id)}>
+          <input type="checkbox" className="wv-pd-check" aria-label={`${row.title} 선택`} checked={picked.includes(row.id)} onClick={(event) => event.stopPropagation()} onChange={() => toggle(row.id)} />
+          <span role="cell" className="w72 ink">{row.number || '-'}</span>
+          <span role="cell" className="w200 ink">{row.title}</span>
+          <span role="cell" className="w140 ink">{!row.channel && !row.requester ? '-' : <>{row.channel}{row.channel && row.requester && ' · '}{row.requester && <Sender value={row.requester} />}</>}</span>
+          <span role="cell" className="w120">{row.receivedAt ? row.receivedAt.slice(2, 10).replace(/-/g, '.') : '-'}</span>
+          <span role="cell" className="grow">{row.reason || '-'}</span>
+        </div>)}
+      </div>}
+  </>
+}
+
 /** 오른쪽에서 열리는 요청 검토 패널(488px). Esc로 닫는다. 판단·질문 초안·이력은 AI 작업 화면에서 다룬다 */
-export function RequestDrawer({ request, client, onClose, onAnalyze, onReview, onAssistant }: { request: ChangeRequest; client: string; onClose: () => void; onAnalyze: () => void; onReview: () => void; onAssistant: () => void }) {
+export function RequestDrawer({ request, client, onClose, onAnalyze, onReview, onAssistant, onDismiss, onAccept }: {
+  request: ChangeRequest; client: string; onClose: () => void; onAnalyze: () => void; onReview: () => void; onAssistant: () => void
+  /** 수집 메일 분류 확인 (실제 연동, 자동 수집 요청일 때만). 확정은 검토 필요일 때만 보인다 */ onDismiss?: () => Promise<void>; onAccept?: () => Promise<void>
+}) {
+  const [intakeBusy, setIntakeBusy] = useState(false)
+  const intakeAction = (action?: () => Promise<void>) => () => {
+    if (!action || intakeBusy) return
+    setIntakeBusy(true); void action().finally(() => setIntakeBusy(false))
+  }
+  const showIntake = !!onDismiss && !!request.intakeClassified && !request.runStatus
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
     document.addEventListener('keydown', onKey)
@@ -435,6 +507,11 @@ export function RequestDrawer({ request, client, onClose, onAnalyze, onReview, o
       </div>
       <button type="button" className="wv-pd-button" onClick={onClose}>닫기</button>
     </div>
+    {showIntake && <div className="wv-pd-row gap8">
+      {request.intakeReview && <StatusBadge tone="warn">검토 필요</StatusBadge>}
+      <button type="button" className="wv-pd-button danger" disabled={intakeBusy} onClick={intakeAction(onDismiss)}>제외</button>
+      {request.intakeReview && onAccept && <button type="button" className="wv-pd-button primary" disabled={intakeBusy} onClick={intakeAction(onAccept)}>변경요청으로 확정</button>}
+    </div>}
     <div className="wv-pd-row gap8">
       <button type="button" className="wv-pd-button" onClick={onAnalyze}>AI 상세 검토</button>
       <button type="button" className="wv-pd-button" onClick={onReview}>원문·항목 검토</button>

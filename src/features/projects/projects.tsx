@@ -8,17 +8,17 @@ import { shortDate, won } from '../../shared/lib/format'
 import { type ChangeRequest, type Project } from '../../shared/types/domain'
 import { getProjectOverview, type ProjectOverviewDetail } from './api/projects'
 import type { CustomerListResponse, ProjectListItem, ProjectListQuery, ProjectListResponse, ProjectScope, ProjectSummary } from './api/projects'
-import { deleteChangeRequest, getChangeRequest, listRequestTrash, purgeChangeRequest, restoreChangeRequest, listChangeRequests, channelLabel } from '../requests/api/changeRequests'
+import { acceptIntake, deleteChangeRequest, dismissIntake, getChangeRequest, listDismissedRequests, listRequestTrash, purgeChangeRequest, restoreChangeRequest, listChangeRequests, channelLabel } from '../requests/api/changeRequests'
 import { AppFrame } from '../../layouts/AppLayout'
 import { AppGnb, ProjectLnb, type PrimaryTab } from '../../layouts/ProjectLayout'
 import { ProjectTop } from './ProjectTop'
-import { RequestDrawer, RequestInbox, RequestTable, RequestTrash, type RequestTrashSource } from '../requests/projectRequests'
+import { RequestDismissed, RequestDrawer, RequestInbox, RequestTable, RequestTrash, type RequestDismissedSource, type RequestTrashSource } from '../requests/projectRequests'
 import { RequestReview } from '../requests/requestReview'
 import { RequestCreateModal } from '../requests/RequestCreateModal'
 import { toRequest } from '../requests/toRequest'
 import { OverviewTab } from './projectOverview'
 import { ProjectCreationFlow, type ProjectCreationResult } from './ProjectCreationFlow'
-import { statusLabel } from '../requests/statusLabel'
+import { isOpenRequest, statusLabel } from '../requests/statusLabel'
 
 /* ───────── 프로젝트 홈 ───────── */
 const greeting = () => {
@@ -320,6 +320,37 @@ export function ProjectDetail({ project, live = false, canManage = true, onChang
       purge: async (ids) => { setDemoTrash((current) => current.filter((item) => !ids.includes(item.request.id))); return ids },
     }
   }, [live, project.id, project.requests, demoTrash])
+  /** 제외된 메일 화면(요청 목록 탭 안, #85). 실제 연동일 때만 */
+  const [dismissedOpen, setDismissedOpen] = useState(false)
+  const dismissedSource = useMemo<RequestDismissedSource>(() => ({
+    list: async () => (await listDismissedRequests(project.id)).map((item) => ({
+      id: item.changeRequestId, number: item.crNumber, title: item.aiTitle || item.title, channel: channelLabel(item.channel || undefined),
+      requester: item.requester || '', receivedAt: item.receivedAt || item.createdAt, reason: item.intake?.reason ?? null,
+    })),
+    accept: async (ids) => {
+      const rows = await listDismissedRequests(project.id)
+      const results = await Promise.allSettled(ids.map((id) => {
+        const row = rows.find((item) => item.changeRequestId === id)
+        return acceptIntake(project.id, { id, reviewVersionId: row?.reviewVersionId, itemCount: row?.scopeSummary?.totalItems ?? 0 })
+      }))
+      return ids.filter((_, index) => results[index].status === 'fulfilled')
+    },
+  }), [project.id])
+  /** Drawer의 분류 확인: 제외하면 목록에서 빼고, 확정하면 목록을 다시 불러온다 */
+  const dismissRequest = async (request: ChangeRequest) => {
+    try {
+      await dismissIntake(project.id, request.id)
+      setLiveRequests((rows) => rows?.filter((row) => row.id !== request.id) ?? rows)
+      setDrawer(null); flash('요청을 제외된 메일로 옮겼어요.')
+    } catch { flash('요청을 제외하지 못했어요.') }
+  }
+  const acceptRequest = async (request: ChangeRequest) => {
+    try {
+      await acceptIntake(project.id, { id: request.id, reviewVersionId: request.reviewVersionId, itemCount: request.itemCount })
+      setDrawer(null); flash('변경요청으로 확정했어요.')
+      void loadRequests().catch(() => undefined)
+    } catch { flash('변경요청으로 확정하지 못했어요.') }
+  }
   const openReview = (list: ChangeRequest[]) => (request: ChangeRequest) => {
     setDrawer(null); setReview({ ids: list.map((item) => item.id), id: request.id }); window.scrollTo(0, 0)
   }
@@ -331,6 +362,8 @@ export function ProjectDetail({ project, live = false, canManage = true, onChang
     setReview({ ids: requests.map((item) => item.id), id: openRequestId, fromInbox: openFromInbox })
     onRequestOpened?.()
   }, [openRequestId, requests])
+  /** 요청 수신함은 끝나지 않은 요청만 (완료·취소 제외) */
+  const openRequests = useMemo(() => requests.filter((request) => isOpenRequest(request.status)), [requests])
   const loadingRequests = live && !liveRequests
 
 
@@ -352,25 +385,27 @@ export function ProjectDetail({ project, live = false, canManage = true, onChang
   return <AppFrame sidebar={{ active: '프로젝트', favorite: headerDetail?.projectName || project.name }}><div className="wv-pd">
     <main className="wv-pd-main">
       <ProjectTop project={project} live={live} detail={headerDetail} tab={tab} onHome={onHome} requestCount={requests.length} attentionRequestCount={attention?.projectId === project.id ? attention.count : null}
-        onTab={(next) => { if (next === 'docs') { onDocs(); return } setTab(next); setDrawer(null); const params = new URLSearchParams({project:project.id,tab:next}); window.history.replaceState(null,'',`#/project?${params}`) }} sub={tab === 'tasks' ? workView : sub} onSub={(next) => { if (next === 'schedule' || next === 'linked') setWorkView(next); else setSub(next); setDrawer(null); setTrashOpen(false) }}
+        onTab={(next) => { if (next === 'docs') { onDocs(); return } setTab(next); setDrawer(null); const params = new URLSearchParams({project:project.id,tab:next}); window.history.replaceState(null,'',`#/project?${params}`) }} sub={tab === 'tasks' ? workView : sub} onSub={(next) => { if (next === 'schedule' || next === 'linked') setWorkView(next); else setSub(next); setDrawer(null); setTrashOpen(false); setDismissedOpen(false) }}
         subTabs={tab === 'requests' ? [{ id: 'inbox', label: '수신함' }, { id: 'list', label: '요청 목록' }] : tab === 'tasks' ? [{ id: 'schedule', label: '일정' }, { id: 'linked', label: '연동 업무' }] : []} />
       <section className="wv-pd-content">
       {tab === 'tasks' && <ProjectWorkTab key={project.id} project={{...project,name:headerDetail?.projectName||project.name,start:headerDetail?headerDetail.startDate||'':project.start,end:headerDetail?headerDetail.endDate||'':project.end}} live={live} view={workView}/>}
       {tab === 'budget' && <ProjectBudgetTab projectId={project.id} live={live} canManage={canManage} onOverview={()=>setTab('overview')} onRequests={()=>{setTab('requests');setSub('list')}} onDocs={onDocs}/>}
       {tab === 'overview' && <OverviewTab key={`${live ? 'live' : 'demo'}:${project.id}`} projectId={project.id} live={live} onDetail={setHeaderDetail} onAttention={setAttention}
-        onRequests={() => { setTab('requests'); setSub('list'); setDrawer(null); setTrashOpen(false) }} onDocs={onDocs}
+        onRequests={() => { setTab('requests'); setSub('list'); setDrawer(null); setTrashOpen(false); setDismissedOpen(false) }} onDocs={onDocs}
         onSource={item => {
           const request = requests.find(value => value.id === item.changeRequestId)
           if (request) openReview(requests)(request)
           else { setTab('requests'); setSub('list'); flash('요청 목록에서 원문을 확인해 주세요.') }
         }} onAnalysis={item => onAnalyze(toRequest(item))} />}
-      {tab === 'requests' && sub === 'inbox' && <RequestInbox projectId={project.id} requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} activeId={drawer?.id ?? null} onOpen={openReview(requests)} onAll={onInbox} onDelete={deleteRequests} />}
+      {tab === 'requests' && sub === 'inbox' && <RequestInbox projectId={project.id} requests={openRequests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} activeId={drawer?.id ?? null} onOpen={openReview(requests)} onAll={onInbox} onDelete={deleteRequests} />}
       {tab === 'requests' && sub === 'list' && trashOpen && <RequestTrash source={trashSource} canPurge={canManage} onBack={() => setTrashOpen(false)} onChanged={() => { if (live) void loadRequests().catch(() => undefined) }} />}
-      {tab === 'requests' && sub === 'list' && !trashOpen && <RequestTable requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} statusLabel={statusLabel} client={headerDetail?.customerName || project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} onDelete={deleteRequests} onTrash={() => { setDrawer(null); setTrashOpen(true) }} />}
+      {tab === 'requests' && sub === 'list' && dismissedOpen && <RequestDismissed source={dismissedSource} onBack={() => setDismissedOpen(false)} onChanged={() => void loadRequests().catch(() => undefined)} />}
+      {tab === 'requests' && sub === 'list' && !trashOpen && !dismissedOpen && <RequestTable requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} statusLabel={statusLabel} client={headerDetail?.customerName || project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} onDelete={deleteRequests} onTrash={() => { setDrawer(null); setTrashOpen(true) }} onDismissed={live ? () => { setDrawer(null); setDismissedOpen(true) } : undefined} />}
       <p className="wv-toast" role="status">{notice}</p>
       </section>
     </main>
-    {drawer && <RequestDrawer request={drawer} client={headerDetail?.customerName || project.client} onClose={() => setDrawer(null)} onAnalyze={() => onAnalyze(drawer)} onReview={() => openReview(requests)(drawer)} onAssistant={() => onAssistant(drawer)} />}
+    {drawer && <RequestDrawer request={drawer} client={headerDetail?.customerName || project.client} onClose={() => setDrawer(null)} onAnalyze={() => onAnalyze(drawer)} onReview={() => openReview(requests)(drawer)} onAssistant={() => onAssistant(drawer)}
+      onDismiss={live ? () => dismissRequest(drawer) : undefined} onAccept={live ? () => acceptRequest(drawer) : undefined} />}
 
     {modal === 'request' && <RequestCreateModal projectId={live ? project.id : undefined} onClose={() => setModal(null)} onSave={(request, analyze) => {
       setModal(null); setTab('requests'); setSub('list')
