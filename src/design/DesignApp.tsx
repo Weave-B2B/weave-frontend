@@ -77,9 +77,10 @@ const toProject = (item: ProjectListItem): Project => {
       additionalAmount: impact?.additionalAmount ?? null, scheduleDays: impact?.scheduleImpactDays ?? null },
   }
 }
-/** 로그인 없이 볼 수 있는 화면. 나머지는 새로고침 시 로그인 상태를 확인한다 */
+/** 로그인 없이 볼 수 있는 화면. preview=1이면 연동 관리 시안도 데모 상태로 공개한다. */
 const publicScreens: Screen[] = ['login', 'signup-profile', 'signup-verify', 'signup-password', 'password-reset', 'password-reset-sent', 'password-new']
-const redirectsWithoutSession = (screen: Screen) => !publicScreens.includes(screen) && screen !== 'impact-estimate' && screen !== 'ai-task-judgment' && screen !== 'baseline-docs'
+const isIntegrationPreview = () => readHash() === 'settings-integration' && readQuery().get('preview') === '1'
+const redirectsWithoutSession = (screen: Screen) => !publicScreens.includes(screen) && screen !== 'impact-estimate' && screen !== 'ai-task-judgment' && screen !== 'baseline-docs' && !isIntegrationPreview()
 
 export default function DesignApp() {
   const [screen, setScreen] = useState<Screen>(readHash)
@@ -318,13 +319,14 @@ export default function DesignApp() {
 
   // GNB [AI 작업]: 실제 연동 프로젝트의 실행 현황 → 고른 요청의 AI 작업 및 판단으로
   const liveProjects = companyId ? projects : []
+  const integrationPreview = screen === 'settings-integration' && readQuery().get('preview') === '1'
   const aiActivity = useMemo(() => ({
     projects: liveProjects.map((item) => ({ id: item.id, name: item.name })),
     open: (nextProjectId: string, nextRequestId: string, subview: AiTaskSubview) => { setProjectId(nextProjectId); goAiTaskJudgment(nextProjectId, nextRequestId, subview) },
   }), [liveProjects, companyId])
 
   return <NavContext.Provider value={nav}><SidebarContext.Provider value={sidebar}><AiActivityContext.Provider value={aiActivity}><div className="wv-app">
-    {restoring && !publicScreens.includes(screen) ? <main className="wv-auth-page"><p className="wv-notice" role="status">로그인 상태를 확인하고 있어요…</p></main> : <>
+    {restoring && !publicScreens.includes(screen) && !integrationPreview ? <main className="wv-auth-page"><p className="wv-notice" role="status">로그인 상태를 확인하고 있어요…</p></main> : <>
     {screen === 'login' && <LoginScreen onLogin={login} onGoogle={googleAuth} /* 소속 회사 없음 → 온보딩, 있음 → 프로젝트 홈 */ />}
     {screen === 'signup-profile' && <SignupProfileScreen onGoogle={googleAuth} onEmail={startSignup} />}
     {screen === 'signup-verify' && <SignupVerifyScreen email={pending?.email || ''} onVerify={verifyCode} onResend={resendCode} />}
