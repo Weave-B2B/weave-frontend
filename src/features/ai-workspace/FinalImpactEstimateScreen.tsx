@@ -1,5 +1,5 @@
 import { rateCardIssueText, rateCardNeedsAttention } from '../billing/rateCardIssue'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ProjectMarginMetric } from '../billing/ProjectMarginMetric'
 import { EstimateBasisEvidence } from './EstimateBasisEvidence'
 import { Plus, ChevronRight, Clock3, Bell, Search, Share2, Link2, Star, MoreHorizontal, Users } from 'lucide-react'
@@ -7,7 +7,7 @@ import { addEstimateLine, updateEstimateLine } from '../agreements/api/estimateA
 import { Modal } from '../../components/Modal'
 import type { EstimateLineResponse, EstimateSummaryResponse } from '../agreements/api/estimateAgreement'
 import type { EstimateRoleRate, RoleRateGrade } from '../projects/api/projects'
-import type { ReviewQuestionDto } from './api/workflow'
+import { findConditionalOutOfScopeItemIds, resolveEffectiveImpactResultStatus, type ReviewQuestionDto } from './api/workflow'
 import { ImpactCommercialTerms, ImpactProposalDraft, ImpactQuestionDraft, ProjectFinancialView, SupervisorReview } from './FinalImpactEstimatePanels'
 import { isSupervisorRunning, useFinalImpactEstimate, type FinalImpactData } from './useFinalImpactEstimate'
 import { AppFrame } from '../../layouts/AppLayout'
@@ -130,6 +130,35 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
   </section>
 }
 
+export function ConditionalEstimateNotice({
+  visible,
+  showSwitch,
+  disabled,
+  onConvert,
+}: {
+  visible: boolean
+  showSwitch: boolean
+  disabled: boolean
+  onConvert: () => void
+}) {
+  if (!visible) return null
+  return (
+    <div className="wv-final-impact__banner is-info" role="status">
+      <p>현재 분석 결과에 추가 산정 대상이 없습니다.</p>
+      {showSwitch && (
+        <button
+          type="button"
+          className="is-primary"
+          disabled={disabled}
+          onClick={onConvert}
+        >
+          별도 유상 건으로 공수·비용 산정 실행
+        </button>
+      )}
+    </div>
+  )
+}
+
 function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
   const data = useFinalImpactEstimate(props.projectId, props.requestId)
   const { state, project, supervisor, rateCard, proposal } = data
@@ -177,6 +206,14 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
   const schedule = days != null ? `${days > 0 ? '+' : ''}${days}영업일${completion ? ` · ${completion} 예정` : ''}` : completion ? `${completion} 완료 예정` : planDetail?.unavailable_reason || '일정 결과 없음'
   const currency = snapshot?.currency ?? 'KRW'
   const recalculate = () => data.runSupervisor(!!supervisor.data)
+  const effectiveResultStatus = resolveEffectiveImpactResultStatus(state.impact, supervisor.data)
+  const conditionalItemIds = useMemo(() => findConditionalOutOfScopeItemIds(supervisor.data), [supervisor.data])
+  const showConditionalSwitch = !hasLines
+    && !supervisorRunning
+    && !data.running
+    && !supervisorStale
+    && effectiveResultStatus === 'NOT_REQUIRED'
+    && conditionalItemIds.length > 0
   const reviewSource = review?.reviewVersionNo ? `검토 v${review.reviewVersionNo}` : ''
   const existingProposal = proposal.data?.reviewId === state.reviewId && !!proposal.data.proposal
   const denied = state.accessDenied || project.errorStatus === 401 || project.errorStatus === 403
@@ -240,7 +277,12 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
           {(state.notice || data.actionNotice) && <div className="wv-final-impact__banner is-info" role="status">{data.actionNotice || state.notice}</div>}
           {serverStale && <div className="wv-final-impact__banner is-warning" role="status">검토 데이터가 변경되었습니다. 요청 분석을 최신 상태로 갱신해 주세요.</div>}
           {state.impact?.estimateApplicationStatus?.startsWith('PRESERVED_') && <p role="status">새 AI 산정 후보를 보관했습니다. 아래 견적은 기존 PM 수정 또는 확정 결과입니다.</p>}
-          {state.impact?.resultStatus === 'NOT_REQUIRED' && <p role="status">현재 분석 결과에 추가 산정 대상이 없습니다.</p>}
+          <ConditionalEstimateNotice
+            visible={effectiveResultStatus === 'NOT_REQUIRED' && !supervisorRunning && !data.running}
+            showSwitch={showConditionalSwitch}
+            disabled={!canEstimate}
+            onConvert={() => { void data.convertConditionalToEstimate(conditionalItemIds) }}
+          />
           <dl className="wv-final-impact__metrics">
             <ImpactMetric title="추가 공수 · 납기 영향" value={numeric(snapshot?.pricing?.total_hours) !== null ? `+${snapshot?.pricing?.total_hours} h` : effort(snapshot?.totalMd)} detail={snapshot ? `${effort(snapshot.totalMd)} · ${schedule}` : '산정 결과 없음'} />
             <ImpactMetric title="예상 내부 원가" value={visibleCosts ? amount(snapshot?.totalCost, currency) : canViewCosts ? '비공개' : '권한 없음'} detail={visibleCosts ? '저장된 견적 라인 기준' : canShowCosts ? '원가 비공개' : '원가 결과 없음'} />

@@ -258,6 +258,8 @@ export type OrchestrationView = {
     impact_workbook?: {
       source?: { title?: string; version?: number; documentVersionId?: string; sha256?: string }
     }
+    resultStatus?: string | null
+    conditional_item_ids?: string[]
   }
 }
 const ORCHESTRATION_STEP_TIMEOUT_MS = 70_000
@@ -286,9 +288,68 @@ export const stepOrchestration = (id: string, requestId: string, expectedStateRe
     timeoutMs: ORCHESTRATION_STEP_TIMEOUT_MS,
     signal,
   })
+export type ReanalyzeOrchestrationOptions = {
+  conditionalItemIds?: string[]
+  signal?: AbortSignal
+}
+
 /** PM의 'AI 재분석': 1차 결과(항목·범위 판단)는 두고 PM이 바꾼 내용을 반영해 영향 산정·문서 초안부터 다시 만든다 */
-export const reanalyzeOrchestration = (id: string, requestId: string, signal?: AbortSignal) =>
-  api<OrchestrationView>(`${orchestrationPath(id, requestId)}/reanalyze`, { method: 'POST', signal })
+export const reanalyzeOrchestration = (
+  id: string,
+  requestId: string,
+  signalOrOptions?: AbortSignal | ReanalyzeOrchestrationOptions,
+) => {
+  const isSignal = signalOrOptions != null && (signalOrOptions instanceof AbortSignal || 'aborted' in signalOrOptions)
+  const options: ReanalyzeOrchestrationOptions = isSignal ? { signal: signalOrOptions as AbortSignal } : (signalOrOptions ?? {})
+  if (options.conditionalItemIds !== undefined) {
+    return api<OrchestrationView>(`${orchestrationPath(id, requestId)}/reanalyze`, {
+      ...jsonBody({ conditionalItemIds: options.conditionalItemIds }),
+      signal: options.signal,
+    })
+  }
+  return api<OrchestrationView>(`${orchestrationPath(id, requestId)}/reanalyze`, { method: 'POST', signal: options.signal })
+}
+
+/** 범위 확인(confirmation) 중 계약 범위 외(out_of_scope) + 검증된 근거가 있는 항목을 별도 유상 공수·비용 산정으로 전환 실행 */
+export const runConditionalImpactEstimate = (
+  id: string,
+  requestId: string,
+  conditionalItemIds: string[],
+  signal?: AbortSignal,
+) => reanalyzeOrchestration(id, requestId, { conditionalItemIds, signal })
+
+export function findConditionalOutOfScopeItemIds(view: OrchestrationView | null | undefined): string[] {
+  const items = view?.items ?? []
+  const assessments = view?.latestScopeAnalysis?.assessments ?? []
+  if (items.length === 0 || assessments.length === 0) return []
+  const byItemId = new Map(assessments.map((assessment) => [assessment.item_id, assessment]))
+  const matched = new Set<string>()
+  for (const item of items) {
+    if (item.intent !== 'confirmation' || !item.item_id) continue
+    const assessment = byItemId.get(item.item_id)
+    if (!assessment || assessment.label?.toLowerCase() !== 'out_of_scope') continue
+    if (assessment.evidence?.some((ev) => ev.verified === true)) {
+      matched.add(item.item_id)
+    }
+  }
+  return Array.from(matched)
+}
+
+export function resolveEffectiveImpactResultStatus(
+  impact: ImpactStatusDto | null | undefined,
+  orchestration: OrchestrationView | null | undefined,
+): string | null {
+  const agent3 = orchestration?.agentStates?.agent3
+  const supervisorDone = Boolean(
+    agent3 && agent3.currentResultId && !agent3.stale && agent3.status?.toUpperCase() === 'COMPLETED',
+  )
+  const supervisorStatus = supervisorDone ? (orchestration?.estimateSummary?.resultStatus ?? null) : null
+  if (supervisorStatus) return supervisorStatus
+  if (supervisorDone && (orchestration?.estimateSummary?.estimates?.length ?? 0) > 0) {
+    return 'IMPACT_DRAFT_READY'
+  }
+  return impact?.resultStatus ?? null
+}
 /** 서버가 실행을 이끄는 모드에서 진행이 멈춘 것처럼 보일 때 이어 실행을 다시 요청한다 (사람이 할 일이 남았으면 서버가 무시) */
 export const continueOrchestration = (id: string, requestId: string, signal?: AbortSignal) =>
   api<OrchestrationView>(`${orchestrationPath(id, requestId)}/continue`, { method: 'POST', signal })
