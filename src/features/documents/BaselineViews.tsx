@@ -19,22 +19,23 @@ export function BaselineView({ data, source, viewId, canJudge, onCurrent, onHist
   const [sort, setSort] = useState<'asc' | 'desc' | null>(null)
   const [menu, setMenu] = useState<string | null>(null)
   const readonly = !!viewId && !option?.current
-  const storedBase = readonly ? past : data.baseline?.docs || []
-  const base = readonly ? storedBase : storedBase?.filter((x) => x.processing !== 'FAILED') ?? null
-  const hiddenFailed = readonly ? 0 : (storedBase || []).filter((x) => x.processing === 'FAILED').length
+  const base = readonly ? past : data.baseline?.docs || []
   const no = readonly ? option?.no : data.baseline?.no
   const effective = readonly ? option?.effective : data.baseline?.effective
   const docs = !base ? null : sort ? [...base].sort((a, b) => a.title.localeCompare(b.title, 'ko') * (sort === 'asc' ? 1 : -1)) : base
-  // 추출에 실패한 문서는 AI가 읽을 내용이 없어 어느 역할로도 쓰이지 않는다 (#142)
+  // 추출에 실패한 문서는 AI가 읽을 내용이 없어 어느 역할로도 쓰이지 않는다 (#142). 숫자만 줄여 숨기지 않고 상태를 그대로 표시한다.
   const [adoptAsk, setAdoptAsk] = useState(false)
   const [adopting, setAdopting] = useState(false)
-  const unusable = (base || []).filter((x) => x.processing === 'FAILED').length
+  const totalCount = readonly ? (base?.length ?? 0) : (data.baseline?.totalCount ?? base?.length ?? 0)
+  const unusable = readonly ? (base || []).filter((x) => x.processing === 'FAILED').length : (data.baseline?.failedCount ?? (base || []).filter((x) => x.processing === 'FAILED').length)
+  const searchable = readonly ? (base || []).filter((x) => x.processing === 'READY').length : (data.baseline?.searchableCount ?? (base || []).filter((x) => x.processing === 'READY').length)
   const judged = (base || []).filter((x) => x.role === 'BASELINE' && x.processing !== 'FAILED').length
+  const countText = `포함 문서 ${totalCount} · 검색 가능 ${searchable}${unusable ? ` · 추출 실패 ${unusable}` : ''}`
   return <>
     <h2 className="wv-bd__section">기준선 문서</h2>
     <div className="wv-bd__version">
       <div><p><strong>V{no ?? '-'}</strong>{readonly ? <span className="wv-bd__dot is-muted">과거 기준선 · 열람 전용</span> : <span className="wv-bd__dot">현재 적용</span>}</p>
-        <small>{dot(effective)}부터 적용{readonly ? '' : ` · ${hiddenFailed ? '표시' : '포함'} 문서 ${base?.length ?? 0}`}</small></div>
+        <small>{dot(effective)}부터 적용{readonly ? '' : ` · ${countText}`}</small></div>
       {readonly ? <>
         <button type="button" onClick={onCurrent}>← 현재 기준선 보기</button>
         <button type="button" className="is-primary" disabled={!canJudge || adopting} title={canJudge ? undefined : judgeHint} onClick={() => setAdoptAsk(true)}>이 기준선 채택</button>
@@ -51,13 +52,13 @@ export function BaselineView({ data, source, viewId, canJudge, onCurrent, onHist
         <button type="button" className="is-primary" onClick={onNewVersion} disabled={!canJudge} title={canJudge ? undefined : judgeHint}>새 기준선 만들기</button></>}
     </div>
     <div className="wv-bd__card">
-      <div className="wv-bd__card-head"><h3>문서 목록</h3><span>{hiddenFailed ? '표시' : '포함'} 문서 {base?.length ?? '…'}</span></div>
+      <div className="wv-bd__card-head"><h3>문서 목록</h3><span>{base ? countText : '…'}</span></div>
       <table className="wv-bd__table">
         <thead><tr>
           <th><button type="button" className="wv-bd__sort" onClick={() => setSort(sort === 'asc' ? 'desc' : 'asc')} aria-label="문서 이름순 정렬">문서 <ChevronsUpDown size={14} /></button></th>
           <th>문서 유형</th><th>문서 버전</th><th>AI 사용 방식</th><th aria-label="동작" />
         </tr></thead>
-        <tbody>{!docs ? <tr><td colSpan={5} className="wv-bd__none">불러오는 중…</td></tr> : docs.length === 0 ? <tr><td colSpan={5} className="wv-bd__none">{hiddenFailed ? '표시할 문서가 없어요. 문서 탭에서 추출 상태를 확인해 주세요.' : '포함된 문서가 없어요.'}</td></tr> : docs.map((x) => <tr key={x.documentVersionId}>
+        <tbody>{!docs ? <tr><td colSpan={5} className="wv-bd__none">불러오는 중…</td></tr> : docs.length === 0 ? <tr><td colSpan={5} className="wv-bd__none">포함된 문서가 없어요.</td></tr> : docs.map((x) => <tr key={x.documentVersionId}>
           <td className="wv-bd__name">{x.title}{busy(x.processing) && <small>{aiState(x.processing)[0]}</small>}{x.processing === 'FAILED' && <small className="is-danger">추출 실패 · AI 근거로 쓰이지 않아요</small>}</td>
           <td>{docLabel(data.docs, x.documentId, x.type)[1]}</td><td>V{x.versionNo}</td><td><span className={`wv-bd__chip${x.processing === 'FAILED' ? ' is-danger' : ''}`}>{x.processing === 'FAILED' ? '사용 안 됨 · 추출 실패' : roleLabel(x.role)}</span></td>
           <td><MoreMenu open={menu === x.documentVersionId} onToggle={(open) => setMenu(open ? x.documentVersionId : null)} label={`${x.title} 더보기`} items={[
@@ -68,7 +69,7 @@ export function BaselineView({ data, source, viewId, canJudge, onCurrent, onHist
           ]} /></td>
         </tr>)}</tbody>
       </table>
-      <p className="wv-bd__summary">판단 근거 {judged} · 참고용 {(base?.length || 0) - judged - unusable}{unusable ? ` · 사용 안 됨(추출 실패) ${unusable}` : ''}{hiddenFailed ? ` · 추출 실패 ${hiddenFailed}개는 목록에서 숨김 (문서 탭에서 확인)` : ''}</p>
+      <p className="wv-bd__summary">판단 근거 {judged} · 참고용 {(base?.length || 0) - judged - unusable} · 검색 가능 {searchable}{unusable ? ` · 사용 안 됨(추출 실패) ${unusable}` : ''}</p>
     </div>
   </>
 }

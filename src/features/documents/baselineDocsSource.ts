@@ -13,14 +13,18 @@ export function liveSource(projectId: string): Source {
     load: async () => {
       const [cur, docs, history] = await Promise.all([getCurrentBaseline(projectId), listDocuments(projectId), listBaselines(projectId).catch(() => [])])
       const b = cur.currentBaseline
-      current = b ? { id: b.baselineId, no: b.baselineVersionNo, effective: b.baselineEffectiveDate, docs: b.documents.map(toBase) } : null
+      current = b ? {
+        id: b.baselineId, no: b.baselineVersionNo, effective: b.baselineEffectiveDate, docs: b.documents.map(toBase),
+        totalCount: b.totalDocumentCount, searchableCount: b.searchableDocumentCount, failedCount: b.failedDocumentCount,
+      } : null
       return {
         baseline: current,
         docs: docs.map((raw) => { const d = raw as typeof raw & DocumentSummaryExtra; const info = subtypeInfo(d.documentSubtype)
           return { documentId: d.documentId, code: d.documentCode, title: shownTitle(d.documentTitle, d.latestVersion?.originalFilename), type: d.documentType, latestVersionId: d.latestVersion?.documentVersionId || null,
             latestNo: d.latestVersion?.documentVersionNo ?? null, approval: d.latestVersion?.documentApprovalStatus || null, processing: d.latestVersion?.processingStatus || null,
             createdAt: d.createdAt, inBaseline: d.includedInCurrentBaseline, group: info?.[0] || groupOf(d.documentType), subtype: info?.[1] || d.subtypeLabel || typeName[d.documentType],
-            versionCount: d.versionCount ?? d.latestVersion?.documentVersionNo ?? 0, createdByName: d.createdByName || null } }),
+            versionCount: d.versionCount ?? d.latestVersion?.documentVersionNo ?? 0, createdByName: d.createdByName || null,
+            sameFiles: d.sameFileDocuments } }),
         baselines: history.map((h) => ({ id: h.baselineId, no: h.baselineVersionNo, effective: h.baselineEffectiveDate, count: h.documentCount, current: h.baselineId === b?.baselineId, blocked: h.deleteBlockedReason ?? null, reason: h.changeReason })).sort((x, y) => y.no - x.no),
       }
     },
