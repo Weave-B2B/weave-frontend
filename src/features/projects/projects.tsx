@@ -1,3 +1,5 @@
+import { ProjectWorkTab } from './ProjectWorkTab'
+import { ProjectBudgetTab } from './ProjectBudgetTab'
 import { recordProjectView } from './api/projects'
 /* Figma "⭐ Projects (확인용)" — 프로젝트 홈·상세·문서 기준·요청 목록과 모달 */
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -223,6 +225,7 @@ export function ProjectDetail({ project, live = false, canManage = true, onChang
 }) {
   const [tab, setTab] = useState<PrimaryTab>(initialTab || 'overview')
   const [headerDetail, setHeaderDetail] = useState<ProjectOverviewDetail | null>(null)
+  const [attention, setAttention] = useState<{ projectId: string; count: number | null } | null>(null)
   useEffect(() => {
     if (!live || !initialTab || initialTab === 'overview') return
     const controller = new AbortController()
@@ -230,6 +233,7 @@ export function ProjectDetail({ project, live = false, canManage = true, onChang
     return () => controller.abort()
   }, [project.id, live, initialTab])
   const [sub, setSub] = useState<'inbox' | 'list'>('inbox')
+  const [workView, setWorkView] = useState<'schedule' | 'linked'>('schedule')
   const [drawer, setDrawer] = useState<ChangeRequest | null>(null)
   /** 원문 검토 화면: 연 목록(수신함·요청 목록) 순서대로 이전·다음 요청으로 옮겨 간다 */
   const [review, setReview] = useState<{ ids: string[]; id: string; fromInbox?: boolean } | null>(null)
@@ -347,11 +351,19 @@ export function ProjectDetail({ project, live = false, canManage = true, onChang
 
   return <AppFrame sidebar={{ active: '프로젝트', favorite: headerDetail?.projectName || project.name }}><div className="wv-pd">
     <main className="wv-pd-main">
-      <ProjectTop project={project} live={live} detail={headerDetail} tab={tab} onHome={onHome} requestCount={requests.length}
-        onTab={(next) => { if (next === 'docs') { onDocs(); return } setTab(next); setDrawer(null) }} sub={sub} onSub={(next) => { setSub(next); setDrawer(null); setTrashOpen(false) }}
-        subTabs={tab === 'requests' ? [{ id: 'inbox', label: '수신함' }, { id: 'list', label: '요청 목록' }] : []} />
+      <ProjectTop project={project} live={live} detail={headerDetail} tab={tab} onHome={onHome} requestCount={requests.length} attentionRequestCount={attention?.projectId === project.id ? attention.count : null}
+        onTab={(next) => { if (next === 'docs') { onDocs(); return } setTab(next); setDrawer(null); const params = new URLSearchParams({project:project.id,tab:next}); window.history.replaceState(null,'',`#/project?${params}`) }} sub={tab === 'tasks' ? workView : sub} onSub={(next) => { if (next === 'schedule' || next === 'linked') setWorkView(next); else setSub(next); setDrawer(null); setTrashOpen(false) }}
+        subTabs={tab === 'requests' ? [{ id: 'inbox', label: '수신함' }, { id: 'list', label: '요청 목록' }] : tab === 'tasks' ? [{ id: 'schedule', label: '일정' }, { id: 'linked', label: '연동 업무' }] : []} />
       <section className="wv-pd-content">
-      {tab === 'overview' && <OverviewTab key={`${live ? 'live' : 'demo'}:${project.id}`} projectId={project.id} live={live} onDetail={setHeaderDetail} />}
+      {tab === 'tasks' && <ProjectWorkTab key={project.id} project={{...project,name:headerDetail?.projectName||project.name,start:headerDetail?headerDetail.startDate||'':project.start,end:headerDetail?headerDetail.endDate||'':project.end}} live={live} view={workView}/>}
+      {tab === 'budget' && <ProjectBudgetTab projectId={project.id} live={live} canManage={canManage} onOverview={()=>setTab('overview')} onRequests={()=>{setTab('requests');setSub('list')}} onDocs={onDocs}/>}
+      {tab === 'overview' && <OverviewTab key={`${live ? 'live' : 'demo'}:${project.id}`} projectId={project.id} live={live} onDetail={setHeaderDetail} onAttention={setAttention}
+        onRequests={() => { setTab('requests'); setSub('list'); setDrawer(null); setTrashOpen(false) }} onDocs={onDocs}
+        onSource={item => {
+          const request = requests.find(value => value.id === item.changeRequestId)
+          if (request) openReview(requests)(request)
+          else { setTab('requests'); setSub('list'); flash('요청 목록에서 원문을 확인해 주세요.') }
+        }} onAnalysis={item => onAnalyze(toRequest(item))} />}
       {tab === 'requests' && sub === 'inbox' && <RequestInbox projectId={project.id} requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} activeId={drawer?.id ?? null} onOpen={openReview(requests)} onAll={onInbox} onDelete={deleteRequests} />}
       {tab === 'requests' && sub === 'list' && trashOpen && <RequestTrash source={trashSource} canPurge={canManage} onBack={() => setTrashOpen(false)} onChanged={() => { if (live) void loadRequests().catch(() => undefined) }} />}
       {tab === 'requests' && sub === 'list' && !trashOpen && <RequestTable requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} statusLabel={statusLabel} client={headerDetail?.customerName || project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} onDelete={deleteRequests} onTrash={() => { setDrawer(null); setTrashOpen(true) }} />}

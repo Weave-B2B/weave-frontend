@@ -38,3 +38,6 @@ export function getProjectMargin(projectId: string, requestId: string, hash: str
 
 export const saveMarginBasis = (projectId: string, payload: SaveBasis) =>
   api<MarginBasis>(`${projectPath(projectId)}/margin-basis`, jsonBody(payload))
+
+/** Project budget, including projects without a change request. */
+export const getProjectBudget = (projectId: string, signal: AbortSignal) => api<MarginPreview>(`${projectPath(projectId)}/margin-basis`, { signal })
