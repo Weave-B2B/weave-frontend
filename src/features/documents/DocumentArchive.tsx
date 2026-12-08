@@ -72,6 +72,14 @@ export function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDet
   useEffect(() => { if (page >= pages) setPage(0) }, [page, pages])
   const reset = () => { setQuery(''); setGroup('전체'); setScope('all'); setOnlyFailed(false); setPage(0) }
   const relation = (x: Doc) => x.type === 'IMPACT_WORKBOOK' ? '해당 없음 · 영향 산정 자료' : x.inBaseline ? `현재 기준선 V${data.baseline?.no ?? '-'} 포함${data.baseline?.docs.find((b) => b.documentId === x.documentId)?.role === 'REFERENCE' ? ' · 참고용' : ''}` : '기준선 미포함'
+  const sameFileNote = (x: Doc) => {
+    if (!x.sameFiles?.length) return null
+    if (x.processing === 'FAILED') {
+      const ready = x.sameFiles.find((s) => s.processingStatus === 'READY')
+      if (ready) return `동일 파일 정상본: ${ready.documentCode}${ready.includedInCurrentBaseline ? ' (현재 기준선 포함)' : ''}`
+    }
+    return `동일 파일 등록본: ${x.sameFiles.map((s) => `${s.documentCode}(${s.processingStatus === 'FAILED' ? '실패' : s.includedInCurrentBaseline ? '기준선' : '보관'})`).join(', ')}`
+  }
   const approval = (x: Doc): [string, string] => x.type === 'OTHER' || x.type === 'IMPACT_WORKBOOK' ? ['해당 없음', 'muted'] : x.approval === 'APPROVED' ? [x.type === 'CONTRACT' || x.type === 'CHANGE_ORDER' ? '효력 확인됨' : '확인됨', 'ok'] : [x.type === 'CONTRACT' || x.type === 'CHANGE_ORDER' ? '효력 확인 필요' : '확인 필요', 'warn']
   const empty = !data.docs.length ? { title: '문서 보관함이 비어 있어요.', body: '프로젝트 문서를 등록하면 이곳에서 버전과 기준선 포함 여부를 관리할 수 있어요.', action: '문서 등록', run: onRegister }
     : scope === 'in' && !query && group === '전체' ? { title: '현재 기준선에 연결된 문서가 없습니다.', body: '다른 조건으로 문서를 찾아보세요.', action: '전체 문서 보기', run: reset }
@@ -129,7 +137,7 @@ export function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDet
             <td className="wv-bd__ver-cell"><span>V{x.latestNo ?? '-'}</span>{x.versionCount > 1
               ? <button type="button" className="wv-bd__ver-toggle" aria-expanded={open} onClick={() => expand(x)}>버전 {x.versionCount}개 {open ? '접기' : '모두 보기'}</button>
               : <small className="wv-bd__sub">버전 1개</small>}</td>
-            <td>{relation(x)}</td><td><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill></td><td><Pill tone={aiState(x.processing)[1]}>{aiState(x.processing)[0]}</Pill></td>
+            <td>{relation(x)}{sameFileNote(x) && <small className="wv-bd__sub">{sameFileNote(x)}</small>}</td><td><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill></td><td><Pill tone={aiState(x.processing)[1]}>{aiState(x.processing)[0]}</Pill></td>
             <td>{dot(x.createdAt)}{x.createdByName && <small className="wv-bd__sub">{x.createdByName}</small>}</td>
             <td className="wv-bd__actions"><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button></td>
           </tr>
