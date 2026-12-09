@@ -14,7 +14,11 @@ type AiActivity = {
   openAi?: (subview: 'chat' | 'runs', at?: { projectId?: string; requestId?: string }) => void
   /** GNB [빠른 생성]: 변경 요청 등록 팝업 (projectId가 없으면 팝업에서 프로젝트를 고른다) */
   quickCreate?: (projectId?: string) => void
+  /** GNB [알림]: 시스템 전체 알림 (지금은 신규 변경 요청). 비면 알림 없음 */
+  notifications?: GnbNotification[]
 }
+/** GNB 알림 한 건 — 문구와 누르면 열 화면. 알림 종류가 늘면 여기에 항목을 더한다 */
+export type GnbNotification = { id: string; message: string; onOpen: () => void }
 export const AiActivityContext = createContext<AiActivity>({ projects: [], open: () => undefined })
 
 /** projectId가 있으면 그 프로젝트만, 없으면 참여 중인 프로젝트 전체 */

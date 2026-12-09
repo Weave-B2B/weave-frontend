@@ -359,7 +359,11 @@ export default function App() {
         .catch(() => go('ai-task-judgment'))
     },
     quickCreate: (nextProjectId?: string) => setQuickCreate({ projectId: nextProjectId }),
-  }), [liveProjects, companyId])
+    // GNB [알림]: 신규 변경 요청 → 통합 수신함
+    notifications: companyId && newRequestCount > 0
+      ? [{ id: 'new-change-requests', message: `신규 변경 요청이 ${newRequestCount}건 있습니다.`, onOpen: () => go('requests') }]
+      : [],
+  }), [liveProjects, companyId, newRequestCount, go])
   // 화면 목록(ScreenCatalog) 버튼 동작
   const openFromCatalog = (id: Screen, tab?: PrimaryTab) => {
     if (id === 'impact-estimate') openFinalImpact()
