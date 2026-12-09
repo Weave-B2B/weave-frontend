@@ -14,7 +14,7 @@ export const readQuery = () => new URLSearchParams(window.location.hash.split('?
 export type AnalysisTarget = { projectId: string; requestId: string; impact: boolean }
 export const readTarget = (): AnalysisTarget | null => {
   const current = readHash()
-  if (current !== 'ai-analysis' && current !== 'impact-estimate' && current !== 'ai-task-judgment') return null
+  if (current !== 'ai-analysis' && current !== 'impact-estimate' && current !== 'ai-task-judgment' && current !== 'reply-mail') return null
   const params = readQuery()
   const projectId = params.get('project'), requestId = params.get('request')
   return projectId && requestId ? { projectId, requestId, impact: params.get('view') === 'impact' } : null
@@ -23,6 +23,7 @@ export const readAiSubview = (): AiTaskSubview => {
   const raw = readQuery().get('subview')
   return raw === 'orchestration' || raw === 'runs' || raw === 'logs' || raw === 'chat' ? raw : 'workspace'
 }
+export const readReplyDraftKind = () => readQuery().get('draft') || null
 export const readStep = (): AiStep => {
   const step = readQuery().get('step')
   return (step === 'impact' || step === 'result' || step === 'analyzing') ? step : 'ready'
