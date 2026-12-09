@@ -610,6 +610,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
 
       {subview === 'chat' && (
         <AiChatView
+          projectId={projectId}
           projectName={projectName}
           crNumber={crNumber}
           crTitle={crTitle}

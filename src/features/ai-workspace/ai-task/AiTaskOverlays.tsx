@@ -187,8 +187,13 @@ export function EvidencePreviewOverlay({
     setDocStatusMessage(null)
     try {
       const versions = await listDocumentVersions(projectId, evidence.documentId)
-      const matchedVersion =
-        versions.content.find((v) => v.documentVersionId === evidence.documentVersionId) || versions.content[0]
+      const matchedVersion = evidence.documentVersionId
+        ? versions.content.find((v) => v.documentVersionId === evidence.documentVersionId)
+        : versions.content[0]
+      if (evidence.documentVersionId && !matchedVersion) {
+        setDocStatusMessage(`요청한 문서 버전(${evidence.versionLabel})을 찾을 수 없습니다.`)
+        return
+      }
       if (matchedVersion?.fileObjectId) {
         const signed = await getFileDownloadUrl(projectId, matchedVersion.fileObjectId, 'inline')
         if (typeof window !== 'undefined') {
