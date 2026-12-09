@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Search } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Search, Sparkles } from 'lucide-react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import type { ChangeRequestListItem } from '../../requests/api/changeRequests'
 import type { BaselineDetail } from '../../documents/api/documents'
 import { AiStatusBadge, type AiTaskSubview } from './aiTaskStatus'
@@ -7,6 +9,8 @@ import { classifyRunBucket, type ProjectRunSummaryRow } from './AiTaskOverlays'
 import { hydrateStepsFromView } from './orchestrationSteps'
 import type { ExecutionLogEvent, OrchestrationRunnerSnapshot } from './orchestrationTypes'
 import type { ResolvedContractEvidence } from './contractEvidence'
+import { ChatCitationsSection } from './ChatEvidenceCard'
+import { useRequestChat } from './useRequestChat'
 
 /** 2184:23990 — AI 작업 / 실행 목록 / 기본 */
 export function AiRunListView({
@@ -428,8 +432,16 @@ export function AiExecutionLogsView({
   )
 }
 
-/** 2184:24804 (빈 상태 · 대화) & 2184:24111 (기록 조회 레이아웃) — AI 대화 (가짜 응답·질문 입력창 금지 준수) */
+const CHAT_SUGGESTIONS = [
+  '이번 변경 요청의 핵심은 뭐야?',
+  '왜 계약 범위 외로 판단했어?',
+  '관련 계약서 조항을 쉽게 설명해 줘.',
+  '어떤 작업에 개발 공수가 필요한 거야?',
+]
+
+/** 2184:24804 (빈 상태 · 대화) & 2184:24111 (기록 조회 레이아웃) — AI 대화 */
 export function AiChatView({
+  projectId,
   projectName,
   crNumber,
   crTitle,
@@ -441,6 +453,7 @@ export function AiChatView({
   onNavigateSubview,
   onOpenEvidenceOverlay,
 }: {
+  projectId: string
   projectName: string
   crNumber: string
   crTitle: string
@@ -452,13 +465,33 @@ export function AiChatView({
   onNavigateSubview: (subview: AiTaskSubview, options?: { expandOriginal?: boolean; openHistory?: boolean }) => void
   onOpenEvidenceOverlay: (ev: ResolvedContractEvidence) => void
 }) {
+  const { messages, loading, sending, error, canRetry, send, retry } = useRequestChat(projectId, selectedRequestId)
+  const [draft, setDraft] = useState('')
+  const messagesEndRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    setDraft('')
+  }, [selectedRequestId])
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [messages.length, sending])
+
+  const handleSubmit = (e?: React.FormEvent) => {
+    e?.preventDefault()
+    const trimmed = draft.trim()
+    if (!trimmed || loading || sending) return
+    setDraft('')
+    void send(trimmed)
+  }
+
   return (
     <div className="wv-aitask-chat">
-      {/* 1. 좌측 대화 목록 (360px) */}
+      {/* 1. 좌측 대화 목록 (340px) */}
       <aside className="wv-aitask-chat__left" aria-label="대화 요청 목록">
         <div className="wv-aitask-chat__left-head">
-          <h2>AI 대화</h2>
-          <p>요청과 연결된 질문·응답만 표시합니다. 판단 이력과 실행 기록은 따로 봅니다.</p>
+          <h2>Zipper AI 대화</h2>
+          <p>어렵고 복잡한 계약서, Zipper AI가 쉽게 풀어드려요! 요청별 질의·응답만 표시합니다.</p>
         </div>
 
         <div className="wv-aitask__chips">
@@ -479,7 +512,13 @@ export function AiChatView({
                     {req.crNumber} · {projectName}
                   </span>
                   <strong>{req.aiTitle || req.title}</strong>
-                  <small>저장된 대화 없음</small>
+                  <small>
+                    {selected
+                      ? messages.length > 0
+                        ? `대화 ${messages.length}건`
+                        : '저장된 대화 없음'
+                      : '선택하여 대화 보기'}
+                  </small>
                 </button>
               </li>
             )
@@ -487,14 +526,14 @@ export function AiChatView({
         </ul>
       </aside>
 
-      {/* 2. 중앙 대화 영역 (빈 상태 · 백엔드 자유 대화 API 미제공 정직 표시) */}
+      {/* 2. 중앙 대화 영역 */}
       <main className="wv-aitask-chat__center">
         <header className="wv-aitask-chat__head">
           <div>
             <strong>
               {crNumber} · {crTitle}
             </strong>
-            <span>{projectName} · 요청 연결 대화</span>
+            <span>{projectName} · Zipper AI 읽기 전용 파트너</span>
           </div>
           <button
             type="button"
@@ -506,40 +545,156 @@ export function AiChatView({
         </header>
 
         <div className="wv-aitask-chat__messages">
-          <div className="wv-aitask-chat__empty-state">
-            <h2>이 요청에 대한 AI 대화가 없습니다</h2>
-            <p>
-              현재 백엔드에는 요청별 자유 질문·응답 대화 API가 연결되어 있지 않습니다. 요청 항목 추출·계약 근거·공수 산정 결과는 AI Workspace에서 확인할 수 있습니다.
-            </p>
-          </div>
+          {loading ? (
+            <div className="wv-aitask-chat__empty-state">
+              <h2>이전 대화 내용을 불러오고 있어요</h2>
+              <p>{crNumber}에 저장된 질문과 답변을 가져오고 있어요.</p>
+            </div>
+          ) : messages.length === 0 ? (
+            <div className="wv-aitask-chat__empty-state">
+              <span className="wv-aitask-chat__brand-pill">
+                <Sparkles size={14} aria-hidden="true" />
+                Zipper AI
+              </span>
+              <h2>어렵고 복잡한 계약서, Zipper AI에게 물어보세요!</h2>
+              <p>
+                복잡한 계약은 쉽게, 중요한 판단은 명쾌하게. 변경 요청의 핵심 내용부터 계약 범위, 판단 근거, 예상 개발 공수까지 필요한 정보를 쉽고 정확하게 알려드려요.
+              </p>
+              <div className="wv-aitask-chat__suggestions">
+                {CHAT_SUGGESTIONS.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    className="wv-aitask__chip"
+                    disabled={sending}
+                    onClick={() => void send(q)}
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="wv-aitask-chat__timeline" role="log" aria-live="polite">
+              {messages.map((msg) => {
+                const isUser = msg.role === 'USER'
+                return (
+                  <article
+                    key={msg.messageId}
+                    className={`wv-aitask-chat__bubble ${isUser ? 'is-user' : 'is-assistant'}`}
+                  >
+                    <header className="wv-aitask-chat__bubble-meta">
+                      {isUser ? (
+                        <strong>나</strong>
+                      ) : (
+                        <span className="wv-aitask-chat__author">
+                          <span className="wv-aitask-chat__avatar" aria-hidden="true">
+                            <Sparkles size={12} />
+                          </span>
+                          <strong>Zipper AI</strong>
+                        </span>
+                      )}
+                      {!isUser && msg.status === 'FAILED' && (
+                        <AiStatusBadge label="응답 실패" variant="error" />
+                      )}
+                      {!isUser && msg.status !== 'FAILED' && msg.groundingStatus === 'INSUFFICIENT_EVIDENCE' && (
+                        <AiStatusBadge label="추가 확인 필요" variant="warning" />
+                      )}
+                      {!isUser && msg.status !== 'FAILED' && msg.groundingStatus === 'OUT_OF_SCOPE' && (
+                        <AiStatusBadge label="지원 범위 안내" variant="neutral" />
+                      )}
+                    </header>
+                    <div className="wv-aitask-chat__bubble-body">
+                      {isUser ? (
+                        <p>{msg.content}</p>
+                      ) : (
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+                      )}
+                    </div>
+                    {!isUser && msg.status === 'FAILED' && (() => {
+                      const parentUser = messages.find(
+                        (m) => m.role === 'USER' && (m.messageId === msg.replyToMessageId || m.clientMessageId),
+                      )
+                      if (!parentUser || !parentUser.clientMessageId) return null
+                      return (
+                        <div className="wv-aitask-chat__citations">
+                          <button
+                            type="button"
+                            className="wv-aitask__btn is-secondary"
+                            disabled={loading || sending}
+                            onClick={() => void send(parentUser.content, parentUser.clientMessageId!)}
+                          >
+                            다시 시도
+                          </button>
+                        </div>
+                      )
+                    })()}
+                    {!isUser && msg.citations && msg.citations.length > 0 && (
+                      <ChatCitationsSection
+                        messageId={msg.messageId}
+                        citations={msg.citations}
+                        baseline={baseline}
+                        messageBaselineId={msg.baselineId}
+                        onOpenEvidenceOverlay={onOpenEvidenceOverlay}
+                      />
+                    )}
+                  </article>
+                )
+              })}
+              {sending && (
+                <article className="wv-aitask-chat__bubble is-assistant is-loading">
+                  <header className="wv-aitask-chat__bubble-meta">
+                    <span className="wv-aitask-chat__author">
+                      <span className="wv-aitask-chat__avatar" aria-hidden="true">
+                        <Sparkles size={12} />
+                      </span>
+                      <strong>Zipper AI</strong>
+                    </span>
+                  </header>
+                  <p>답변에 필요한 정보를 확인하고 있어요.</p>
+                </article>
+              )}
+              <div ref={messagesEndRef} />
+            </div>
+          )}
+
+          {error && (
+            <div className="wv-aitask-chat__error" role="alert">
+              <span>{error || '답변을 불러오는 중 문제가 생겼어요. 다시 시도해 주세요.'}</span>
+              {canRetry && (
+                <button type="button" className="wv-aitask__btn is-secondary" onClick={retry} disabled={sending}>
+                  다시 시도
+                </button>
+              )}
+            </div>
+          )}
 
           <p className="wv-aitask-chat__disclaimer">
-            AI 응답은 제안입니다. 담당자 판단은 AI Workspace의 판단 이력에, 작업 진행은 실행 기록에 따로 저장됩니다.
+            Zipper AI는 읽기 전용 파트너예요. 담당자 판단은 AI Workspace에, 작업 진행은 실행 기록에 따로 저장됩니다.
           </p>
         </div>
 
         <footer className="wv-aitask-chat__composer">
-          <div className="wv-aitask-chat__input-box is-disabled">
+          <form className="wv-aitask-chat__input-box" onSubmit={handleSubmit}>
             <input
               type="text"
-              disabled
-              value=""
-              readOnly
-              placeholder={`${crNumber} 자유 대화 입력은 백엔드 대화 API 연동 후 지원됩니다`}
-              aria-label="AI 대화 질문 입력 (미연결)"
+              value={draft}
+              disabled={loading || sending}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder={`${crNumber}에 대해 궁금한 점을 편하게 물어보세요`}
+              aria-label="AI 대화 질문 입력"
             />
             <button
-              type="button"
-              className="wv-aitask__btn is-disabled-send"
-              disabled
-              title="백엔드 자유 AI 대화 API 미제공 상태입니다"
+              type="submit"
+              className="wv-aitask__btn is-primary"
+              disabled={loading || sending || !draft.trim()}
             >
-              보내기
+              {sending ? '확인 중...' : '보내기'}
             </button>
-          </div>
+          </form>
           <div className="wv-aitask-chat__composer-meta">
             <AiStatusBadge label={`연결: ${crNumber}`} variant="neutral" />
-            <span>확인 질문 응답창 및 자유 대화 전송은 이번 구현 제외 범위입니다.</span>
+            <span>기존 분석 결과와 연결된 계약 문서를 바탕으로 쉽게 설명해 드려요.</span>
           </div>
         </footer>
       </main>

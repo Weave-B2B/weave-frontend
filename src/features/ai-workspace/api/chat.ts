@@ -1,0 +1,61 @@
+import { api, jsonBody } from '../../../shared/api/client'
+
+export interface ChatCitationDto {
+  sourceType: 'DOCUMENT' | 'ANALYSIS' | 'ESTIMATE' | 'JUDGMENT' | string
+  documentId: string | null
+  documentTitle: string | null
+  documentVersionId: string | null
+  documentVersionNo: number | null
+  baselineVersionNo?: number | null
+  pageNumber: number | null
+  sectionId: string | null
+  documentChunkId: string | null
+  quote: string | null
+  explanation?: string | null
+  verified: boolean | null
+  referenceId: string | null
+  label: string | null
+}
+
+export interface ChatMessageDto {
+  messageId: string
+  role: 'USER' | 'ASSISTANT' | string
+  content: string
+  reviewVersionId: string | null
+  baselineId: string | null
+  citations: ChatCitationDto[]
+  route: string | null
+  groundingStatus: string | null
+  status: string
+  clientMessageId: string | null
+  replyToMessageId?: string | null
+  createdAt: string
+}
+
+export interface ChatMessagesResponse {
+  threadId: string | null
+  projectId: string
+  changeRequestId: string
+  messages: ChatMessageDto[]
+}
+
+export interface SendChatMessageResponse {
+  threadId: string
+  userMessage: ChatMessageDto
+  assistantMessage: ChatMessageDto
+}
+
+const chatPath = (projectId: string, requestId: string) =>
+  `/api/v1/projects/${encodeURIComponent(projectId)}/change-requests/${encodeURIComponent(requestId)}/chat/messages`
+
+export function getChatMessages(projectId: string, requestId: string, signal?: AbortSignal) {
+  return api<ChatMessagesResponse>(chatPath(projectId, requestId), { signal })
+}
+
+export function sendChatMessage(
+  projectId: string,
+  requestId: string,
+  payload: { question: string; clientMessageId?: string },
+) {
+  return api<SendChatMessageResponse>(chatPath(projectId, requestId), jsonBody(payload))
+}
