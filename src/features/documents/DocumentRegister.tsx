@@ -4,7 +4,7 @@ import { MAX_FILE_BYTES, MAX_WORKBOOK_BYTES, type DocumentType, type JudgmentRol
 import type { DocumentSubtype } from './api/baselineDocs'
 import { errorMessage } from '../../shared/api/client'
 import { Modal } from '../../components/Modal'
-import { type BaseDoc, baselineLabel, busy, type Doc, docStem, dot, type Group, groupOf, groups, guessCategory, isPdf, isWorkbook, judgeable, judgeHint, type NewFile, type Panel, type RegisterResult, roleLabel, size, type Snapshot, type Source, subtypeInfo, type Version } from './baselineDocsModel'
+import { type BaseDoc, aiState, baselineLabel, type Doc, docStem, dot, type Group, groupOf, groups, guessCategory, isPdf, isWorkbook, judgeable, judgeHint, type NewFile, type Panel, type RegisterResult, roleLabel, size, type Snapshot, type Source, subtypeInfo, type Version } from './baselineDocsModel'
 
 /* 문서 등록 패널 — 새 파일 등록 / 저장된 문서 불러오기 */
 export function RegisterPanel({ panel, setPanel, data, source, canJudge, excluded, onRegister, onPicked }: {
@@ -160,21 +160,20 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, focus = [], sw
   const [versions, setVersions] = useState<Record<string, Version[] | 'error'>>({})
   // 방금 등록한 문서는 최신 버전으로 미리 골라 둔다 (QA E-6). 버전 바꾸기로 열었으면 그 문서의 버전 목록을 연다 (QA E-5)
   const [picked, setPicked] = useState<Record<string, { versionId: string; versionNo: number; role: JudgmentRole }>>(() => swapping ? {} : Object.fromEntries(
-    focus.map((id) => data.docs.find((x) => x.documentId === id)).filter((x): x is Doc => !!x && !!x.latestVersionId && !excluded.includes(x.documentId) && x.type !== 'IMPACT_WORKBOOK')
+    focus.map((id) => data.docs.find((x) => x.documentId === id)).filter((x): x is Doc => !!x && !!x.latestVersionId && x.processing === 'READY' && !excluded.includes(x.documentId) && x.type !== 'IMPACT_WORKBOOK')
       .map((x) => [x.documentId, { versionId: x.latestVersionId!, versionNo: x.latestNo ?? 1, role: (judgeable(x.type) ? 'BASELINE' : 'REFERENCE') as JudgmentRole }])))
   const [confirmFirst, setConfirmFirst] = useState(false)
   const [preview, setPreview] = useState<{ documentId: string; version: Version; url: string | null | 'loading' | 'error' } | null>(null)
   const [adding, setAdding] = useState(false)
   const list = data.docs.filter((x) => x.type !== 'IMPACT_WORKBOOK' && (group === '전체' || x.group === group) && x.title.toLowerCase().includes(query.trim().toLowerCase()))
   const loadVersions = async (doc: Doc) => {
-    if (versions[doc.documentId]) return
     try { const vs = await source.versions(doc.documentId); setVersions((v) => ({ ...v, [doc.documentId]: vs })) } catch { setVersions((v) => ({ ...v, [doc.documentId]: 'error' })) }
   }
   useEffect(() => { if (swapping && focus[0]) { const d = data.docs.find((x) => x.documentId === focus[0]); if (d) void loadVersions(d) } }, [])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const check = (doc: Doc, on: boolean) => setPicked((p) => {
     const next = { ...p }
-    if (on && doc.latestVersionId) next[doc.documentId] = { versionId: doc.latestVersionId, versionNo: doc.latestNo || 1, role: canJudge && judgeable(doc.type) ? 'BASELINE' : 'REFERENCE' }
+    if (on && doc.latestVersionId && doc.processing === 'READY') next[doc.documentId] = { versionId: doc.latestVersionId, versionNo: doc.latestNo || 1, role: canJudge && judgeable(doc.type) ? 'BASELINE' : 'REFERENCE' }
     else delete next[doc.documentId]
     return next
   })
@@ -183,8 +182,19 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, focus = [], sw
     setPreview({ documentId: doc.documentId, version, url: 'loading' })
     try { setPreview({ documentId: doc.documentId, version, url: await source.previewUrl(version.fileObjectId) }) } catch { setPreview({ documentId: doc.documentId, version, url: 'error' }) }
   }
-  const count = Object.keys(picked).length
+  const selected = Object.entries(picked).flatMap(([documentId, choice]): BaseDoc[] => {
+    const doc = data.docs.find((item) => item.documentId === documentId)
+    if (!doc || excluded.includes(documentId)) return []
+    const loaded = versions[documentId]
+    const processing = choice.versionId === doc.latestVersionId ? doc.processing
+      : Array.isArray(loaded) ? loaded.find((v) => v.id === choice.versionId)?.processing : undefined
+    if (processing !== 'READY') return []
+    return [{ documentId, documentVersionId: choice.versionId, title: doc.title, type: doc.type, versionNo: choice.versionNo, role: choice.role, processing }]
+  })
+  const count = selected.length
+  const hasUnavailableSelection = count < Object.keys(picked).length
   return <div className="wv-bd__panel-body">
+    <p className="wv-bd__muted">색인이 완료된 문서만 기준선에 추가할 수 있어요.</p>
     <label className="wv-bd__search"><input value={query} placeholder="문서 검색" onChange={(e) => setQuery(e.target.value)} /><Search size={18} /></label>
     <div className="wv-bd__chips">{(['전체', ...groups.map((g) => g.group)] as (Group | '전체')[]).map((g) => <button type="button" key={g} className={group === g ? 'is-selected' : ''} onClick={() => setGroup(g)}>{g}</button>)}</div>
     {!list.length ? <p className="wv-bd__none">{data.docs.length ? '조건에 맞는 문서가 없어요.' : '보관함에 저장된 문서가 없어요. 새 파일을 먼저 등록해 주세요.'}</p>
@@ -192,18 +202,21 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, focus = [], sw
         const blocked = excluded.includes(doc.documentId), vs = versions[doc.documentId], sel = picked[doc.documentId]
         return <li key={doc.documentId} className={`${open === doc.documentId ? 'is-open' : ''}${sel ? ' is-checked' : ''}`}>
           <div className="wv-bd__saved-head">
-            <input type="checkbox" aria-label={`${doc.title} 선택`} disabled={blocked || !doc.latestVersionId || doc.processing === 'FAILED'} checked={!!sel} onChange={(e) => check(doc, e.target.checked)} />
-            <span><strong>{doc.title}</strong><small>{sel ? `V${sel.versionNo} 선택` : `V${doc.latestNo ?? '-'}`} · {doc.subtype}{blocked ? ' · 이미 포함됨' : ''}{busy(doc.processing) ? ' · 추출 중' : ''}{doc.processing === 'FAILED' ? ' · 추출 실패 · 기준선에 넣을 수 없어요' : ''}</small></span>
+            <input type="checkbox" aria-label={`${doc.title} 선택`} disabled={blocked || !doc.latestVersionId || (!sel && doc.processing !== 'READY')} checked={!!sel} onChange={(e) => check(doc, e.target.checked)} />
+            <span><strong>{doc.title}</strong><small>{sel ? `V${sel.versionNo} 선택` : `V${doc.latestNo ?? '-'}`} · {doc.subtype}{blocked ? ' · 이미 포함됨' : ''}{doc.latestVersionId && doc.processing !== 'READY' ? ` · ${aiState(doc.processing)[0]}` : ''}</small></span>
             <button type="button" onClick={() => { setOpen(open === doc.documentId ? null : doc.documentId); void loadVersions(doc) }} aria-expanded={open === doc.documentId}>버전 보기{open === doc.documentId ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button>
           </div>
           {open === doc.documentId && <div className="wv-bd__versions">
             {vs === undefined ? <p>불러오는 중…</p> : vs === 'error' ? <p className="wv-bd__field-error">버전 목록을 불러오지 못했어요.</p>
-              : vs.map((v, index) => <div key={v.id} className="wv-bd__version-row">
-                <label><input type="radio" name={`v-${doc.documentId}`} disabled={blocked || v.processing === 'FAILED'} checked={sel?.versionId === v.id}
-                  onChange={() => setPicked((p) => ({ ...p, [doc.documentId]: { versionId: v.id, versionNo: v.no, role: p[doc.documentId]?.role || (canJudge && judgeable(doc.type) ? 'BASELINE' : 'REFERENCE') } }))} />
-                  <span><strong>V{v.no}{index === 0 && <em>최신</em>}</strong><small>{dot(v.createdAt)} 등록{v.by ? ` · ${v.by}` : ''}{v.baselineNos.length ? ` · ${baselineLabel(v.baselineNos, data, '')}` : ''}{v.note ? ` · ${v.note}` : ''}{v.processing === 'FAILED' ? ' · 추출 실패' : ''}</small></span></label>
-                <button type="button" className="wv-bd__preview-btn" onClick={() => void showPreview(doc, v)}><Eye size={14} />미리보기</button>
-              </div>)}
+              : vs.map((v, index) => {
+                const processing = v.id === doc.latestVersionId ? doc.processing : v.processing
+                return <div key={v.id} className="wv-bd__version-row">
+                  <label><input type="radio" name={`v-${doc.documentId}`} disabled={blocked || processing !== 'READY'} checked={sel?.versionId === v.id}
+                    onChange={() => setPicked((p) => ({ ...p, [doc.documentId]: { versionId: v.id, versionNo: v.no, role: p[doc.documentId]?.role || (canJudge && judgeable(doc.type) ? 'BASELINE' : 'REFERENCE') } }))} />
+                    <span><strong>V{v.no}{index === 0 && <em>최신</em>}</strong><small>{dot(v.createdAt)} 등록{v.by ? ` · ${v.by}` : ''}{v.baselineNos.length ? ` · ${baselineLabel(v.baselineNos, data, '')}` : ''}{v.note ? ` · ${v.note}` : ''}{processing !== 'READY' ? ` · ${aiState(processing)[0]}` : ''}</small></span></label>
+                  <button type="button" className="wv-bd__preview-btn" onClick={() => void showPreview(doc, v)}><Eye size={14} />미리보기</button>
+                </div>
+              })}
           </div>}
           {sel && <div className="wv-bd__role"><span>AI 사용 방식</span>
             {(['BASELINE', 'REFERENCE'] as JudgmentRole[]).map((role) => { const blocked = role === 'BASELINE' && (!canJudge || !judgeable(doc.type))
@@ -216,14 +229,15 @@ function LoadDocuments({ data, source, canJudge, excluded, draft, focus = [], sw
           </div>}
         </li>
       })}</ul>}
+    {hasUnavailableSelection && <p className="wv-bd__warning">색인이 완료되지 않은 선택 항목을 해제해 주세요.</p>}
     {confirmFirst && !draft && !data.baseline && <p className="wv-bd__warning" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>첫 기준선 V1이 오늘부터 바로 현재 기준선으로 적용되고, 판단 근거 문서는 확정본으로 처리돼요. 맞으면 위 버튼을 한 번 더 눌러 주세요.</p>}
     {confirmFirst && !draft && data.baseline && <p className="wv-bd__warning" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>선택한 {count}개 문서를 더한 기준선 V{data.baseline.no + 1}이 오늘부터 바로 현재 기준선으로 적용돼요. 지금 기준선 V{data.baseline.no}은 이전 기준선으로 남아요. 맞으면 위 버튼을 한 번 더 눌러 주세요.</p>}
     <div className="wv-bd__panel-foot"><span>{count ? `${count}개 선택됨` : '문서와 버전을 선택해 주세요'}</span>
-      {count ? <button type="button" className="is-primary" disabled={adding} onClick={async () => {
+      {count ? <button type="button" className="is-primary" disabled={adding || hasUnavailableSelection} onClick={async () => {
         // 첫 기준선과 현재 기준선에 추가는 바로 새 기준선으로 적용되므로 한 번 확인한다 (QA E-7, N-2)
         if (!draft && !confirmFirst) { setConfirmFirst(true); return }
         setAdding(true)
-        await onPick(Object.entries(picked).map(([documentId, p]) => { const x = data.docs.find((y) => y.documentId === documentId)!; return { documentId, documentVersionId: p.versionId, title: x.title, type: x.type, versionNo: p.versionNo, role: p.role, processing: x.processing || '' } }))
+        await onPick(selected)
         setAdding(false)
       }}>{draft ? (swapping ? '이 버전으로 바꾸기' : '새 기준선에 추가') : !data.baseline ? (confirmFirst ? `첫 기준선 V1으로 적용` : `선택된 ${count}개로 첫 기준선 만들기`) : (confirmFirst ? `기준선 V${data.baseline.no + 1}으로 적용` : `선택된 ${count}개 기준선에 추가`)}</button> : <button type="button" className="is-primary" onClick={onCancel}>취소</button>}</div>
   </div>
