@@ -19,13 +19,12 @@ const tabs: [ProjectListTab, string][] = [['ALL', '전체'], ['IN_PROGRESS', '�
 type Filters = { scope: ProjectScope; tab: ProjectListTab; customer: string; contractType: ProjectContractType | ''; sort: ProjectListSort; keyword: string; page: number }
 const initialFilters: Filters = { scope: 'ALL', tab: 'ALL', customer: '', contractType: '', sort: 'RECENTLY_VIEWED', keyword: '', page: 0 }
 
-export function ProjectListScreen({ onOpen, onCreate, onRequests, onOpenRequest, onOpenWorkspace, onFavoriteChange, managers }: {
+export function ProjectListScreen({ onOpen, onCreate, onRequests, onOpenWorkspace, onFavoriteChange, managers }: {
   onOpen: (projectId: string) => void
   /** 즐겨찾기 저장 성공 (사이드바 반영용) */
   onFavoriteChange?: (projectId: string, favorite: boolean) => void
   onCreate: (values: { name: string; client: string; role?: string; start?: string; end?: string; amount?: number; contractType?: ProjectContractType; projectDescription?: string }, pmCompanyMemberId?: string) => Promise<ProjectCreationResult>
   onRequests: () => void
-  onOpenRequest: (projectId: string, requestId: string) => void
   onOpenWorkspace: (projectId: string, requestId: string) => void
   managers?: { id: string; name: string }[]
 }) {
@@ -118,7 +117,7 @@ export function ProjectListScreen({ onOpen, onCreate, onRequests, onOpenRequest,
       <p>{targets === 'assigned' ? '검토할 요청을 선택해 주세요.' : 'AI Workspace에서 확인할 요청을 선택해 주세요. 분석은 자동 실행되지 않습니다.'}</p>
       {loading ? <p role="status">불러오는 중입니다.</p> : !attention?.available ? <p role="alert">검토 현황을 불러오지 못했습니다. <button type="button" onClick={() => setRetry(value => value + 1)}>다시 시도</button></p>
         : !targetRequests.length ? <p>현재 해당하는 요청이 없습니다.</p> : <ul>{targetRequests.map(request => <li key={request.changeRequestId}><span>{request.title}</span><button type="button" className="wv-pl-button" onClick={() => {
-          setTargets(null); (targets === 'assigned' ? onOpenRequest : onOpenWorkspace)(request.projectId, request.changeRequestId)
+          setTargets(null); onOpenWorkspace(request.projectId, request.changeRequestId)
         }}>{targets === 'assigned' ? '요청 검토 열기' : 'AI Workspace 열기'}</button></li>)}</ul>}
       <button type="button" className="wv-pl-button" onClick={() => setTargets(null)}>닫기</button>
     </Modal>}

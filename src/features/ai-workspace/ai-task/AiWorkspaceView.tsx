@@ -123,7 +123,8 @@ export function AiWorkspaceView({
   const primarySource = requestDetail?.sources?.[0]
   // 가독성: 문장 끝(. ! ? 뒤 공백)마다 줄바꿈. 저장된 요약은 그대로 둔다
   const sourceSummary = (primarySource?.summary || activeCrItem?.summary || '').replace(/([.!?])[ \t]+/g, '$1\n').trim()
-  const fullOriginalText = (requestDetail?.sources ?? []).map((s) => s.originalText).join('\n\n')
+  // 첫 원문만 본문으로 쓰고, 이후 원문(메일 회신 등)은 원문 카드에서 따로 보여 준다
+  const fullOriginalText = primarySource?.originalText || ''
 
   const isAnalysisActive =
     runnerSnapshot.busy || ['accepted', 'running', 'delayed', 'retrying'].includes(runnerSnapshot.variant)

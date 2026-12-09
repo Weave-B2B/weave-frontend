@@ -21,6 +21,8 @@ export type ChangeRequestListItem = {
   analysisRunStatus?: string | null
   /** 로그인 사용자의 즐겨찾기 여부 */
   favorite?: boolean
+  /** 로그인 사용자에게 신규 (아직 열지 않은 새 요청). 구 백엔드면 없다 */
+  isNew?: boolean
   /** 수집 메일 의도 분류 결과 (#85). 분류하지 않은 요청(수동 등록 등)·구 백엔드면 null·없음 */
   intake?: ChangeRequestIntake | null
 }
@@ -50,6 +52,12 @@ export const setChangeRequestFavorite = (projectId: string, changeRequestId: str
   api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}/favorite`, { method: favorite ? 'PUT' : 'DELETE' })
 
 /** 변경 요청 삭제 — 휴지통으로 옮긴다 */
+/** 요청을 열었다: 신규 알림에서 뺀다 */
+export const markChangeRequestViewed = (projectId: string, changeRequestId: string) =>
+  api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}/view`, { method: 'PUT' })
+/** 사이드바 "변경 요청" 신규 수 (참여 중인 프로젝트 전체) */
+export const getNewChangeRequestCount = () => api<{ count: number }>('/api/v1/change-requests/new-count').then((value) => value.count)
+
 export const deleteChangeRequest = (projectId: string, changeRequestId: string) =>
   api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}`, { method: 'DELETE' })
 /** 휴지통 요청. usedInProposal이면 제안·합의 기록 때문에 완전 삭제할 수 없다 */

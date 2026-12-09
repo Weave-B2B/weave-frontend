@@ -24,6 +24,12 @@ body:has(.wv-pd){margin:0}
 .wv-pd-icon-button:not(:disabled):hover{background:var(--pd-fill)}
 .wv-pd-icon-button:disabled,.wv-pd-icon20:disabled,.wv-pd-text-button:disabled,.wv-pd-ai:disabled{cursor:default}
 .wv-pd-icon-button.dot::after{content:'';position:absolute;top:9px;right:10px;width:4px;height:4px;border-radius:50%;background:var(--pd-danger)}
+.wv-pd-notify-wrap{position:relative;display:inline-flex}
+.wv-pd-notify{position:absolute;top:calc(100% + 8px);right:0;z-index:30;width:280px;padding:8px;border:1px solid var(--pd-border);border-radius:8px;background:#fff;box-shadow:0 8px 24px rgb(0 0 0 / 8%)}
+.wv-pd-notify ul{margin:0;padding:0;list-style:none}
+.wv-pd-notify li button{display:block;width:100%;padding:10px 12px;border:0;border-radius:6px;background:none;color:var(--pd-ink);font-size:13px;line-height:20px;text-align:left;cursor:pointer}
+.wv-pd-notify li button:hover{background:var(--pd-fill)}
+.wv-pd-notify p{margin:0;padding:10px 12px;color:var(--pd-muted);font-size:13px;line-height:20px}
 .wv-pd-icon20{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:0;background:none;color:var(--pd-sub)}
 
 .wv-pd-icon24 img,.wv-pd-icon-button img{display:block;width:24px;height:24px;object-fit:none}
@@ -84,6 +90,7 @@ body:has(.wv-pd){margin:0}
 .wv-pd-button.primary{margin-left:auto;border-color:var(--pd-ink);background:var(--pd-ink);color:#fff}
 .wv-pd-button.primary:hover{background:var(--pd-sub)}
 .wv-pd-state{max-width:702px;padding:24px 16px;border-radius:8px;background:#fff;font-size:14px;line-height:20px;color:var(--pd-muted)}
+.wv-pd-new{display:inline-flex;flex:none;padding:2px 6px;border-radius:4px;background:var(--wv-warn);color:var(--wv-warn-contrast);font-size:11px;font-weight:700;line-height:14px}
 .wv-pd-tag{font-family:var(--wv-font-sans);letter-spacing:0;display:inline-flex;flex:none;padding:4px 8px;border-radius:4px;font-size:12px;font-weight:500;line-height:16px;white-space:nowrap}
 .wv-pd-tag.ai{background:#eff7ff;color:var(--pd-primary)}.wv-pd-tag.warn{background:#fffad9;color:#665d24}.wv-pd-tag.neutral{background:var(--pd-muted);color:#fff}
 .wv-pd-tag.success{background:var(--pd-success-bg);color:var(--pd-success)}.wv-pd-tag.danger{background:#fdf0f0;color:#ca1d13}

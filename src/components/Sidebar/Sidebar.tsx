@@ -17,6 +17,8 @@ export type SidebarAccount = {
   onProjects?: () => void; onRequests?: () => void; onSettings?: () => void
   /** 로그인 후: 내 즐겨찾기 프로젝트와 이동. 없으면(로그인 전 미리보기) 화면이 넘긴 favorite을 쓴다 */
   favorites?: { id: string; name: string }[]; onOpenFavorite?: (projectId: string) => void
+  /** 로그인 후: 아직 열지 않은 신규 변경 요청 수 ("변경 요청" 메뉴의 빨간 숫자) */
+  newRequestCount?: number
 }
 export const SidebarContext = createContext<SidebarAccount>({ workspace: '', role: '' })
 
@@ -39,10 +41,12 @@ export type AppSidebarProps = {
   /** 화면별로 열 수 있는 메뉴 (없으면 비활성) */ onAgreement?: () => void; onInvoice?: () => void; onRequests?: () => void
 }
 
-function Item({ icon, label, active, onClick }: { icon: string | LucideIcon; label: string; active?: boolean; onClick?: () => void }) {
+function Item({ icon, label, active, onClick, count = 0 }: { icon: string | LucideIcon; label: string; active?: boolean; onClick?: () => void; count?: number }) {
   const Icon = icon
-  return <button type="button" className={`wv-sb-item${active ? ' active' : ''}`} disabled={!onClick} onClick={onClick} aria-current={active ? 'page' : undefined} title={label}>
+  const title = count > 0 ? `${label} (신규 ${count}건)` : label
+  return <button type="button" className={`wv-sb-item${active ? ' active' : ''}`} disabled={!onClick} onClick={onClick} aria-current={active ? 'page' : undefined} title={title} aria-label={title}>
     <span className="wv-sb-icon">{typeof Icon === 'string' ? <img src={Icon} alt="" /> : <Icon size={20} strokeWidth={1.5} />}</span><span className="wv-sb-label">{label}</span>
+    {count > 0 && <span className="wv-sb-count" aria-hidden="true">{count > 99 ? '99+' : count}</span>}
   </button>
 }
 
@@ -58,7 +62,7 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
     <nav className="wv-sb-nav">
       <div className="wv-sb-group"><p>계약</p>
         <Item icon={folderIcon} label="프로젝트" active={active === '프로젝트'} onClick={account.onProjects} />
-        <Item icon={requestIcon} label="변경 요청" active={active === '변경 요청'} onClick={onRequests ?? account.onRequests} />
+        <Item icon={requestIcon} label="변경 요청" active={active === '변경 요청'} onClick={onRequests ?? account.onRequests} count={account.newRequestCount} />
         <Item icon={opportunityIcon} label="제안 기회" active={active === '제안 기회'} />
         <Item icon={agreementIcon} label="제안 합의" active={active === '제안 합의'} onClick={onAgreement} />
         <Item icon={invoiceIcon} label="청구" active={active === '청구'} onClick={onInvoice} />

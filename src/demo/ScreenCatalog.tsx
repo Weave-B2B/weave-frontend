@@ -13,10 +13,10 @@ export const screens: { group: string; items: [Screen, string, PrimaryTab?][] }[
   { group: '설정', items: [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정'], ['settings-rate-cards', '단가·산정']] },
 ]
 
-export function ScreenCatalog({ containerRef, open, setOpen, screen, currentTab, onScreen, onPanel, onDevScreen, onReset }: {
+export function ScreenCatalog({ containerRef, open, setOpen, screen, currentTab, onScreen, onPanel, onLegacyReview, onDevScreen, onReset }: {
   containerRef: RefObject<HTMLDivElement | null>; open: boolean; setOpen: Dispatch<SetStateAction<boolean>>
   screen: Screen; currentTab: PrimaryTab | null
-  onScreen: (id: Screen, tab?: PrimaryTab) => void; onPanel: (mode: DrawerMode) => void; onDevScreen: (hash: string) => void; onReset: () => void
+  onScreen: (id: Screen, tab?: PrimaryTab) => void; onPanel: (mode: DrawerMode) => void; onLegacyReview: () => void; onDevScreen: (hash: string) => void; onReset: () => void
 }) {
   return <div className="wv-index" ref={containerRef}>
       <button type="button" className="wv-index-toggle" aria-expanded={open} onClick={() => setOpen((open) => !open)}>화면 목록</button>
@@ -28,7 +28,9 @@ export function ScreenCatalog({ containerRef, open, setOpen, screen, currentTab,
             setOpen(false)
           }}>{label}</button>
         })}</section>)}
-        <section><h2>AI 패널</h2>{([['home', '첫 화면'], ['items', '요청 항목'], ['summary', '요약']] as [DrawerMode, string][]).map(([mode, label]) => <button type="button" key={mode} onClick={() => { onPanel(mode); setOpen(false) }}>{label}</button>)}</section>
+        <section><h2>AI 패널</h2>{([['home', '첫 화면'], ['items', '요청 항목'], ['summary', '요약']] as [DrawerMode, string][]).map(([mode, label]) => <button type="button" key={mode} onClick={() => { onPanel(mode); setOpen(false) }}>{label}</button>)}
+          {/* 연결 흐름에서 빠진 이전 화면: 요청을 누르면 바로 AI 작업 및 판단으로 간다 */}
+          <button type="button" onClick={() => { onLegacyReview(); setOpen(false) }}>요청 원문 검토 (이전 화면)</button></section>
         <section><h2>AI 개발자 화면</h2>{([['신규 요청', '#/analysis'], ['문서 기준', '#/projects'], ['변경 요청', '#/requests']] as const).map(([label, hash]) => <button type="button" key={label} onClick={() => {
           setOpen(false)
           onDevScreen(hash)

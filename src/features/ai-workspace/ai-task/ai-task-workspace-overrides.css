@@ -199,6 +199,29 @@
   overflow: hidden;
 }
 
+/* 회신·추가 원문: 첫 원문 아래에 수집 순으로. 접힌 상태에서는 본문 2줄 */
+.wv-aitask-ws__reply {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ait-border-neutral);
+}
+.wv-aitask-ws__reply > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.wv-aitask-ws__reply > header > span {
+  color: var(--ait-fg-weak);
+}
+.wv-aitask-ws__source-box .wv-aitask-ws__reply p.is-clamped.short {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
 .wv-aitask-ws__split-col {
   min-width: 0;
   padding: 20px 22px 24px;
