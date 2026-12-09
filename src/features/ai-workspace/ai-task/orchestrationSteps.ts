@@ -24,6 +24,14 @@ export function countScopeEvidence(view: OrchestrationView): { assessmentCount: 
   return { assessmentCount: assessments.length, evidenceCount }
 }
 
+export function isEstimateUnnecessary(view: OrchestrationView): boolean {
+  const assessments = view.latestScopeAnalysis?.assessments ?? []
+  return (view.status === 'waiting_final_review' || view.status === 'completed')
+    && !hasOpenQuestions(view)
+    && assessments.length > 0
+    && assessments.every(({ label }) => label === 'in_scope' || label === 'approved_change')
+}
+
 export function summarizeEstimateImpact(view: OrchestrationView): string {
   const pricing = view.estimateSummary?.pricing
   const estimates = view.estimateSummary?.estimates ?? []
@@ -34,7 +42,7 @@ export function summarizeEstimateImpact(view: OrchestrationView): string {
 
   const hasLines = estimates.some((g) => (g.lines?.length ?? 0) > 0) || (pricing?.lines?.length ?? 0) > 0
   if (!hasLines && totalMd === 0) {
-    return '추가 공수 산정 불필요 (기존 계약 범위 내)'
+    return isEstimateUnnecessary(view) ? '추가 공수 산정 불필요 (기존 계약 범위 내)' : '추가 확인 필요'
   }
   const mdText = Number.isFinite(totalMd) ? totalMd.toLocaleString('ko-KR', { maximumFractionDigits: 2 }) : '0'
   const priceText = Number.isFinite(supplyAmount) ? `${supplyAmount.toLocaleString('ko-KR')}원` : '산정 확인'
@@ -217,7 +225,7 @@ export function hydrateStepsFromView(
         steps.push({
           key: 'estimate_impact',
           title: '영향·공수·일정 산정',
-          summary: '추가 공수 산정 불필요 (기존 계약 범위 내)',
+          summary: summarizeEstimateImpact(view),
           tone: 'completed',
           badgeLabel: '완료',
           badgeVariant: 'success',

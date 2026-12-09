@@ -78,3 +78,28 @@ test('buildDisplayQuestions hides orchestration questions when run is completed'
   assert.equal(res.openOrchQuestions.length, 0)
   assert.equal(res.displayQuestions.length, 0)
 })
+
+test('empty Agent 3 result only means no additional effort when scope is settled', () => {
+  const view = {
+    status: 'running',
+    agentStates: { agent3: { status: 'COMPLETED', stale: false } },
+    estimateSummary: { estimates: [] },
+    latestScopeAnalysis: { assessments: [{ label: 'unclear' }] },
+  }
+  const summary = (state) => vm.buildImpactDisplaySummary({
+    view: state,
+    estimateSummary: null,
+    canApprove: false,
+    companyRole: 'MEMBER',
+    projectRole: null,
+  }).totalHoursText
+
+  assert.equal(summary(view), '추가 확인 필요')
+  assert.equal(summary({
+    ...view,
+    status: 'waiting_final_review',
+    latestScopeAnalysis: { assessments: [{ label: 'in_scope' }] },
+  }), '추가 공수 없음 (범위 내)')
+  assert.equal(summary({ ...view, agentStates: { agent3: { status: 'NOT_STARTED' } } }), '산정 전')
+  assert.equal(summary({ ...view, agentStates: { agent3: { status: 'FAILED' } } }), '산정 실패')
+})
