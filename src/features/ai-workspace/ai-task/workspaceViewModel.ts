@@ -8,6 +8,7 @@ import type {
 } from '../api/workflow'
 import { canMemberViewCosts, resolveContractEvidences } from './contractEvidence'
 import { isPendingQuestion } from './questionAnswer'
+import { hasOpenQuestions, isEstimateUnnecessary } from './orchestrationSteps'
 import { formatMoney, normalizeScopeLabel, type MergedWorkspaceItem } from './workspaceItem'
 
 export interface ImpactDisplaySummary {
@@ -119,6 +120,12 @@ export function buildImpactDisplaySummary(params: {
   const orchPlan = agent3Current ? view?.estimateSummary?.plan_detail : undefined
   const orchGroups = agent3Current ? view?.estimateSummary?.estimates ?? [] : []
 
+  const needsEstimateInput = Boolean(view && (
+    view.status === 'waiting_input' || view.status === 'waiting' || hasOpenQuestions(view)
+    || orchGroups.some((group) => group.status === 'not_estimable')
+    || (agent3Current && orchGroups.length === 0 && !isEstimateUnnecessary(view))
+  ))
+
   const totalHoursText = agent3Failed && !hasSavedEstimateLines
     ? '산정 실패'
     : orchPricing?.total_hours
@@ -127,10 +134,10 @@ export function buildImpactDisplaySummary(params: {
         ? `${estimateSummary.pricing.total_hours}h (${estimateSummary.totalMd} MD)`
         : hasSavedEstimateLines && estimateSummary?.totalMd != null
           ? `${estimateSummary.totalMd} MD`
-          : agent3Current && orchGroups.length === 0
-            ? '추가 공수 없음 (범위 내)'
-            : agent3Current && estimateSummary?.totalMd != null
-              ? `${estimateSummary.totalMd} MD`
+          : needsEstimateInput
+            ? '추가 확인 필요'
+            : view && agent3Current && orchGroups.length === 0 && isEstimateUnnecessary(view)
+              ? '추가 공수 없음 (범위 내)'
               : '산정 전'
 
   const orchGroupLines = orchGroups.flatMap((g) => (Array.isArray(g.lines) ? g.lines : [])).filter(Boolean)
