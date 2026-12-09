@@ -5,7 +5,7 @@ export type Screen =
   | 'login' | 'signup-profile' | 'signup-verify' | 'signup-password'
   | 'password-reset' | 'password-reset-sent' | 'password-new'
   | 'onboarding' | 'onboarding-workspace' | 'onboarding-profile' | 'onboarding-invite' | 'onboarding-projects' | 'onboarding-invitation'
-  | 'home' | 'project' | 'requests' | 'ai-analysis' | 'impact-estimate' | 'ai-task-judgment' | 'baseline-docs'
+  | 'home' | 'project' | 'requests' | 'ai-analysis' | 'impact-estimate' | 'ai-task-judgment' | 'reply-mail' | 'baseline-docs'
   | 'settings-rate-cards' | 'settings-profile' | 'settings-company' | 'settings-team' | 'settings-permission' | 'settings-integration' | 'settings-security'
 
 type Nav = { screen: Screen; go: (screen: Screen) => void }

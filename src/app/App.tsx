@@ -19,7 +19,7 @@ import { AiAnalysis, AiDrawer, type AiStep, type DrawerMode } from '../demo/lega
 import { LiveRequestDetail } from '../features/ai-workspace'
 import { LiveImpactProposalScreen } from '../features/ai-workspace'
 import { FinalImpactEstimateScreen } from '../features/ai-workspace'
-import { AiTaskJudgmentScreen, type AiTaskSubview } from '../features/ai-workspace'
+import { AiTaskJudgmentScreen, ReplyMailScreen, type AiTaskSubview } from '../features/ai-workspace'
 import { getNewChangeRequestCount, listChangeRequests, markChangeRequestViewed } from '../features/requests'
 import { Settings } from '../features/settings'
 import { RequestCreateModal, WorkspaceRequests } from '../features/requests'
@@ -27,7 +27,7 @@ import { BaselineDocsScreen } from '../features/documents'
 import { Providers } from './providers/Providers'
 import { CompanyEmailVerification } from '../features/settings'
 import { ProjectAccessNotice } from '../features/projects'
-import { readHash, readQuery, readTarget, readAiSubview, readStep, readResetToken, type AnalysisTarget } from './routes'
+import { readHash, readQuery, readTarget, readAiSubview, readReplyDraftKind, readStep, readResetToken, type AnalysisTarget } from './routes'
 import { ScreenCatalog, screens } from '../demo/ScreenCatalog'
 
 type Provider = 'google' | 'email'
@@ -53,7 +53,7 @@ const toProject = (item: ProjectListItem): Project => {
 }
 /** 로그인 없이 볼 수 있는 화면. 나머지는 새로고침 시 로그인 상태를 확인한다 */
 const publicScreens: Screen[] = ['login', 'signup-profile', 'signup-verify', 'signup-password', 'password-reset', 'password-reset-sent', 'password-new']
-const redirectsWithoutSession = (screen: Screen) => !publicScreens.includes(screen) && screen !== 'impact-estimate' && screen !== 'ai-task-judgment' && screen !== 'baseline-docs'
+const redirectsWithoutSession = (screen: Screen) => !publicScreens.includes(screen) && screen !== 'impact-estimate' && screen !== 'ai-task-judgment' && screen !== 'reply-mail' && screen !== 'baseline-docs'
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>(readHash)
@@ -211,7 +211,7 @@ export default function App() {
     return () => { window.clearInterval(timer); window.removeEventListener('focus', refreshNewRequests) }
   }, [companyId, refreshNewRequests])
   useEffect(() => {
-    if (companyId && target && (screen === 'ai-analysis' || screen === 'impact-estimate' || screen === 'ai-task-judgment')) {
+    if (companyId && target && (screen === 'ai-analysis' || screen === 'impact-estimate' || screen === 'ai-task-judgment' || screen === 'reply-mail')) {
       impactSelection.current = { companyId, target }
     }
   }, [companyId, screen, target])
@@ -276,6 +276,21 @@ export default function App() {
     setDrawer(null); setTarget(selected); setScreen('impact-estimate')
     window.location.hash = `/impact-estimate?project=${encodeURIComponent(selected.projectId)}&request=${encodeURIComponent(selected.requestId)}`
     window.scrollTo(0, 0)
+  }
+  const goReplyMail = (nextProjectId: string, nextRequestId: string, draftKind?: string) => {
+    const next: AnalysisTarget = { projectId: nextProjectId, requestId: nextRequestId, impact: false }
+    if (companyId) impactSelection.current = { companyId, target: next }
+    setDrawer(null); setTarget(next); setScreen('reply-mail')
+    window.location.hash = `/reply-mail?project=${encodeURIComponent(nextProjectId)}&request=${encodeURIComponent(nextRequestId)}${draftKind ? `&draft=${encodeURIComponent(draftKind)}` : ''}`
+    window.scrollTo(0, 0)
+  }
+  const openReplyMail = () => {
+    const saved = impactSelection.current
+    const selected = user && companyId
+      ? readTarget() || (saved?.companyId === companyId ? saved.target : null)
+      : null
+    if (!selected) { go('reply-mail'); return }
+    goReplyMail(selected.projectId, selected.requestId)
   }
   const goAiTaskJudgment = (nextProjectId: string, nextRequestId: string, subview: AiTaskSubview = 'workspace') => {
     const next: AnalysisTarget = { projectId: nextProjectId, requestId: nextRequestId, impact: false }
@@ -368,6 +383,7 @@ export default function App() {
   const openFromCatalog = (id: Screen, tab?: PrimaryTab) => {
     if (id === 'impact-estimate') openFinalImpact()
     else if (id === 'ai-task-judgment') openAiTaskJudgment()
+    else if (id === 'reply-mail') openReplyMail()
     else if (id === 'project') {
       // 프로젝트 상세는 고른 탭으로 새로 연다 (이전에 연 원문 검토는 비운다)
       setOpenFirstReview(false); setProjectVisit((value) => value + 1)
@@ -384,7 +400,7 @@ export default function App() {
 
   return <Providers nav={nav} sidebar={sidebar} aiActivity={aiActivity}><div className="wv-app">
     <CompanyEmailVerification companyId={!restoring && user ? (companyId ?? null) : null} userName={userName} workspace={workspace} onLogout={logout}>
-    <ProjectAccessNotice inline={screen === 'project'} projectId={!restoring && user && company && ['project','baseline-docs','ai-analysis','ai-task-judgment','impact-estimate'].includes(screen) ? (screen === 'project' ? selectedProject?.id || null : readQuery().get('project') || target?.projectId || null) : null}>
+    <ProjectAccessNotice inline={screen === 'project'} projectId={!restoring && user && company && ['project','baseline-docs','ai-analysis','ai-task-judgment','impact-estimate','reply-mail'].includes(screen) ? (screen === 'project' ? selectedProject?.id || null : readQuery().get('project') || target?.projectId || null) : null}>
     {serverDown && !user && !publicScreens.includes(screen) ? <main className="wv-auth-page"><h1>서버에 연결하지 못했어요</h1>
       <p className="wv-notice" role="alert">지금 서버에 닿지 않아 로그인 상태와 데이터를 불러오지 못했어요. 데이터는 그대로 있어요. 잠시 뒤 다시 시도해 주세요.</p>
       <button type="button" className="wv-primary" onClick={() => window.location.reload()}>다시 시도</button></main>
@@ -469,7 +485,8 @@ export default function App() {
         setDrawer(null); setTarget(next); setScreen('impact-estimate')
         window.location.hash = `/impact-estimate?project=${encodeURIComponent(nextPid)}&request=${encodeURIComponent(nextRid)}`
         window.scrollTo(0, 0)
-      }} />
+      }}
+      onOpenReplyMail={goReplyMail} />
       : <main className="wv-page"><h1>AI 작업 및 판단</h1><p className="wv-empty">{user
         ? "프로젝트와 변경 요청을 먼저 선택해 주세요. 아래 프로젝트 목록에서 바로 열거나 프로젝트 상세의 요청 목록에서 선택한 뒤 진입할 수 있습니다."
         : 'AI 작업 및 판단을 보려면 로그인한 후 프로젝트와 변경 요청을 선택해 주세요.'}</p>
@@ -477,6 +494,17 @@ export default function App() {
         {user && company && projects.length > 0 && <div className="wv-head-actions" style={{ flexWrap: 'wrap', marginBottom: 16 }}>
           {projects.map((item) => <button type="button" key={item.id} className="wv-chip-button" onClick={() => void pickProjectForAiTask(item.id)}>{item.name} ({item.client}) 열기</button>)}
         </div>}
+        <button type="button" className="wv-text" onClick={() => go(user ? 'home' : 'login')}>{user ? '프로젝트 홈으로' : '로그인하기'} →</button></main>)}
+    {screen === 'reply-mail' && (user && company && target ? <ReplyMailScreen
+      key={`${company.companyId}:${target.projectId}:${target.requestId}`}
+      projectId={target.projectId}
+      requestId={target.requestId}
+      initialDraftKind={readReplyDraftKind()}
+      onBackToAnalysis={(nextPid, nextRid) => goAiTaskJudgment(nextPid, nextRid, 'workspace')}
+      onBackToProject={() => backToProject(target.projectId)} />
+      : <main className="wv-page"><h1>고객 회신 메일</h1><p className="wv-empty">{user
+        ? '회신할 프로젝트와 변경 요청을 먼저 선택해 주세요. AI 작업 및 판단 화면에서 진입할 수 있습니다.'
+        : '고객 회신 메일을 작성하려면 로그인한 후 프로젝트와 변경 요청을 선택해 주세요.'}</p>
         <button type="button" className="wv-text" onClick={() => go(user ? 'home' : 'login')}>{user ? '프로젝트 홈으로' : '로그인하기'} →</button></main>)}
     {screen === 'baseline-docs' && (() => {
       // 문서·기준선 최종 디자인: #/baseline-docs?project=<ID>. 주소에 없으면 마지막으로 연 프로젝트

@@ -43,7 +43,7 @@ test('buildImpactDisplaySummary masks cost for non-approver and formats schedule
   })
 
   assert.equal(summary.totalHoursText, '16h (2 MD)')
-  assert.deepEqual(summary.groupLinesSummary, ['FE · UI 개발: 2 MD'])
+  assert.deepEqual(summary.groupLinesSummary, ['프론트엔드: 2 MD'])
   assert.equal(summary.scheduleText, '+3 영업일')
   assert.equal(summary.scheduleSubText, '예상 완료일 2026-12-20')
   assert.equal(summary.canViewCosts, false)
@@ -102,4 +102,44 @@ test('empty Agent 3 result only means no additional effort when scope is settled
   }), '추가 공수 없음 (범위 내)')
   assert.equal(summary({ ...view, agentStates: { agent3: { status: 'NOT_STARTED' } } }), '산정 전')
   assert.equal(summary({ ...view, agentStates: { agent3: { status: 'FAILED' } } }), '산정 실패')
+})
+
+test('buildImpactDisplaySummary summarizes total MD by role and hides UUID role codes', () => {
+  const withRoles = vm.buildImpactDisplaySummary({
+    view: null,
+    estimateSummary: {
+      totalMd: 4.5,
+      mdByRole: { PM: 0.5, FE: 1.0, BE: 3.0 },
+      lines: [
+        { jobRoleCode: 'PM', task: '요구사항 정리', estimatedMd: 0.5 },
+        { jobRoleCode: 'FE', task: '화면 요소 설계', estimatedMd: 1.0 },
+        { jobRoleCode: 'BE', task: 'API 처리', estimatedMd: 3.0 },
+      ],
+    },
+    canApprove: true,
+    companyRole: 'PM',
+    projectRole: 'PM',
+  })
+
+  assert.deepEqual(withRoles.groupLinesSummary, [
+    '기획·PM: 0.5 MD',
+    '프론트엔드: 1 MD',
+    '백엔드: 3 MD',
+  ])
+
+  const onlyUuids = vm.buildImpactDisplaySummary({
+    view: null,
+    estimateSummary: {
+      totalMd: 4.0,
+      lines: [
+        { jobRoleCode: '55555555-550b-4421-8ca4-000000000001', task: '요구사항 정리', estimatedMd: 1.0 },
+        { jobRoleCode: '55555555-550b-4421-8ca4-000000000002', task: 'API 처리', estimatedMd: 3.0 },
+      ],
+    },
+    canApprove: true,
+    companyRole: 'PM',
+    projectRole: 'PM',
+  })
+
+  assert.deepEqual(onlyUuids.groupLinesSummary, ['총 2개 작업 · 상세는 영향·견적에서 확인'])
 })

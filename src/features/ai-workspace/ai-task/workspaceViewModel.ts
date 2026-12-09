@@ -140,11 +140,67 @@ export function buildImpactDisplaySummary(params: {
               ? '추가 공수 없음 (범위 내)'
               : '산정 전'
 
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  const ROLE_LABELS: Record<string, string> = {
+    PM: '기획·PM',
+    PLAN: '기획',
+    UX: '디자인',
+    DESIGN: '디자인',
+    FE: '프론트엔드',
+    FRONTEND: '프론트엔드',
+    BE: '백엔드',
+    BACKEND: '백엔드',
+    QA: 'QA',
+    DEV: '개발',
+  }
+  const toReadableRole = (rawRole: string | null | undefined): string | null => {
+    const trimmed = rawRole?.trim() || ''
+    if (!trimmed || UUID_RE.test(trimmed)) return null
+    return ROLE_LABELS[trimmed.toUpperCase()] || trimmed
+  }
+  const formatMd = (value: unknown) => {
+    const num = Number(value)
+    return Number.isFinite(num) ? `${Number(num.toFixed(2))} MD` : null
+  }
+
   const orchGroupLines = orchGroups.flatMap((g) => (Array.isArray(g.lines) ? g.lines : [])).filter(Boolean)
-  const groupLinesSummary =
-    orchGroupLines.length > 0
-      ? orchGroupLines.slice(0, 4).map((l) => `${l.role} · ${l.task}: ${l.md} MD`)
-      : (estimateSummary?.lines ?? []).slice(0, 4).map((l) => `${l.jobRoleCode} · ${l.task}: ${l.estimatedMd} MD`)
+  const savedLines = estimateSummary?.lines ?? []
+  const roleMapSource: Record<string, unknown> | null | undefined =
+    orchPricing?.md_by_role && Object.keys(orchPricing.md_by_role).length > 0
+      ? orchPricing.md_by_role
+      : estimateSummary?.mdByRole && Object.keys(estimateSummary.mdByRole).length > 0
+        ? estimateSummary.mdByRole
+        : null
+
+  let groupLinesSummary: string[] = []
+  if (roleMapSource) {
+    const aggregated = new Map<string, number>()
+    for (const [rawKey, rawVal] of Object.entries(roleMapSource)) {
+      const label = toReadableRole(rawKey)
+      const num = Number(rawVal)
+      if (!label || !Number.isFinite(num) || num <= 0) continue
+      aggregated.set(label, (aggregated.get(label) ?? 0) + num)
+    }
+    groupLinesSummary = [...aggregated.entries()].map(([label, md]) => `${label}: ${formatMd(md)}`)
+  } else {
+    const sourceLines =
+      orchGroupLines.length > 0
+        ? orchGroupLines.map((l) => ({ role: l.role, md: l.md }))
+        : savedLines.map((l) => ({ role: l.jobRoleCode, md: l.estimatedMd }))
+    const aggregated = new Map<string, number>()
+    for (const line of sourceLines) {
+      const label = toReadableRole(line.role)
+      const num = Number(line.md)
+      if (!label || !Number.isFinite(num) || num <= 0) continue
+      aggregated.set(label, (aggregated.get(label) ?? 0) + num)
+    }
+    groupLinesSummary = [...aggregated.entries()].map(([label, md]) => `${label}: ${formatMd(md)}`)
+  }
+
+  const totalLineCount = orchGroupLines.length > 0 ? orchGroupLines.length : savedLines.length
+  if (groupLinesSummary.length === 0 && totalLineCount > 0) {
+    groupLinesSummary = [`총 ${totalLineCount}개 작업 · 상세는 영향·견적에서 확인`]
+  }
 
   const impactDays = orchPlan?.plan?.impact_business_days ?? estimateSummary?.scheduleDays ?? null
   const completionDate = orchPlan?.plan?.estimated_end_date ?? estimateSummary?.estimatedCompletionDate ?? null

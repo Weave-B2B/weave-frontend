@@ -59,6 +59,7 @@ export interface AiTaskJudgmentScreenProps {
   onBack: () => void
   onSelectRequest?: (projectId: string, requestId: string, subview: AiTaskSubview) => void
   onOpenImpactEstimate?: (projectId: string, requestId: string) => void
+  onOpenReplyMail?: (projectId: string, requestId: string, draftKind?: string) => void
 }
 
 function contractTypeKorean(raw: string | null | undefined): string {
