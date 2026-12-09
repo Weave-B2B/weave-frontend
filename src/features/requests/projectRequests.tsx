@@ -204,7 +204,7 @@ function FilterPanel({ filter, onChange, onClose }: { filter: Filter; onChange: 
   </div>
 }
 
-function ListCard({ request, client, statusLabel, active, onOpen, onReview }: { request: ChangeRequest; client: string; statusLabel: (code?: string) => string; active: boolean; onOpen: () => void; onReview: () => void }) {
+function ListCard({ request, client, statusLabel, active, onOpen }: { request: ChangeRequest; client: string; statusLabel: (code?: string) => string; active: boolean; onOpen: () => void }) {
   const values = listValues(request, statusLabel)
   return <article className={`wv-pd-list-card${active ? ' active' : ''}`}>
     <div className="wv-pd-list-card-head">
@@ -222,7 +222,6 @@ function ListCard({ request, client, statusLabel, active, onOpen, onReview }: { 
       <div><dt>다음 행동</dt><dd>{request.demo ? request.demo.evidence.linked ? '근거 대조 후 항목별 판단 확정' : '원문 확인 후 계약 근거 연결' : values.action}</dd></div>
     </dl>
     <div className="wv-pd-list-card-foot">
-      <button type="button" className="wv-pd-button" onClick={onReview}>원문·항목 검토</button>
       <button type="button" className="wv-pd-button" onClick={onOpen}>요청 열기</button>
     </div>
   </article>
@@ -258,9 +257,9 @@ function RowActionMenu({ label, onDelete, vertical = false, cell = false }: { la
 
 const byNumber = (a: ChangeRequest, b: ChangeRequest) => (a.number || '').localeCompare(b.number || '', 'ko', { numeric: true }) || (a.createdAt || '').localeCompare(b.createdAt || '')
 
-export function RequestTable({ requests, loading, failed, onRetry, statusLabel, onOpen, onReview, activeId, onCreate, onDelete, onTrash, onDismissed, client, demo }: {
+export function RequestTable({ requests, loading, failed, onRetry, statusLabel, onOpen, activeId, onCreate, onDelete, onTrash, onDismissed, client, demo }: {
   requests: ChangeRequest[]; loading: boolean; failed: boolean; onRetry: () => void; statusLabel: (code?: string) => string
-  onOpen: (request: ChangeRequest) => void; onReview: (request: ChangeRequest) => void; activeId: string | null; onCreate: () => void; client: string; demo: boolean
+  onOpen: (request: ChangeRequest) => void; activeId: string | null; onCreate: () => void; client: string; demo: boolean
   /** 요청 삭제 (한 건·선택한 여러 건). 끝나면 성공한 id를 돌려준다 */ onDelete: (ids: string[]) => Promise<string[]>
   /** 휴지통 화면으로 */ onTrash: () => void
   /** 제외된 메일 화면으로 (실제 연동일 때만) */ onDismissed?: () => void
@@ -322,7 +321,7 @@ export function RequestTable({ requests, loading, failed, onRetry, statusLabel, 
         <input type="checkbox" className="wv-pd-check" aria-label="전체 선택" checked={allChecked} disabled={!!state} onChange={() => setChecked(allChecked ? [] : rows.map((row) => row.id))} />
         <span role="columnheader" className="w72">요청 ID</span><span role="columnheader" className="w200">요청 요약</span><span role="columnheader" className="w140">수신 출처</span>
         <span role="columnheader" className="w120 sub">현재 단계</span><span role="columnheader" className="w200 sub">판단 상태</span><span role="columnheader" className="w120 sub">영향 산정</span>
-        <span role="columnheader" className="grow sub">추가 확인</span><span role="columnheader" className="w112" aria-label="원문·항목 검토" /><span role="columnheader" className="w20" aria-label="메뉴" />
+        <span role="columnheader" className="grow sub">추가 확인</span><span role="columnheader" className="w20" aria-label="메뉴" />
       </div>
       {!state && rows.map((request) => {
         const values = listValues(request, statusLabel)
@@ -336,12 +335,11 @@ export function RequestTable({ requests, loading, failed, onRetry, statusLabel, 
           <span role="cell" className="w200 stack">{values.judgment.split('\n').map((line) => <span key={line}>{line}</span>)}</span>
           <span role="cell" className="w120">{values.impact}</span>
           <span role="cell" className="grow">{values.extra}</span>
-          <span role="cell" className="w112"><button type="button" className="wv-pd-button" onClick={(event) => { event.stopPropagation(); onReview(request) }}>원문·항목 검토</button></span>
           <RowActionMenu cell vertical label={request.title} onDelete={() => void remove([request.id])} />
         </div>
       })}
     </div> : !state && <div className="wv-pd-list-cards">
-      {rows.map((request) => <ListCard key={request.id} request={request} client={client} statusLabel={statusLabel} active={activeId === request.id} onOpen={() => onOpen(request)} onReview={() => onReview(request)} />)}
+      {rows.map((request) => <ListCard key={request.id} request={request} client={client} statusLabel={statusLabel} active={activeId === request.id} onOpen={() => onOpen(request)} />)}
     </div>}
     {state && <ContentState state={state} onRetry={override ? () => setOverride(null) : failed ? onRetry : () => setFilter({ query: '', onlyUnlinked: false })} />}
   </>
@@ -479,8 +477,8 @@ export function RequestDismissed({ source, onBack, onChanged }: { source: Reques
 }
 
 /** 오른쪽에서 열리는 요청 검토 패널(488px). Esc로 닫는다. 판단·질문 초안·이력은 AI 작업 화면에서 다룬다 */
-export function RequestDrawer({ request, client, onClose, onAnalyze, onReview, onAssistant, onDismiss, onAccept }: {
-  request: ChangeRequest; client: string; onClose: () => void; onAnalyze: () => void; onReview: () => void; onAssistant: () => void
+export function RequestDrawer({ request, client, onClose, onAnalyze, onAssistant, onDismiss, onAccept }: {
+  request: ChangeRequest; client: string; onClose: () => void; onAnalyze: () => void; onAssistant: () => void
   /** 수집 메일 분류 확인 (실제 연동, 자동 수집 요청일 때만). 확정은 검토 필요일 때만 보인다 */ onDismiss?: () => Promise<void>; onAccept?: () => Promise<void>
 }) {
   const [intakeBusy, setIntakeBusy] = useState(false)
@@ -514,7 +512,6 @@ export function RequestDrawer({ request, client, onClose, onAnalyze, onReview, o
     </div>}
     <div className="wv-pd-row gap8">
       <button type="button" className="wv-pd-button" onClick={onAnalyze}>AI 상세 검토</button>
-      <button type="button" className="wv-pd-button" onClick={onReview}>원문·항목 검토</button>
     </div>
     <small className="wv-pd-drawer-source"><Tip tip={sourceTip}>{source}</Tip></small>
     <div className="wv-pd-evidence">

@@ -46,11 +46,11 @@ const demo = (): Data => ({
 
 type Props = {
   projectId: string; live: boolean; onDetail?: (detail: ProjectOverviewDetail) => void
-  onRequests: () => void; onSource: (request: ChangeRequestListItem) => void
+  onRequests: () => void
   onAnalysis: (request: ChangeRequestListItem) => void; onDocs: () => void
   onAttention: (value: { projectId: string; count: number | null }) => void
 }
-export function OverviewTab({ projectId, live, onDetail, onRequests, onSource, onAnalysis, onDocs, onAttention }: Props) {
+export function OverviewTab({ projectId, live, onDetail, onRequests, onAnalysis, onDocs, onAttention }: Props) {
   const [data, setData] = useState<Data | null>(live ? null : demo())
   const [aiStates, setAiStates] = useState<Record<string, OverviewAiState>>({})
   const [aiLoading, setAiLoading] = useState(false)
@@ -136,7 +136,7 @@ export function OverviewTab({ projectId, live, onDetail, onRequests, onSource, o
     <section className="wv-ov-card" aria-labelledby="overview-requests">
       <header><h2 id="overview-requests">변경 요청 · 미해결 {requests === null ? '확인 불가' : `${model.open.length}건`}</h2><div className="wv-overview-links"><button className="wv-pd-button" onClick={onRequests}>프로젝트 요청 목록</button></div></header>
       <p className="wv-overview-hint">요청별 현재 단계와 검토 상태입니다. 상세 판단은 AI Workspace에서 확인합니다.</p>
-      {requests === null ? <ReadFailure label="변경 요청을 불러오지 못했습니다." onRetry={reload} /> : !model.open.length ? <p className="wv-overview-empty">미해결 변경 요청이 없습니다.</p> : <div className="wv-overview-table-wrap"><table className="wv-overview-table"><thead><tr><th>요청</th><th>현재 단계</th><th>담당자 검토</th><th>다음 행동</th></tr></thead><tbody>{model.open.map(item => <tr key={item.changeRequestId}><td><small>{item.crNumber}</small><strong>{title(item)}</strong></td><td><StatusBadge tone="neutral">{statusLabel(item.progressStatus)}</StatusBadge></td><td>{count(requestReviewCount(item), '개 확인 필요')}{item.needsReanalysis && <small>문서 변경 후 재검토</small>}</td><td><div className="wv-overview-links"><button className="wv-pd-button" onClick={() => onSource(item)}>원문·항목 검토</button><button className="wv-pd-button" onClick={() => onAnalysis(item)}>AI 상세 검토</button></div></td></tr>)}</tbody></table></div>}
+      {requests === null ? <ReadFailure label="변경 요청을 불러오지 못했습니다." onRetry={reload} /> : !model.open.length ? <p className="wv-overview-empty">미해결 변경 요청이 없습니다.</p> : <div className="wv-overview-table-wrap"><table className="wv-overview-table"><thead><tr><th>요청</th><th>현재 단계</th><th>담당자 검토</th><th>다음 행동</th></tr></thead><tbody>{model.open.map(item => <tr key={item.changeRequestId}><td><small>{item.crNumber}</small><strong>{title(item)}</strong></td><td><StatusBadge tone="neutral">{statusLabel(item.progressStatus)}</StatusBadge></td><td>{count(requestReviewCount(item), '개 확인 필요')}{item.needsReanalysis && <small>문서 변경 후 재검토</small>}</td><td><div className="wv-overview-links"><button className="wv-pd-button" onClick={() => onAnalysis(item)}>AI 상세 검토</button></div></td></tr>)}</tbody></table></div>}
     </section>
     <div className="wv-overview-bottom">
       <section className="wv-ov-card" aria-labelledby="overview-baseline"><header><h2 id="overview-baseline">현재 기준선{baseline ? ` · V${baseline.baselineVersionNo}` : ''}</h2><button className="wv-pd-button" onClick={onDocs}>기준선 보기</button></header><p className="wv-overview-hint">현재 적용 중인 문서 구성입니다. 열람만으로 기준선은 바뀌지 않습니다.</p>

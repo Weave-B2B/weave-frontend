@@ -66,9 +66,8 @@ export default function App() {
   const [, setHashTick] = useState(0)
   const [request, setRequest] = useState<ChangeRequest | null>(null)
   // 통합 수신함에서 고른 요청 → 프로젝트 상세에서 원문 검토로 바로 연다
-  const [openRequestId, setOpenRequestId] = useState<string | undefined>()
   /** 원문 검토를 통합 수신함에서 열었는지 (목록으로·뒤로가 통합 수신함으로 돌아간다) */
-  const [openFromInbox, setOpenFromInbox] = useState(false)
+  const [openFirstReview, setOpenFirstReview] = useState(false)
   /** 프로젝트 상세로 새로 들어올 때마다 올린다: 같은 프로젝트여도 화면을 새로 열어 원문 검토·Drawer 상태를 비운다 */
   const [projectVisit, setProjectVisit] = useState(0)
   const [aiStep, setAiStep] = useState<AiStep>(readStep)
@@ -289,16 +288,28 @@ export default function App() {
       setPickingError('변경 요청 목록을 불러오지 못했습니다. 프로젝트 상세에서 다시 확인해 주세요.')
     }
   }
-  const openAnalysis = (target: ChangeRequest, step: AiStep = 'ready') => {
+  const openAnalysis = (target: ChangeRequest, step: AiStep = 'ready', inProjectId = project.id) => {
     setRequest(target)
     // 실제 연동: [AI 상세 검토]는 AI 작업 및 판단(최종 디자인)으로. 로그인 전 데모는 예전 AI 분석 화면
-    if (companyId && target.id && liveProjects.some((item) => item.id === project.id)) { goAiTaskJudgment(project.id, target.id); return }
+    if (companyId && target.id && liveProjects.some((item) => item.id === inProjectId)) { goAiTaskJudgment(inProjectId, target.id); return }
     setAiStep(step); go('ai-analysis')
+  }
+  /** 통합 수신함에서 요청을 누르면 원문 검토를 거치지 않고 바로 AI 작업 및 판단으로 */
+  const openFromWorkspace = (nextProjectId: string, requestId: string) => {
+    setProjectId(nextProjectId)
+    if (companyId && liveProjects.some((item) => item.id === nextProjectId)) { goAiTaskJudgment(nextProjectId, requestId); return }
+    const target = projects.find((item) => item.id === nextProjectId)?.requests.find((item) => item.id === requestId)
+    if (target) openAnalysis(target, 'ready', nextProjectId)
+  }
+  /** 화면 목록 > AI 패널 '요청 원문 검토 (이전 화면)': 연결 흐름에서 빠진 원문 검토를 첫 요청으로 연다 */
+  const openLegacyReview = () => {
+    setOpenFirstReview(true); setProjectVisit((value) => value + 1)
+    setDrawer(null); setScreen('project'); window.location.hash = projectUrl(project.id); window.scrollTo(0, 0)
   }
   const backToProject = (id: string) => { setProjectId(id); setScreen('project'); setDrawer(null); window.location.hash = projectUrl(id); window.scrollTo(0, 0) }
   const nav = useMemo(() => ({ screen, go }), [screen, go])
   const appScreen = ['home', 'project', 'ai-analysis'].includes(screen)
-  const openProject = useCallback((id: string) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); setScreen('project'); setDrawer(null); window.location.hash = projectUrl(id); window.scrollTo(0, 0) }, [])
+  const openProject = useCallback((id: string) => { setProjectId(id); setOpenFirstReview(false); setProjectVisit((value) => value + 1); setScreen('project'); setDrawer(null); window.location.hash = projectUrl(id); window.scrollTo(0, 0) }, [])
   // 사이드바 즐겨찾기: 로그인 후에는 서버 목록의 내 즐겨찾기 (로그인 전 미리보기는 화면이 넘긴 값)
   const favoriteProjects = useMemo(() => !companyId ? undefined : !projectsReady ? [] : projects.filter((item) => item.favorite).map((item) => ({ id: item.id, name: item.name })), [companyId, projectsReady, projects])
   // 공통 사이드바: 작업 공간·역할과 화면 간 이동 (모든 화면이 같은 값을 쓴다)
@@ -335,7 +346,7 @@ export default function App() {
     else if (id === 'ai-task-judgment') openAiTaskJudgment()
     else if (id === 'project') {
       // 프로젝트 상세는 고른 탭으로 새로 연다 (이전에 연 원문 검토는 비운다)
-      setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1)
+      setOpenFirstReview(false); setProjectVisit((value) => value + 1)
       setDrawer(null); setScreen('project'); window.location.hash = `/project?tab=${tab || 'overview'}`; window.scrollTo(0, 0)
     } else go(id)
   }
@@ -373,7 +384,6 @@ export default function App() {
           onFavoriteChange={(id, favorite) => setProjects((current) => current.map((item) => item.id === id ? { ...item, favorite } : item))}
           onOpen={openProject}
           onCreate={(values, pm) => user ? createProjectForFlow(values, pm) : Promise.resolve(null)}
-          onOpenRequest={(id, requestId) => { setProjectId(id); setOpenRequestId(requestId); setOpenFromInbox(true); setProjectVisit(value => value + 1); go('project') }}
           onOpenWorkspace={(id, requestId) => { setProjectId(id); goAiTaskJudgment(id, requestId, 'workspace') }} />
       /* 로그인 전(화면 목록 미리보기)은 예시 데이터로 그린 기존 화면 */
       : <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={openProject} managers={managers} onCreate={(created) => setProjects((current) => [created, ...current])} onDownload={downloadProjects} />)}
@@ -385,11 +395,11 @@ export default function App() {
         || company.projects?.find((item) => item.projectId === project.id)?.projectRole === 'PM')}
       // 작업 일정 직접 등록·수정은 이 프로젝트의 PM만 (BE 권한과 같음)
       isProjectPm={company?.projects?.find((item) => item.projectId === project.id)?.projectRole === 'PM'} live={liveProjects.some((item) => item.id === project.id)} initialTab={parsePrimaryTab(readQuery().get('tab'))} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')}
-      onInbox={() => go('requests')} openRequestId={openRequestId} openFromInbox={openFromInbox} onRequestOpened={() => setOpenRequestId(undefined)}
+      onInbox={() => go('requests')} openFirstReview={openFirstReview} onRequestOpened={() => setOpenFirstReview(false)}
       onDocs={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(project.id)}` }} />}
     {screen === 'requests' && <WorkspaceRequests projects={projects} live={!!companyId} onHome={() => go('home')}
-      onOpen={(id, requestId) => { setProjectId(id); setOpenRequestId(requestId); setOpenFromInbox(true); setProjectVisit((value) => value + 1); setScreen('project'); window.location.hash = projectUrl(id) }}
-      onProject={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); setScreen('project'); window.location.hash = `${projectUrl(id)}&tab=requests`; window.scrollTo(0, 0) }} />}
+      onOpen={openFromWorkspace}
+      onProject={(id) => { setProjectId(id); setOpenFirstReview(false); setProjectVisit((value) => value + 1); setScreen('project'); window.location.hash = `${projectUrl(id)}&tab=requests`; window.scrollTo(0, 0) }} />}
     {screen === 'ai-analysis' && (!user ? <AiAnalysis key={`${activeRequest.id}-${aiStep}`} project={project} request={activeRequest} userName={userName.slice(1)} initialStep={aiStep} onChangeBaseline={() => go('project')} />
       : !target ? <main className="wv-page"><p className="wv-empty">분석할 변경 요청을 고르지 않았어요. 프로젝트 상세의 요청 목록에서 'AI 분석 화면에서 보기'를 눌러 주세요.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
       : target.impact ? <LiveImpactProposalScreen key={`${target.requestId}-impact`} projectId={target.projectId} requestId={target.requestId}
@@ -402,7 +412,7 @@ export default function App() {
       projectRole={company.projects?.find((item) => item.projectId === target.projectId)?.projectRole ?? null}
       canApprove={company.canApprove === true}
       onHome={() => go('home')} onSettings={() => go('settings-profile')} onBack={() => backToProject(target.projectId)}
-      onRequestInbox={() => { setOpenRequestId(undefined); backToProject(target.projectId) }}
+      onRequestInbox={() => backToProject(target.projectId)}
       onRequestWorkspace={() => goAiTaskJudgment(target.projectId, target.requestId)}
       onRequestReview={() => goAiTaskJudgment(target.projectId, target.requestId)}
       onDocuments={() => {
@@ -492,12 +502,12 @@ export default function App() {
         if (!savedProjectId) return
         setProjectId(savedProjectId)
         if (analyze && created.id) { goAiTaskJudgment(savedProjectId, created.id, 'workspace'); return }
-        setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); setDrawer(null)
+        setOpenFirstReview(false); setProjectVisit((value) => value + 1); setDrawer(null)
         setScreen('project'); window.location.hash = `${projectUrl(savedProjectId)}&tab=requests`; window.scrollTo(0, 0)
       }} />}
 
     {/* 개발용 화면 목록: Figma 화면을 바로 열어 보기 위한 도구 */}
     <ScreenCatalog containerRef={indexRef} open={indexOpen} setOpen={setIndexOpen} screen={screen} currentTab={parsePrimaryTab(readQuery().get('tab'))}
-      onScreen={openFromCatalog} onPanel={openCatalogPanel} onDevScreen={openDevScreen} onReset={resetFromCatalog} />
+      onScreen={openFromCatalog} onPanel={openCatalogPanel} onLegacyReview={openLegacyReview} onDevScreen={openDevScreen} onReset={resetFromCatalog} />
   </div></Providers>
 }

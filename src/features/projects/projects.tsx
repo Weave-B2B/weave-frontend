@@ -213,12 +213,11 @@ export function CreateProjectModal({ managers, customers, onClose, onCreate }: {
 
 /* ───────── 프로젝트 상세 ───────── */
 
-export function ProjectDetail({ project, live = false, canManage = true, isProjectPm = false, onChange, onAnalyze, onAssistant, onHome, onInbox, openRequestId, openFromInbox = false, onRequestOpened, onDocs, initialTab }: {
+export function ProjectDetail({ project, live = false, canManage = true, isProjectPm = false, onChange, onAnalyze, onAssistant, onHome, onInbox, openFirstReview = false, onRequestOpened, onDocs, initialTab }: {
   project: Project; live?: boolean; onChange: (project: Project) => void; onAnalyze: (request: ChangeRequest) => void; onAssistant: (request: ChangeRequest) => void; onHome: () => void
   /** 수신함 "전체 요청 보기": 통합 수신함으로 */ onInbox?: () => void
-  /** 통합 수신함에서 고른 요청: 불러오면 바로 원문 검토를 연다 */ openRequestId?: string
-  /** 원문 검토를 통합 수신함에서 열었으면 목록으로·뒤로가 통합 수신함으로 돌아간다 */ openFromInbox?: boolean
-  /** 고른 요청을 열었다: 다시 프로젝트 상세로 들어올 때 같은 요청이 또 열리지 않도록 비운다 */ onRequestOpened?: () => void
+  /** 화면 목록 '요청 원문 검토 (이전 화면)': 첫 요청의 원문 검토를 연다 */ openFirstReview?: boolean
+  /** 원문 검토를 열었다: 다시 프로젝트 상세로 들어올 때 또 열리지 않도록 비운다 */ onRequestOpened?: () => void
   /** 문서 탭: 문서·기준선 최종 디자인(#29) 화면으로 이동한다 (상단바·프로젝트 머리말도 그 화면 것을 쓴다) */ onDocs: () => void
   /** 처음 열 1단 탭 (주소의 ?tab=). 없으면 개요 */ initialTab?: PrimaryTab | null
   /** 프로젝트 PM 또는 회사 관리자: 휴지통 요청을 완전 삭제할 수 있다 */ canManage?: boolean
@@ -237,7 +236,7 @@ export function ProjectDetail({ project, live = false, canManage = true, isProje
   const [workView, setWorkView] = useState<'schedule' | 'linked'>('schedule')
   const [drawer, setDrawer] = useState<ChangeRequest | null>(null)
   /** 원문 검토 화면: 연 목록(수신함·요청 목록) 순서대로 이전·다음 요청으로 옮겨 간다 */
-  const [review, setReview] = useState<{ ids: string[]; id: string; fromInbox?: boolean } | null>(null)
+  const [review, setReview] = useState<{ ids: string[]; id: string } | null>(null)
   const [modal, setModal] = useState<null | 'request'>(null)
   const [notice, setNotice] = useState('')
   const flash = (text: string) => { setNotice(text); window.setTimeout(() => setNotice(''), 2400) }
@@ -352,17 +351,16 @@ export function ProjectDetail({ project, live = false, canManage = true, isProje
       void loadRequests().catch(() => undefined)
     } catch { flash('변경요청으로 확정하지 못했어요.') }
   }
-  const openReview = (list: ChangeRequest[]) => (request: ChangeRequest) => {
-    setDrawer(null); setReview({ ids: list.map((item) => item.id), id: request.id }); window.scrollTo(0, 0)
-  }
   const reviewing = review && requests.find((item) => item.id === review.id)
   const opened = useRef<string | null>(null)
+  // 원문 검토는 연결 흐름에서 빠졌다(요청을 누르면 AI 작업 및 판단으로). 화면 목록에서만 연다
   useEffect(() => {
-    if (!openRequestId || opened.current === openRequestId || !requests.some((item) => item.id === openRequestId)) return
-    opened.current = openRequestId
-    setReview({ ids: requests.map((item) => item.id), id: openRequestId, fromInbox: openFromInbox })
+    const id = openFirstReview ? requests[0]?.id : undefined
+    if (!id || opened.current === id) return
+    opened.current = id
+    setReview({ ids: requests.map((item) => item.id), id })
     onRequestOpened?.()
-  }, [openRequestId, requests])
+  }, [openFirstReview, requests])
   /** 요청 수신함은 끝나지 않은 요청만 (완료·취소 제외) */
   const openRequests = useMemo(() => requests.filter((request) => isOpenRequest(request.status)), [requests])
   const loadingRequests = live && !liveRequests
@@ -370,8 +368,7 @@ export function ProjectDetail({ project, live = false, canManage = true, isProje
 
   if (review && reviewing) {
     const index = review.ids.indexOf(review.id)
-    // 진입 위치로 돌아간다: 통합 수신함 → 통합 수신함, 프로젝트 수신함·요청 목록 → 그 탭 (탭 상태는 그대로 남아 있다)
-    const back = () => { if (review.fromInbox && onInbox) onInbox(); else { setReview(null); setTab('requests') } }
+    const back = () => { setReview(null); setTab('requests') }
     return <AppFrame sidebar={{ active: '변경 요청', favorite: headerDetail?.projectName || project.name }}><div className="wv-pd">
       <main className="wv-pd-main">
         <AppGnb onBack={back} projectId={project.id} requestId={live ? reviewing.id : undefined} />
@@ -393,19 +390,15 @@ export function ProjectDetail({ project, live = false, canManage = true, isProje
       {tab === 'budget' && <ProjectBudgetTab projectId={project.id} live={live} canManage={canManage} onOverview={()=>setTab('overview')} onRequests={()=>{setTab('requests');setSub('list')}} onDocs={onDocs}/>}
       {tab === 'overview' && <OverviewTab key={`${live ? 'live' : 'demo'}:${project.id}`} projectId={project.id} live={live} onDetail={setHeaderDetail} onAttention={setAttention}
         onRequests={() => { setTab('requests'); setSub('list'); setDrawer(null); setTrashOpen(false); setDismissedOpen(false) }} onDocs={onDocs}
-        onSource={item => {
-          const request = requests.find(value => value.id === item.changeRequestId)
-          if (request) openReview(requests)(request)
-          else { setTab('requests'); setSub('list'); flash('요청 목록에서 원문을 확인해 주세요.') }
-        }} onAnalysis={item => onAnalyze(toRequest(item))} />}
-      {tab === 'requests' && sub === 'inbox' && <RequestInbox projectId={project.id} requests={openRequests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} activeId={drawer?.id ?? null} onOpen={openReview(requests)} onAll={onInbox} onDelete={deleteRequests} />}
+        onAnalysis={item => onAnalyze(toRequest(item))} />}
+      {tab === 'requests' && sub === 'inbox' && <RequestInbox projectId={project.id} requests={openRequests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} activeId={drawer?.id ?? null} onOpen={onAnalyze} onAll={onInbox} onDelete={deleteRequests} />}
       {tab === 'requests' && sub === 'list' && trashOpen && <RequestTrash source={trashSource} canPurge={canManage} onBack={() => setTrashOpen(false)} onChanged={() => { if (live) void loadRequests().catch(() => undefined) }} />}
       {tab === 'requests' && sub === 'list' && dismissedOpen && <RequestDismissed source={dismissedSource} onBack={() => setDismissedOpen(false)} onChanged={() => void loadRequests().catch(() => undefined)} />}
-      {tab === 'requests' && sub === 'list' && !trashOpen && !dismissedOpen && <RequestTable requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} statusLabel={statusLabel} client={headerDetail?.customerName || project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onReview={openReview(requests)} onCreate={() => setModal('request')} onDelete={deleteRequests} onTrash={() => { setDrawer(null); setTrashOpen(true) }} onDismissed={live ? () => { setDrawer(null); setDismissedOpen(true) } : undefined} />}
+      {tab === 'requests' && sub === 'list' && !trashOpen && !dismissedOpen && <RequestTable requests={requests} loading={loadingRequests} failed={requestsFailed} onRetry={reloadRequests} demo={!live} statusLabel={statusLabel} client={headerDetail?.customerName || project.client} activeId={drawer?.id ?? null} onOpen={openDrawer} onCreate={() => setModal('request')} onDelete={deleteRequests} onTrash={() => { setDrawer(null); setTrashOpen(true) }} onDismissed={live ? () => { setDrawer(null); setDismissedOpen(true) } : undefined} />}
       <p className="wv-toast" role="status">{notice}</p>
       </section>
     </main>
-    {drawer && <RequestDrawer request={drawer} client={headerDetail?.customerName || project.client} onClose={() => setDrawer(null)} onAnalyze={() => onAnalyze(drawer)} onReview={() => openReview(requests)(drawer)} onAssistant={() => onAssistant(drawer)}
+    {drawer && <RequestDrawer request={drawer} client={headerDetail?.customerName || project.client} onClose={() => setDrawer(null)} onAnalyze={() => onAnalyze(drawer)} onAssistant={() => onAssistant(drawer)}
       onDismiss={live ? () => dismissRequest(drawer) : undefined} onAccept={live ? () => acceptRequest(drawer) : undefined} />}
 
     {modal === 'request' && <RequestCreateModal projectId={live ? project.id : undefined} onClose={() => setModal(null)} onSave={(request, analyze) => {
