@@ -20,7 +20,7 @@ import { LiveRequestDetail } from '../features/ai-workspace'
 import { LiveImpactProposalScreen } from '../features/ai-workspace'
 import { FinalImpactEstimateScreen } from '../features/ai-workspace'
 import { AiTaskJudgmentScreen, type AiTaskSubview } from '../features/ai-workspace'
-import { listChangeRequests } from '../features/requests'
+import { getNewChangeRequestCount, listChangeRequests, markChangeRequestViewed } from '../features/requests'
 import { Settings } from '../features/settings'
 import { RequestCreateModal, WorkspaceRequests } from '../features/requests'
 import { BaselineDocsScreen } from '../features/documents'
@@ -190,6 +190,26 @@ export default function App() {
 
   // 프로젝트: 회사가 정해지면 서버 목록을 불러온다. 로그인 전(화면 목록으로 설계 확인)에는 데모 데이터
   const companyId = company?.companyId
+  // 사이드바 "변경 요청" 신규 수: 로그인 후 화면을 옮길 때·창으로 돌아올 때·1분마다 다시 센다
+  const [newRequestCount, setNewRequestCount] = useState(0)
+  const refreshNewRequests = useCallback(() => {
+    if (!companyId) { setNewRequestCount(0); return }
+    getNewChangeRequestCount().then(setNewRequestCount).catch(() => undefined)
+  }, [companyId])
+  useEffect(() => { refreshNewRequests() }, [refreshNewRequests, screen])
+  // AI 작업 및 판단에서 요청을 열었다: 신규 알림(NEW·사이드바 숫자)에서 뺀다 (주소로 바로 들어온 경우 포함)
+  const viewedProjectId = screen === 'ai-task-judgment' ? target?.projectId : undefined
+  const viewedRequestId = screen === 'ai-task-judgment' ? target?.requestId : undefined
+  useEffect(() => {
+    if (!companyId || !viewedProjectId || !viewedRequestId) return
+    markChangeRequestViewed(viewedProjectId, viewedRequestId).then(refreshNewRequests).catch(() => undefined)
+  }, [companyId, viewedProjectId, viewedRequestId, refreshNewRequests])
+  useEffect(() => {
+    if (!companyId) return
+    const timer = window.setInterval(refreshNewRequests, 60_000)
+    window.addEventListener('focus', refreshNewRequests)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refreshNewRequests) }
+  }, [companyId, refreshNewRequests])
   useEffect(() => {
     if (companyId && target && (screen === 'ai-analysis' || screen === 'impact-estimate' || screen === 'ai-task-judgment')) {
       impactSelection.current = { companyId, target }
@@ -317,8 +337,8 @@ export default function App() {
     workspace: workspace || `${company?.memberName || userName}님의 작업 공간`,
     role: company && ['OWNER', 'ADMIN'].includes(company.memberRole) ? '관리자' : '멤버',
     onProjects: () => go('home'), onRequests: () => go('requests'), onSettings: () => go('settings-profile'),
-    favorites: favoriteProjects, onOpenFavorite: openProject,
-  }), [workspace, company, userName, go, favoriteProjects, openProject])
+    favorites: favoriteProjects, onOpenFavorite: openProject, newRequestCount: companyId ? newRequestCount : undefined,
+  }), [workspace, company, userName, go, favoriteProjects, openProject, companyId, newRequestCount])
 
   // GNB [AI 작업]: 실제 연동 프로젝트(liveProjects)의 실행 현황 → 고른 요청의 AI 작업 및 판단으로
   /** GNB [빠른 생성] 팝업: projectId 없으면 팝업에서 프로젝트를 고른다 */
