@@ -1,8 +1,20 @@
 .wv-integration {
-    color: #252525;
+    color: var(--wv-fg-strong, #2a3038);
     font-size: 13px;
     line-height: 1.6;
-    max-width: 1080px
+    max-width: 1080px;
+    --wv-int-status-connected: #16794b;
+    --wv-int-status-connected-bg: #eaf6ee;
+    --wv-int-status-sync: #1769aa;
+    --wv-int-status-sync-bg: #edf6ff;
+    --wv-int-status-paused: #68717d;
+    --wv-int-status-paused-bg: #f0f1f2;
+    --wv-int-status-warn: #8c6500;
+    --wv-int-status-warn-bg: #fff7d6;
+    --wv-int-status-error: #b42318;
+    --wv-int-status-error-bg: #fff0ee;
+    --wv-int-border: var(--wv-border-neutral, #eeeff1);
+    --wv-int-surface-muted: var(--wv-bg-basement, #fafafa)
 }
 
 .wv-int-heading h2 {
@@ -18,22 +30,22 @@
 
 .wv-int-tabs {
     display: flex;
-    border-bottom: 1px solid #e8e8e8;
+    border-bottom: 1px solid var(--wv-int-border);
     margin: 22px 0 24px
 }
 
 .wv-int-tabs span {
     padding: 10px 16px;
-    border-bottom: 2px solid #e36b56;
-    color: #d95f49;
+    border-bottom: 2px solid var(--wv-brand, #218df9);
+    color: var(--wv-brand-contrast, #0b5196);
     font-weight: 600
 }
 
 .wv-int-service {
-    border: 1px solid #e6e6e6;
+    border: 1px solid var(--wv-int-border);
     border-radius: 10px;
     margin: 0 0 28px;
-    background: #fff;
+    background: var(--wv-bg-surface, #fff);
     overflow: hidden
 }
 
@@ -55,9 +67,10 @@
     place-items: center;
     width: 44px;
     height: 44px;
-    border: 1px solid #eee;
+    border: 1px solid var(--wv-int-border);
     border-radius: 10px;
-    color: #dc5b48;
+    background: var(--wv-int-surface-muted);
+    color: var(--wv-fg-neutral, #55616d);
     font-size: 28px;
     font-weight: 700
 }
@@ -77,12 +90,50 @@
 
 .wv-int-status.connected,
 .wv-int-rule-status {
-    color: #33845d;
-    background: #eaf6ee
+    color: var(--wv-int-status-connected);
+    background: var(--wv-int-status-connected-bg)
+}
+
+.wv-int-status.syncing {
+    color: var(--wv-int-status-sync);
+    background: var(--wv-int-status-sync-bg)
+}
+
+.wv-int-status.paused,
+.wv-int-rule-status.paused {
+    color: var(--wv-int-status-paused);
+    background: var(--wv-int-status-paused-bg)
+}
+
+.wv-int-status.delayed,
+.wv-int-status.reauth {
+    color: var(--wv-int-status-warn);
+    background: var(--wv-int-status-warn-bg)
+}
+
+.wv-int-status.error {
+    color: var(--wv-int-status-error);
+    background: var(--wv-int-status-error-bg)
+}
+
+.wv-int-status-detail.warn {
+    color: var(--wv-int-status-warn)
+}
+
+.wv-int-status-detail.error {
+    color: var(--wv-int-status-error)
+}
+
+.wv-int-status-spinner {
+    animation: wv-int-status-spin 1s linear infinite
+}
+
+@keyframes wv-int-status-spin {
+    to { transform: rotate(360deg) }
 }
 
 .wv-int-service-body {
-    border-top: 1px solid #eee;
+    border-top: 1px solid var(--wv-int-border);
     padding: 20px 24px;
     display: flex;
     align-items: center;
@@ -127,9 +178,9 @@
 
 .wv-integration button.primary,
 .wv-int-modal button.primary {
-    background: #e87963;
+    background: var(--wv-brand, #218df9);
     color: #fff;
-    border-color: #e87963
+    border-color: var(--wv-brand, #218df9)
 }
 
 .wv-int-modal button.danger {
@@ -159,11 +210,11 @@
 }
 
 .wv-int-rules th {
-    background: #fafafa;
-    color: #777;
+    background: #f6f7f8;
+    color: #6f767e;
     font-weight: 500;
     padding: 12px 16px;
-    border-bottom: 1px solid #eee
+    border-bottom: 1px solid #e8eaed
 }
 
 .wv-int-rules td {
@@ -250,10 +301,7 @@
     gap: 16px
 }
 
-.wv-int-rule-status.paused {
-    background: #f3f3f3;
-    color: #777
-}
+
 
 .wv-int-table-scroll {
     overflow-x: auto
@@ -402,7 +450,7 @@
     background: none;
     border: none;
     padding: 0;
-    color: #d95f49;
+    color: var(--wv-brand-contrast, #0b5196);
     font-size: 11px;
     font-weight: 600;
     cursor: pointer;
@@ -507,3 +555,50 @@
         font-size: 11px
     }
 }
+
+/* Figma alignment: quiet gray workspace surfaces; blue is reserved for selected and primary actions. */
+.wv-integration{--wv-int-border:#e5e7e9;--wv-int-surface-muted:#f7f8f9;max-width:1120px;color:#343a40}
+.wv-int-heading h2{font-size:20px!important;letter-spacing:-.025em;color:#292f35}
+.wv-integration p{color:#7a8189}
+.wv-int-tabs{margin:20px 0 22px;border-color:#e5e7e9}
+.wv-int-tabs span{padding:10px 14px;border-bottom-color:#657d93;color:#4f6477;font-size:13px}
+.wv-int-service{border-color:#e5e7e9;border-radius:8px;margin-bottom:22px;box-shadow:0 1px 2px rgb(24 32 42 / 3%)}
+.wv-int-service-head{padding:18px 22px;gap:14px}
+.wv-int-icon{width:42px;height:42px;border-color:#e5e7e9;border-radius:8px;background:#f5f6f7;color:#64707c}
+.wv-int-status{background:#f1f2f3;color:#68717a}
+.wv-int-status.connected,.wv-int-rule-status{color:#356b51;background:#edf4ef}
+.wv-int-status.syncing{color:#526b82;background:#edf2f6}
+.wv-int-status.delayed,.wv-int-status.reauth{color:#806b34;background:#f7f3e8}
+.wv-int-status.error{color:#9c5149;background:#f8efee}
+.wv-int-service-body{padding:18px 22px;align-items:flex-start}
+.wv-int-service-body>div:first-child{min-width:0}
+.wv-int-service-body strong{color:#343a40;font-size:13px;font-weight:600}
+.wv-int-service-body p{margin:4px 0;color:#7a8189;font-size:12px}
+.wv-int-service-body small{color:#899098}
+.wv-integration button,.wv-int-modal button{border-color:#dfe2e5;background:#fff;color:#555e67;border-radius:5px;transition:background-color .15s,border-color .15s,color .15s}
+.wv-integration button:hover:not(:disabled),.wv-int-modal button:hover:not(:disabled){border-color:#cbd0d5;background:#f6f7f8}
+.wv-integration button.primary,.wv-int-modal button.primary{border-color:#536b82;background:#536b82;color:#fff}
+.wv-integration button.primary:hover:not(:disabled),.wv-int-modal button.primary:hover:not(:disabled){border-color:#435a70;background:#435a70}
+.wv-int-section-head{margin-bottom:12px}
+.wv-int-section-head h3{color:#343a40}
+.wv-int-section-head p{font-size:12px}
+.wv-int-rules{margin-bottom:24px}
+.wv-int-rules table{border-color:#e5e7e9;border-radius:7px;overflow:hidden}
+.wv-int-rules th{background:#f6f7f8;color:#737b84;border-color:#e7e9eb;padding:11px 14px}
+.wv-int-rules td{border-color:#eceef0;padding:13px 14px;color:#434a51}
+.wv-int-rules td:last-child button{font-size:11px}
+.wv-int-empty{color:#858b93}
+.wv-int-help{padding:16px 20px;background:#f7f8f9;border-color:#e5e7e9;border-radius:7px;color:#747c85}
+.wv-int-help strong{color:#505860}
+.wv-int-help li+li{margin-top:3px}
+.wv-int-message{background:#f1f4f2;border-color:#dfe7e1;color:#52705d!important}
+.wv-int-message.error{background:#f8f1f0;border-color:#eadbd9;color:#98564f!important}
+.wv-int-jira-panel{border-color:#e7e9eb;background:#f7f8f9}
+.wv-int-jira-item{border-color:#e4e6e8;border-radius:7px}
+.wv-int-jira-item-head{padding:12px 14px}
+.wv-int-jira-item-title strong{color:#343a40}
+.wv-int-jira-item-title small,.wv-int-jira-site-hint{color:#858b93}
+.wv-int-jira-item-body{border-color:#e8eaec;background:#fafbfb}
+.wv-int-jira-meta{border-color:#e4e6e8;border-radius:7px}
+.wv-int-modal p.wv-int-rule-hint{background:#f0f3f6;color:#536b82}
+@media(max-width:760px){.wv-int-tabs{margin:16px 0 18px}.wv-int-service-head{flex-wrap:wrap}.wv-int-service-head>.wv-int-status{margin-left:auto}.wv-int-actions{flex-wrap:wrap}.wv-int-section-head{gap:10px}.wv-int-help{padding:14px 16px}}
