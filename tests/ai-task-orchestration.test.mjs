@@ -36,6 +36,41 @@ function makeAgentStates(a1 = 'NOT_STARTED', a2 = 'NOT_STARTED', a3 = 'NOT_START
   }
 }
 
+test('changed workbook offers recalculation and sends revision while preserving the rate card', async () => {
+  const failed = { runId: 'workbook-changed', status: 'error', stateRevision: 12, action: null,
+    reason: '일정·공수 자료가 변경되었습니다. 현재 승인 자료로 재산정해 주세요.',
+    failureCode: 'IMPACT_WORKBOOK_CHANGED', agentStates: makeAgentStates('COMPLETED', 'COMPLETED', 'FAILED'),
+    estimateSummary: {}, questions: [] }
+  let captured
+  const runner = runnerMod.createOrchestrationRunner('p', 'workbook', { useSessionCache: false,
+    api: { getStatus: async () => failed,
+      recalculateStepMode: async (...args) => { captured = args; return { ...failed, status: 'waiting_final_review', stateRevision: 15, failureCode: null } } },
+  })
+  try {
+    await runner.loadInitialStatus()
+    const html = renderToStaticMarkup(React.createElement(AiOrchestrationView, {
+      crNumber: 'CR-TEST', crTitle: '자료 변경', memberName: '테스트', baseline: null,
+      projectDetail: null, snapshot: runner.getSnapshot(), canAnalyze: true,
+      onBack() {}, onNavigateSubview() {}, onOpenBaseline() {}, onOpenRateCardSettings() {},
+      onStartAnalysis() {}, onResumeAnalysis() {}, onRecalculateAnalysis() {}, onDismissDelay() {}, onRequestCancelModal() {},
+    }))
+    assert.match(html, /현재 승인 자료로 재산정/)
+    assert.doesNotMatch(html, /<button[^>]*>다시 시도<\/button>/)
+    const blockedHtml = renderToStaticMarkup(React.createElement(AiOrchestrationView, {
+      crNumber: 'CR-TEST', crTitle: '자료 변경', memberName: '테스트', baseline: null,
+      projectDetail: null, snapshot: { ...runner.getSnapshot(), errorDetail: {
+        stageTitle: '영향 산정', code: 'GLOBAL_CONFLICT', message: '현재 승인된 일정·공수 자료가 없습니다', status: 409, retryable: false,
+      } }, canAnalyze: true, onBack() {}, onNavigateSubview() {}, onOpenBaseline() {}, onOpenRateCardSettings() {},
+      onStartAnalysis() {}, onResumeAnalysis() {}, onRecalculateAnalysis() {}, onDismissDelay() {}, onRequestCancelModal() {},
+    }))
+    assert.match(blockedHtml, /현재 승인 자료로 재산정/)
+    await runner.recalculate('변경된 일정·공수 자료 반영', undefined, true)
+    assert.equal(captured[2], '변경된 일정·공수 자료 반영')
+    assert.equal(captured[3], undefined)
+    assert.equal(captured[5], 12)
+  } finally { runner.dispose() }
+})
+
 test('continuation recovery coalesces requests, backs off failures and ignores a disposed or changed run', async () => {
   const view = { runId: 'recovery', status: 'ready', stateRevision: 8 }
   let clock = 0, calls = 0, current = true, release
@@ -197,11 +232,13 @@ test('workflow step-mode API sends autoExecute:false and uses extended timeout w
   await workflow.startOrchestrationStepMode('proj-1', 'req-1')
   await workflow.stepOrchestration('proj-1', 'req-1', 1)
   await workflow.resumeOrchestration('proj-1', 'req-1', { expectedStateRevision: 2, operationId: 'op-1' })
+  await workflow.recalculateOrchestrationStepMode('proj-1', 'req-1', '자료 변경', undefined, undefined, 12)
 
   assert.deepEqual(calls, [
     ['/api/v1/projects/proj-1/change-requests/req-1/orchestrations/start', { autoExecute: false }],
     ['/api/v1/projects/proj-1/change-requests/req-1/orchestrations/step', { expectedStateRevision: 1 }],
     ['/api/v1/projects/proj-1/change-requests/req-1/orchestrations/resume', { expectedStateRevision: 2, operationId: 'op-1' }],
+    ['/api/v1/projects/proj-1/change-requests/req-1/orchestrations/recalculate', { autoExecute: false, reason: '자료 변경', preserveRateCard: true, expectedStateRevision: 12 }],
   ])
 })
 
