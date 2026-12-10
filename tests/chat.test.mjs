@@ -115,3 +115,44 @@ test('chat module exports Jira presentation and citation types cleanly', async (
   assert.equal(typeof presMod.ChatPresentationSection, 'function')
   assert.equal(typeof evMod.ChatCitationsSection, 'function')
 })
+
+test('IssueProgressCard separates unknown from todo and shows partial badge', async () => {
+  const React = await import('react')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const presMod = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/ChatPresentationCards.tsx')
+  const html = renderToStaticMarkup(
+    React.createElement(presMod.ChatPresentationSection, {
+      presentation: [
+        {
+          type: 'issue_progress',
+          data: {
+            total: 4,
+            completed: 1,
+            inProgress: 1,
+            todo: 1,
+            unknown: 1,
+            completionRate: 25,
+            partial: true,
+            scopeLabel: '조회된 관련 이슈 4건 기준 · 상한 도달로 일부만 포함',
+          },
+        },
+        {
+          type: 'effort_summary',
+          data: {
+            original_estimate_hours: 16,
+            recorded_hours: null,
+            remaining_estimate_hours: 16,
+            has_worklogs: false,
+            isPartial: true,
+            note: '일부 이슈 Worklog 조회 실패',
+          },
+        },
+      ],
+    })
+  )
+  assert.equal(html.includes('미착수 1'), true)
+  assert.equal(html.includes('미확인 1'), true)
+  assert.equal(html.includes('is-unknown'), true)
+  assert.equal(html.includes('일부 조회 기준'), true)
+  assert.equal(html.includes('일부 조회·실패'), true)
+})

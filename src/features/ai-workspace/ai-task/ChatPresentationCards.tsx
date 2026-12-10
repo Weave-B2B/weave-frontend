@@ -13,12 +13,15 @@ function IssueProgressCard({ data }: { data: Record<string, unknown> }) {
   const completed = Number(data.completed || 0)
   const inProgress = Number(data.inProgress || 0)
   const todo = Number(data.todo || 0)
+  const unknown = Number(data.unknown ?? Math.max(0, total - completed - inProgress - todo))
+  const isPartial = Boolean(data.partial) || Boolean(data.truncated)
   const rate = Number(data.completionRate ?? Math.round((completed / total) * 1000) / 10)
   const scopeLabel = typeof data.scopeLabel === 'string' ? data.scopeLabel : `조회된 관련 이슈 ${total}건 기준`
 
   const donePct = (completed / total) * 100
   const progPct = (inProgress / total) * 100
-  const todoPct = Math.max(0, 100 - donePct - progPct)
+  const todoPct = (todo / total) * 100
+  const unknownPct = Math.max(0, 100 - donePct - progPct - todoPct)
 
   return (
     <section className="wv-aitask-chat__viz-card" aria-label="관련 개발 작업 진행 현황">
@@ -26,17 +29,24 @@ function IssueProgressCard({ data }: { data: Record<string, unknown> }) {
         <strong>관련 개발 작업 현황</strong>
         <span className="wv-aitask-chat__viz-metric">
           {completed} / {total}건 완료 · {rate}%
+          {isPartial && <AiStatusBadge label="일부 조회 기준" variant="warning" />}
         </span>
       </header>
-      <div className="wv-aitask-chat__stacked-bar" role="img" aria-label={`완료 ${completed}건, 진행 중 ${inProgress}건, 미착수 ${todo}건`}>
+      <div
+        className="wv-aitask-chat__stacked-bar"
+        role="img"
+        aria-label={`완료 ${completed}건, 진행 중 ${inProgress}건, 미착수 ${todo}건${unknown > 0 ? `, 미확인 ${unknown}건` : ''}`}
+      >
         {donePct > 0 && <span className="is-done" style={{ width: `${donePct}%` }} />}
         {progPct > 0 && <span className="is-in-progress" style={{ width: `${progPct}%` }} />}
         {todoPct > 0 && <span className="is-todo" style={{ width: `${todoPct}%` }} />}
+        {unknownPct > 0 && <span className="is-unknown" style={{ width: `${unknownPct}%` }} />}
       </div>
       <div className="wv-aitask-chat__viz-legend">
         <span><i className="is-done" /> 완료 {completed}</span>
         <span><i className="is-in-progress" /> 진행 중 {inProgress}</span>
         <span><i className="is-todo" /> 미착수 {todo}</span>
+        {unknown > 0 && <span><i className="is-unknown" /> 미확인 {unknown}</span>}
         <small>{scopeLabel}</small>
       </div>
     </section>
@@ -46,12 +56,13 @@ function IssueProgressCard({ data }: { data: Record<string, unknown> }) {
 function IssueTableCard({ data }: { data: Record<string, unknown> }) {
   const issues = Array.isArray(data.issues) ? (data.issues as Record<string, unknown>[]) : []
   if (issues.length === 0) return null
+  const total = Number(data.total || issues.length)
 
   return (
     <section className="wv-aitask-chat__viz-card" aria-label="관련 Jira 작업 목록">
       <header className="wv-aitask-chat__viz-head">
         <strong>관련 Jira 작업 목록</strong>
-        <small>{issues.length}건</small>
+        <small>{total > issues.length ? `${issues.length} / ${total}건 표시` : `${issues.length}건`}</small>
       </header>
       <div className="wv-aitask-chat__viz-table-wrap">
         <table className="wv-aitask-chat__viz-table">
@@ -95,16 +106,18 @@ function EffortSummaryCard({ data }: { data: Record<string, unknown> }) {
   const rem = typeof data.remaining_estimate_hours === 'number' ? data.remaining_estimate_hours : null
   const md = typeof data.recorded_md === 'number' ? data.recorded_md : null
   const note = typeof data.note === 'string' ? data.note : null
+  const isPartial = Boolean(data.isPartial)
+  const hasWorklogs = data.has_worklogs !== false
 
   return (
     <section className="wv-aitask-chat__viz-card" aria-label="Jira 공수 요약">
       <header className="wv-aitask-chat__viz-head">
         <strong>Jira 공수 요약</strong>
-        {rec !== null && (
-          <span className="wv-aitask-chat__viz-metric">
-            기록 {rec}시간{md !== null ? ` (${md} MD)` : ''}
-          </span>
-        )}
+        <span className="wv-aitask-chat__viz-metric">
+          {rec !== null && `기록 ${rec}시간${md !== null ? ` (${md} MD)` : ''}`}
+          {isPartial && <AiStatusBadge label="일부 조회·실패" variant="warning" />}
+          {!isPartial && !hasWorklogs && <AiStatusBadge label="Worklog 미기록" variant="neutral" />}
+        </span>
       </header>
       <div className="wv-aitask-chat__effort-grid">
         <div><span>최초 예상</span><strong>{orig !== null ? `${orig}시간` : '미설정'}</strong></div>
