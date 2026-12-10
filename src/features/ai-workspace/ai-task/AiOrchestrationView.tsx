@@ -17,6 +17,8 @@ export interface AiOrchestrationViewProps {
   snapshot: OrchestrationRunnerSnapshot
   canAnalyze: boolean
   onBack: () => void
+  onOpenBaseline: () => void
+  onOpenRateCardSettings: () => void
   onNavigateSubview: (subview: AiTaskSubview, options?: { selectErrorLog?: boolean; expandOriginal?: boolean }) => void
   onStartAnalysis: () => void
   onResumeAnalysis: () => void
@@ -34,12 +36,40 @@ interface StatusCardConfig {
   description: string
 }
 
+function requiresRateCard(snapshot: OrchestrationRunnerSnapshot): boolean {
+  const error = snapshot.errorDetail
+  return snapshot.variant === 'failed' && (
+    error?.code === 'PROJECT_RATE_CARD_NOT_FOUND' ||
+    (error?.code === 'GLOBAL_CONFLICT' &&
+      (error.message.includes('프로젝트에 유효한 현재 단가표가 없습니다') ||
+        error.message.includes('프로젝트에 속한 단가표를 찾을 수 없습니다')))
+  )
+}
+
 function getStatusCardConfig(
   variant: OrchestrationScreenVariant,
   snapshot: OrchestrationRunnerSnapshot,
   baseline: BaselineDetail | null,
 ): StatusCardConfig {
   const view = snapshot.view
+  if (variant === 'failed' && snapshot.errorDetail?.code === 'PROJECT_BASELINE_NOT_FOUND') {
+    return {
+      toneClass: 'is-warning',
+      badgeLabel: '기준선 설정 필요',
+      badgeVariant: 'warning',
+      headline: 'AI 분석 준비가 필요해요',
+      description: '아직 프로젝트에 활성화된 계약 기준선이 없어요. 정확한 요청 분석을 위해 계약 문서를 등록하고 기준선을 확정해 주세요!',
+    }
+  }
+  if (requiresRateCard(snapshot)) {
+    return {
+      toneClass: 'is-warning',
+      badgeLabel: '단가표 설정 필요',
+      badgeVariant: 'warning',
+      headline: 'AI 분석 준비가 필요해요',
+      description: '현재 프로젝트에 적용할 수 있는 단가표가 없어요. 정확한 분석을 위해 설정의 단가·산정 메뉴에서 단가표를 등록해 주세요!',
+    }
+  }
   switch (variant) {
     case 'accepted':
       return {
@@ -157,6 +187,8 @@ export function AiOrchestrationView({
   snapshot,
   canAnalyze,
   onBack,
+  onOpenBaseline,
+  onOpenRateCardSettings,
   onNavigateSubview,
   onStartAnalysis,
   onResumeAnalysis,
@@ -166,7 +198,16 @@ export function AiOrchestrationView({
   onAnswerQuestion,
 }: AiOrchestrationViewProps) {
   const { variant, view, steps, errorDetail } = snapshot
+  const baselineRequired = variant === 'failed' && errorDetail?.code === 'PROJECT_BASELINE_NOT_FOUND'
+  const rateCardRequired = requiresRateCard(snapshot)
+  const setupRequired = baselineRequired || rateCardRequired
   const card = getStatusCardConfig(variant, snapshot, baseline)
+  const visibleSteps = setupRequired
+    ? steps.map((step) => step.tone === 'error' ? {
+        ...step, tone: 'warning' as const, badgeLabel: '설정 필요', badgeVariant: 'warning' as const,
+        summary: rateCardRequired ? '설정에서 유효한 단가표를 등록해 주세요.' : '활성 기준선을 먼저 확정해 주세요.',
+      } : step)
+    : steps
 
   const runShortId = view ? view.runId.slice(0, 8) : '신규 작업'
   const runTypeLabel = snapshot.attemptCount > 1 ? `재분석 · ${snapshot.attemptCount}회차` : view ? '요청 분석' : '실행 전'
@@ -254,7 +295,7 @@ export function AiOrchestrationView({
       <div className="wv-aitask-orch__grid">
         <div className="wv-aitask-orch__main-col">
           <DynamicExecutionSteps
-            steps={steps}
+            steps={visibleSteps}
             headerTitle="실행 단계"
             headerNote={
               view
@@ -267,8 +308,8 @@ export function AiOrchestrationView({
           {variant === 'failed' && (
             <section className="wv-aitask__card wv-aitask-orch__error-card" aria-label="오류 상세">
               <header className="wv-aitask__card-head">
-                <h2 className="wv-aitask__card-title">오류 상세</h2>
-                <AiStatusBadge label="기술 오류" variant="error" />
+                <h2 className="wv-aitask__card-title">{setupRequired ? '분석 준비 사항' : '오류 상세'}</h2>
+                <AiStatusBadge label={setupRequired ? '선행 조건 미충족' : '기술 오류'} variant={setupRequired ? 'warning' : 'error'} />
               </header>
               <dl className="wv-aitask-orch__kv-list is-wide-label">
                 <div>
@@ -277,14 +318,18 @@ export function AiOrchestrationView({
                 </div>
                 <div>
                   <dt>사용자 안내</dt>
-                  <dd>{errorDetail?.message || view?.reason || '서버 요청 처리 중 오류가 발생했습니다.'}</dd>
+                  <dd>{baselineRequired ? '활성 계약 기준선이 없어 AI 분석을 시작하지 못했어요.' : rateCardRequired ? '현재 적용 가능한 단가표가 없어 AI 분석을 시작하지 못했어요.' : errorDetail?.message || view?.reason || '서버 요청 처리 중 오류가 발생했습니다.'}</dd>
                 </div>
                 <div>
                   <dt>다시 시도</dt>
                   <dd>
-                    {errorDetail?.retryable !== false
-                      ? '가능 · 완료된 이전 단계 결과는 서버에서 유지됩니다'
-                      : '설정·권한을 확인한 뒤 다시 시도해 주세요'}
+                    {baselineRequired
+                      ? '계약 문서를 등록하고 기준선을 확정한 뒤 AI 분석을 다시 실행해 주세요.'
+                      : rateCardRequired
+                        ? '설정의 단가·산정 메뉴에서 유효한 단가표를 등록한 뒤 AI 분석을 다시 실행해 주세요.'
+                      : errorDetail?.retryable !== false
+                        ? '가능 · 완료된 이전 단계 결과는 서버에서 유지됩니다'
+                        : '설정·권한을 확인한 뒤 다시 시도해 주세요'}
                   </dd>
                 </div>
                 <div>
@@ -346,7 +391,19 @@ export function AiOrchestrationView({
                 </>
               )}
 
-              {variant === 'failed' && (
+              {baselineRequired && (
+                <button type="button" className="wv-aitask__btn is-primary" onClick={onOpenBaseline}>
+                  기준선 설정하기
+                </button>
+              )}
+
+              {rateCardRequired && (
+                <button type="button" className="wv-aitask__btn is-primary" onClick={onOpenRateCardSettings}>
+                  단가표 설정하기
+                </button>
+              )}
+
+              {variant === 'failed' && !setupRequired && (
                 <button
                   type="button"
                   className="wv-aitask__btn is-primary"

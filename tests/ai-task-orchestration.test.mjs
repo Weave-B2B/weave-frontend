@@ -639,6 +639,42 @@ test('step failure preserves completed steps, renders error detail card, and reu
   runner.dispose()
 })
 
+test('missing rate card shows setup guidance without misclassifying unrelated conflicts', async () => {
+  const cases = [
+    [new ApiError(409, 'GLOBAL_CONFLICT', '프로젝트에 유효한 현재 단가표가 없습니다. 단가표를 먼저 등록하세요.'), true],
+    [new ApiError(400, 'PROJECT_RATE_CARD_NOT_FOUND', '단가표를 찾을 수 없습니다.'), true],
+    [new ApiError(409, 'GLOBAL_CONFLICT', '현재 검토 버전과 버전 이력이 일치하지 않습니다.'), false],
+    [new ApiError(409, 'RUN_STATE_REVISION_CONFLICT', 'state_revision이 일치하지 않습니다.'), false],
+  ]
+  for (const [error, expected] of cases) {
+    const runner = runnerMod.createOrchestrationRunner('p', 'r-rate-card', {
+      useSessionCache: false,
+      api: { startStepMode: async () => { throw error } },
+    })
+    try {
+      await runner.start()
+      const html = renderToStaticMarkup(React.createElement(AiOrchestrationView, {
+        crNumber: 'CR-001', crTitle: '요청', projectName: 'TripBranch', memberName: 'mintee',
+        baseline: null, projectDetail: null, snapshot: runner.getSnapshot(), canAnalyze: true,
+        onBack() {}, onOpenBaseline() {}, onOpenRateCardSettings() {}, onNavigateSubview() {},
+        onStartAnalysis() {}, onResumeAnalysis() {}, onRecalculateAnalysis() {},
+        onDismissDelay() {}, onRequestCancelModal() {},
+      }))
+      if (expected) {
+        assert.match(html, /단가표 설정 필요/)
+        assert.match(html, /단가표 설정하기/)
+        assert.match(html, /선행 조건 미충족/)
+        assert.doesNotMatch(html, /기술 오류/)
+      } else {
+        assert.match(html, /기술 오류/)
+        assert.doesNotMatch(html, /단가표 설정하기/)
+      }
+    } finally {
+      runner.dispose()
+    }
+  }
+})
+
 test('delay threshold marks active step delayed without auto-advancing, and duplicate/disposed calls are ignored', async () => {
   let clockMs = 1_000_000
   let startCalls = 0

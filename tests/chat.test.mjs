@@ -84,3 +84,34 @@ test('citationToResolvedEvidence maps document citation and respects message bas
   )
   assert.equal(evWithoutBaselineVer.baselineLabel, '연결된 기준선')
 })
+
+test('resolveParentUserMessage matches exact replyToMessageId among multiple turns', () => {
+  const messages = [
+    { messageId: 'u-1', role: 'USER', content: '첫 번째 질문', clientMessageId: 'c-1', citations: [], status: 'COMPLETED', createdAt: '2026-12-09T09:00:00Z' },
+    { messageId: 'a-1', role: 'ASSISTANT', content: '실패 1', clientMessageId: null, replyToMessageId: 'u-1', citations: [], status: 'FAILED', createdAt: '2026-12-09T09:00:01Z' },
+    { messageId: 'u-2', role: 'USER', content: '두 번째 질문', clientMessageId: 'c-2', citations: [], status: 'COMPLETED', createdAt: '2026-12-09T09:01:00Z' },
+    { messageId: 'a-2', role: 'ASSISTANT', content: '실패 2', clientMessageId: null, replyToMessageId: 'u-2', citations: [], status: 'FAILED', createdAt: '2026-12-09T09:01:01Z' },
+  ]
+  const parent = useRequestChatMod.resolveParentUserMessage(messages, messages[3])
+  assert.equal(parent?.messageId, 'u-2')
+  assert.equal(parent?.content, '두 번째 질문')
+
+  const next = useRequestChatMod.applyRetryTurnState(messages, 'c-2', {
+    messageId: 'opt-c-2',
+    role: 'USER',
+    content: '두 번째 질문',
+    clientMessageId: 'c-2',
+    citations: [],
+    status: 'PENDING',
+    createdAt: '2026-12-09T09:02:00Z',
+  })
+  assert.equal(next.some((m) => m.messageId === 'a-1'), true)
+  assert.equal(next.some((m) => m.messageId === 'a-2'), false)
+})
+
+test('chat module exports Jira presentation and citation types cleanly', async () => {
+  const presMod = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/ChatPresentationCards.tsx')
+  const evMod = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/ChatEvidenceCard.tsx')
+  assert.equal(typeof presMod.ChatPresentationSection, 'function')
+  assert.equal(typeof evMod.ChatCitationsSection, 'function')
+})

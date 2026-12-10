@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Calculator, CheckCircle2, ChevronDown, ChevronUp, FileText, Sparkles } from 'lucide-react'
+import { Calculator, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, FileText, GitPullRequest, Sparkles } from 'lucide-react'
 import type { ChatCitationDto } from '../api/chat'
 import type { BaselineDetail } from '../../documents/api/documents'
+import { AiStatusBadge } from './aiTaskStatus'
 import { friendlyDocumentLabel, type ResolvedContractEvidence } from './contractEvidence'
 import { citationToResolvedEvidence } from './useRequestChat'
 
@@ -75,7 +76,7 @@ function DocumentEvidenceCard({
 
           {citation.verified && citation.explanation && (
             <div className="wv-aitask-chat__doc-explain-box">
-              <span className="wv-aitask-chat__doc-label">💡 쉽게 풀어보면</span>
+              <span className="wv-aitask-chat__doc-label">💡 쉽게 풀어보면 (AI 해석)</span>
               <p>{citation.explanation}</p>
             </div>
           )}
@@ -103,6 +104,67 @@ function contextIcon(sourceType: string) {
   return <Sparkles size={13} aria-hidden="true" />
 }
 
+function safeExternalUrl(url: string | null | undefined): string | null {
+  if (!url) return null
+  const trimmed = url.trim()
+  return trimmed.startsWith('https://') || trimmed.startsWith('http://') ? trimmed : null
+}
+
+function JiraEvidenceCard({ citation }: { citation: ChatCitationDto }) {
+  const [expanded, setExpanded] = useState(false)
+  const key = citation.referenceId || 'JIRA'
+  const title = citation.label || key
+  const externalUrl = safeExternalUrl(citation.url)
+
+  return (
+    <div className="wv-aitask-chat__doc-card is-jira">
+      <div className="wv-aitask-chat__doc-card-head">
+        <button
+          type="button"
+          className="wv-aitask-chat__doc-card-toggle"
+          onClick={() => setExpanded((prev) => !prev)}
+          aria-expanded={expanded}
+        >
+          <GitPullRequest size={15} aria-hidden="true" />
+          <span className="wv-aitask-chat__doc-card-title">
+            <strong>{title}</strong>
+            <small>
+              {[citation.issueType, citation.assignee || '미배정', citation.updatedAt?.slice(0, 10)]
+                .filter(Boolean)
+                .join(' · ')}
+            </small>
+          </span>
+          {citation.status && <AiStatusBadge label={citation.status} variant="info" />}
+          {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+        </button>
+      </div>
+      {expanded && (
+        <div className="wv-aitask-chat__doc-card-body">
+          <div className="wv-aitask-chat__doc-explain-box">
+            <span className="wv-aitask-chat__doc-label">Jira 작업 진행 자료 (계약 확정 근거 아님)</span>
+            <p>
+              이슈 키: <strong>{key}</strong> · 담당자: {citation.assignee || '미배정'} · 상태: {citation.status || '-'}
+            </p>
+          </div>
+          {externalUrl && (
+            <div className="wv-aitask-chat__doc-card-actions">
+              <a
+                href={externalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="wv-aitask__btn is-secondary"
+              >
+                <span>Jira 원본 열기</span>
+                <ExternalLink size={13} aria-hidden="true" />
+              </a>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function ChatCitationsSection({
   messageId,
   citations,
@@ -119,12 +181,18 @@ export function ChatCitationsSection({
   if (!citations || citations.length === 0) return null
 
   const docCitations = citations.filter((c) => c.sourceType === 'DOCUMENT' && (c.documentId || c.documentTitle))
-  const ctxCitations = citations.filter((c) => !(c.sourceType === 'DOCUMENT' && (c.documentId || c.documentTitle)))
+  const jiraCitations = citations.filter((c) => c.sourceType === 'JIRA_ISSUE')
+  const ctxCitations = citations.filter(
+    (c) =>
+      !(c.sourceType === 'DOCUMENT' && (c.documentId || c.documentTitle)) &&
+      c.sourceType !== 'JIRA_ISSUE',
+  )
 
   return (
     <div className="wv-aitask-chat__citations-wrap" aria-label="답변 근거 및 출처">
       {docCitations.length > 0 && (
         <div className="wv-aitask-chat__doc-cards">
+          <span className="wv-aitask-chat__citation-group-label">계약 범위 근거 · {docCitations.length}건</span>
           {docCitations.map((cit, idx) => (
             <DocumentEvidenceCard
               key={`${messageId}-doc-${idx}`}
@@ -134,6 +202,15 @@ export function ChatCitationsSection({
               defaultExpanded={idx === 0}
               onOpenEvidenceOverlay={onOpenEvidenceOverlay}
             />
+          ))}
+        </div>
+      )}
+
+      {jiraCitations.length > 0 && (
+        <div className="wv-aitask-chat__doc-cards">
+          <span className="wv-aitask-chat__citation-group-label">참고한 Jira 작업 · {jiraCitations.length}건</span>
+          {jiraCitations.map((cit, idx) => (
+            <JiraEvidenceCard key={`${messageId}-jira-${idx}`} citation={cit} />
           ))}
         </div>
       )}

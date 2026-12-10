@@ -10,7 +10,8 @@ import { hydrateStepsFromView } from './orchestrationSteps'
 import type { ExecutionLogEvent, OrchestrationRunnerSnapshot } from './orchestrationTypes'
 import type { ResolvedContractEvidence } from './contractEvidence'
 import { ChatCitationsSection } from './ChatEvidenceCard'
-import { useRequestChat } from './useRequestChat'
+import { ChatPresentationSection } from './ChatPresentationCards'
+import { resolveParentUserMessage, useRequestChat } from './useRequestChat'
 
 /** 2184:23990 — AI 작업 / 실행 목록 / 기본 */
 export function AiRunListView({
@@ -436,7 +437,7 @@ const CHAT_SUGGESTIONS = [
   '이번 변경 요청의 핵심은 뭐야?',
   '왜 계약 범위 외로 판단했어?',
   '관련 계약서 조항을 쉽게 설명해 줘.',
-  '어떤 작업에 개발 공수가 필요한 거야?',
+  '이번 변경 요청과 관련된 Jira 작업이 있어?',
 ]
 
 /** 2184:24804 (빈 상태 · 대화) & 2184:24111 (기록 조회 레이아웃) — AI 대화 */
@@ -611,10 +612,11 @@ export function AiChatView({
                         <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
                       )}
                     </div>
+                    {!isUser && msg.presentation && msg.presentation.length > 0 && (
+                      <ChatPresentationSection presentation={msg.presentation} />
+                    )}
                     {!isUser && msg.status === 'FAILED' && (() => {
-                      const parentUser = messages.find(
-                        (m) => m.role === 'USER' && (m.messageId === msg.replyToMessageId || m.clientMessageId),
-                      )
+                      const parentUser = resolveParentUserMessage(messages, msg)
                       if (!parentUser || !parentUser.clientMessageId) return null
                       return (
                         <div className="wv-aitask-chat__citations">

@@ -15,6 +15,23 @@ export interface ChatCitationDto {
   verified: boolean | null
   referenceId: string | null
   label: string | null
+  url?: string | null
+  status?: string | null
+  assignee?: string | null
+  updatedAt?: string | null
+  issueType?: string | null
+}
+
+export type ChatPresentationType =
+  | 'issue_progress'
+  | 'issue_table'
+  | 'effort_summary'
+  | 'effort_breakdown'
+  | 'issue_timeline'
+
+export interface ChatPresentationItem {
+  type: ChatPresentationType
+  data: Record<string, unknown>
 }
 
 export interface ChatMessageDto {
@@ -24,6 +41,7 @@ export interface ChatMessageDto {
   reviewVersionId: string | null
   baselineId: string | null
   citations: ChatCitationDto[]
+  presentation?: ChatPresentationItem[] | null
   route: string | null
   groundingStatus: string | null
   status: string
