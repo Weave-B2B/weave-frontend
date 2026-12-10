@@ -49,6 +49,37 @@ export function citationToResolvedEvidence(
   }
 }
 
+export function resolveParentUserMessage(
+  messages: ChatMessageDto[],
+  assistantMessage: ChatMessageDto,
+): ChatMessageDto | null {
+  if (assistantMessage.replyToMessageId) {
+    return (
+      messages.find((m) => m.role === 'USER' && m.messageId === assistantMessage.replyToMessageId) || null
+    )
+  }
+  const idx = messages.findIndex((m) => m.messageId === assistantMessage.messageId)
+  if (idx <= 0) return null
+  for (let i = idx - 1; i >= 0; i--) {
+    if (messages[i].role === 'USER') return messages[i]
+  }
+  return null
+}
+
+export function applyRetryTurnState(
+  current: ChatMessageDto[],
+  clientMessageId: string,
+  optimisticUser: ChatMessageDto,
+): ChatMessageDto[] {
+  const existingUser = current.find((m) => m.role === 'USER' && m.clientMessageId === clientMessageId)
+  if (existingUser) {
+    return current.filter(
+      (m) => !(m.role === 'ASSISTANT' && m.status === 'FAILED' && m.replyToMessageId === existingUser.messageId),
+    )
+  }
+  return [...current.filter((m) => m.messageId !== optimisticUser.messageId), optimisticUser]
+}
+
 export function useRequestChat(projectId: string, requestId: string) {
   const activeKey = `${projectId}:${requestId}`
   const [messagesByKey, setMessagesByKey] = useState<Record<string, ChatMessageDto[]>>({})
@@ -116,20 +147,10 @@ export function useRequestChat(projectId: string, requestId: string) {
         replyToMessageId: null,
         createdAt: new Date().toISOString(),
       }
-      setMessagesByKey((prev) => {
-        const current = prev[key] || []
-        const hasPersistedUser = current.some((m) => m.role === 'USER' && m.clientMessageId === clientMessageId)
-        if (hasPersistedUser) {
-          return {
-            ...prev,
-            [key]: current.filter((m) => !(m.role === 'ASSISTANT' && m.status === 'FAILED')),
-          }
-        }
-        return {
-          ...prev,
-          [key]: [...current.filter((m) => m.messageId !== optimisticId), optimisticUser],
-        }
-      })
+      setMessagesByKey((prev) => ({
+        ...prev,
+        [key]: applyRetryTurnState(prev[key] || [], clientMessageId, optimisticUser),
+      }))
 
       try {
         const res = await sendChatMessage(targetProjectId, targetRequestId, { question, clientMessageId })
