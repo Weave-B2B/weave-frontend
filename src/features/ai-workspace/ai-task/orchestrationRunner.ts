@@ -538,7 +538,7 @@ export function createOrchestrationRunner(
     })
   }
 
-  const recalculate = async (reason = 'AI 작업 산정 규칙 재계산', rateCardId?: string | null): Promise<OrchestrationView | null> =>
+  const recalculate = async (reason = 'AI 작업 산정 규칙 재계산', rateCardId?: string | null, preserveRateCard = false): Promise<OrchestrationView | null> =>
     executeRunCommand({
       source: 'recalculate',
       monitorStep: true,
@@ -565,7 +565,14 @@ export function createOrchestrationRunner(
           steps: prepareRecalculateSteps(snapshot.steps, nowFn()),
         })
       },
-      invoke: (signal) => adapter.recalculateStepMode(projectId, requestId, reason, rateCardId, signal),
+      invoke: (signal) => adapter.recalculateStepMode(projectId, requestId, reason, rateCardId, signal,
+        preserveRateCard ? snapshot.view?.stateRevision : undefined),
+      onRecoverError: async (error, signal) => {
+        if (!preserveRateCard || !(error instanceof ApiError) || error.status !== 409) return null
+        const latest = await adapter.getStatus(projectId, requestId, signal).catch(() => null)
+        return latest && latest.runId === snapshot.view?.runId && latest.stateRevision > snapshot.view.stateRevision
+          ? latest : null
+      },
     })
 
   const submitFinalReview = async (decision: 'approve' | 'hold' | 'reject'): Promise<OrchestrationView> => {

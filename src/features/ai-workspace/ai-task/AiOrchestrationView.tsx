@@ -22,7 +22,7 @@ export interface AiOrchestrationViewProps {
   onNavigateSubview: (subview: AiTaskSubview, options?: { selectErrorLog?: boolean; expandOriginal?: boolean }) => void
   onStartAnalysis: () => void
   onResumeAnalysis: () => void
-  onRecalculateAnalysis: () => void
+  onRecalculateAnalysis: (preserveRateCard?: boolean) => void
   onDismissDelay: () => void
   onRequestCancelModal: () => void
   onAnswerQuestion?: (questionId: string, answer: string, disposition: 'provided' | 'unknown') => Promise<void>
@@ -200,6 +200,8 @@ export function AiOrchestrationView({
   const { variant, view, steps, errorDetail } = snapshot
   const baselineRequired = variant === 'failed' && errorDetail?.code === 'PROJECT_BASELINE_NOT_FOUND'
   const rateCardRequired = requiresRateCard(snapshot)
+  const workbookChanged = variant === 'failed' &&
+    (errorDetail?.code === 'IMPACT_WORKBOOK_CHANGED' || view?.failureCode === 'IMPACT_WORKBOOK_CHANGED')
   const setupRequired = baselineRequired || rateCardRequired
   const card = getStatusCardConfig(variant, snapshot, baseline)
   const visibleSteps = setupRequired
@@ -327,6 +329,8 @@ export function AiOrchestrationView({
                       ? '계약 문서를 등록하고 기준선을 확정한 뒤 AI 분석을 다시 실행해 주세요.'
                       : rateCardRequired
                         ? '설정의 단가·산정 메뉴에서 유효한 단가표를 등록한 뒤 AI 분석을 다시 실행해 주세요.'
+                      : workbookChanged
+                        ? '현재 승인 자료로 재산정해 주세요. 기존 단가표와 완료된 이전 단계는 유지됩니다.'
                       : errorDetail?.retryable !== false
                         ? '가능 · 완료된 이전 단계 결과는 서버에서 유지됩니다'
                         : '설정·권한을 확인한 뒤 다시 시도해 주세요'}
@@ -403,7 +407,13 @@ export function AiOrchestrationView({
                 </button>
               )}
 
-              {variant === 'failed' && !setupRequired && (
+              {workbookChanged && (
+                <button type="button" className="wv-aitask__btn is-primary"
+                  disabled={!canAnalyze || snapshot.busy} onClick={() => onRecalculateAnalysis(true)}>
+                  현재 승인 자료로 재산정
+                </button>
+              )}
+              {variant === 'failed' && !setupRequired && !workbookChanged && (
                 <button
                   type="button"
                   className="wv-aitask__btn is-primary"
@@ -470,7 +480,7 @@ export function AiOrchestrationView({
                     type="button"
                     className="wv-aitask__btn is-secondary"
                     disabled={!canAnalyze || snapshot.busy}
-                    onClick={onRecalculateAnalysis}
+                    onClick={() => onRecalculateAnalysis()}
                   >
                     산정 재계산
                   </button>

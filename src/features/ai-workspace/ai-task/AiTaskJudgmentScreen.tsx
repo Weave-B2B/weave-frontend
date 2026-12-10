@@ -585,7 +585,8 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           onNavigateSubview={navigateSubview}
           onStartAnalysis={() => void runner.start()}
           onResumeAnalysis={() => void runner.resume()}
-          onRecalculateAnalysis={() => void runner.recalculate()}
+          onRecalculateAnalysis={(preserveRateCard) => void runner.recalculate(
+            preserveRateCard ? '변경된 일정·공수 자료 반영' : undefined, undefined, preserveRateCard)}
           onDismissDelay={() => runner.dismissDelay()}
           onRequestCancelModal={() => setCancelModalOpen(true)}
           onAnswerQuestion={handleAnswerQuestion}

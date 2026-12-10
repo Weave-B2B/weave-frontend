@@ -73,7 +73,7 @@ export interface OrchestrationRunnerSnapshot {
 export interface OrchestrationApiAdapter {
   getStatus: (projectId: string, requestId: string, signal?: AbortSignal) => Promise<OrchestrationView>
   startStepMode: (projectId: string, requestId: string, rateCardId?: string | null, signal?: AbortSignal) => Promise<OrchestrationView>
-  recalculateStepMode: (projectId: string, requestId: string, reason?: string, rateCardId?: string | null, signal?: AbortSignal) => Promise<OrchestrationView>
+  recalculateStepMode: (projectId: string, requestId: string, reason?: string, rateCardId?: string | null, signal?: AbortSignal, expectedStateRevision?: number) => Promise<OrchestrationView>
   step: (projectId: string, requestId: string, expectedStateRevision: number, signal?: AbortSignal) => Promise<OrchestrationView>
   resume: (projectId: string, requestId: string, payload: { expectedStateRevision: number; operationId: string }, signal?: AbortSignal) => Promise<OrchestrationView>
   review: (projectId: string, requestId: string, payload: { expectedStateRevision: number; operationId: string; decision: 'approve' | 'hold' | 'reject' }) => Promise<OrchestrationView>
