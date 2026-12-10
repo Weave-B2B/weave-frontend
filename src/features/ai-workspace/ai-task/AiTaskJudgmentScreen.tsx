@@ -56,6 +56,7 @@ export interface AiTaskJudgmentScreenProps {
   canApprove: boolean
   onHome: () => void
   onSettings: () => void
+  onOpenRateCardSettings: () => void
   onBack: () => void
   onSelectRequest?: (projectId: string, requestId: string, subview: AiTaskSubview) => void
   onOpenImpactEstimate?: (projectId: string, requestId: string) => void
@@ -576,6 +577,11 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           snapshot={runnerSnapshot}
           canAnalyze={canAnalyze}
           onBack={() => navigateSubview('workspace')}
+          onOpenBaseline={() => {
+            window.location.hash = `/baseline-docs?project=${encodeURIComponent(projectId)}`
+            window.scrollTo(0, 0)
+          }}
+          onOpenRateCardSettings={props.onOpenRateCardSettings}
           onNavigateSubview={navigateSubview}
           onStartAnalysis={() => void runner.start()}
           onResumeAnalysis={() => void runner.resume()}

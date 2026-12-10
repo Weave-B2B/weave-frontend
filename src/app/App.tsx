@@ -477,6 +477,7 @@ export default function App() {
       canApprove={company.canApprove === true}
       onHome={() => go('home')}
       onSettings={() => go('settings-profile')}
+      onOpenRateCardSettings={() => { setProjectId(target.projectId); go('settings-rate-cards') }}
       onBack={() => backToProject(target.projectId)}
       onSelectRequest={(nextPid, nextRid, nextSub) => goAiTaskJudgment(nextPid, nextRid, nextSub)}
       onOpenImpactEstimate={(nextPid, nextRid) => {
