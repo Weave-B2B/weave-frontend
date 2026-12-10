@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, ChevronRight, FolderGit2, Mail, RefreshCw, Unplug, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, RefreshCw, Unplug, X } from 'lucide-react'
 import { errorMessage } from '../../shared/api/client'
 import {
   deleteJiraMapping,
@@ -25,6 +25,27 @@ import { Modal } from '../../components/Modal'
 const JIRA_PENDING_PROJECT_KEY = 'weave.jira.pendingProjectId'
 
 type ProjectOption = { projectId: string; projectName: string }
+type ServiceLogoName = 'gmail' | 'jira' | 'slack'
+
+function ServiceLogo({ name }: { name: ServiceLogoName }) {
+  if (name === 'gmail') return <svg className={`wv-int-brand-logo wv-int-brand-logo--${name}`} viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+    <path d="M7 13v23" fill="none" stroke="#4285F4" strokeWidth="5" strokeLinecap="round" />
+    <path d="M41 13v23" fill="none" stroke="#34A853" strokeWidth="5" strokeLinecap="round" />
+    <path d="M7 13 24 26 41 13" fill="none" stroke="#EA4335" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M7 36h34" fill="none" stroke="#FBBC04" strokeWidth="5" strokeLinecap="round" />
+  </svg>
+  if (name === 'jira') return <svg className={`wv-int-brand-logo wv-int-brand-logo--${name}`} viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+    <path d="M27.5 5H12.8c0 6.8 5.5 12.3 12.3 12.3h2.4v2.4c0 6.8 5.5 12.3 12.3 12.3V19.7C39.8 11.6 35.6 5 27.5 5Z" fill="#2684FF" />
+    <path d="M20.5 18.5H8.2c0 6.8 5.5 12.3 12.3 12.3h2.4v2.4c0 6.8 5.5 12.3 12.3 12.3V33.2c0-8.1-6.6-14.7-14.7-14.7Z" fill="#0052CC" />
+  </svg>
+  return <svg className={`wv-int-brand-logo wv-int-brand-logo--${name}`} viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+    <path d="M18 7a4 4 0 1 1 8 0v12h-8V7Zm0 12h-7a4 4 0 1 0 0 8h7v-8Z" fill="#36C5F0" />
+    <path d="M41 18a4 4 0 1 1 0 8H29v-8h12Zm-12 0v-7a4 4 0 1 0-8 0v7h8Z" fill="#2EB67D" />
+    <path d="M30 41a4 4 0 1 1-8 0V29h8v12Zm0-12h7a4 4 0 1 0 0-8h-7v8Z" fill="#ECB22E" />
+    <path d="M7 30a4 4 0 1 1 0-8h12v8H7Zm12 0v7a4 4 0 1 0 8 0v-7h-8Z" fill="#E01E5A" />
+  </svg>
+}
+
 export function IntegrationSettings({ companyId }: { companyId?: string }) {
   const [connection, setConnection] = useState<MailConnection | null>(null)
   const [rules, setRules] = useState<SenderRule[]>([])
@@ -40,6 +61,7 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
   const [jiraLoadingProjects, setJiraLoadingProjects] = useState(false)
   const [loading, setLoading] = useState(!!companyId)
   const [busy, setBusy] = useState(false)
+  const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [dialog, setDialog] = useState<'rule' | 'disconnect' | 'sync' | 'jira-disconnect' | null>(null)
@@ -52,6 +74,11 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
   const connected = !!connection && connection.connectionStatus !== 'REVOKED'
   const jiraActive = jiraConnection?.connectionStatus === 'ACTIVE'
   const jiraConnected = !!jiraConnection && jiraConnection.connectionStatus !== 'REVOKED'
+  const mailStatus = connection?.connectionStatus
+  const jiraStatus = jiraConnection?.connectionStatus
+  const mailSyncDelayed = !!connection?.lastSyncedAt && Date.now() - new Date(connection.lastSyncedAt).getTime() > 24 * 60 * 60 * 1000
+  const mailStatusTone = syncing ? 'syncing' : mailStatus === 'ERROR' ? 'error' : mailStatus === 'EXPIRED' ? 'reauth' : mailSyncDelayed ? 'delayed' : active ? 'connected' : connected ? 'paused' : ''
+  const jiraStatusTone = jiraStatus === 'ERROR' ? 'error' : jiraStatus === 'EXPIRED' ? 'reauth' : jiraActive ? 'connected' : jiraConnected ? 'paused' : ''
 
   const reload = async () => {
     const [nextMail, nextJira] = await Promise.all([
@@ -193,12 +220,17 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
     window.history.replaceState(null, '', url)
   }, [])
 
-  const run = async (action: () => Promise<void>) => {
+  const run = async (action: () => Promise<void>, options: { sync?: boolean } = {}) => {
     if (actionLock.current || !companyId || loading) return
     actionLock.current = true
     setBusy(true); setError(''); setNotice('')
+    if (options.sync) setSyncing(true)
     try { await action() } catch (reason) { setError(errorMessage(reason)) }
-    finally { actionLock.current = false; setBusy(false) }
+    finally {
+      actionLock.current = false
+      setBusy(false)
+      if (options.sync) setSyncing(false)
+    }
   }
   const connect = () => run(async () => {
     const { authorizeUrl } = await getMailAuthorizeUrl()
@@ -229,15 +261,16 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
     {error && <div className="wv-int-message error" role="alert">{error}<button type="button" aria-label="오류 닫기" onClick={() => setError('')}><X size={16} /></button></div>}
     {notice && <p className="wv-int-message" role="status">{notice}</p>}
     <section className="wv-int-service" aria-label="Gmail 연동">
-      <div className="wv-int-service-head"><span className="wv-int-icon" aria-hidden="true"><Mail size={25} /></span><div><h3>Gmail</h3><p>이메일 수집과 고객 회신·견적서 메일 임시저장 및 발송에 사용합니다.</p></div><span className={`wv-int-status ${active ? 'connected' : ''}`}>{loading ? '확인 중' : active ? <><Check size={13} /> 연결됨</> : connected ? '재연결 필요' : '연결 안 됨'}</span></div>
+      <div className="wv-int-service-head"><span className="wv-int-icon wv-int-logo-shell"><ServiceLogo name="gmail" /></span><div><h3>Gmail</h3><p>이메일 수집과 고객 회신·견적서 메일 임시저장 및 발송에 사용합니다.</p></div><span className={`wv-int-status ${mailStatusTone}`} role="status">{loading ? '확인 중' : syncing ? <><RefreshCw size={12} className="wv-int-status-spinner" /> 동기화 중</> : mailStatus === 'ERROR' ? '연결 오류' : mailStatus === 'EXPIRED' ? '재인증 필요' : mailSyncDelayed ? '동기화 지연' : active ? <><Check size={13} /> 연결됨</> : connected ? '일시 중지' : '연결 안 됨'}</span></div>
       <div className="wv-int-service-body"><div><strong>{connected ? connection?.emailAddress : 'Gmail 계정 연결'}</strong><p>{active ? '등록된 발신자의 메일만 지정한 프로젝트로 수집합니다.' : '한 번의 Google 동의에서 메일 읽기, 임시저장 및 발송 권한을 요청합니다.'}</p>
         {active && <small>메일 읽기 연결됨 · {connection?.canCompose ? '메일 임시저장·발송 가능' : '메일 임시저장·발송 추가 동의 필요'}</small>}
         {connected && connection?.lastSyncedAt && <small>마지막 증분 동기화 · {new Date(connection.lastSyncedAt).toLocaleString('ko-KR')}</small>}
-        {connection?.connectionStatus === 'EXPIRED' && <small role="status">Google 인증이 만료되었습니다. Gmail을 다시 연결해 주세요.</small>}
-        {connection?.connectionStatus === 'ERROR' && <small role="status">연결에 오류가 있습니다. 상태를 새로고침하거나 다시 연결해 주세요.</small>}
+        {connection?.connectionStatus === 'EXPIRED' && <small className="wv-int-status-detail warn" role="status">Google 인증이 만료되었습니다. Gmail을 다시 연결해 주세요.</small>}
+        {mailSyncDelayed && <small className="wv-int-status-detail warn" role="status">마지막 동기화 후 24시간이 지나 새로운 메일을 확인하지 못했을 수 있습니다.</small>}
+        {connection?.connectionStatus === 'ERROR' && <small className="wv-int-status-detail error" role="status">연결에 오류가 있습니다. 상태를 새로고침하거나 다시 연결해 주세요.</small>}
         {active && connection?.tokenExpiresAt && <small>인증 만료 예정 · {new Date(connection.tokenExpiresAt).toLocaleString('ko-KR')} · Google 인증을 다시 요청할 수 있습니다.</small>}
         {active && !connection?.watching && <small>실시간 알림이 활성화되지 않았습니다. 수동 동기화를 사용할 수 있습니다.</small>}
-      </div><div className="wv-int-actions">{active ? <>{!connection?.canCompose && <button type="button" disabled={!available} onClick={() => void connect()}>임시저장·발송 권한 연결</button>}<button type="button" disabled={!available} onClick={() => setDialog('sync')}><RefreshCw size={14} /> 동기화</button><button type="button" disabled={!available} onClick={() => setDialog('disconnect')}><Unplug size={14} /> 연결 해제</button></> : <button type="button" className="primary" disabled={!available} onClick={() => void connect()}>{connected ? '다시 연결' : '계정 연결'}<ChevronRight size={14} /></button>}</div></div>
+      </div><div className="wv-int-actions">{active ? <>{!connection?.canCompose && <button type="button" disabled={!available} onClick={() => void connect()}>임시저장·발송 권한 연결</button>}<button type="button" disabled={!available || syncing} onClick={() => setDialog('sync')}><RefreshCw size={14} /> 동기화</button><button type="button" disabled={!available} onClick={() => setDialog('disconnect')}><Unplug size={14} /> 연결 해제</button></> : <button type="button" className="primary" disabled={!available} onClick={() => void connect()}>{connected ? '다시 연결' : '계정 연결'}<ChevronRight size={14} /></button>}</div></div>
     </section>
     <section className="wv-int-rules"><div className="wv-int-section-head"><div><h3>수집 대상 설정</h3><p>발신자 이메일과 수집할 프로젝트를 연결하세요.</p></div><button type="button" className="wv-outline" disabled={!active || !available} onClick={() => { setProjectId(''); setSender(''); setDialog('rule') }}>+ 수집 대상 추가</button></div>
       <div className="wv-int-table-scroll"><table><thead><tr><th>발신자 이메일</th><th>프로젝트</th><th>수집 상태</th><th><span className="wv-int-sr">관리</span></th></tr></thead><tbody>{rules.map(rule => <tr key={rule.mailSenderRuleId}><td>{rule.senderEmail}</td><td>{projects.find(project => project.projectId === rule.projectId)?.projectName || '접근할 수 없는 프로젝트'}</td><td><span className={`wv-int-rule-status${!active || !rule.enabled ? ' paused' : ''}`}>{!rule.enabled ? '수집 중지' : active ? '수집 중' : '연결 후 재개'}</span></td><td><button type="button" disabled={!available || (!rule.enabled && !active)} aria-label={`${rule.senderEmail} ${rule.enabled ? '수집 중지' : '수집 재개'}`} onClick={() => void run(async () => { if (rule.enabled) await disableSenderRule(rule.mailSenderRuleId); else await addSenderRule(rule.projectId, rule.senderEmail); await reload(); setNotice(rule.enabled ? '발신자 수집을 중지했습니다. 기존 원문은 유지됩니다.' : '발신자 수집을 재개했습니다.') })}>{rule.enabled ? '수집 중지' : '수집 재개'}</button></td></tr>)}
@@ -246,10 +279,10 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
 
     <section className="wv-int-service" aria-label="Jira 연동">
       <div className="wv-int-service-head">
-        <span className="wv-int-icon" aria-hidden="true"><FolderGit2 size={24} /></span>
+        <span className="wv-int-icon wv-int-logo-shell"><ServiceLogo name="jira" /></span>
         <div><h3>Jira</h3><p>AI 분석을 위한 작업 진행 자료 조회 (개인 OAuth 2.0)</p></div>
-        <span className={`wv-int-status ${jiraActive ? 'connected' : ''}`}>
-          {loading ? '확인 중' : jiraActive ? <><Check size={13} /> 계정 연결됨</> : jiraConnected ? '재연결 필요' : '연결 안 됨'}
+        <span className={`wv-int-status ${jiraStatusTone}`} role="status">
+          {loading ? '확인 중' : jiraStatus === 'ERROR' ? '연결 오류' : jiraStatus === 'EXPIRED' ? '재인증 필요' : jiraActive ? <><Check size={13} /> 계정 연결됨</> : jiraConnected ? '일시 중지' : '연결 안 됨'}
         </span>
       </div>
       <div className="wv-int-service-body">
@@ -260,7 +293,8 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
               ? `연결된 프로젝트 ${jiraMappings.length}건 · 연결된 Jira 사이트 ${jiraSites.length}개`
               : '프로젝트별 연동 설정을 열어 Jira 계정을 연결하세요.'}
           </p>
-          {jiraConnection?.connectionStatus === 'EXPIRED' && <small role="status">Jira 인증이 만료되었습니다. 다시 연결해 주세요.</small>}
+          {jiraConnection?.connectionStatus === 'EXPIRED' && <small className="wv-int-status-detail warn" role="status">Jira 인증이 만료되었습니다. 다시 연결해 주세요.</small>}
+          {jiraConnection?.connectionStatus === 'ERROR' && <small className="wv-int-status-detail error" role="status">Jira 연결에 오류가 있습니다. 상태를 새로고침하거나 다시 연결해 주세요.</small>}
         </div>
         <div className="wv-int-actions">
           {companyId && (
@@ -446,7 +480,7 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
       )}
     </section>
 
-    <section className="wv-int-service unavailable" aria-label="Slack 연동"><div className="wv-int-service-head"><span className="wv-int-icon" aria-hidden="true">#</span><div><h3>Slack</h3><p>Slack 채널의 고객 요청 수집</p></div><span className="wv-int-status">지원 준비 중</span></div><p>현재 서버에서 Slack 수집 API를 지원하지 않습니다. 연결 및 연결 테스트는 아직 사용할 수 없습니다.</p></section>
+    <section className="wv-int-service unavailable" aria-label="Slack 연동"><div className="wv-int-service-head"><span className="wv-int-icon wv-int-logo-shell"><ServiceLogo name="slack" /></span><div><h3>Slack</h3><p>Slack 채널의 고객 요청 수집</p></div><span className="wv-int-status">지원 준비 중</span></div><p>현재 서버에서 Slack 수집 API를 지원하지 않습니다. 연결 및 연결 테스트는 아직 사용할 수 없습니다.</p></section>
     <aside className="wv-int-help"><strong>Gmail 권한 안내</strong><ul><li>메일 읽기와 임시저장 권한을 요청합니다. Google은 임시저장 권한에 이메일 전송 기능도 포함해 표시합니다.</li><li>Weave에서 만드는 메일은 Gmail에 임시저장되며 자동 발송되지 않습니다.</li><li>수집 대상 등록 전 메일은 동기화에서 최근 1~30일 범위로 다시 수집할 수 있습니다.</li><li>연결을 해제해도 이미 수집된 변경 요청과 원문은 삭제되지 않습니다.</li></ul></aside>
     {dialog && <Modal label={dialog === 'rule' ? '수집 대상 추가' : dialog === 'sync' ? '메일 동기화' : dialog === 'jira-disconnect' ? 'Jira 연결 해제' : 'Gmail 연결 해제'} onClose={() => { if (!busy) setDialog(null) }} className="wv-int-modal">
       <h2>{dialog === 'rule' ? '수집 대상 추가' : dialog === 'sync' ? '메일 동기화' : dialog === 'jira-disconnect' ? 'Jira 연결을 해제할까요?' : 'Gmail 연결을 해제할까요?'}</h2>

@@ -564,7 +564,12 @@
 .wv-int-tabs span{padding:10px 14px;border-bottom-color:#657d93;color:#4f6477;font-size:13px}
 .wv-int-service{border-color:#e5e7e9;border-radius:8px;margin-bottom:22px;box-shadow:0 1px 2px rgb(24 32 42 / 3%)}
 .wv-int-service-head{padding:18px 22px;gap:14px}
-.wv-int-icon{width:42px;height:42px;border-color:#e5e7e9;border-radius:8px;background:#f5f6f7;color:#64707c}
+.wv-int-icon{width:42px;height:42px;border-color:#e5e7e9;border-radius:8px;background:#fff;color:#64707c}
+.wv-int-logo-shell{display:grid;place-items:center;flex:0 0 42px}
+.wv-int-brand-logo{display:block;width:27px;height:27px}
+.wv-int-brand-logo--gmail{width:27px;height:27px}
+.wv-int-brand-logo--jira{width:25px;height:25px}
+.wv-int-brand-logo--slack{width:25px;height:25px}
 .wv-int-status{background:#f1f2f3;color:#68717a}
 .wv-int-status.connected,.wv-int-rule-status{color:#356b51;background:#edf4ef}
 .wv-int-status.syncing{color:#526b82;background:#edf2f6}
@@ -577,8 +582,8 @@
 .wv-int-service-body small{color:#899098}
 .wv-integration button,.wv-int-modal button{border-color:#dfe2e5;background:#fff;color:#555e67;border-radius:5px;transition:background-color .15s,border-color .15s,color .15s}
 .wv-integration button:hover:not(:disabled),.wv-int-modal button:hover:not(:disabled){border-color:#cbd0d5;background:#f6f7f8}
-.wv-integration button.primary,.wv-int-modal button.primary{border-color:#536b82;background:#536b82;color:#fff}
-.wv-integration button.primary:hover:not(:disabled),.wv-int-modal button.primary:hover:not(:disabled){border-color:#435a70;background:#435a70}
+.wv-integration button.primary,.wv-int-modal button.primary{border-color:#218df9;background:#218df9;color:#fff}
+.wv-integration button.primary:hover:not(:disabled),.wv-int-modal button.primary:hover:not(:disabled){border-color:#1676dc;background:#1676dc}
 .wv-int-section-head{margin-bottom:12px}
 .wv-int-section-head h3{color:#343a40}
 .wv-int-section-head p{font-size:12px}
