@@ -35,7 +35,7 @@ export function Settings({ workspace, userName, email, company, project, onHome,
           {screen === 'settings-company' && <><CompanyTab workspace={workspace} />{email && company && <AccountDepartureSettings mode="company" companyId={company.companyId} onMembershipChanged={profile => onMembershipChanged?.(profile)} onWithdrawn={() => onPasswordChanged?.()} />}</>}
           {screen === 'settings-team' && <TeamTab userName={userName} company={company} />}
           {screen === 'settings-permission' && <PermissionTab />}
-          {screen === 'settings-integration' && <IntegrationSettings companyId={company?.companyId} />}
+          {screen === 'settings-integration' && <IntegrationSettings companyId={company?.companyId} memberRole={company?.memberRole} />}
           {screen === 'settings-security' && <p className="wv-empty">Figma에 아직 설계되지 않은 탭이에요.</p>}
         </section>
       </div>

@@ -96,6 +96,10 @@ export type WorkActivitySnapshotDto = {
     number: number
     title: string
     state: string
+    author?: string | null
+    merged_at?: string | null
+    issue_keys?: string[]
+    changed_files?: string[]
     url?: string | null
   }[]
   unavailable_reason?: string | null
