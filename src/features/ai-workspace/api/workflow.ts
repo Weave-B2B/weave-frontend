@@ -231,6 +231,7 @@ export type OrchestrationPricingDto = {
 
 export type OrchestrationView = {
   runId: string; status: string; action: string | null; reason: string | null; stateRevision: number
+  failureCode?: string | null
   questions?: OrchestrationQuestionDto[]
   agentStates: Record<string, { status: string; currentResultId: string | null; resultRevision: number | null; stale: boolean }>
   documents?: Record<string, { body?: string | null; subject?: string | null; status?: string; result_id?: string; model?: string }>
@@ -276,9 +277,10 @@ export const startOrchestrationStepMode = (id: string, requestId: string, rateCa
   })
 export const recalculateOrchestration = (id: string, requestId: string) =>
   api<OrchestrationView>(`${orchestrationPath(id, requestId)}/recalculate`, jsonBody({ autoExecute: true, reason: '영향·견적 산정 규칙 재계산' }))
-export const recalculateOrchestrationStepMode = (id: string, requestId: string, reason = 'AI 작업 산정 규칙 재계산', rateCardId?: string | null, signal?: AbortSignal) =>
+export const recalculateOrchestrationStepMode = (id: string, requestId: string, reason = 'AI 작업 산정 규칙 재계산', rateCardId?: string | null, signal?: AbortSignal, expectedStateRevision?: number) =>
   api<OrchestrationView>(`${orchestrationPath(id, requestId)}/recalculate`, {
-    ...jsonBody({ autoExecute: false, reason, ...(rateCardId !== undefined ? { rateCardId } : {}) }),
+    ...jsonBody({ autoExecute: false, reason, ...(rateCardId !== undefined ? { rateCardId } : {}),
+      ...(expectedStateRevision !== undefined ? { preserveRateCard: true, expectedStateRevision } : {}) }),
     timeoutMs: ORCHESTRATION_STEP_TIMEOUT_MS,
     signal,
   })
