@@ -183,7 +183,7 @@ export function IntegrationSettings({ companyId, memberRole }: { companyId?: str
           getMailConnection(controller.signal),
           getJiraConnection(controller.signal).catch(() => null),
           getGithubConnection(controller.signal).catch(() => null),
-          listProjects(),
+          listProjects(controller.signal),
         ])
         const [nextRules, nextSites, nextMappings, nextGhRepos, nextGhMappings] = await Promise.all([
           nextMail ? listSenderRules(controller.signal) : Promise.resolve([]),

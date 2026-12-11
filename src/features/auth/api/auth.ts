@@ -17,14 +17,44 @@ type EmailVerificationConfirmed = { verificationToken: string; expiresInSeconds:
 
 let accessToken: string | null = null
 let companyId: string | null = null
+let currentUserId: string | null = null
 const apply = () => setApiSession(accessToken, companyId)
 
-export const activeCompanyOf = (companies: CompanyMembership[]) => companies.find((item) => item.memberStatus?.toUpperCase() === 'ACTIVE') || null
+const SELECTED_COMPANY_PREFIX = 'wv-selected-company:'
+export function getSavedCompanyId(userId: string | null | undefined): string | null {
+  if (!userId) return null
+  try { return localStorage.getItem(`${SELECTED_COMPANY_PREFIX}${userId}`) || null } catch { return null }
+}
+export function setSavedCompanyId(userId: string | null | undefined, id: string | null) {
+  if (!userId) return
+  try {
+    const key = `${SELECTED_COMPANY_PREFIX}${userId}`
+    if (id) localStorage.setItem(key, id)
+    else localStorage.removeItem(key)
+  } catch { /* 저장 불가 환경에서는 메모리 상태만 유지 */ }
+}
+
+export const activeCompaniesOf = (companies: CompanyMembership[]) =>
+  companies.filter((item) => item.memberStatus?.toUpperCase() === 'ACTIVE')
+
+export const activeCompanyOf = (companies: CompanyMembership[]) => activeCompaniesOf(companies)[0] || null
+
+export function resolveActiveCompany(companies: CompanyMembership[], preferredCompanyId?: string | null): CompanyMembership | null {
+  const active = activeCompaniesOf(companies)
+  if (preferredCompanyId) {
+    const matched = active.find((item) => item.companyId === preferredCompanyId)
+    if (matched) return matched
+  }
+  return active[0] || null
+}
 
 /** 로그인 응답을 받으면 토큰과 요청에 쓸 회사(X-Company-Id)를 저장한다 */
 function startSession(response: LoginResponse) {
   accessToken = response.accessToken
-  companyId = activeCompanyOf(response.companies)?.companyId || null
+  currentUserId = response.user?.userId || null
+  const resolved = resolveActiveCompany(response.companies, getSavedCompanyId(currentUserId))
+  companyId = resolved?.companyId || null
+  setSavedCompanyId(currentUserId, companyId)
   apply()
   return response
 }
@@ -52,7 +82,10 @@ export function restoreSession(): Promise<MyProfile | null> {
     const token = await refreshAccessToken()
     if (!token) return null
     const me = await getMe()
-    companyId = activeCompanyOf(me.companies)?.companyId || null
+    currentUserId = me.user?.userId || null
+    const resolved = resolveActiveCompany(me.companies, getSavedCompanyId(currentUserId))
+    companyId = resolved?.companyId || null
+    setSavedCompanyId(currentUserId, companyId)
     apply()
     return me
   })().finally(() => { restoring = null })
@@ -60,7 +93,7 @@ export function restoreSession(): Promise<MyProfile | null> {
 }
 
 export async function logout() {
-  try { await api<void>('/api/v1/auth/logout', { method: 'POST' }) } finally { accessToken = null; companyId = null; apply() }
+  try { await api<void>('/api/v1/auth/logout', { method: 'POST' }) } finally { accessToken = null; companyId = null; currentUserId = null; apply() }
 }
 
 /* ── 이메일 가입: 인증번호 발송 → 인증번호 확인(verificationToken 발급) → 비밀번호와 함께 가입 ── */
@@ -84,7 +117,11 @@ export type Invitation = {
 export type InviteRole = 'ADMIN' | 'MEMBER'
 
 /** 요청에 쓸 회사(X-Company-Id)를 바꾼다 */
-export function selectCompany(id: string | null) { companyId = id; apply() }
+export function selectCompany(id: string | null) {
+  companyId = id
+  if (currentUserId) setSavedCompanyId(currentUserId, id)
+  apply()
+}
 
 /** 새 워크스페이스 생성 (만든 사람 = OWNER) */
 export async function createWorkspace(companyName: string, usagePurpose: string) {
@@ -102,7 +139,8 @@ export type CompanyMember = {
   companyMemberId: string; companyId: string; companyName: string; userId: string | null; memberName: string; memberEmail: string
   memberRole: string; memberStatus: string; canApprove: boolean | null; createdAt: string
 }
-export const listMembers = (company: string) => api<CompanyMember[]>(`/api/v1/companies/${encodeURIComponent(company)}/members`)
+export const listMembers = (company: string, signal?: AbortSignal) =>
+  api<CompanyMember[]>(`/api/v1/companies/${encodeURIComponent(company)}/members`, { signal })
 /** 내 이메일로 온 초대 목록 */
 export const listInvitations = () => api<Invitation[]>('/api/v1/users/me/invitations')
 /** 초대 수락 → 그 회사의 구성원(ACTIVE)이 된다 */
@@ -156,6 +194,7 @@ export async function changeAccountPassword(values: { currentPassword: string; n
   // 서버가 모든 세션을 폐기하고 refresh cookie도 만료시킨 뒤에만 메모리를 비운다.
   accessToken = null
   companyId = null
+  currentUserId = null
   apply()
 }
 
@@ -172,8 +211,9 @@ export type DepartureOptions = { passwordRequired: boolean; googleReauthenticati
 export const getDepartureOptions = (signal?: AbortSignal) => api<DepartureOptions>('/api/v1/users/me/departure-options', { signal })
 async function refreshMemberships() {
   const profile = await getMe()
-  companyId = profile.companies.find(item => item.companyId === companyId && item.memberStatus === 'ACTIVE')?.companyId || activeCompanyOf(profile.companies)?.companyId || null
-  apply()
+  currentUserId = profile.user?.userId || currentUserId
+  const resolved = resolveActiveCompany(profile.companies, companyId)
+  selectCompany(resolved?.companyId || null)
   return profile
 }
 export async function leaveCompany(id: string, proof: DepartureProof) {
@@ -186,5 +226,7 @@ export async function transferCompanyOwnership(id: string, targetCompanyMemberId
 }
 export async function withdrawAccount(proof: DepartureProof) {
   await api<void>('/api/v1/users/me/withdraw', jsonBody(proof))
-  accessToken = null; companyId = null; apply()
+  const withdrawnUserId = currentUserId
+  accessToken = null; companyId = null; currentUserId = null; apply()
+  setSavedCompanyId(withdrawnUserId, null)
 }
