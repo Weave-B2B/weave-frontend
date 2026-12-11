@@ -156,3 +156,122 @@ test('IssueProgressCard separates unknown from todo and shows partial badge', as
   assert.equal(html.includes('일부 조회 기준'), true)
   assert.equal(html.includes('일부 조회·실패'), true)
 })
+
+test('ChatEvidenceCard and ChatPresentationCards render GitHub evidence and charts safely', async () => {
+  const React = await import('react')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const { ChatCitationsSection } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/ChatEvidenceCard.tsx')
+  const { ChatPresentationSection } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/ChatPresentationCards.tsx')
+
+  const citationsHtml = renderToStaticMarkup(
+    React.createElement(ChatCitationsSection, {
+      messageId: 'm-gh-1',
+      citations: [
+        {
+          sourceType: 'GITHUB_PR',
+          documentId: null,
+          documentTitle: null,
+          documentVersionId: null,
+          documentVersionNo: null,
+          pageNumber: null,
+          sectionId: null,
+          documentChunkId: null,
+          quote: null,
+          verified: true,
+          referenceId: 'Weave-B2B/weave-msa#104',
+          label: 'Weave-B2B/weave-msa#104 · feat: GitHub 연동',
+          url: 'https://github.com/Weave-B2B/weave-msa/pull/104',
+          status: 'merged',
+          assignee: 'dev1',
+          repo: 'Weave-B2B/weave-msa',
+          repositoryId: 101,
+          mergedAt: '2026-12-02T10:00:00Z',
+          issueKeys: ['WEAVE-123'],
+        },
+      ],
+      baseline: null,
+      onOpenEvidenceOverlay: () => {},
+    }),
+  )
+  assert.equal(citationsHtml.includes('참고한 GitHub 개발 활동'), true)
+  assert.equal(citationsHtml.includes('Weave-B2B/weave-msa#104'), true)
+  assert.equal(citationsHtml.includes('merged'), true)
+
+  const vizHtml = renderToStaticMarkup(
+    React.createElement(ChatPresentationSection, {
+      presentation: [
+        {
+          type: 'github_activity_summary',
+          data: { repositoryCount: 2, pullRequestCount: 3, mergedCount: 2, openCount: 1, commitCount: 9, contributorCount: 2, activeDaysCount: 4, truncated: false },
+        },
+        {
+          type: 'combined_feature_activity',
+          data: { jira_issue_count: 2, pull_request_count: 3, merged_pr_count: 2, open_pr_count: 1, commit_count: 9, recorded_effort_hours: 16, recorded_effort_md: 2 },
+        },
+      ],
+    }),
+  )
+  assert.equal(vizHtml.includes('GitHub 개발 활동 요약'), true)
+  assert.equal(vizHtml.includes('Jira · GitHub 통합 개발 활동'), true)
+  assert.equal(vizHtml.includes('16h (2MD)'), true)
+})
+
+test('GitHub citations and PR table cap initial items to 4 with expand toggle', async () => {
+  const React = await import('react')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const { ChatCitationsSection } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/ChatEvidenceCard.tsx')
+  const { ChatPresentationSection } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/ChatPresentationCards.tsx')
+
+  const citations = [1, 2, 3, 4, 5, 6].map((n) => ({
+    sourceType: 'GITHUB_PR',
+    documentId: null,
+    documentTitle: null,
+    documentVersionId: null,
+    documentVersionNo: null,
+    pageNumber: null,
+    sectionId: null,
+    documentChunkId: null,
+    quote: null,
+    verified: true,
+    referenceId: `Weave-B2B/weave-msa#${n}`,
+    label: `Weave-B2B/weave-msa#${n} · PR ${n}`,
+    url: `https://github.com/Weave-B2B/weave-msa/pull/${n}`,
+    status: 'merged',
+    repo: 'Weave-B2B/weave-msa',
+  }))
+
+  const citHtml = renderToStaticMarkup(
+    React.createElement(ChatCitationsSection, {
+      messageId: 'm-cap-1',
+      citations,
+      baseline: null,
+      onOpenEvidenceOverlay: () => {},
+    }),
+  )
+  assert.equal(citHtml.includes('Weave-B2B/weave-msa#4'), true)
+  assert.equal(citHtml.includes('Weave-B2B/weave-msa#5'), false)
+  assert.equal(citHtml.includes('더 보기 (+2건)'), true)
+
+  const prHtml = renderToStaticMarkup(
+    React.createElement(ChatPresentationSection, {
+      presentation: [
+        {
+          type: 'github_pr_table',
+          data: {
+            total: 6,
+            pullRequests: [1, 2, 3, 4, 5, 6].map((n) => ({
+              ref: `Weave-B2B/weave-msa#${n}`,
+              title: `PR ${n}`,
+              author: 'dev1',
+              state: 'merged',
+              url: `https://github.com/Weave-B2B/weave-msa/pull/${n}`,
+            })),
+          },
+        },
+      ],
+    }),
+  )
+  assert.equal(prHtml.includes('Weave-B2B/weave-msa#4'), true)
+  assert.equal(prHtml.includes('Weave-B2B/weave-msa#5'), false)
+  assert.equal(prHtml.includes('더 보기 (+2건)'), true)
+})

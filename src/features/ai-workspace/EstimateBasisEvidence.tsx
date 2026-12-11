@@ -85,7 +85,12 @@ export function EstimateBasisEvidence({ basis, lines, loading, requestNumber, re
               <li key={`${pr.repo}-${pr.number}`} style={{ margin: '3px 0' }}>
                 {pr.url ? <a href={pr.url} target="_blank" rel="noopener noreferrer"><code>{pr.repo}#{pr.number}</code></a> : <code>{pr.repo}#{pr.number}</code>}{' '}
                 {pr.title}{' '}
-                <span style={{ color: '#666' }}>({pr.state === 'merged' ? '병합됨' : pr.state === 'open' ? '진행 중' : '닫힘'})</span>
+                <span style={{ color: '#666' }}>
+                  ({pr.state === 'merged' ? '병합됨' : pr.state === 'open' ? '진행 중' : '닫힘'}
+                  {pr.author ? ` · ${pr.author}` : ''}
+                  {pr.issue_keys && pr.issue_keys.length > 0 ? ` · ${pr.issue_keys.join(', ')}` : ''}
+                  {pr.changed_files && pr.changed_files.length > 0 ? ` · 변경 파일 ${pr.changed_files.length}개` : ''})
+                </span>
               </li>
             ))}
           </ul>

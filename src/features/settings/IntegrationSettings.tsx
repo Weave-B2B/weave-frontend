@@ -6,6 +6,8 @@ import {
   disconnectJira,
   getJiraAuthorizeUrl,
   getJiraConnection,
+  getSharedJiraMapping,
+  setJiraMappingShared,
   jiraAuthorizeTarget,
   jiraCallback,
   listJiraMappings,
@@ -18,14 +20,30 @@ import {
   type JiraProjectOption,
   type JiraSite,
 } from './api/jira'
+import {
+  deleteGithubMappings,
+  disconnectGithub,
+  getGithubAuthorizeUrl,
+  getGithubConnection,
+  githubAuthorizeTarget,
+  githubCallback,
+  listGithubMappings,
+  listGithubRepositories,
+  saveGithubMappings,
+  testGithubMappings,
+  type GithubConnection,
+  type GithubRepositoryMapping,
+  type GithubRepositoryOption,
+} from './api/github'
 import { addSenderRule, disableSenderRule, disconnectMail, getMailAuthorizeUrl, getMailConnection, listSenderRules, mailAuthorizeTarget, mailCallback, syncMail, syncResultMessage, type MailConnection, type SenderRule } from './api/mail'
 import { listProjects } from '../projects/api/projects'
 import { Modal } from '../../components/Modal'
 
 const JIRA_PENDING_PROJECT_KEY = 'weave.jira.pendingProjectId'
+const GITHUB_PENDING_PROJECT_KEY = 'weave.github.pendingProjectId'
 
 type ProjectOption = { projectId: string; projectName: string }
-type ServiceLogoName = 'gmail' | 'jira' | 'slack'
+type ServiceLogoName = 'gmail' | 'jira' | 'github' | 'slack'
 
 function ServiceLogo({ name }: { name: ServiceLogoName }) {
   if (name === 'gmail') return <svg className={`wv-int-brand-logo wv-int-brand-logo--${name}`} viewBox="0 0 48 48" aria-hidden="true" focusable="false">
@@ -38,6 +56,9 @@ function ServiceLogo({ name }: { name: ServiceLogoName }) {
     <path d="M27.5 5H12.8c0 6.8 5.5 12.3 12.3 12.3h2.4v2.4c0 6.8 5.5 12.3 12.3 12.3V19.7C39.8 11.6 35.6 5 27.5 5Z" fill="#2684FF" />
     <path d="M20.5 18.5H8.2c0 6.8 5.5 12.3 12.3 12.3h2.4v2.4c0 6.8 5.5 12.3 12.3 12.3V33.2c0-8.1-6.6-14.7-14.7-14.7Z" fill="#0052CC" />
   </svg>
+  if (name === 'github') return <svg className={`wv-int-brand-logo wv-int-brand-logo--${name}`} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path fill="#181717" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+  </svg>
   return <svg className={`wv-int-brand-logo wv-int-brand-logo--${name}`} viewBox="0 0 48 48" aria-hidden="true" focusable="false">
     <path d="M18 7a4 4 0 1 1 8 0v12h-8V7Zm0 12h-7a4 4 0 1 0 0 8h7v-8Z" fill="#36C5F0" />
     <path d="M41 18a4 4 0 1 1 0 8H29v-8h12Zm-12 0v-7a4 4 0 1 0-8 0v7h8Z" fill="#2EB67D" />
@@ -46,7 +67,9 @@ function ServiceLogo({ name }: { name: ServiceLogoName }) {
   </svg>
 }
 
-export function IntegrationSettings({ companyId }: { companyId?: string }) {
+export function IntegrationSettings({ companyId, memberRole }: { companyId?: string; memberRole?: string }) {
+  const canShareJira = ['OWNER', 'ADMIN', 'COMPANY_ADMIN'].includes(memberRole?.toUpperCase() ?? '')
+  const [sharedJiraMappings, setSharedJiraMappings] = useState<JiraMapping[]>([])
   const [connection, setConnection] = useState<MailConnection | null>(null)
   const [rules, setRules] = useState<SenderRule[]>([])
   const [projects, setProjects] = useState<ProjectOption[]>([])
@@ -59,12 +82,19 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
   const [jiraCloudId, setJiraCloudId] = useState('')
   const [jiraProjectKey, setJiraProjectKey] = useState('')
   const [jiraLoadingProjects, setJiraLoadingProjects] = useState(false)
+  const [githubConnection, setGithubConnection] = useState<GithubConnection | null>(null)
+  const [githubRepos, setGithubRepos] = useState<GithubRepositoryOption[]>([])
+  const [githubMappings, setGithubMappings] = useState<GithubRepositoryMapping[]>([])
+  const [githubSectionOpen, setGithubSectionOpen] = useState(false)
+  const [expandedGithubProjectId, setExpandedGithubProjectId] = useState<string | null>(null)
+  const [selectedGithubRepoIds, setSelectedGithubRepoIds] = useState<number[]>([])
+  const [githubRepoSearch, setGithubRepoSearch] = useState('')
   const [loading, setLoading] = useState(!!companyId)
   const [busy, setBusy] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [dialog, setDialog] = useState<'rule' | 'disconnect' | 'sync' | 'jira-disconnect' | null>(null)
+  const [dialog, setDialog] = useState<'rule' | 'disconnect' | 'sync' | 'jira-disconnect' | 'github-disconnect' | null>(null)
   const [projectId, setProjectId] = useState('')
   const [sender, setSender] = useState('')
   const [days, setDays] = useState(7)
@@ -74,16 +104,33 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
   const connected = !!connection && connection.connectionStatus !== 'REVOKED'
   const jiraActive = jiraConnection?.connectionStatus === 'ACTIVE'
   const jiraConnected = !!jiraConnection && jiraConnection.connectionStatus !== 'REVOKED'
+  const githubActive = githubConnection?.connectionStatus === 'ACTIVE'
+  const githubConnected = !!githubConnection && githubConnection.connectionStatus !== 'REVOKED'
   const mailStatus = connection?.connectionStatus
   const jiraStatus = jiraConnection?.connectionStatus
+  const githubStatus = githubConnection?.connectionStatus
   const mailSyncDelayed = !!connection?.lastSyncedAt && Date.now() - new Date(connection.lastSyncedAt).getTime() > 24 * 60 * 60 * 1000
   const mailStatusTone = syncing ? 'syncing' : mailStatus === 'ERROR' ? 'error' : mailStatus === 'EXPIRED' ? 'reauth' : mailSyncDelayed ? 'delayed' : active ? 'connected' : connected ? 'paused' : ''
   const jiraStatusTone = jiraStatus === 'ERROR' ? 'error' : jiraStatus === 'EXPIRED' ? 'reauth' : jiraActive ? 'connected' : jiraConnected ? 'paused' : ''
+  const githubStatusTone = githubStatus === 'ERROR' ? 'error' : githubStatus === 'EXPIRED' ? 'reauth' : githubActive ? 'connected' : githubConnected ? 'paused' : ''
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setSharedJiraMappings([])
+    if (companyId && jiraSectionOpen && projects.length) {
+      void Promise.all(projects.map(p => getSharedJiraMapping(p.projectId, controller.signal).catch(() => null)))
+        .then(values => {
+          if (!controller.signal.aborted) setSharedJiraMappings(values.filter((m): m is JiraMapping => m != null))
+        })
+    }
+    return () => controller.abort()
+  }, [companyId, jiraSectionOpen, projects, jiraMappings, refresh])
 
   const reload = async () => {
-    const [nextMail, nextJira] = await Promise.all([
+    const [nextMail, nextJira, nextGithub] = await Promise.all([
       getMailConnection(),
       getJiraConnection().catch(() => null),
+      getGithubConnection().catch(() => null),
     ])
     setConnection(nextMail)
     setRules(nextMail ? await listSenderRules() : [])
@@ -101,6 +148,19 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
       setJiraSiteProjects([])
       setExpandedJiraProjectId(null)
     }
+    setGithubConnection(nextGithub)
+    if (nextGithub?.connectionStatus === 'ACTIVE') {
+      const [repos, mappings] = await Promise.all([
+        listGithubRepositories().catch(() => []),
+        listGithubMappings().catch(() => []),
+      ])
+      setGithubRepos(repos)
+      setGithubMappings(mappings)
+    } else {
+      setGithubRepos([])
+      setGithubMappings([])
+      setExpandedGithubProjectId(null)
+    }
   }
 
   useEffect(() => {
@@ -108,23 +168,29 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
       setConnection(null); setRules([]); setProjects([])
       setJiraConnection(null); setJiraSites([]); setJiraSiteProjects([]); setJiraMappings([])
       setExpandedJiraProjectId(null)
+      setGithubConnection(null); setGithubRepos([]); setGithubMappings([])
+      setExpandedGithubProjectId(null)
       setLoading(false); return
     }
     const controller = new AbortController()
     setLoading(true); setError('')
     setConnection(null); setRules([]); setProjects([])
     setJiraConnection(null); setJiraSites([]); setJiraSiteProjects([]); setJiraMappings([])
+    setGithubConnection(null); setGithubRepos([]); setGithubMappings([])
     ;(async () => {
       try {
-        const [nextMail, nextJira, nextProjects] = await Promise.all([
+        const [nextMail, nextJira, nextGithub, nextProjects] = await Promise.all([
           getMailConnection(controller.signal),
           getJiraConnection(controller.signal).catch(() => null),
+          getGithubConnection(controller.signal).catch(() => null),
           listProjects(),
         ])
-        const [nextRules, nextSites, nextMappings] = await Promise.all([
+        const [nextRules, nextSites, nextMappings, nextGhRepos, nextGhMappings] = await Promise.all([
           nextMail ? listSenderRules(controller.signal) : Promise.resolve([]),
           nextJira?.connectionStatus === 'ACTIVE' ? listJiraSites(controller.signal).catch(() => []) : Promise.resolve([]),
           nextJira?.connectionStatus === 'ACTIVE' ? listJiraMappings(controller.signal).catch(() => []) : Promise.resolve([]),
+          nextGithub?.connectionStatus === 'ACTIVE' ? listGithubRepositories(controller.signal).catch(() => []) : Promise.resolve([]),
+          nextGithub?.connectionStatus === 'ACTIVE' ? listGithubMappings(undefined, controller.signal).catch(() => []) : Promise.resolve([]),
         ])
         if (controller.signal.aborted) return
         setConnection(nextMail)
@@ -133,6 +199,9 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
         setJiraConnection(nextJira)
         setJiraSites(nextSites)
         setJiraMappings(nextMappings)
+        setGithubConnection(nextGithub)
+        setGithubRepos(nextGhRepos)
+        setGithubMappings(nextGhMappings)
         if (nextSites.length) {
           const pendingId = window.sessionStorage.getItem(JIRA_PENDING_PROJECT_KEY)
           if (pendingId && nextProjects.some(p => p.projectId === pendingId)) {
@@ -142,6 +211,15 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
             setJiraCloudId(nextSites[0].cloudId)
           } else if (!jiraCloudId) {
             setJiraCloudId(nextSites[0].cloudId)
+          }
+        }
+        if (nextGithub?.connectionStatus === 'ACTIVE') {
+          const pendingGhId = window.sessionStorage.getItem(GITHUB_PENDING_PROJECT_KEY)
+          if (pendingGhId && nextProjects.some(p => p.projectId === pendingGhId)) {
+            window.sessionStorage.removeItem(GITHUB_PENDING_PROJECT_KEY)
+            setGithubSectionOpen(true)
+            setExpandedGithubProjectId(pendingGhId)
+            setSelectedGithubRepoIds(nextGhMappings.filter(m => m.projectId === pendingGhId).map(m => m.githubRepoId))
           }
         }
       } catch (reason) {
@@ -197,7 +275,8 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
   useEffect(() => {
     const mCallback = mailCallback(window.location.search, window.location.hash)
     const jCallback = jiraCallback(window.location.search, window.location.hash)
-    if (!mCallback && !jCallback) return
+    const gCallback = githubCallback(window.location.search, window.location.hash)
+    if (!mCallback && !jCallback && !gCallback) return
     if (mCallback) {
       if (mCallback.status === 'connected') setNotice('Gmail 계정이 연결되었습니다. 수집할 발신자와 프로젝트를 설정해 주세요.')
       else setError(`Gmail 연결을 완료하지 못했습니다. 다시 시도해 주세요. ${mCallback.reason}`)
@@ -211,11 +290,20 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
         setError(`Jira 연결을 완료하지 못했습니다. 다시 시도해 주세요. ${jCallback.reason}`)
       }
     }
+    if (gCallback) {
+      if (gCallback.status === 'connected') {
+        setGithubSectionOpen(true)
+        setNotice('GitHub 계정이 연결되었습니다. 프로젝트에 연결할 저장소를 선택하고 저장해 주세요.')
+      } else {
+        window.sessionStorage.removeItem(GITHUB_PENDING_PROJECT_KEY)
+        setError(`GitHub 연결을 완료하지 못했습니다. 다시 시도해 주세요. ${gCallback.reason}`)
+      }
+    }
     const url = new URL(window.location.href)
-    url.searchParams.delete('gmail'); url.searchParams.delete('jira'); url.searchParams.delete('reason')
+    url.searchParams.delete('gmail'); url.searchParams.delete('jira'); url.searchParams.delete('github'); url.searchParams.delete('reason')
     const [route, query = ''] = url.hash.split('?')
     const hashQuery = new URLSearchParams(query)
-    hashQuery.delete('gmail'); hashQuery.delete('jira'); hashQuery.delete('reason')
+    hashQuery.delete('gmail'); hashQuery.delete('jira'); hashQuery.delete('github'); hashQuery.delete('reason')
     url.hash = route + (hashQuery.size ? `?${hashQuery}` : '')
     window.history.replaceState(null, '', url)
   }, [])
@@ -245,6 +333,30 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
     const { authorizeUrl } = await getJiraAuthorizeUrl()
     window.location.assign(jiraAuthorizeTarget(authorizeUrl))
   })
+  const connectGithub = (targetWeaveProjectId?: string) => run(async () => {
+    if (targetWeaveProjectId) {
+      window.sessionStorage.setItem(GITHUB_PENDING_PROJECT_KEY, targetWeaveProjectId)
+    } else {
+      window.sessionStorage.removeItem(GITHUB_PENDING_PROJECT_KEY)
+    }
+    const { authorizeUrl } = await getGithubAuthorizeUrl()
+    window.location.assign(githubAuthorizeTarget(authorizeUrl))
+  })
+  const toggleGithubProjectExpand = (weaveProjectId: string) => {
+    if (expandedGithubProjectId === weaveProjectId) {
+      setExpandedGithubProjectId(null)
+      return
+    }
+    setExpandedGithubProjectId(weaveProjectId)
+    setGithubRepoSearch('')
+    const currentIds = githubMappings.filter(m => m.projectId === weaveProjectId).map(m => m.githubRepoId)
+    setSelectedGithubRepoIds(currentIds)
+  }
+  const toggleGithubRepoSelection = (repoId: number) => {
+    setSelectedGithubRepoIds(prev => (
+      prev.includes(repoId) ? prev.filter(id => id !== repoId) : [...prev, repoId]
+    ))
+  }
 
   const selectedJiraProject = jiraSiteProjects.find(p => p.projectKey === jiraProjectKey)
   const available = !!companyId && !loading && !busy
@@ -280,7 +392,7 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
     <section className="wv-int-service" aria-label="Jira 연동">
       <div className="wv-int-service-head">
         <span className="wv-int-icon wv-int-logo-shell"><ServiceLogo name="jira" /></span>
-        <div><h3>Jira</h3><p>AI 분석을 위한 작업 진행 자료 조회 (개인 OAuth 2.0)</p></div>
+        <div><h3>Jira</h3><p>AI 분석을 위한 작업 진행 자료 조회 (개인 또는 프로젝트 공용 연결)</p></div>
         <span className={`wv-int-status ${jiraStatusTone}`} role="status">
           {loading ? '확인 중' : jiraStatus === 'ERROR' ? '연결 오류' : jiraStatus === 'EXPIRED' ? '재인증 필요' : jiraActive ? <><Check size={13} /> 계정 연결됨</> : jiraConnected ? '일시 중지' : '연결 안 됨'}
         </span>
@@ -319,6 +431,7 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
             <div className="wv-int-jira-list">
               {projects.map(project => {
                 const mapping = jiraMappings.find(m => m.projectId === project.projectId)
+                const sharedMapping = sharedJiraMappings.find(m => m.projectId === project.projectId)
                 const isExpanded = expandedJiraProjectId === project.projectId
                 return (
                   <div key={project.projectId} className="wv-int-jira-item">
@@ -332,12 +445,12 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
                             {mapping.lastTestedAt ? ` · 마지막 테스트 ${new Date(mapping.lastTestedAt).toLocaleString('ko-KR')}` : ''}
                           </small>
                         ) : (
-                          <small>연결된 Jira 프로젝트 없음</small>
+                          <small>{sharedMapping ? `공용 Jira · ${sharedMapping.jiraProjectKey} (조회 전용)` : '연결된 Jira 프로젝트 없음'}</small>
                         )}
                       </div>
                       <div className="wv-int-jira-item-actions">
-                        <span className={`wv-int-status ${mapping ? 'connected' : ''}`}>
-                          {mapping ? <><Check size={12} /> {mapping.jiraProjectKey}</> : '미연결'}
+                        <span className={`wv-int-status ${mapping || sharedMapping ? 'connected' : ''}`}>
+                          {mapping ? <><Check size={12} /> {mapping.jiraProjectKey}</> : sharedMapping ? <><Check size={12} /> 공용 연결</> : '미연결'}
                         </span>
                         {!jiraActive ? (
                           <button
@@ -356,10 +469,20 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
                               onClick={() => toggleProjectExpand(project.projectId)}
                             >
                               {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                              {mapping ? '매핑 변경' : '연동 설정'}
+                              {mapping ? '매핑 변경' : '개인 연동 설정'}
                             </button>
                             {mapping && (
                               <>
+                                {canShareJira && (
+                                  <button type="button" disabled={!available || (!mapping.sharedWithProject && !!sharedMapping && sharedMapping.mappingId !== mapping.mappingId)}
+                                    onClick={() => void run(async () => {
+                                      await setJiraMappingShared(project.projectId, !mapping.sharedWithProject)
+                                      await reload()
+                                      setNotice(mapping.sharedWithProject ? '프로젝트 Jira 공유를 중단했습니다.' : '프로젝트 팀원에게 Jira 조회를 공유했습니다.')
+                                    })}>
+                                    {mapping.sharedWithProject ? '공유 중단' : '팀원에게 조회 공유'}
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   disabled={!available}
@@ -480,10 +603,224 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
       )}
     </section>
 
+    <section className="wv-int-service" aria-label="GitHub 연동">
+      <div className="wv-int-service-head">
+        <span className="wv-int-icon wv-int-logo-shell"><ServiceLogo name="github" /></span>
+        <div>
+          <h3>GitHub</h3>
+          <p>선택한 GitHub 저장소의 PR, 커밋, 리뷰 및 개발 작업 이력을 AI 변경 요청 분석과 Zipper AI에서 활용해요.</p>
+        </div>
+        <span className={`wv-int-status ${githubStatusTone}`} role="status">
+          {loading ? '확인 중' : githubStatus === 'ERROR' ? '연결 오류' : githubStatus === 'EXPIRED' ? '재인증 필요' : githubActive ? <><Check size={13} /> 계정 연결됨</> : githubConnected ? '일시 중지' : '연결 안 됨'}
+        </span>
+      </div>
+      <div className="wv-int-service-body">
+        <div>
+          <strong>{githubConnected ? (githubConnection?.accountLabel || githubConnection?.accountLogin || 'GitHub 계정 연결됨') : 'GitHub 연동 설정'}</strong>
+          <p>
+            {githubActive
+              ? `매핑된 저장소 ${githubMappings.length}건 · 접근 가능 저장소 ${githubRepos.length}개`
+              : 'GitHub App 사용자 인증을 연결한 뒤 프로젝트별로 조회할 저장소를 선택하세요.'}
+          </p>
+          {githubActive && githubConnection?.installations && githubConnection.installations.length > 0 && (
+            <small>
+              설치된 조직/계정 · {githubConnection.installations.map(i => i.accountLogin).filter(Boolean).join(', ')}
+            </small>
+          )}
+          {githubActive && !githubConnection?.appInstalled && githubConnection?.installUrl && (
+            <small className="wv-int-status-detail warn" role="status">
+              GitHub App이 설치된 조직이나 저장소가 아직 없습니다.{' '}
+              <a href={githubConnection.installUrl} target="_blank" rel="noopener noreferrer">GitHub App 설치하기</a>
+            </small>
+          )}
+          {githubConnection?.connectionStatus === 'EXPIRED' && <small className="wv-int-status-detail warn" role="status">GitHub 인증이 만료되었습니다. 다시 연결해 주세요.</small>}
+          {githubConnection?.connectionStatus === 'ERROR' && <small className="wv-int-status-detail error" role="status">GitHub 연결에 오류가 있습니다. 다시 연결해 주세요.</small>}
+        </div>
+        <div className="wv-int-actions">
+          {!githubActive ? (
+            <button type="button" className="primary" disabled={!available} onClick={() => void connectGithub()}>
+              {githubConnected ? '다시 연결' : 'GitHub 연결'}<ChevronRight size={14} />
+            </button>
+          ) : (
+            <>
+              {companyId && (
+                <button type="button" disabled={!available} onClick={() => setGithubSectionOpen(open => !open)}>
+                  {githubSectionOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  {githubSectionOpen ? '프로젝트 접기' : '저장소 매핑 설정'}
+                </button>
+              )}
+              {githubConnection?.installUrl && (
+                <a className="wv-int-link-btn" href={githubConnection.installUrl} target="_blank" rel="noopener noreferrer">
+                  App 설치 관리
+                </a>
+              )}
+            </>
+          )}
+          {githubConnected && (
+            <button type="button" disabled={!available} onClick={() => setDialog('github-disconnect')}>
+              <Unplug size={14} /> 연결 해제
+            </button>
+          )}
+        </div>
+      </div>
+
+      {companyId && githubSectionOpen && (
+        <div className="wv-int-jira-panel">
+          {!projects.length ? (
+            <p className="wv-int-jira-empty">접근 가능한 Weave 프로젝트가 없습니다.</p>
+          ) : (
+            <div className="wv-int-jira-list">
+              {projects.map(project => {
+                const projectMappings = githubMappings.filter(m => m.projectId === project.projectId)
+                const isExpanded = expandedGithubProjectId === project.projectId
+                const filteredRepos = githubRepos.filter(r => {
+                  const q = githubRepoSearch.trim().toLowerCase()
+                  if (!q) return true
+                  return r.fullName.toLowerCase().includes(q) || (r.description || '').toLowerCase().includes(q)
+                })
+                return (
+                  <div key={project.projectId} className="wv-int-jira-item">
+                    <div className="wv-int-jira-item-head">
+                      <div className="wv-int-jira-item-info">
+                        <strong>{project.projectName}</strong>
+                        <span className="wv-int-jira-item-meta">
+                          {projectMappings.length
+                            ? `${projectMappings.length}개 저장소 연결됨 (${projectMappings.map(m => m.fullName).slice(0, 3).join(', ')}${projectMappings.length > 3 ? ` 외 ${projectMappings.length - 3}건` : ''})`
+                            : '연결된 GitHub 저장소 없음'}
+                        </span>
+                      </div>
+                      <div className="wv-int-jira-item-actions">
+                        {!githubActive ? (
+                          <button type="button" className="primary" disabled={!available} onClick={() => void connectGithub(project.projectId)}>
+                            GitHub 연결
+                          </button>
+                        ) : (
+                          <>
+                            <button type="button" disabled={!available} onClick={() => toggleGithubProjectExpand(project.projectId)}>
+                              {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                              {projectMappings.length ? '저장소 변경' : '저장소 선택'}
+                            </button>
+                            {projectMappings.length > 0 && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={!available}
+                                  onClick={() => void run(async () => {
+                                    const res = await testGithubMappings(project.projectId)
+                                    await reload()
+                                    if (res.ok) setNotice(res.message)
+                                    else setError(res.message)
+                                  })}
+                                >
+                                  연결 테스트
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={!available}
+                                  onClick={() => void run(async () => {
+                                    await deleteGithubMappings(project.projectId)
+                                    await reload()
+                                    setNotice(`${project.projectName}의 GitHub 저장소 매핑을 해제했습니다.`)
+                                  })}
+                                >
+                                  해제
+                                </button>
+                              </>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {githubActive && isExpanded && (
+                      <div className="wv-int-jira-item-body">
+                        <div className="wv-int-github-repo-picker">
+                          <div className="wv-int-github-repo-toolbar">
+                            <input
+                              type="search"
+                              value={githubRepoSearch}
+                              onChange={e => setGithubRepoSearch(e.target.value)}
+                              placeholder="저장소 검색 (예: weave-msa)"
+                              aria-label="GitHub 저장소 검색"
+                            />
+                            <span className="wv-int-github-selected-count">
+                              선택 {selectedGithubRepoIds.length}개 (명시적으로 선택한 저장소만 AI가 조회합니다)
+                            </span>
+                          </div>
+                          {filteredRepos.length === 0 ? (
+                            <p className="wv-int-jira-empty">
+                              {githubRepos.length === 0
+                                ? '접근 가능한 저장소가 없습니다. GitHub App 설치 대상을 확인해 주세요.'
+                                : '검색어와 일치하는 저장소가 없습니다.'}
+                            </p>
+                          ) : (
+                            <div className="wv-int-github-repo-list">
+                              {filteredRepos.map(repo => {
+                                const checked = selectedGithubRepoIds.includes(repo.githubRepoId)
+                                return (
+                                  <label key={repo.githubRepoId} className={`wv-int-github-repo-option${checked ? ' selected' : ''}`}>
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => toggleGithubRepoSelection(repo.githubRepoId)}
+                                    />
+                                    <div>
+                                      <strong>{repo.fullName}</strong>
+                                      <small>
+                                        {repo.isPrivate ? 'Private' : 'Public'} · 기본 브랜치: {repo.defaultBranch || 'main'}
+                                        {repo.description ? ` · ${repo.description}` : ''}
+                                      </small>
+                                    </div>
+                                  </label>
+                                )
+                              })}
+                            </div>
+                          )}
+                          <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+                            <button
+                              type="button"
+                              className="primary"
+                              disabled={!available}
+                              onClick={() => void run(async () => {
+                                const selections = githubRepos
+                                  .filter(r => selectedGithubRepoIds.includes(r.githubRepoId))
+                                  .map(r => ({
+                                    githubRepoId: r.githubRepoId,
+                                    owner: r.owner,
+                                    repoName: r.repoName,
+                                    fullName: r.fullName,
+                                    repoUrl: r.repoUrl,
+                                    defaultBranch: r.defaultBranch,
+                                    isPrivate: r.isPrivate,
+                                  }))
+                                await saveGithubMappings(project.projectId, selections)
+                                await reload()
+                                setExpandedGithubProjectId(null)
+                                setNotice(`${project.projectName}에 GitHub 저장소 ${selections.length}건을 저장했습니다.`)
+                              })}
+                            >
+                              저장
+                            </button>
+                            <button type="button" disabled={busy} onClick={() => setExpandedGithubProjectId(null)}>
+                              닫기
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+
     <section className="wv-int-service unavailable" aria-label="Slack 연동"><div className="wv-int-service-head"><span className="wv-int-icon wv-int-logo-shell"><ServiceLogo name="slack" /></span><div><h3>Slack</h3><p>Slack 채널의 고객 요청 수집</p></div><span className="wv-int-status">지원 준비 중</span></div><p>현재 서버에서 Slack 수집 API를 지원하지 않습니다. 연결 및 연결 테스트는 아직 사용할 수 없습니다.</p></section>
     <aside className="wv-int-help"><strong>Gmail 권한 안내</strong><ul><li>메일 읽기와 임시저장 권한을 요청합니다. Google은 임시저장 권한에 이메일 전송 기능도 포함해 표시합니다.</li><li>Weave에서 만드는 메일은 Gmail에 임시저장되며 자동 발송되지 않습니다.</li><li>수집 대상 등록 전 메일은 동기화에서 최근 1~30일 범위로 다시 수집할 수 있습니다.</li><li>연결을 해제해도 이미 수집된 변경 요청과 원문은 삭제되지 않습니다.</li></ul></aside>
-    {dialog && <Modal label={dialog === 'rule' ? '수집 대상 추가' : dialog === 'sync' ? '메일 동기화' : dialog === 'jira-disconnect' ? 'Jira 연결 해제' : 'Gmail 연결 해제'} onClose={() => { if (!busy) setDialog(null) }} className="wv-int-modal">
-      <h2>{dialog === 'rule' ? '수집 대상 추가' : dialog === 'sync' ? '메일 동기화' : dialog === 'jira-disconnect' ? 'Jira 연결을 해제할까요?' : 'Gmail 연결을 해제할까요?'}</h2>
+    {dialog && <Modal label={dialog === 'rule' ? '수집 대상 추가' : dialog === 'sync' ? '메일 동기화' : dialog === 'jira-disconnect' ? 'Jira 연결 해제' : dialog === 'github-disconnect' ? 'GitHub 연결 해제' : 'Gmail 연결 해제'} onClose={() => { if (!busy) setDialog(null) }} className="wv-int-modal">
+      <h2>{dialog === 'rule' ? '수집 대상 추가' : dialog === 'sync' ? '메일 동기화' : dialog === 'jira-disconnect' ? 'Jira 연결을 해제할까요?' : dialog === 'github-disconnect' ? 'GitHub 연결을 해제할까요?' : 'Gmail 연결을 해제할까요?'}</h2>
       {dialog === 'rule' ? <form onSubmit={event => { event.preventDefault(); void run(async () => { await addSenderRule(projectId, sender); await reload(); setDialog(null); setNotice(ruleMove?.kind === 'move' ? `발신자를 이 프로젝트로 옮겼습니다. 이미 수집한 요청은 ${ruleMove.from}에 남습니다.` : '수집 대상을 추가했습니다.') }) }}>
         <label>프로젝트<select required value={projectId} onChange={event => setProjectId(event.target.value)}><option value="">프로젝트 선택</option>{projects.map(project => <option key={project.projectId} value={project.projectId}>{project.projectName}</option>)}</select></label>
         <label>발신자 이메일<input required type="email" value={sender} onChange={event => setSender(event.target.value)} placeholder="customer@company.com" /></label><p>발신자 한 명은 하나의 프로젝트에만 연결할 수 있습니다. 다른 프로젝트로 옮기려면 기존 프로젝트에서 수집을 중지한 뒤 여기서 새 프로젝트를 골라 추가하세요. 프로젝트의 변경 요청 등록 권한이 필요합니다.</p>{ruleMove && <p role="status" className={ruleMove.kind === 'blocked' ? 'wv-int-rule-hint warn' : 'wv-int-rule-hint'}>{ruleMove.kind === 'blocked' ? `이 발신자는 ${ruleMove.from}에서 수집 중입니다. 먼저 목록에서 수집 중지를 눌러 주세요.` : `이 발신자는 ${ruleMove.from}에서 수집 중지된 상태입니다. 추가하면 선택한 프로젝트로 옮겨지고 수집이 다시 시작됩니다.`}</p>}{!projects.length && <p role="status">선택할 프로젝트가 없습니다. 프로젝트를 먼저 생성하거나 접근 권한을 요청해 주세요.</p>}
@@ -493,7 +830,7 @@ export function IntegrationSettings({ companyId }: { companyId?: string }) {
         await reload()
         const message = syncResultMessage(result)
         setDialog(null); setNotice(message)
-      })}>{busy ? '동기화 중…' : '동기화하기'}</button></footer></> : dialog === 'jira-disconnect' ? <><p>연결된 모든 Jira 사이트와 프로젝트 매핑이 해제됩니다. 이후 AI 분석에서는 Jira 진행 자료를 조회하지 않습니다.</p>{error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={() => setDialog(null)}>취소</button><button type="button" className="danger" disabled={busy} onClick={() => void run(async () => { await disconnectJira(); await reload(); setDialog(null); setNotice('Jira 연결을 해제했습니다.') })}>연결 해제</button></footer></> : <><p>이 계정의 메일 수집이 중단됩니다. 이미 수집된 변경 요청과 원문은 유지됩니다.</p>{error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={() => setDialog(null)}>취소</button><button type="button" className="danger" disabled={busy} onClick={() => void run(async () => { await disconnectMail(); await reload(); setDialog(null); setNotice('Gmail 연결을 해제했습니다.') })}>연결 해제</button></footer></>}
+      })}>{busy ? '동기화 중…' : '동기화하기'}</button></footer></> : dialog === 'jira-disconnect' ? <><p>연결된 모든 Jira 사이트와 프로젝트 매핑이 해제됩니다. 이후 AI 분석에서는 Jira 진행 자료를 조회하지 않습니다.</p>{error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={() => setDialog(null)}>취소</button><button type="button" className="danger" disabled={busy} onClick={() => void run(async () => { await disconnectJira(); await reload(); setDialog(null); setNotice('Jira 연결을 해제했습니다.') })}>연결 해제</button></footer></> : dialog === 'github-disconnect' ? <><p>연결된 GitHub 계정과 모든 프로젝트 저장소 매핑이 해제됩니다. 이후 AI 분석과 Zipper AI에서는 GitHub 자료를 조회하지 않습니다.</p>{error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={() => setDialog(null)}>취소</button><button type="button" className="danger" disabled={busy} onClick={() => void run(async () => { await disconnectGithub(); await reload(); setDialog(null); setNotice('GitHub 연결을 해제했습니다.') })}>연결 해제</button></footer></> : <><p>이 계정의 메일 수집이 중단됩니다. 이미 수집된 변경 요청과 원문은 유지됩니다.</p>{error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={() => setDialog(null)}>취소</button><button type="button" className="danger" disabled={busy} onClick={() => void run(async () => { await disconnectMail(); await reload(); setDialog(null); setNotice('Gmail 연결을 해제했습니다.') })}>연결 해제</button></footer></>}
     </Modal>}
   </div>
 }

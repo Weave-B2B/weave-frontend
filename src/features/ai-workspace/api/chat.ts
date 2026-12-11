@@ -20,6 +20,10 @@ export interface ChatCitationDto {
   assignee?: string | null
   updatedAt?: string | null
   issueType?: string | null
+  repo?: string | null
+  repositoryId?: number | null
+  mergedAt?: string | null
+  issueKeys?: string[] | null
 }
 
 export type ChatPresentationType =
@@ -28,6 +32,13 @@ export type ChatPresentationType =
   | 'effort_summary'
   | 'effort_breakdown'
   | 'issue_timeline'
+  | 'github_activity_summary'
+  | 'github_pr_table'
+  | 'github_pr_progress'
+  | 'github_commit_timeline'
+  | 'github_change_footprint'
+  | 'github_contributor_activity'
+  | 'combined_feature_activity'
 
 export interface ChatPresentationItem {
   type: ChatPresentationType

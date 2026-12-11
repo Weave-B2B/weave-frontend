@@ -35,6 +35,7 @@ export type JiraMapping = {
   jiraProjectKey: string
   jiraProjectName: string | null
   enabled: boolean
+  sharedWithProject?: boolean
   lastTestedAt: string | null
   updatedAt: string
 }
@@ -66,6 +67,15 @@ export const listJiraMappings = (signal?: AbortSignal) =>
 export const saveJiraMapping = (projectId: string, cloudId: string, jiraProjectKey: string) =>
   api<JiraMapping>(`${root}/mappings/${encodeURIComponent(projectId)}`, {
     ...jsonBody({ cloudId, jiraProjectKey }),
+    method: 'PUT',
+  })
+
+export const getSharedJiraMapping = (projectId: string, signal?: AbortSignal) =>
+  api<JiraMapping | null>(`${root}/mappings/${encodeURIComponent(projectId)}/shared`, { signal })
+
+export const setJiraMappingShared = (projectId: string, shared: boolean) =>
+  api<JiraMapping>(`${root}/mappings/${encodeURIComponent(projectId)}/shared`, {
+    ...jsonBody({ shared }),
     method: 'PUT',
   })
 

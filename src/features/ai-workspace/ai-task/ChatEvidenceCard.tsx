@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Calculator, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, FileText, GitPullRequest, Sparkles } from 'lucide-react'
+import { Calculator, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, FileText, GitCommitHorizontal, GitPullRequest, Sparkles } from 'lucide-react'
 import type { ChatCitationDto } from '../api/chat'
 import type { BaselineDetail } from '../../documents/api/documents'
 import { AiStatusBadge } from './aiTaskStatus'
@@ -165,6 +165,84 @@ function JiraEvidenceCard({ citation }: { citation: ChatCitationDto }) {
   )
 }
 
+function githubStateVariant(status: string | null | undefined): 'success' | 'info' | 'warning' | 'neutral' {
+  const s = (status || '').toLowerCase()
+  if (s === 'merged') return 'success'
+  if (s === 'open') return 'info'
+  if (s === 'draft') return 'warning'
+  return 'neutral'
+}
+
+function GithubEvidenceCard({ citation }: { citation: ChatCitationDto }) {
+  const [expanded, setExpanded] = useState(false)
+  const ref = citation.referenceId || 'GitHub'
+  const title = citation.label || ref
+  const externalUrl = safeExternalUrl(citation.url)
+  const isCommit = citation.sourceType === 'GITHUB_COMMIT'
+  const isReview = citation.sourceType === 'GITHUB_REVIEW'
+  const kindLabel = isCommit ? 'Commit' : isReview ? 'Review' : 'Pull Request'
+  const repoName = citation.repo || (ref.includes('#') ? ref.split('#')[0] : ref.includes('@') ? ref.split('@')[0] : '')
+
+  return (
+    <div className="wv-aitask-chat__doc-card is-github">
+      <div className="wv-aitask-chat__doc-card-head">
+        <button
+          type="button"
+          className="wv-aitask-chat__doc-card-toggle"
+          onClick={() => setExpanded((prev) => !prev)}
+          aria-expanded={expanded}
+        >
+          {isCommit ? <GitCommitHorizontal size={15} aria-hidden="true" /> : <GitPullRequest size={15} aria-hidden="true" />}
+          <span className="wv-aitask-chat__doc-card-title">
+            <strong>{title}</strong>
+            <small>
+              {[
+                kindLabel,
+                repoName,
+                citation.assignee,
+                citation.mergedAt ? `병합 ${citation.mergedAt.slice(0, 10)}` : citation.updatedAt?.slice(0, 10),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </small>
+          </span>
+          {citation.status && <AiStatusBadge label={citation.status} variant={githubStateVariant(citation.status)} />}
+          {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+        </button>
+      </div>
+      {expanded && (
+        <div className="wv-aitask-chat__doc-card-body">
+          <div className="wv-aitask-chat__doc-explain-box">
+            <span className="wv-aitask-chat__doc-label">GitHub 개발 활동 자료 (계약 확정 근거 아님)</span>
+            <p>
+              저장소: <strong>{repoName || '-'}</strong> · 참조: <strong>{ref}</strong>
+              {citation.assignee ? ` · 작성자: ${citation.assignee}` : ''}
+              {citation.status ? ` · 상태: ${citation.status}` : ''}
+              {citation.mergedAt ? ` · 병합일: ${citation.mergedAt.slice(0, 10)}` : ''}
+            </p>
+            {citation.issueKeys && citation.issueKeys.length > 0 && (
+              <p>관련 Jira 이슈: {citation.issueKeys.join(', ')}</p>
+            )}
+          </div>
+          {externalUrl && (
+            <div className="wv-aitask-chat__doc-card-actions">
+              <a
+                href={externalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="wv-aitask__btn is-secondary"
+              >
+                <span>GitHub 원본 열기</span>
+                <ExternalLink size={13} aria-hidden="true" />
+              </a>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function ChatCitationsSection({
   messageId,
   citations,
@@ -178,14 +256,19 @@ export function ChatCitationsSection({
   messageBaselineId?: string | null
   onOpenEvidenceOverlay: (ev: ResolvedContractEvidence) => void
 }) {
+  const [showAllGithub, setShowAllGithub] = useState(false)
   if (!citations || citations.length === 0) return null
 
   const docCitations = citations.filter((c) => c.sourceType === 'DOCUMENT' && (c.documentId || c.documentTitle))
   const jiraCitations = citations.filter((c) => c.sourceType === 'JIRA_ISSUE')
+  const githubCitations = citations.filter((c) => c.sourceType.startsWith('GITHUB_'))
+  const visibleGithubCitations = showAllGithub ? githubCitations : githubCitations.slice(0, 4)
+  const hiddenGithubCount = Math.max(0, githubCitations.length - visibleGithubCitations.length)
   const ctxCitations = citations.filter(
     (c) =>
       !(c.sourceType === 'DOCUMENT' && (c.documentId || c.documentTitle)) &&
-      c.sourceType !== 'JIRA_ISSUE',
+      c.sourceType !== 'JIRA_ISSUE' &&
+      !c.sourceType.startsWith('GITHUB_'),
   )
 
   return (
@@ -212,6 +295,24 @@ export function ChatCitationsSection({
           {jiraCitations.map((cit, idx) => (
             <JiraEvidenceCard key={`${messageId}-jira-${idx}`} citation={cit} />
           ))}
+        </div>
+      )}
+
+      {githubCitations.length > 0 && (
+        <div className="wv-aitask-chat__doc-cards">
+          <span className="wv-aitask-chat__citation-group-label">참고한 GitHub 개발 활동 · {githubCitations.length}건</span>
+          {visibleGithubCitations.map((cit, idx) => (
+            <GithubEvidenceCard key={`${messageId}-gh-${idx}`} citation={cit} />
+          ))}
+          {githubCitations.length > 4 && (
+            <button
+              type="button"
+              className="wv-aitask__btn is-secondary"
+              onClick={() => setShowAllGithub((prev) => !prev)}
+            >
+              {showAllGithub ? '접기' : `더 보기 (+${hiddenGithubCount}건)`}
+            </button>
+          )}
         </div>
       )}
 
