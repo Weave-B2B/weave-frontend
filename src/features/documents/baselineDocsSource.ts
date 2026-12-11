@@ -1,7 +1,8 @@
+import { DRAFT_MARK } from './autoRegisterLogic'
 import { deleteDocument, checkDuplicateFile, listTrash, restoreDocument, purgeDocument, getCurrentBaseline, listDocuments, removeBaselineDocument, uploadFile, type ApprovalStatus, type DocumentType, type JudgmentRole } from './api/documents'
-import { deleteBaseline, listBaselineTrash, restoreBaseline, purgeBaseline, addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, createDocumentWithSubtype, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions, getDocumentReview, handleReviewFinding, getProcessingStatus, listDocumentReviews, listVersionAiJudgments, retryProcessing, stopProcessing, listVersionChunks, requestDocumentReview, type DocumentReview, type DocumentSummaryExtra, type ReviewFinding } from './api/baselineDocs'
+import { deleteBaseline, listBaselineTrash, restoreBaseline, purgeBaseline, addConfirmedBaselineDocuments, addDocumentVersion, changeConfirmedBaselineRole, createConfirmedBaseline, createDocumentWithSubtype, getBaseline, getPreviewUrl, listBaselines, listDocumentVersions, getDocumentReview, handleReviewFinding, getProcessingStatus, listDocumentReviews, listVersionAiJudgments, retryProcessing, stopProcessing, listVersionChunks, requestDocumentReview, judgeRegistration, splitDocumentVersion, moveDocumentVersion, editDocument, markVersionSeen, recommendBaseline, getReanalysisTargets, type DocumentReview, type DocumentSummaryExtra, type RegistrationJudgment, type ReviewFinding } from './api/baselineDocs'
 import { errorMessage } from '../../shared/api/client'
-import { type BaseDoc, type Baseline, type Doc, failedNote, type Group, groupOf, type RegisterResult, shownTitle, type Source, subtypeInfo, typeName, type Version, workbookRegistered } from './baselineDocsModel'
+import { type BaseDoc, type Baseline, type Doc, failedNote, type Group, groupOf, guessCategory, type RegisterResult, shownTitle, type Source, subtypeInfo, typeName, type Version, workbookRegistered } from './baselineDocsModel'
 import { today } from '../../shared/lib/format'
 
 export function liveSource(projectId: string): Source {
@@ -24,7 +25,7 @@ export function liveSource(projectId: string): Source {
             latestNo: d.latestVersion?.documentVersionNo ?? null, approval: d.latestVersion?.documentApprovalStatus || null, processing: d.latestVersion?.processingStatus || null,
             createdAt: d.createdAt, inBaseline: d.includedInCurrentBaseline, group: info?.[0] || groupOf(d.documentType), subtype: info?.[1] || d.subtypeLabel || typeName[d.documentType],
             versionCount: d.versionCount ?? d.latestVersion?.documentVersionNo ?? 0, createdByName: d.createdByName || null,
-            sameFiles: d.sameFileDocuments } }),
+            sameFiles: d.sameFileDocuments, badge: d.badge ?? null } }),
         baselines: history.map((h) => ({ id: h.baselineId, no: h.baselineVersionNo, effective: h.baselineEffectiveDate, count: h.documentCount, current: h.baselineId === b?.baselineId, blocked: h.deleteBlockedReason ?? null, reason: h.changeReason })).sort((x, y) => y.no - x.no),
       }
     },
@@ -52,6 +53,40 @@ export function liveSource(projectId: string): Source {
       }
       return results
     },
+    autoRegister: async (file, workbook, onStage) => {
+      onStage('uploading')
+      const fileObjectId = await uploadFile(projectId, file, workbook ? 'IMPACT_WORKBOOK' : 'CONTRACT_DOCUMENT')
+      onStage('judging')
+      const judgment = await judgeRegistration(projectId, fileObjectId)
+      if (judgment.link === 'SAME_AS_EXISTING' && judgment.linkDocumentId) {
+        return { stage: 'skipped', judgment, documentId: judgment.linkDocumentId, title: judgment.linkDocumentTitle ?? judgment.documentTitle,
+          message: '보관함에 같은 문서·같은 버전이 있어 등록하지 않았어요.' }
+      }
+      onStage('registering')
+      const values = { fileObjectId, documentApprovalStatus: (workbook ? 'APPROVED' : 'DRAFT') as ApprovalStatus,
+        documentEffectiveDate: judgment.documentEffectiveDate, versionNote: autoNote(file.name, judgment) }
+      const created = judgment.link === 'NEW_VERSION' && judgment.linkDocumentId
+        ? await addDocumentVersion(projectId, judgment.linkDocumentId, values)
+        : await createDocumentWithSubtype(projectId, { ...values, documentTitle: judgment.documentTitle, documentType: judgment.documentType, documentSubtype: judgment.documentSubtype })
+      return { stage: 'done', judgment, documentId: judgment.link === 'NEW_VERSION' && judgment.linkDocumentId ? judgment.linkDocumentId : created.documentId,
+        documentVersionId: created.documentVersionId, versionNo: created.documentVersionNo, title: judgment.documentTitle, subtype: judgment.documentSubtype,
+        review: judgment.needsReview, message: created.processingStatus === 'FAILED' ? failedNote : undefined }
+    },
+    fixRegistration: async (result, edit) => {
+      const documentId = result.documentId!, versionId = result.documentVersionId!
+      const attached = (result.versionNo ?? 1) > 1
+      if (edit.link === 'version' && edit.targetDocumentId && edit.targetDocumentId !== documentId) {
+        const moved = await moveDocumentVersion(projectId, documentId, versionId, edit.targetDocumentId)
+        return { ...result, documentId: moved.documentId, versionNo: moved.documentVersionNo, review: false }
+      }
+      if (edit.link === 'new' && attached) {
+        const split = await splitDocumentVersion(projectId, documentId, versionId, { documentTitle: edit.title, documentSubtype: edit.subtype })
+        return { ...result, documentId: split.documentId, versionNo: split.documentVersionNo, title: edit.title, subtype: edit.subtype, review: false }
+      }
+      if (edit.title !== result.title || edit.subtype !== result.subtype) await editDocument(projectId, documentId, { documentTitle: edit.title, documentSubtype: edit.subtype })
+      return { ...result, title: edit.title, subtype: edit.subtype, review: false }
+    },
+    markSeen: (documentId, versionId) => markVersionSeen(projectId, documentId, versionId),
     addToBaseline: async (items) => {
       const input = items.map((i) => ({ documentVersionId: i.documentVersionId, judgmentRole: i.role }))
       if (current) await addConfirmedBaselineDocuments(projectId, current.id, input)
@@ -62,7 +97,9 @@ export function liveSource(projectId: string): Source {
     deleteDocument: (documentId) => deleteDocument(projectId, documentId),
     duplicateFile: (file) => checkDuplicateFile(projectId, file).catch(() => null),
     trash: { list: () => listTrash(projectId), restore: (documentId) => restoreDocument(projectId, documentId), purge: (documentId) => purgeDocument(projectId, documentId) },
-    saveDraft: async (items, effective, reason, expectedBaseId) => { await createConfirmedBaseline(projectId, items.map((i) => ({ documentVersionId: i.documentVersionId, judgmentRole: i.role })), effective || null, reason, expectedBaseId) },
+    saveDraft: async (items, effective, reason, expectedBaseId) => { await createConfirmedBaseline(projectId, items.map((i) => ({ documentVersionId: i.documentVersionId, judgmentRole: i.role, selectionReason: i.selectionReason ?? null })), effective || null, reason, expectedBaseId) },
+    recommend: (ids) => recommendBaseline(projectId, ids),
+    reanalysisCount: async (baselineId) => (await getReanalysisTargets(projectId, baselineId)).reanalysisTargetCount,
     processing: (documentId, versionId) => getProcessingStatus(projectId, documentId, versionId),
     retryIndex: async (documentId, versionId) => { await retryProcessing(projectId, documentId, versionId) },
     stopIndex: async (documentId, versionId) => { await stopProcessing(projectId, documentId, versionId) },
@@ -125,6 +162,23 @@ export function demoSource(): Source {
         return { key: f.key, name: f.file.name, workbook: f.workbook, ok: true, message: f.workbook ? workbookRegistered : '보관함에 등록되었습니다. AI 분석 준비는 추출이 끝난 뒤입니다.' }
       })
     },
+    // 미리보기: AI 대신 파일 이름 규칙으로 흉내 낸다. 규칙에 안 맞으면 확인 필요로 둔다
+    autoRegister: async (file, workbook, onStage) => {
+      onStage('judging'); await wait()
+      const guess = workbook ? { label: '일정·공수 자료', type: 'IMPACT_WORKBOOK' as DocumentType, subtype: 'IMPACT_WORKBOOK' as const } : guessCategory(file.name)
+      const title = file.name.replace(/\.(pdf|xlsx)$/i, '')
+      const subtype = guess?.subtype ?? 'UNCLASSIFIED'
+      const n = 20 + docs.length
+      docs = [{ ...d(n, title, guess?.type ?? 'OTHER', 1, workbook ? 'STORED' : 'PENDING', workbook ? 'APPROVED' : 'DRAFT', today(), subtypeInfo(subtype) || undefined), badge: 'NEW' }, ...docs]
+      return { stage: 'done', documentId: docs[0].documentId, documentVersionId: docs[0].latestVersionId ?? undefined, versionNo: 1, title, subtype, review: !guess,
+        message: '미리보기에서는 파일 이름으로만 판단해요.' }
+    },
+    fixRegistration: async (result, edit) => {
+      await wait()
+      docs = docs.map((x) => x.documentId === result.documentId ? { ...x, title: edit.title, ...(subtypeInfo(edit.subtype) ? { group: subtypeInfo(edit.subtype)![0], subtype: subtypeInfo(edit.subtype)![1] } : {}) } : x)
+      return { ...result, title: edit.title, subtype: edit.subtype, review: false }
+    },
+    markSeen: async (documentId) => { docs = docs.map((x) => x.documentId === documentId ? { ...x, badge: null } : x) },
     addToBaseline: async (items) => { await wait(); const added = items.map((i) => ({ ...find(i.documentVersionId), role: i.role })); push([...history[0].docs.filter((b) => !added.some((a) => a.documentId === b.documentId)), ...added], today()); sync() },
     setRole: async (dv, role) => { await wait(); push(history[0].docs.map((b) => b.documentVersionId === dv ? { ...b, role } : b), today()); sync() },
     remove: async (dv) => { await wait(); push(history[0].docs.filter((b) => b.documentVersionId !== dv), today()); sync() },
@@ -135,6 +189,14 @@ export function demoSource(): Source {
       restore: async (id) => { await wait(); const t = trashed.find((x) => x.doc.documentId === id); if (t) docs = [...docs, t.doc]; trashed = trashed.filter((x) => x.doc.documentId !== id) },
       purge: async (id) => { await wait(); trashed = trashed.filter((x) => x.doc.documentId !== id) },
     },
+    recommend: async () => {
+      await wait()
+      const row = (b: BaseDoc, mark: 'KEEP' | 'ADD', reason: string) => ({ mark, documentId: b.documentId, documentVersionId: b.documentVersionId, versionNo: b.versionNo, fromVersionNo: null, title: b.title, documentCode: null,
+        documentType: b.type, documentSubtype: null, subtypeLabel: null, subtypeGroup: null, role: b.role, processingStatus: b.processing, reason, needsCheck: false, checkReason: null })
+      return { baseBaselineId: history[0]?.id ?? null, baseBaselineNo: history[0]?.no ?? null, included: history[0].docs.map((b) => row(b, 'KEEP', '[예시] 지금 기준선 문서예요.')), excluded: [], candidates: [],
+        missing: [], summary: '[예시] 미리보기에서는 지금 기준선을 그대로 추천해요.', suggestedEffectiveDate: today(), effectiveDateReason: '[예시] 오늘', unchanged: true, aiAvailable: false }
+    },
+    reanalysisCount: async () => 0,
     saveDraft: async (items, effective) => { await wait(); push(items.map((i) => ({ ...(history[0].docs.find((b) => b.documentVersionId === i.documentVersionId) || find(i.documentVersionId)), role: i.role })), effective || today()); sync() },
     processing: async (_, versionId) => ({ documentVersionId: versionId, processingStatus: 'FAILED', failedStage: 'EXTRACT', errorCode: 'EXTRACT_FAILED',
       errorMessage: '[예시] 원본을 읽는 중 일시적인 오류가 났어요.', retryable: true, requestedAt: today(), completedAt: today() }),
@@ -172,4 +234,13 @@ function demoReview(byId: (id: string) => Doc): Source['review'] {
     judgments: async (versionId) => versionId.startsWith('d1-') ? [{ changeRequestId: 'cr1', crNumber: 'CR-2026-014', changeRequestTitle: '[예시] 결제 알림 추가 요청', requestItemId: 'i1', itemContent: '결제 완료 알림 발송',
       label: 'out_of_scope', documentVersionId: versionId, documentChunkId: 'c1', heading: '제7조 결제', pageNumber: 4, quote: '[예시] 결제 알림은 본 계약 범위에 포함하지 않는다.' }] : [],
   }
+}
+
+/** 자동 등록 버전 메모 — AI 판단 근거와 원본 파일 이름을 버전 기록에 남긴다 (설계 6.3·5장) */
+export function autoNote(filename: string, j: RegistrationJudgment): string {
+  const parts = [j.status === 'FAILED' ? 'AI 판단 실패: 직접 확인 필요' : `AI 판단: ${j.reason ?? `${j.subtypeLabel}로 분류`}`]
+  if (j.versionLabel) parts.push(`표지 버전 ${j.versionLabel}`)
+  if (j.draftOrUnapproved) parts.push(`${DRAFT_MARK}${j.draftEvidence ? ` (${j.draftEvidence})` : ''}`)
+  parts.push(`올린 파일: ${filename}`)
+  return parts.join(' · ').slice(0, 1000)
 }
