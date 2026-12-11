@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, ChevronRight, RefreshCw, Unplug, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, ExternalLink, RefreshCw, Unplug, X } from 'lucide-react'
 import { errorMessage } from '../../shared/api/client'
 import {
   deleteJiraMapping,
@@ -630,7 +630,9 @@ export function IntegrationSettings({ companyId, memberRole }: { companyId?: str
           {githubActive && !githubConnection?.appInstalled && githubConnection?.installUrl && (
             <small className="wv-int-status-detail warn" role="status">
               GitHub App이 설치된 조직이나 저장소가 아직 없습니다.{' '}
-              <a href={githubConnection.installUrl} target="_blank" rel="noopener noreferrer">GitHub App 설치하기</a>
+              <a href={githubConnection.installUrl} target="_blank" rel="noopener noreferrer">
+                저장소 접근 허용 <ExternalLink size={11} style={{ verticalAlign: 'middle' }} aria-hidden="true" />
+              </a>
             </small>
           )}
           {githubConnection?.connectionStatus === 'EXPIRED' && <small className="wv-int-status-detail warn" role="status">GitHub 인증이 만료되었습니다. 다시 연결해 주세요.</small>}
@@ -651,7 +653,8 @@ export function IntegrationSettings({ companyId, memberRole }: { companyId?: str
               )}
               {githubConnection?.installUrl && (
                 <a className="wv-int-link-btn" href={githubConnection.installUrl} target="_blank" rel="noopener noreferrer">
-                  App 설치 관리
+                  GitHub 연동 관리
+                  <ExternalLink size={13} style={{ marginLeft: 4 }} aria-hidden="true" />
                 </a>
               )}
             </>
@@ -681,13 +684,13 @@ export function IntegrationSettings({ companyId, memberRole }: { companyId?: str
                 return (
                   <div key={project.projectId} className="wv-int-jira-item">
                     <div className="wv-int-jira-item-head">
-                      <div className="wv-int-jira-item-info">
+                      <div className="wv-int-jira-item-title">
                         <strong>{project.projectName}</strong>
-                        <span className="wv-int-jira-item-meta">
+                        <small>
                           {projectMappings.length
                             ? `${projectMappings.length}개 저장소 연결됨 (${projectMappings.map(m => m.fullName).slice(0, 3).join(', ')}${projectMappings.length > 3 ? ` 외 ${projectMappings.length - 3}건` : ''})`
                             : '연결된 GitHub 저장소 없음'}
-                        </span>
+                        </small>
                       </div>
                       <div className="wv-int-jira-item-actions">
                         {!githubActive ? (
