@@ -17,7 +17,7 @@ export type ProjectListItem = {
 }
 
 /** 회사의 전체 프로젝트 (내 프로젝트 여부는 myProjectRole로 구분). 목록 화면이 필터를 직접 하므로 모든 페이지를 받는다 */
-export const listProjects = () => allPages<ProjectListItem>('/api/v1/projects?scope=ALL')
+export const listProjects = (signal?: AbortSignal) => allPages<ProjectListItem>('/api/v1/projects?scope=ALL', signal)
 
 /** 조회 범위 — ALL: 회사 전체, MINE: 내가 프로젝트 멤버인 프로젝트 */
 export type ProjectScope = 'ALL' | 'MINE'

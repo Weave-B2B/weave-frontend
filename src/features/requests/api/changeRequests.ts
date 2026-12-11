@@ -56,7 +56,7 @@ export const setChangeRequestFavorite = (projectId: string, changeRequestId: str
 export const markChangeRequestViewed = (projectId: string, changeRequestId: string) =>
   api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}/view`, { method: 'PUT' })
 /** 사이드바 "변경 요청" 신규 수 (참여 중인 프로젝트 전체) */
-export const getNewChangeRequestCount = () => api<{ count: number }>('/api/v1/change-requests/new-count').then((value) => value.count)
+export const getNewChangeRequestCount = (signal?: AbortSignal) => api<{ count: number }>('/api/v1/change-requests/new-count', { signal }).then((value) => value.count)
 
 export const deleteChangeRequest = (projectId: string, changeRequestId: string) =>
   api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}`, { method: 'DELETE' })
