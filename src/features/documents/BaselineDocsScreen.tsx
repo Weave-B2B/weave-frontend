@@ -9,6 +9,7 @@ import { AppFrame } from '../../layouts/AppLayout'
 import { type BaselineDocsProject, busy, type Doc, docLabel, type Draft, hashWithView, type Page, pageOf, type Panel, type Preview, readView, roleLabel, type Snapshot, viewOf } from './baselineDocsModel'
 import { today } from '../../shared/lib/format'
 import { demoSource, liveSource } from './baselineDocsSource'
+import { applyRecommendation, changeReasonOf, loadingAi, mergeScoped, newSinceRecommend, sameAsCurrent as sameStart, saveInputs } from './baselineRecommendLogic'
 import { BaselineTrashView, BaselineView, DraftView, EmptyBaseline, HistoryView } from './BaselineViews'
 import { RegisterPanel } from './DocumentRegister'
 import { ArchiveView, DeleteModal, DetailView, TrashView } from './DocumentArchive'
@@ -48,11 +49,47 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
     return () => window.removeEventListener('beforeunload', warn)
   }, [draft])
   const [draftConflict, setDraftConflict] = useState(false)
+  // 기준선 AI 추천 — 시작할 때(또는 새로고침으로 '추천 중'이 남았을 때)와 [전체 다시 추천] 때 받는다
+  const recommendRun = useRef(0)
+  const recommending = useRef(false)
+  const startRecommend = useCallback((force: boolean) => {
+    const run = ++recommendRun.current
+    recommending.current = true
+    setDraft((d) => d && { ...d, ai: { ...(d.ai || loadingAi()), state: 'loading', error: undefined } })
+    source.recommend().then((rec) => {
+      if (run !== recommendRun.current) return
+      recommending.current = false
+      const next = applyRecommendation(rec, today())
+      setDraft((d) => {
+        if (!d) return d
+        // 기다리는 동안 사람이 이미 고쳤으면 고친 내용을 지키고 근거만 붙인다 ([전체 다시 추천]은 덮어쓴다)
+        const touched = !force && !!d.ai && d.items.length > 0 && !sameStart(d.items, data?.baseline?.docs || [])
+        return touched ? { ...d, ai: { ...next.ai, recommended: next.items } } : { ...d, items: next.items, effective: next.effective, ai: next.ai }
+      })
+    }).catch((e) => {
+      if (run !== recommendRun.current) return
+      recommending.current = false
+      setDraft((d) => d && { ...d, ai: { ...(d.ai || loadingAi()), state: 'failed', error: errorMessage(e) } })
+    })
+  }, [source, data])
+  const draftLoading = draft?.ai?.state === 'loading'
+  useEffect(() => { if (draftLoading && data && !recommending.current) startRecommend(false) }, [draftLoading, data, startRecommend])
   const [preview, setPreview] = useState<Preview>(null)
   const [deleting, setDeleting] = useState<Doc[] | null>(null)
 
   const reload = useCallback(async () => { try { setData(await source.load()); setError('') } catch (e) { setError(errorMessage(e)) } }, [source])
   useEffect(() => { void reload() }, [reload])
+  // 기준선을 작성하는 동안 다른 탭에서 문서함이 바뀔 수 있다 — 이 탭으로 돌아오면 다시 불러온다
+  const drafting = page.kind === 'draft' && !!draft
+  useEffect(() => { if (!drafting) return; const onFocus = () => void reload(); window.addEventListener('focus', onFocus); return () => window.removeEventListener('focus', onFocus) }, [drafting, reload])
+  /** 문서 몇 개만 AI가 읽게 한다 — 직접 넣은 문서 확인(check), 새로 생긴 문서 추천(recommend) */
+  const checkDocs = useCallback((ids: string[], mode: 'check' | 'recommend') => {
+    if (!ids.length) return
+    setDraft((d) => d && { ...d, ai: { ...(d.ai || { ...loadingAi(), state: 'done' }), checking: [...new Set([...(d.ai?.checking || []), ...ids])] } })
+    source.recommend(ids).then((rec) => setDraft((d) => d && { ...d, ...mergeScoped(d, rec, ids, mode) }))
+      .catch(() => setDraft((d) => d && d.ai ? { ...d, ai: { ...d.ai, checking: (d.ai.checking || []).filter((id) => !ids.includes(id)),
+        notes: { ...d.ai.notes, ...Object.fromEntries(ids.map((id) => [id, { reason: null, check: 'AI가 확인하지 못했어요. 원문을 확인해 주세요.' }])) } } } : d))
+  }, [source])
   const indexing = !!data && data.docs.some((x) => busy(x.processing))
   useEffect(() => { if (!indexing) return; const t = setInterval(() => void reload(), 5000); return () => clearInterval(t) }, [indexing, reload])
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 4000); return () => clearTimeout(t) }, [notice])
@@ -112,24 +149,29 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
     else if (page.kind === 'detail') content = <DetailView key={page.documentId} onOpenReview={(id) => go({ kind: 'review', reviewId: id })} doc={data.docs.find((x) => x.documentId === page.documentId)} data={data} source={source} canJudge={docPerm} onReindexed={() => void reload()} onDelete={(doc) => setDeleting([doc])} onStop={(doc) => void stopDocs([doc])}
       onBack={() => go({ kind: 'archive' })} onNewVersion={() => setPanel({ tab: 'new', target: 'baseline', versionOf: page.documentId })}
       onPreview={(x, v) => setPreview({ title: x.title, label: `V${v.no}`, fileObjectId: v.fileObjectId, filename: v.filename })} onCompare={(versions) => go({ kind: 'diff', documentId: page.documentId, versions })} />
-    else if (page.kind === 'diff') content = <DiffView data={data} doc={data.docs.find((x) => x.documentId === page.documentId)} versions={page.versions} source={source} canJudge={props.canJudge} onBack={() => go({ kind: 'detail', documentId: page.documentId })} />
+    else if (page.kind === 'diff') content = <DiffView data={data} doc={data.docs.find((x) => x.documentId === page.documentId)} versions={page.versions} source={source} canJudge={props.canJudge} onBack={() => go(page.back === 'draft' && draft ? { kind: 'draft' } : { kind: 'detail', documentId: page.documentId })} />
     else if (page.kind === 'review') content = <ReviewDetail key={page.reviewId} reviewId={page.reviewId} source={source} canJudge={props.canJudge} onBack={() => { if (window.history.length > 1) window.history.back(); else go({ kind: 'baseline' }) }} />
     else if (page.kind === 'compare') content = <CompareView data={data} source={source} draft={draft} targetId={page.targetId} setTarget={(id) => setPage({ kind: 'compare', targetId: id })}
       onBack={() => go({ kind: 'baseline' })} onAi={() => go({ kind: 'ai', step: 'confirm', base: page.targetId })} onDetail={(id) => go({ kind: 'detail', documentId: id })}
       onPreview={(x) => void openPreview(x.title, docLabel(data.docs, x.documentId, x.type)[1], x.documentId, x.documentVersionId)} />
     else if (page.kind === 'ai') content = <AiReview step={page.step} initialBase={page.base} data={data} draft={draft} source={source} canJudge={props.canJudge} setStep={(step) => setPage({ kind: 'ai', step, base: page.base })} onBack={() => go({ kind: 'compare', targetId: page.base || (draft ? 'draft' : data.baselines.find((b) => !b.current)?.id || '') })} onOpenReview={(id) => go({ kind: 'review', reviewId: id })} />
-    else if (page.kind === 'draft' && draft) content = <DraftView draft={draft} setDraft={setDraft} panelOpen={!!panel} canJudge={props.canJudge}
-      onLoad={() => setPanel({ tab: 'load', target: 'draft' })} onCancel={() => { setDraft(null); go({ kind: 'baseline' }) }}
-      conflict={draftConflict} onSwap={(documentId) => setPanel({ tab: 'load', target: 'draft', swap: documentId })}
+    else if (page.kind === 'draft' && draft) content = <DraftView draft={draft} setDraft={setDraft} current={data.baseline?.docs || []} source={source} panelOpen={!!panel} canJudge={props.canJudge}
+      onLoad={() => { void reload(); setPanel({ tab: 'load', target: 'draft' }) }} onCancel={() => { recommendRun.current += 1; recommending.current = false; setDraft(null); go({ kind: 'baseline' }) }}
+      conflict={draftConflict} onRecommend={() => startRecommend(true)} onCheck={checkDocs} library={data.docs}
+      newDocs={newSinceRecommend(data.docs, draft.items, draft.ai).map((id) => data.docs.find((x) => x.documentId === id)!).map((x) => ({ documentId: x.documentId, title: x.title }))}
+      onPreview={(x) => void openPreview(x.title, docLabel(data.docs, x.documentId, x.type)[1], x.documentId, x.documentVersionId)}
+      onDiff={(documentId, versions) => go({ kind: 'diff', documentId, versions, back: 'draft' })}
       onRestart={(keep) => {
         // 그 사이 바뀐 최신 기준선 위에서 다시 시작. keep이면 지금 변경안의 문서 구성을 그대로 가져간다
         if (!data.baseline && !keep) { setDraft(null); setDraftConflict(false); go({ kind: 'baseline' }); return }
-        setDraft((d) => d && { from: data.baseline?.no || 0, items: keep ? d.items : data.baseline?.docs || [], effective: d.effective, baseId: data.baseline?.id ?? null })
+        setDraft((d) => d && { from: data.baseline?.no || 0, items: keep ? d.items : data.baseline?.docs || [], effective: d.effective, baseId: data.baseline?.id ?? null, ai: d.ai })
         setDraftConflict(false)
       }}
       onSave={async () => {
         try {
-          await source.saveDraft(draft.items.map((x) => ({ documentVersionId: x.documentVersionId, role: x.role })), draft.effective, undefined, draft.baseId)
+          const cur = data.baseline?.docs || []
+          await source.saveDraft(saveInputs(draft.items, cur, draft.ai, draft.memos).map((i) => ({ documentVersionId: i.documentVersionId, role: i.judgmentRole, selectionReason: i.selectionReason })),
+            draft.effective, changeReasonOf(draft.items, cur, draft.ai) || undefined, draft.baseId)
           setNotice(`기준선 V${(data.baseline?.no || 0) + 1}을 저장하고 현재 기준으로 적용했어요.`); setDraft(null); setDraftConflict(false); await reload(); go({ kind: 'baseline' })
         } catch (e) {
           if (e instanceof ApiError && e.code === 'PROJECT_BASELINE_OUTDATED') setDraftConflict(true)
@@ -141,9 +183,9 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
     else content = <BaselineView key={page.kind === 'baseline' ? page.viewId || 'current' : 'current'} data={data} source={source} viewId={page.kind === 'baseline' ? page.viewId : undefined} canJudge={props.canJudge}
       onCurrent={() => go({ kind: 'baseline' })} onAdopt={adopt} onHistory={() => go({ kind: 'history' })} onCompare={() => go({ kind: 'compare', targetId: draft ? 'draft' : data.baselines[1]?.id || '' })}
       onNewVersion={() => {
-        // 현재 기준선 문서를 그대로 담은 변경안으로 시작하고, 오른쪽에 '저장된 문서 불러오기'를 연다
-        if (!draft) setDraft({ from: data.baseline?.no || 0, items: data.baseline?.docs || [], effective: today(), baseId: data.baseline?.id ?? null })
-        go({ kind: 'draft' }); setPanel({ tab: 'load', target: 'draft' })
+        // 지금 기준선을 바로 보여 주고, AI 추천이 오면 그 위에 표시한다. 문서함은 더 불러올 때만 연다
+        if (!draft) setDraft({ from: data.baseline?.no || 0, items: data.baseline?.docs || [], effective: today(), baseId: data.baseline?.id ?? null, ai: loadingAi() })
+        go({ kind: 'draft' })
       }}
       onRole={(x, role) => run(() => source.setRole(x.documentVersionId, role), `${x.title}을 ${roleLabel(role)}으로 바꿨어요. 새 기준선 버전으로 기록돼요.`)}
       onRemove={(x) => run(() => source.remove(x.documentVersionId), `${x.title}을 기준선에서 뺐어요. 새 기준선 버전으로 기록돼요.`)}
@@ -161,8 +203,17 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
         {panel && data && <RegisterPanel key={`${panel.target}-${panel.tab}-${panel.versionOf || ''}`} panel={panel} setPanel={setPanel} data={data} source={source} canJudge={props.canJudge}
           excluded={(panel.target === 'draft' ? draft?.items.map((x) => x.documentId) || [] : data.baseline?.docs.map((x) => x.documentId) || []).filter((id) => id !== panel.swap)}
           onRegister={async (files, target) => { const results = await source.register(files, target); await reload(); return results }}
+          onChanged={reload}
           onPicked={async (picked) => {
-            if (panel.target === 'draft') { setDraft((cur) => cur && { ...cur, items: [...cur.items.filter((x) => !picked.some((p) => p.documentId === x.documentId)), ...picked] }); setPanel(null); return }
+            if (panel.target === 'draft') {
+              // 문서함에서 직접 고른 문서 — '직접'으로 표시하고, 지금 기준선에 없던 문서는 AI가 따로 읽어 확인한다
+              const ids = picked.map((p) => p.documentId)
+              setDraft((cur) => cur && { ...cur, items: [...cur.items.filter((x) => !ids.includes(x.documentId)), ...picked],
+                ai: cur.ai && { ...cur.ai, manual: [...new Set([...cur.ai.manual, ...ids])] } })
+              setPanel(null)
+              checkDocs(ids.filter((id) => !data.baseline?.docs.some((b) => b.documentId === id)), 'check')
+              return
+            }
             if (await run(() => source.addToBaseline(picked.map((p) => ({ documentVersionId: p.documentVersionId, role: p.role }))), `${picked.length}개 문서를 현재 기준선에 추가했어요. 새 기준선 버전으로 기록돼요.`)) setPanel(null)
           }} />}
       </div>
