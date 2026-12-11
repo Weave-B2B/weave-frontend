@@ -1,3 +1,5 @@
+import type { BaselineRecommendation, RegistrationJudgment } from './api/baselineDocs'
+import type { DraftAi } from './baselineRecommendLogic'
 import type { TrashDocument, ApprovalStatus, DocumentType, JudgmentRole } from './api/documents'
 import type { BaselineSummary, DocumentJudgmentRef, DocumentReview, ProcessingStatusView, DocumentReviewSummary, DocumentSubtype, FindingHandling, ReviewFinding } from './api/baselineDocs'
 
@@ -9,8 +11,8 @@ export const groups: { group: Group; note?: string; items: [string, DocumentType
   { group: '계약·합의', items: [['계약서', 'CONTRACT', 'CONTRACT'], ['변경계약서', 'CHANGE_ORDER', 'AMENDMENT'], ['부속합의서', 'CHANGE_ORDER', 'SUPPLEMENTARY_AGREEMENT']] },
   { group: '과업·명세', items: [['과업지시서', 'SOW', 'STATEMENT_OF_WORK'], ['요구사항정의서', 'FUNCTIONAL_SPEC', 'REQUIREMENTS_DEFINITION'], ['기능명세서', 'FUNCTIONAL_SPEC', 'FUNCTIONAL_SPEC'], ['화면설계서', 'FUNCTIONAL_SPEC', 'SCREEN_DESIGN']] },
   { group: '금액·견적', note: '문서 유형으로만 등록하며, 견적·예산·정산 기능과는 별개입니다.', items: [['견적서', 'QUOTATION', 'QUOTATION'], ['산출내역서', 'QUOTATION', 'COST_BREAKDOWN'], ['계약금액 관련 문서', 'QUOTATION', 'CONTRACT_AMOUNT']] },
-  { group: '승인·검수', note: '분류만으로 승인·검수가 완료된 것으로 처리되지 않습니다.', items: [['변경승인서', 'APPROVAL_EVIDENCE', 'CHANGE_APPROVAL'], ['승인 확인서', 'APPROVAL_EVIDENCE', 'APPROVAL_CONFIRMATION'], ['검수확인서', 'APPROVAL_EVIDENCE', 'ACCEPTANCE_CONFIRMATION']] },
-  { group: '회의·보고', items: [['회의록', 'OTHER', 'MEETING_MINUTES'], ['업무보고서', 'OTHER', 'WORK_REPORT'], ['요구사항 검토 보고서', 'OTHER', 'REQUIREMENTS_REVIEW_REPORT']] },
+  { group: '승인·검수', note: '분류만으로 승인·검수가 완료된 것으로 처리되지 않습니다.', items: [['변경요청서', 'OTHER', 'CHANGE_REQUEST'], ['변경승인서', 'APPROVAL_EVIDENCE', 'CHANGE_APPROVAL'], ['승인 확인서', 'APPROVAL_EVIDENCE', 'APPROVAL_CONFIRMATION'], ['검수확인서', 'APPROVAL_EVIDENCE', 'ACCEPTANCE_CONFIRMATION']] },
+  { group: '회의·보고', items: [['회의록', 'OTHER', 'MEETING_MINUTES'], ['업무보고서', 'OTHER', 'WORK_REPORT'], ['요구사항 검토 보고서', 'OTHER', 'REQUIREMENTS_REVIEW_REPORT'], ['검수·결함 기록', 'OTHER', 'INSPECTION_DEFECT_RECORD']] },
   { group: '기타·참고', items: [['참고자료', 'OTHER', 'REFERENCE'], ['고객 전달 자료', 'OTHER', 'CUSTOMER_MATERIAL'], ['미분류 자료', 'OTHER', 'UNCLASSIFIED']] },
 ]
 export const subtypeInfo = (code: DocumentSubtype | undefined): [Group, string] | null => {
@@ -21,11 +23,12 @@ export const subtypeInfo = (code: DocumentSubtype | undefined): [Group, string] 
 /** 파일 이름으로 분류 추천 (#57). 코드(CTR-·FSP-…)나 단어로 고르고, 못 맞추면 null — 사용자가 고른다.
  * 순서가 중요하다: '변경계약서'가 '계약서'보다, '변경요청'이 '변경'보다 먼저 맞아야 한다 */
 const autoRules: [RegExp, DocumentSubtype][] = [
-  [/(^|[^a-z])cr[-_ ]|변경\s*요청/i, 'CUSTOMER_MATERIAL'],
+  [/(^|[^a-z])cr[-_ ]|변경\s*요청/i, 'CHANGE_REQUEST'],
   [/(^|[^a-z])co[-_ ]|변경\s*(계약|합의)/i, 'AMENDMENT'],
   [/부속\s*합의/, 'SUPPLEMENTARY_AGREEMENT'],
   [/변경\s*승인/, 'CHANGE_APPROVAL'],
-  [/(^|[^a-z])(qa|acc)[-_ ]|검수/i, 'ACCEPTANCE_CONFIRMATION'],
+  [/(^|[^a-z])qa[-_ ]|결함/i, 'INSPECTION_DEFECT_RECORD'],
+  [/(^|[^a-z])acc[-_ ]|검수/i, 'ACCEPTANCE_CONFIRMATION'],
   [/산출\s*내역/, 'COST_BREAKDOWN'],
   [/(^|[^a-z])(quo|est)[-_ ]|견적|quotation|estimate/i, 'QUOTATION'],
   [/(^|[^a-z])sow[-_ ]|과업/i, 'STATEMENT_OF_WORK'],
@@ -93,6 +96,8 @@ export type Doc = {
   /** 대분류·세부 유형 이름 (BE #126, 없으면 유형의 대표 이름) */
   group: Group; subtype: string; versionCount: number; createdByName: string | null
   sameFiles?: SameFileDoc[]
+  /** 보관함 배지 (사용자별, 최근 7일 안에 올라와 내가 아직 안 본 최신 버전) */
+  badge?: 'NEW' | 'NEW_VERSION' | null
 }
 export type BaseDoc = { documentId: string; documentVersionId: string; title: string; type: DocumentType; versionNo: number; role: JudgmentRole; processing: string }
 export type Baseline = { id: string; no: number; effective: string; docs: BaseDoc[]; totalCount?: number; searchableCount?: number; failedCount?: number }
@@ -100,6 +105,17 @@ export type BaselineOption = { id: string; no: number; effective: string; count:
 export type Version = { id: string; no: number; fileObjectId: string; createdAt: string; baselineNos: number[]; effective: string | null; approval: ApprovalStatus; note: string | null; by: string | null; filename: string; processing: string }
 export type NewFile = { key: string; file: File; title: string; label: string; type: DocumentType | ''; subtype: DocumentSubtype | null; note: string; workbook: boolean; auto?: boolean }
 export type Snapshot = { baseline: Baseline | null; docs: Doc[]; baselines: BaselineOption[] }
+/** AI 자동 등록 결과 한 줄 (docs/document-auto-register.md 6.2) */
+export type AutoStage = 'waiting' | 'uploading' | 'judging' | 'registering' | 'done' | 'skipped' | 'failed'
+export type AutoResult = {
+  key: string; name: string; workbook: boolean; stage: AutoStage; message?: string
+  judgment?: RegistrationJudgment
+  /** 등록된 문서·버전 */
+  documentId?: string; documentVersionId?: string; versionNo?: number; title?: string; subtype?: DocumentSubtype
+  /** 확인 필요 (AI 확신 낮음·판단 실패). 사용자가 확인하면 false */
+  review?: boolean
+}
+export type AutoEdit = { title: string; subtype: DocumentSubtype; link: 'new' | 'version'; targetDocumentId: string | null }
 export type RegisterResult = { key: string; name: string; workbook: boolean; ok: boolean; message: string; documentId?: string }
 
 /* ───────── 데이터 소스: 백엔드 / 미리보기 데모 ───────── */
@@ -113,6 +129,12 @@ export type Source = {
   previewUrl: (fileObjectId: string) => Promise<string | null>
   /** 일반 문서는 보관함에 등록하고, 일정·공수 자료는 Agent 3 전용 입력으로 등록한다. */
   register: (files: NewFile[], target: { mode: 'new' } | { mode: 'version'; documentId: string }) => Promise<RegisterResult[]>
+  /** AI 자동 등록 — 파일 하나를 올리고, 판단 받고, 판단대로 등록한다. 단계마다 onStage로 알린다 */
+  autoRegister: (file: File, workbook: boolean, onStage: (stage: AutoStage) => void) => Promise<Omit<AutoResult, 'key' | 'name' | 'workbook'>>
+  /** 자동 등록 결과 [수정] — 문서명·종류를 고치고, 버전 연결이 틀렸으면 분리하거나 옮긴다 */
+  fixRegistration: (result: AutoResult, edit: AutoEdit) => Promise<Omit<AutoResult, 'key' | 'name' | 'workbook'>>
+  /** 문서 버전을 봤다고 남긴다 (NEW·새 버전 배지) */
+  markSeen: (documentId: string, versionId: string) => Promise<void>
   addToBaseline: (items: { documentVersionId: string; role: JudgmentRole }[]) => Promise<void>
   setRole: (documentVersionId: string, role: JudgmentRole) => Promise<void>
   remove: (documentVersionId: string) => Promise<void>
@@ -122,7 +144,11 @@ export type Source = {
   duplicateFile: (file: File) => Promise<string | null>
   /** 휴지통 — 삭제한 문서 목록·복원·완전 삭제 */
   trash: { list: () => Promise<TrashDocument[]>; restore: (documentId: string) => Promise<void>; purge: (documentId: string) => Promise<void> }
-  saveDraft: (items: { documentVersionId: string; role: JudgmentRole }[], effective: string, reason?: string, expectedBaseId?: string | null) => Promise<void>
+  saveDraft: (items: { documentVersionId: string; role: JudgmentRole; selectionReason?: string | null }[], effective: string, reason?: string, expectedBaseId?: string | null) => Promise<void>
+  /** 기준선 AI 추천 (지금 기준선에서 출발) */
+  recommend: (documentIds?: string[]) => Promise<BaselineRecommendation>
+  /** 이 기준선으로 검토 중인 변경 요청 수 (바꾸면 재검토로 바뀜) */
+  reanalysisCount: (baselineId: string) => Promise<number>
   /** 색인 상태(실패 이유·재시도 가능 여부)와 다시 색인 (A-21, #59) */
   processing: (documentId: string, versionId: string) => Promise<ProcessingStatusView>
   retryIndex: (documentId: string, versionId: string) => Promise<void>
@@ -155,7 +181,7 @@ export type Page =
   | { kind: 'baselineTrash' }
   | { kind: 'history' }
   | { kind: 'detail'; documentId: string }
-  | { kind: 'diff'; documentId: string; versions: Version[] }
+  | { kind: 'diff'; documentId: string; versions: Version[]; /** 기준선 작성 화면에서 열었으면 그리로 돌아간다 */ back?: 'draft' }
   | { kind: 'ai'; step: 'confirm' | 'run' | 'result'; base?: string }
   | { kind: 'review'; reviewId: string }
 
@@ -201,7 +227,7 @@ export const hashWithView = (view: string) => {
   const query = params.toString(); return `${path}${query ? `?${query}` : ''}`
 }
 export type Panel = { tab: 'new' | 'load'; target: 'baseline' | 'draft'; versionOf?: string; /** 이 문서의 버전을 바꾸러 열었음 */ swap?: string; /** 방금 등록해 미리 골라 둘 문서 */ preselect?: string[] } | null
-export type Draft = { from: number; items: BaseDoc[]; effective: string; /** 변경안을 시작할 때의 현재 기준선 (저장 때 서버가 그 사이 바뀌었는지 확인) */ baseId?: string | null }
+export type Draft = { from: number; items: BaseDoc[]; effective: string; /** 변경안을 시작할 때의 현재 기준선 (저장 때 서버가 그 사이 바뀌었는지 확인) */ baseId?: string | null; /** AI 추천 (없으면 직접 작성) */ ai?: DraftAi; /** 사람이 바꾼 줄에 적은 이유 (문서 ID별) */ memos?: Record<string, string> }
 export type Preview = { title: string; label: string; fileObjectId: string; filename?: string } | null
 
 /* 기준선 / 구성 비교 */
