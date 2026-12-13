@@ -96,7 +96,24 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
     const payload={proposalText:body.trim()||`${values.title}\n${values.deliveryImpact}`,proposedAmount:price,currency:snapshot?.currency??'KRW',registrationDetails:details,calculationSnapshotHash:hash}
     return proposal && !newVersion ? agreement.updateProposalDraft(proposal.proposalVersionId,{...payload,expectedContentHash:proposal.contentHash}) : agreement.createProposal({...payload,reviewVersionId:data.state.reviewId})
   }
-  const save=()=>{if(!writable||stale)return; void data.act(saveDraftAction,async()=>{await persist();return '초안을 저장했습니다.'}).then(ok=>{if(ok){setDraft(null);setNewVersion(false)}})}
+  const writeBlockedReason = stale
+    ? '산정이 변경되었습니다. 변경 비교 후 현재 산정을 먼저 반영해 주세요.'
+    : data.proposal.loading
+      ? '견적서 정보를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.'
+      : data.proposal.error
+        ? '견적서 조회에 실패했습니다. 다시 시도해 주세요.'
+        : data.state.reviewStatus !== 'FROZEN'
+          ? '총괄의 최종 검토(최종 승인)를 완료한 후 견적서를 저장할 수 있습니다.'
+          : !canUseCurrent
+            ? '최신 영향 산정 결과가 확정된 후 견적서를 저장할 수 있습니다.'
+            : pending
+              ? '이미 내부 확인이 요청되어 대기 중입니다.'
+              : approved && !newVersion
+                ? '이미 내부 확인이 완료되었습니다. 수정하려면 새 견적 버전 작성을 눌러 주세요.'
+                : proposal?.status === 'DELIVERED' && !newVersion
+                  ? '이미 고객에게 전달된 견적서입니다. 새 견적 버전 작성을 눌러 주세요.'
+                  : ''
+  const save=()=>{if(writeBlockedReason){window.alert(writeBlockedReason);return} void data.act(saveDraftAction,async()=>{await persist();return '초안을 저장했습니다.'}).then(ok=>{if(ok){setDraft(null);setNewVersion(false)}})}
   const closeReview = () => {
     savedForReview.current = null
     setDialog(null)
@@ -116,10 +133,10 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
       if (ok) { setDraft(null); setNewVersion(false); closeReview() }
     })
   }
-  const openReview=()=>{setValidation(true);if(!missing.length)setDialog('review')}
+  const openReview=()=>{if(writeBlockedReason){window.alert(writeBlockedReason);return} setValidation(true);if(!missing.length)setDialog('review')}
   return <>
     <header className="wv-final-impact__header"><div><div className="wv-final-impact__heading"><h1>견적서 등록</h1><span className="wv-final-impact__badge">{newVersion?'새 버전 작성 중':stale?'재검토 필요':pending?'내부 확인 대기':approved?'내부 확인 완료':'초안'}</span></div><p>{title} · 영향 산정 기준 · 고객 발송 전 내부 문서</p></div>
-      <div className="wv-final-impact__actions">{approved && !newVersion && <button type="button" disabled={!canUseCurrent || stale || data.busy} onClick={()=>{setNewVersion(true);setDraft({...values})}}>새 견적 버전 작성</button>}{newVersion && <button type="button" disabled={data.busy} onClick={()=>{setNewVersion(false);setDraft(null)}}>새 버전 작성 취소</button>}<button type="button" disabled={!writable||stale} onClick={save}>초안 저장</button><button type="button" className="is-primary" disabled={!writable||stale} onClick={openReview}>{pending?'내부 확인 대기 중':'내부 확인 요청'}</button></div></header>
+      <div className="wv-final-impact__actions">{approved && !newVersion && <button type="button" disabled={!canUseCurrent || stale || data.busy} onClick={()=>{setNewVersion(true);setDraft({...values})}}>새 견적 버전 작성</button>}{newVersion && <button type="button" disabled={data.busy} onClick={()=>{setNewVersion(false);setDraft(null)}}>새 버전 작성 취소</button>}<button type="button" aria-disabled={!!writeBlockedReason} disabled={data.busy} onClick={save}>초안 저장</button><button type="button" className="is-primary" aria-disabled={!!writeBlockedReason} disabled={data.busy} onClick={openReview}>{pending?'내부 확인 대기 중':'내부 확인 요청'}</button></div></header>
     {newVersion && <div role="status" className="wv-final-impact__banner is-info">기존 승인본은 보존됩니다. 새 버전은 저장 후 다시 내부 확인이 필요합니다.</div>}
     {validation && missing.length>0 && <div role="alert" className="wv-final-impact__banner is-warning"><strong>필수 항목 {missing.length}개를 입력해 주세요</strong><p>{missing.join(', ')}을 입력해야 내부 확인을 요청할 수 있습니다. 입력한 다른 내용은 유지됩니다.</p></div>}
     {data.actionError && !(reviewRequestFailed && dialog === 'review') && <div role="alert" className="wv-final-impact__banner is-error">

@@ -46,6 +46,14 @@ export function ProposalPdfPanel({ proposalId, contentHash, approvalId, blockedR
   }, [action, approvalId, blockedReason, contentHash, proposalId])
 
   const start = (kind: ProposalPdfKind, download: boolean) => {
+    if (blockedReason) {
+      window.alert(blockedReason)
+      return
+    }
+    if (download && !approvalId) {
+      window.alert('내부 확인을 완료하면 PDF를 다운로드할 수 있습니다.')
+      return
+    }
     setFailure('')
     setAction({ kind, download })
   }
@@ -54,11 +62,13 @@ export function ProposalPdfPanel({ proposalId, contentHash, approvalId, blockedR
     {(blockedReason || !approvalId) && <p>{blockedReason || '내부 확인을 완료하면 PDF를 다운로드할 수 있습니다.'}</p>}
     {Object.entries(labels).map(([key, label]) => {
       const kind = key as ProposalPdfKind
+      const isBlocked = !!blockedReason
+      const isDownloadBlocked = !!blockedReason || !approvalId
       return <div className="wv-proposal-pdf__document" key={kind}>
         <h3>{label}</h3>
         <div className="wv-proposal-pdf__actions">
-          <button type="button" aria-label={label + ' 미리보기'} disabled={!!blockedReason || !!action} onClick={() => start(kind, false)}>미리보기</button>
-          <button type="button" aria-label={label + ' PDF 다운로드'} disabled={!!blockedReason || !!action || !approvalId} onClick={() => start(kind, true)}>PDF 다운로드</button>
+          <button type="button" aria-label={label + ' 미리보기'} aria-disabled={isBlocked} disabled={!!action} onClick={() => start(kind, false)}>미리보기</button>
+          <button type="button" aria-label={label + ' PDF 다운로드'} aria-disabled={isDownloadBlocked} disabled={!!action} onClick={() => start(kind, true)}>PDF 다운로드</button>
         </div>
       </div>
     })}
