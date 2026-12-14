@@ -1,11 +1,11 @@
-import { Sparkles } from 'lucide-react'
+import { Loader2, Sparkles } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { BaselineDetail } from '../../documents/api/documents'
 import type { ChatMessageDto } from '../api/chat'
 import { AiStatusBadge } from './aiTaskStatus'
 import type { ResolvedContractEvidence } from './contractEvidence'
-import { ChatCitationsSection } from './ChatEvidenceCard'
+import { ChatCitationsSection, type ContextCitationSelection } from './ChatEvidenceCard'
 import { ChatPresentationSection } from './ChatPresentationCards'
 import { resolveParentUserMessage } from './useRequestChat'
 
@@ -25,6 +25,7 @@ export function ChatMessageList({
   baseline,
   send,
   onOpenEvidenceOverlay,
+  onInspectContextCitation,
 }: {
   messages: ChatMessageDto[]
   loading: boolean
@@ -32,6 +33,7 @@ export function ChatMessageList({
   baseline: BaselineDetail | null
   send: (question: string, retryClientMessageId?: string) => Promise<void>
   onOpenEvidenceOverlay: (ev: ResolvedContractEvidence) => void
+  onInspectContextCitation?: (selection: ContextCitationSelection) => void
 }) {
   return (
     <>
@@ -96,22 +98,31 @@ export function ChatMessageList({
                 baseline={baseline}
                 messageBaselineId={msg.baselineId}
                 onOpenEvidenceOverlay={onOpenEvidenceOverlay}
+                onInspectContextCitation={onInspectContextCitation}
               />
             )}
           </article>
         )
       })}
       {sending && (
-        <article className="wv-aitask-chat__bubble is-assistant is-loading">
+        <article className="wv-aitask-chat__bubble is-assistant is-loading" aria-busy="true">
           <header className="wv-aitask-chat__bubble-meta">
             <span className="wv-aitask-chat__author">
-              <span className="wv-aitask-chat__avatar" aria-hidden="true">
+              <span className="wv-aitask-chat__avatar is-pulsing" aria-hidden="true">
                 <Sparkles size={12} />
               </span>
               <strong>Zipper AI</strong>
             </span>
           </header>
-          <p>답변에 필요한 정보를 확인하고 있어요.</p>
+          <div className="wv-aitask-chat__loading-row">
+            <Loader2 size={15} className="wv-aitask-chat__loading-spinner" aria-hidden="true" />
+            <span className="wv-aitask-chat__loading-text">답변에 필요한 정보를 확인하고 있어요</span>
+            <span className="wv-aitask-chat__loading-dots" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+          </div>
         </article>
       )}
     </>

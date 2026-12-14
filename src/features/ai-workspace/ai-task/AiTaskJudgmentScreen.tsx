@@ -36,6 +36,8 @@ import { DynamicExecutionSteps } from './DynamicExecutionSteps'
 import { buildSyntheticViewFromDomain } from './syntheticView'
 import { analysisCommand, createOrchestrationRunner } from './orchestrationRunner'
 import { resolveContractEvidences, type ResolvedContractEvidence } from './contractEvidence'
+import type { ContextCitationSelection } from './ChatEvidenceCard'
+import { SpotlightOverlay, type SpotlightConfig } from './SpotlightOverlay'
 import { isFavorite, toggleFavorite, useFavoriteOverrides } from '../../requests/requestFavorites'
 
 export { DynamicExecutionSteps, createOrchestrationRunner }
@@ -97,6 +99,26 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
   const [selectErrorLogOnOpen, setSelectErrorLogOnOpen] = useState(false)
   const [expandOriginalSignal, setExpandOriginalSignal] = useState(0)
   const [openHistorySignal, setOpenHistorySignal] = useState(0)
+  const [spotlight, setSpotlight] = useState<SpotlightConfig | null>(null)
+
+  const handleInspectContextCitation = useCallback(
+    (selection: ContextCitationSelection) => {
+      const targetSelector =
+        selection.target === 'estimate'
+          ? '[data-spotlight-target="estimate"]'
+          : '[data-spotlight-target="items"]'
+      if (subview !== 'workspace') {
+        setSubview('workspace')
+      }
+      setSpotlight({
+        targetSelector,
+        title: selection.typeLabel,
+        itemLabel: selection.itemLabel,
+        description: selection.description,
+      })
+    },
+    [subview],
+  )
 
   useEffect(() => {
     setSelectedRequestId(requestId)
@@ -549,6 +571,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
             onOpenImpactEstimate ? () => onOpenImpactEstimate(projectId, selectedRequestId) : undefined
           }
           onOpenEvidenceOverlay={(ev) => setEvidenceOverlay(ev)}
+          onInspectContextCitation={handleInspectContextCitation}
           onOpenStrategyOverlay={() => setStrategyOverlayOpen(true)}
           draftChoices={draftChoices}
           savingItemId={savingItemId}
@@ -621,6 +644,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           onSelectRequest={(reqId) => handleSelectRequest(reqId, 'chat')}
           onNavigateSubview={navigateSubview}
           onOpenEvidenceOverlay={(ev) => setEvidenceOverlay(ev)}
+          onInspectContextCitation={handleInspectContextCitation}
         />
       )}
 
@@ -651,6 +675,10 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
             runner.confirmCancel()
           }}
         />
+      )}
+
+      {spotlight && (
+        <SpotlightOverlay spotlight={spotlight} onClose={() => setSpotlight(null)} />
       )}
 
       <AiActivityDrawer

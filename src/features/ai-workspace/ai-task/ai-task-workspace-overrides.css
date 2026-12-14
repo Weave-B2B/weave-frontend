@@ -37,6 +37,12 @@
 
 .wv-aitask-ws__queue-count {
   margin-left: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--ait-bg-subtle);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ait-fg-weak);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -46,25 +52,60 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-bottom: 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 10px 120px;
 }
 
 .wv-aitask-ws__req-card {
   gap: 8px;
-  padding: 16px 20px 16px 20px;
+  padding: 12px 14px;
   min-width: 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.wv-aitask-ws__req-card:hover {
+  background: var(--ait-bg-subtle);
+  border-color: var(--ait-border-weak);
+}
+
+.wv-aitask-ws__req-card.is-selected {
+  background: var(--ait-info-weak);
+  border-color: rgba(33, 141, 249, 0.28);
+  box-shadow: 0 1px 3px rgba(33, 141, 249, 0.08);
+}
+
+.wv-aitask .wv-aitask-ws__req-star {
+  top: 13px;
+  right: 12px;
+  opacity: 0.4;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.wv-aitask-ws__req-item:hover .wv-aitask-ws__req-star,
+.wv-aitask .wv-aitask-ws__req-star.is-on {
+  opacity: 1;
 }
 
 .wv-aitask-ws__req-row1 {
   align-items: flex-start;
-  gap: 12px;
+  gap: 10px;
+}
+
+.wv-aitask-ws__req-item .wv-aitask-ws__req-row1 {
+  padding-right: 24px;
 }
 
 .wv-aitask-ws__req-title {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 19px;
+  letter-spacing: -0.01em;
   white-space: normal;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -73,8 +114,26 @@
   overflow-wrap: anywhere;
 }
 
+.wv-aitask-ws__req-code {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--ait-bg-subtle);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ait-fg-neutral);
+  font-variant-numeric: tabular-nums;
+}
+
+.wv-aitask-ws__req-card.is-selected .wv-aitask-ws__req-code {
+  background: rgba(33, 141, 249, 0.12);
+  color: var(--ait-brand, #2563eb);
+}
+
 .wv-aitask-ws__req-date {
-  line-height: 20px;
+  line-height: 16px;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -83,9 +142,9 @@
 }
 
 .wv-aitask-ws__req-dot {
-  flex: 0 0 16px;
-  width: 16px;
-  height: 16px;
+  flex: 0 0 15px;
+  width: 15px;
+  height: 15px;
 }
 
 .wv-aitask-ws__req-row3 {

@@ -1,7 +1,8 @@
-import { useRef, useState, type CSSProperties } from 'react'
-import { Check, ChevronRight, Copy, ExternalLink, Sparkles } from 'lucide-react'
+import { useRef, type CSSProperties } from 'react'
+import { ExternalLink, Sparkles } from 'lucide-react'
 import type { OrchestrationQuestionDto, OrchestrationView } from '../api/workflow'
 import type { BaselineDetail } from '../../documents/api/documents'
+import type { ContextCitationSelection } from './ChatEvidenceCard'
 import type { ResolvedContractEvidence } from './contractEvidence'
 import { DynamicExecutionSteps } from './DynamicExecutionSteps'
 import { isActiveTone } from './orchestrationSteps'
@@ -17,6 +18,7 @@ export interface WorkspaceImpactSidebarProps {
   crNumber: string
   baseline: BaselineDetail | null
   onOpenEvidenceOverlay: (ev: ResolvedContractEvidence) => void
+  onInspectContextCitation?: (selection: ContextCitationSelection) => void
   view: OrchestrationView | null
   runnerBusy: boolean
   steps: ExecutionStepItem[]
@@ -39,6 +41,7 @@ export function WorkspaceImpactSidebar({
   crNumber,
   baseline,
   onOpenEvidenceOverlay,
+  onInspectContextCitation,
   view,
   runnerBusy,
   steps,
@@ -134,30 +137,6 @@ export function WorkspaceImpactSidebar({
           </section>
         )}
 
-        {/* 생성된 문서 초안 요약 (존재할 때만 열람 제공) */}
-        {Object.entries(view?.documents ?? {}).some(([, d]) => Boolean(d.body?.trim())) && (
-          <section className="wv-aitask-ws__right-block">
-            <BotLine>고객에게 보낼 안내·합의 초안을 준비했어요. 아직 합의 전 제안이니 확인 후 사용해 주세요.</BotLine>
-            <div className="wv-aitask-ws__doc-drafts">
-              {Object.entries(view?.documents ?? {})
-                .filter(([, doc]) => Boolean(doc.body?.trim()))
-                .map(([kind, doc]) => (
-                  <details key={kind} className="wv-aitask-ws__doc-detail">
-                    <summary>
-                      <ChevronRight size={14} className="wv-aitask-ws__doc-chevron" aria-hidden="true" />
-                      <span>
-                        {doc.subject ||
-                          (kind === 'agreement' ? '변경 합의서 초안' : kind === 'scope_reply' ? '범위 확인 회신 초안' : '고객 안내 초안')}
-                      </span>
-                      <CopyIconButton text={doc.body ?? ''} />
-                    </summary>
-                    <pre>{doc.body}</pre>
-                  </details>
-                ))}
-            </div>
-          </section>
-        )}
-
         {/* 최종 검토 버튼: 담당자 최종 검토 대기일 때만 (상태 문구는 실행 단계 마지막 줄과 겹쳐 두지 않는다) */}
         {view?.status === 'waiting_final_review' && (
           <section className="wv-aitask-ws__right-block is-last">
@@ -194,32 +173,16 @@ export function WorkspaceImpactSidebar({
         )}
 
         {/* AI 대화: AI 대화 화면과 같은 대화. 목록은 맨 아래, 입력창은 사이드바 바닥에 고정 */}
-        <WorkspaceSidebarChatMessages chat={chat} crNumber={crNumber} baseline={baseline} locked={analyzing} onOpenEvidenceOverlay={onOpenEvidenceOverlay} />
+        <WorkspaceSidebarChatMessages
+          chat={chat}
+          crNumber={crNumber}
+          baseline={baseline}
+          locked={analyzing}
+          onOpenEvidenceOverlay={onOpenEvidenceOverlay}
+          onInspectContextCitation={onInspectContextCitation}
+        />
         <WorkspaceSidebarChatComposer chat={chat} locked={analyzing} />
       </aside>
     </>
-  )
-}
-
-/** 초안 본문 복사 아이콘 버튼 — 토글(summary) 안에 있어 누를 때 펼침/접힘은 막는다 */
-function CopyIconButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <button
-      type="button"
-      className="wv-aitask__icon-btn is-small wv-aitask-ws__doc-copy"
-      aria-label={copied ? '복사됨' : '본문 복사'}
-      title={copied ? '복사됨' : '본문 복사'}
-      onClick={(e) => {
-        e.preventDefault()
-        e.stopPropagation()
-        void navigator.clipboard.writeText(text).then(() => {
-          setCopied(true)
-          window.setTimeout(() => setCopied(false), 1500)
-        })
-      }}
-    >
-      {copied ? <Check size={14} /> : <Copy size={14} />}
-    </button>
   )
 }

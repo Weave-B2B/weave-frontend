@@ -7,6 +7,7 @@ import { classifyRunBucket, type ProjectRunSummaryRow } from './AiTaskOverlays'
 import { hydrateStepsFromView } from './orchestrationSteps'
 import type { ExecutionLogEvent, OrchestrationRunnerSnapshot } from './orchestrationTypes'
 import type { ResolvedContractEvidence } from './contractEvidence'
+import type { ContextCitationSelection } from './ChatEvidenceCard'
 import { CHAT_SUGGESTIONS, ChatMessageList } from './ChatMessageList'
 import { useRequestChat } from './useRequestChat'
 
@@ -443,6 +444,7 @@ export function AiChatView({
   onSelectRequest,
   onNavigateSubview,
   onOpenEvidenceOverlay,
+  onInspectContextCitation,
 }: {
   projectId: string
   projectName: string
@@ -455,6 +457,7 @@ export function AiChatView({
   onSelectRequest: (requestId: string) => void
   onNavigateSubview: (subview: AiTaskSubview, options?: { expandOriginal?: boolean; openHistory?: boolean }) => void
   onOpenEvidenceOverlay: (ev: ResolvedContractEvidence) => void
+  onInspectContextCitation?: (selection: ContextCitationSelection) => void
 }) {
   const { messages, loading, sending, error, canRetry, send, retry } = useRequestChat(projectId, selectedRequestId)
   const [draft, setDraft] = useState('')
@@ -574,6 +577,7 @@ export function AiChatView({
                 baseline={baseline}
                 send={send}
                 onOpenEvidenceOverlay={onOpenEvidenceOverlay}
+                onInspectContextCitation={onInspectContextCitation}
               />
               <div ref={messagesEndRef} />
             </div>

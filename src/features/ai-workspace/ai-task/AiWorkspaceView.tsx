@@ -11,6 +11,7 @@ import type {
 import type { AiTaskSubview } from './aiTaskStatus'
 import { AiTaskLnbContext } from './AiTaskSharedShell'
 import type { PmScopeChoice } from './AiTaskOverlays'
+import type { ContextCitationSelection } from './ChatEvidenceCard'
 import type { ResolvedContractEvidence } from './contractEvidence'
 import type { OrchestrationRunnerSnapshot } from './orchestrationTypes'
 import { isSyntheticRunView } from './syntheticView'
@@ -54,6 +55,7 @@ export interface AiWorkspaceViewProps {
   onNavigateSubview: (subview: AiTaskSubview, options?: { selectErrorLog?: boolean }) => void
   onOpenImpactEstimate?: () => void
   onOpenEvidenceOverlay: (evidence: ResolvedContractEvidence) => void
+  onInspectContextCitation?: (selection: ContextCitationSelection) => void
   onOpenStrategyOverlay: () => void
   draftChoices: Record<string, PmScopeChoice>
   savingItemId: string | null
@@ -87,6 +89,7 @@ export function AiWorkspaceView({
   onNavigateSubview,
   onOpenImpactEstimate,
   onOpenEvidenceOverlay,
+  onInspectContextCitation,
   onOpenStrategyOverlay,
   draftChoices,
   savingItemId,
@@ -247,6 +250,7 @@ export function AiWorkspaceView({
         crNumber={crNumber}
         baseline={baseline}
         onOpenEvidenceOverlay={onOpenEvidenceOverlay}
+        onInspectContextCitation={onInspectContextCitation}
         view={view}
         runnerBusy={runnerSnapshot.busy}
         steps={runnerSnapshot.steps}

@@ -104,13 +104,8 @@ export function WorkspaceQueueSidebar({
             const selected = req.changeRequestId === selectedRequestId
             const total = req.scopeSummary?.totalItems ?? 0
             const unjudged = req.scopeSummary?.pm?.unjudged ?? 0
-            const summaryLine =
-              total > 0
-                ? `항목 ${total}건 · ${unjudged > 0 ? `미확정 ${unjudged}건` : '판단 확인됨'}`
-                : req.needsReanalysis
-                  ? '재분석 권장'
-                  : '원문 검토 대기'
             const progress = req.needsReanalysis ? 'is-warning' : total > 0 && unjudged === 0 ? 'is-done' : 'is-info'
+            const progressLabel = progress === 'is-warning' ? '재분석 권장' : progress === 'is-done' ? '판단 완료' : '검토 대기'
             const favoriteTarget = { id: req.changeRequestId, favorite: req.favorite }
             const favorite = isFavorite(favoriteOverrides, projectId, favoriteTarget)
             return (
@@ -125,13 +120,16 @@ export function WorkspaceQueueSidebar({
                     <span className="wv-aitask-ws__req-title">{req.aiTitle || req.title}</span>
                   </div>
                   <div className="wv-aitask-ws__req-row2">
-                    <span>{req.crNumber}</span>
-                    <span className="wv-aitask-ws__req-date">{(req.createdAt || '').slice(5, 10).replace('-', '.')}</span>
-                  </div>
-                  <div className="wv-aitask-ws__req-row3">
-                    <span>{summaryLine}</span>
-                    <span className={`wv-aitask-ws__req-dot ${progress}`} aria-hidden="true">
-                      {progress === 'is-done' && <Check size={10} strokeWidth={3} />}
+                    <span className="wv-aitask-ws__req-code">{req.crNumber}</span>
+                    <span className="wv-aitask-ws__req-meta">
+                      <span className="wv-aitask-ws__req-date">{(req.createdAt || '').slice(5, 10).replace('-', '.')}</span>
+                      <span
+                        className={`wv-aitask-ws__req-dot ${progress}`}
+                        title={progressLabel}
+                        aria-label={progressLabel}
+                      >
+                        {progress === 'is-done' && <Check size={10} strokeWidth={3} />}
+                      </span>
                     </span>
                   </div>
                 </button>
