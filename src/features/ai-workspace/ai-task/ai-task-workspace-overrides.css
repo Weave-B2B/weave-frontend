@@ -649,3 +649,17 @@
 .wv-aitask-ws__strategy-title + .wv-aitask__muted-caption {
   margin-top: 4px;
 }
+
+/* 계약 근거가 닫혀 있으면 요청 항목만 전체 폭으로 */
+.wv-aitask-ws__split-card:not(.is-open) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.wv-aitask-ws__split-card:not(.is-open) .wv-aitask-ws__split-col:first-child {
+  border-right: 0;
+  border-bottom: 0;
+}
+/* 닫혀 있을 때만 마우스를 올린 항목을 선택 색(파랑)으로. 열려 있으면 기존 회색 */
+.wv-aitask-ws__split-card:not(.is-open) .wv-aitask-ws__item-row:hover {
+  background: var(--ait-info-weak);
+  border-color: #cde5fe;
+}

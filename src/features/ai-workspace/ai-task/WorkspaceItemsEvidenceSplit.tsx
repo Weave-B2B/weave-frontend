@@ -17,20 +17,15 @@ export function WorkspaceItemsEvidenceSplit({
 }: WorkspaceItemsEvidenceSplitProps) {
   const [selectedItemKey, setSelectedItemKey] = useState<string>('')
 
+  // 처음엔 요청 항목만 보인다. 항목을 누르면 우측 계약 근거가 열리고, 같은 항목을 다시 누르면 닫힌다
   useEffect(() => {
-    if (!mergedItems.length) {
-      setSelectedItemKey('')
-      return
-    }
-    if (!mergedItems.some((item) => item.key === selectedItemKey)) {
-      setSelectedItemKey(mergedItems[0].key)
-    }
+    if (selectedItemKey && !mergedItems.some((item) => item.key === selectedItemKey)) setSelectedItemKey('')
   }, [mergedItems, selectedItemKey])
 
-  const selectedItem = mergedItems.find((item) => item.key === selectedItemKey) || mergedItems[0] || null
+  const selectedItem = mergedItems.find((item) => item.key === selectedItemKey) || null
 
   return (
-    <section className="wv-aitask__card wv-aitask-ws__split-card" aria-label="요청 항목 및 계약 근거">
+    <section className={`wv-aitask__card wv-aitask-ws__split-card${selectedItem ? ' is-open' : ''}`} aria-label="요청 항목 및 계약 근거">
       <div className="wv-aitask-ws__split-col">
         <header className="wv-aitask-ws__split-head">
           <h2>요청 항목</h2>
@@ -51,7 +46,8 @@ export function WorkspaceItemsEvidenceSplit({
                   <button
                     type="button"
                     className={`wv-aitask-ws__item-row${selected ? ' is-selected' : ''}`}
-                    onClick={() => setSelectedItemKey(item.key)}
+                    aria-expanded={selected}
+                    onClick={() => setSelectedItemKey(selected ? '' : item.key)}
                   >
                     <div className="wv-aitask-ws__item-left">
                       <span className="wv-aitask-ws__item-no">{item.displayNo}</span>
@@ -69,7 +65,7 @@ export function WorkspaceItemsEvidenceSplit({
         )}
       </div>
 
-      <div className="wv-aitask-ws__split-col">
+      {selectedItem && <div className="wv-aitask-ws__split-col">
         <header className="wv-aitask-ws__split-head">
           <h2>계약 근거</h2>
           <span className="wv-aitask__muted-caption">
@@ -77,62 +73,58 @@ export function WorkspaceItemsEvidenceSplit({
           </span>
         </header>
 
-        {!selectedItem ? (
-          <p className="wv-aitask__empty-box">좌측에서 요청 항목을 선택하면 관련 계약 근거와 AI 검토 사유를 표시합니다.</p>
-        ) : (
-          <div className="wv-aitask-ws__evidence-pane">
-            <div className="wv-aitask-ws__rationale-box">
-              <span className="wv-aitask-ws__rationale-meta">
-                {selectedItem.displayNo} · AI 제안: {aiScopeText(selectedItem.aiLabel).main}
-                {selectedItem.evidenceLevel ? ` · 근거 수준 ${selectedItem.evidenceLevel}` : ''}
-              </span>
-              <p>{selectedItem.rationale || '아직 범위 검토 사유가 생성되지 않았습니다.'}</p>
-            </div>
-
-            {selectedItem.evidences.length === 0 ? (
-              <p className="wv-aitask__empty-box">
-                연결된 계약 조항 인용문이 없습니다. 기준선 문서를 확인하거나 AI 분석을 실행해 주세요.
-              </p>
-            ) : (
-              <div className="wv-aitask-ws__clause-list">
-                <strong className="wv-aitask-ws__clause-head">관련 계약 조항 ({selectedItem.evidences.length})</strong>
-                {selectedItem.evidences.map((ev) => (
-                  <button
-                    key={ev.id}
-                    type="button"
-                    className="wv-aitask-ws__clause-card"
-                    onClick={() => onOpenEvidenceOverlay(ev)}
-                  >
-                    <div className="wv-aitask-ws__clause-meta">
-                      <span>
-                        {ev.documentLabel}
-                        {ev.pageNumber != null ? ` · ${ev.pageNumber}p` : ''}
-                        {ev.sectionLabel ? ` · ${ev.sectionLabel}` : ''}
-                      </span>
-                      <AiStatusBadge
-                        label={ev.verified ? '검증됨' : '발췌'}
-                        variant={ev.verified ? 'success' : 'neutral'}
-                      />
-                    </div>
-                    <p>{ev.quote}</p>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {(selectedItem.missingInfo.length > 0 || selectedItem.uncertainties.length > 0) && (
-              <div className="wv-aitask-ws__missing-box">
-                <strong>추가 확인 포인트</strong>
-                <ul>
-                  {[...selectedItem.missingInfo, ...selectedItem.uncertainties].map((note, idx) => (
-                    <li key={idx}>{note}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
+        <div className="wv-aitask-ws__evidence-pane">
+          <div className="wv-aitask-ws__rationale-box">
+            <span className="wv-aitask-ws__rationale-meta">
+              {selectedItem.displayNo} · AI 제안: {aiScopeText(selectedItem.aiLabel).main}
+              {selectedItem.evidenceLevel ? ` · 근거 수준 ${selectedItem.evidenceLevel}` : ''}
+            </span>
+            <p>{selectedItem.rationale || '아직 범위 검토 사유가 생성되지 않았습니다.'}</p>
           </div>
-        )}
-      </div>
+
+          {selectedItem.evidences.length === 0 ? (
+            <p className="wv-aitask__empty-box">
+              연결된 계약 조항 인용문이 없습니다. 기준선 문서를 확인하거나 AI 분석을 실행해 주세요.
+            </p>
+          ) : (
+            <div className="wv-aitask-ws__clause-list">
+              <strong className="wv-aitask-ws__clause-head">관련 계약 조항 ({selectedItem.evidences.length})</strong>
+              {selectedItem.evidences.map((ev) => (
+                <button
+                  key={ev.id}
+                  type="button"
+                  className="wv-aitask-ws__clause-card"
+                  onClick={() => onOpenEvidenceOverlay(ev)}
+                >
+                  <div className="wv-aitask-ws__clause-meta">
+                    <span>
+                      {ev.documentLabel}
+                      {ev.pageNumber != null ? ` · ${ev.pageNumber}p` : ''}
+                      {ev.sectionLabel ? ` · ${ev.sectionLabel}` : ''}
+                    </span>
+                    <AiStatusBadge
+                      label={ev.verified ? '검증됨' : '발췌'}
+                      variant={ev.verified ? 'success' : 'neutral'}
+                    />
+                  </div>
+                  <p>{ev.quote}</p>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {(selectedItem.missingInfo.length > 0 || selectedItem.uncertainties.length > 0) && (
+            <div className="wv-aitask-ws__missing-box">
+              <strong>추가 확인 포인트</strong>
+              <ul>
+                {[...selectedItem.missingInfo, ...selectedItem.uncertainties].map((note, idx) => (
+                  <li key={idx}>{note}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </div>}
     </section>
   )
 }
