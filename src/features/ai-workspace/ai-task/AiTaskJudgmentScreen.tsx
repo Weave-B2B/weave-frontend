@@ -525,7 +525,6 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
       {subview === 'workspace' && (
         <AiWorkspaceView
           projectId={projectId}
-          projectName={projectName}
           customerName={customerName}
           requests={requests}
           selectedRequestId={selectedRequestId}

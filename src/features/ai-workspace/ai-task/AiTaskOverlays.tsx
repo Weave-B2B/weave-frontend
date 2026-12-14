@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import { errorMessage } from '../../../shared/api/client'
 import {
@@ -9,6 +9,7 @@ import {
 } from '../api/workflow'
 import type { ChangeRequestListItem } from '../../requests/api/changeRequests'
 import { Modal } from '../../../components/Modal'
+import { PreviewModal } from '../../documents/PreviewModal'
 import { AiStatusBadge, type AiTaskSubview } from './aiTaskStatus'
 import type { BadgeVariant } from './orchestrationTypes'
 import type { ResolvedContractEvidence } from './contractEvidence'
@@ -94,6 +95,22 @@ export function EvidencePreviewOverlay({
   const [loadingDoc, setLoadingDoc] = useState(false)
   const [chunkPreview, setChunkPreview] = useState<string | null>(null)
   const [docStatusMessage, setDocStatusMessage] = useState<string | null>(null)
+  // 원본 파일 미리보기 팝업 (문서 화면의 미리보기와 같은 창). 열려 있는 동안 근거 창은 잠시 숨긴다
+  const [filePreview, setFilePreview] = useState<{ url: string; filename: string } | null>(null)
+  // PreviewModal은 preview·source가 바뀔 때마다 주소를 다시 불러오므로 같은 객체를 유지한다
+  const previewProps = useMemo(
+    () =>
+      filePreview && {
+        preview: {
+          title: evidence.documentTitle,
+          label: evidence.versionLabel,
+          fileObjectId: filePreview.url,
+          filename: filePreview.filename || undefined,
+        },
+        source: { previewUrl: async () => filePreview.url },
+      },
+    [filePreview, evidence.documentTitle, evidence.versionLabel],
+  )
 
   const handlePreviewDocument = async () => {
     if (!evidence.documentId) {
@@ -113,10 +130,7 @@ export function EvidencePreviewOverlay({
       }
       if (matchedVersion?.fileObjectId) {
         const signed = await getFileDownloadUrl(projectId, matchedVersion.fileObjectId, 'inline')
-        if (typeof window !== 'undefined') {
-          window.open(signed.downloadUrl, '_blank', 'noopener,noreferrer')
-        }
-        setDocStatusMessage(`${signed.originalFilename || evidence.documentTitle} 원본 문서를 새 창에서 열었습니다.`)
+        setFilePreview({ url: signed.downloadUrl, filename: signed.originalFilename || '' })
         return
       }
       if (matchedVersion?.documentVersionId) {
@@ -148,6 +162,10 @@ export function EvidencePreviewOverlay({
     evidence.sectionLabel ? `조항 ${evidence.sectionLabel}` : null,
     evidence.documentCode || '문서 코드 미지정',
   ].filter(Boolean)
+
+  if (previewProps) {
+    return <PreviewModal preview={previewProps.preview} source={previewProps.source} onClose={() => setFilePreview(null)} />
+  }
 
   return (
     <Modal label="계약 근거 인용 미리보기" className="wv-aitask-overlay wv-aitask-overlay--evidence" onClose={onClose}>

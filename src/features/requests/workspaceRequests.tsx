@@ -16,8 +16,10 @@ import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from
 type Row = { request: ChangeRequest; projectId: string }
 const SCOPE = '전체 담당 프로젝트'
 
-export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject }: {
+export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject, newRequestCounts = {} }: {
   projects: Project[]; live: boolean
+  /** 프로젝트 ID별 신규 변경 요청 수 (머리말 안내 문장) */
+  newRequestCounts?: Record<string, number>
   onHome: () => void; onOpen: (projectId: string, requestId: string) => void
   /** 프로젝트 범위 칩: 그 프로젝트의 수신함으로 */ onProject: (projectId: string) => void
 }) {
@@ -98,7 +100,8 @@ export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject }:
       <ProjectLnb plain path={['변경 요청', SCOPE]} />
       <header className="wv-ws-head">
         <h1>변경 요청</h1>
-        <p>접근 권한이 있는 프로젝트의 정식 변경 요청을 모아 봅니다. 프로젝트 안의 수신함에는 해당 프로젝트 요청만 표시됩니다.</p>
+        {projects.filter((project) => (newRequestCounts[project.id] ?? 0) > 0).map((project) =>
+          <p key={project.id}>{project.name}에 {newRequestCounts[project.id]}개의 신규 요청이 들어왔어요.</p>)}
       </header>
       <section className="wv-pd-content">
         {!live && <CollectedMessages onOpen={() => setMessage(true)} />}

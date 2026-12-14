@@ -27,10 +27,11 @@ import { WorkspaceSourceCard } from './WorkspaceSourceCard'
 import { WorkspaceItemsEvidenceSplit } from './WorkspaceItemsEvidenceSplit'
 import { WorkspaceJudgmentHistory } from './WorkspaceJudgmentHistory'
 import { WorkspaceImpactSidebar } from './WorkspaceImpactSidebar'
+import { pmJudgmentBlockReason } from '../pmJudgmentGate'
+import { WorkspaceImpactResult } from './WorkspaceImpactResult'
 
 export interface AiWorkspaceViewProps {
   projectId: string
-  projectName: string
   customerName: string
   requests: ChangeRequestListItem[]
   selectedRequestId: string
@@ -64,7 +65,6 @@ export interface AiWorkspaceViewProps {
 
 export function AiWorkspaceView({
   projectId,
-  projectName,
   customerName,
   requests,
   selectedRequestId,
@@ -149,32 +149,38 @@ export function AiWorkspaceView({
 
           <div className="wv-aitask-ws__title-row">
             <div>
-              <h1 className="wv-aitask__section-title">요청 원문</h1>
-              <p className="wv-aitask__muted-caption">
+              <h1 className="wv-aitask-ws__page-title">
                 {crNumber} · {crTitle}
-              </p>
+              </h1>
             </div>
-            <button
-              type="button"
-              className="wv-aitask__btn is-primary"
-              disabled={!canAnalyze || isAnalysisActive}
-              title={
-                !canAnalyze
-                  ? '쓰기 권한 필요 (PM 또는 관리자)'
+            <div className="wv-aitask-ws__title-actions">
+              <button
+                type="button"
+                className="wv-aitask__btn is-secondary"
+                disabled={!canAnalyze || isAnalysisActive}
+                title={
+                  !canAnalyze
+                    ? '쓰기 권한 필요 (PM 또는 관리자)'
+                    : isAnalysisActive
+                      ? 'AI 분석이 진행 중입니다. 끝난 뒤 다시 누르면 그 사이 바꾼 판단·답변이 반영됩니다'
+                      : 'Supervisor 단계별 AI 분석을 실행합니다'
+                }
+                onClick={() => onStartOrOpenOrchestration(true)}
+              >
+                {!canAnalyze
+                  ? '쓰기 권한 필요'
                   : isAnalysisActive
-                    ? 'AI 분석이 진행 중입니다. 끝난 뒤 다시 누르면 그 사이 바꾼 판단·답변이 반영됩니다'
-                    : 'Supervisor 단계별 AI 분석을 실행합니다'
-              }
-              onClick={() => onStartOrOpenOrchestration(true)}
-            >
-              {!canAnalyze
-                ? '쓰기 권한 필요'
-                : isAnalysisActive
-                  ? '분석 진행 중…'
-                  : view && !isSyntheticRunView(view)
-                    ? 'AI 재분석 시작'
-                    : 'AI 분석 시작'}
-            </button>
+                    ? '분석 진행 중…'
+                    : view && !isSyntheticRunView(view)
+                      ? 'AI 재분석 시작'
+                      : 'AI 분석 시작'}
+              </button>
+              {onOpenImpactEstimate && (
+                <button type="button" className="wv-aitask__btn is-primary" onClick={onOpenImpactEstimate}>
+                  영향 산정 및 견적
+                </button>
+              )}
+            </div>
           </div>
 
           <WorkspaceAnalysisBanner
@@ -205,6 +211,13 @@ export function AiWorkspaceView({
             onSelectJudgment={onConfirmItemJudgment}
           />
 
+          <WorkspaceImpactResult
+            view={view}
+            overallScopeStatus={overallScopeStatus}
+            impact={impact}
+            onOpenImpactEstimate={onOpenImpactEstimate}
+          />
+
           <WorkspaceJudgmentHistory
             mergedItems={mergedItems}
             judgmentsByItem={judgmentsByItem}
@@ -229,22 +242,24 @@ export function AiWorkspaceView({
 
       {/* Col 4: 우측 영향·공수·일정 요약 및 확정 사이드바 (360px) */}
       <WorkspaceImpactSidebar
+        projectId={projectId}
+        requestId={selectedRequestId}
         crNumber={crNumber}
-        customerName={customerName}
-        projectName={projectName}
+        baseline={baseline}
+        onOpenEvidenceOverlay={onOpenEvidenceOverlay}
         view={view}
         runnerBusy={runnerSnapshot.busy}
-        overallScopeStatus={overallScopeStatus}
-        impact={impact}
+        steps={runnerSnapshot.steps}
         openOrchQuestions={openOrchQuestions}
         displayQuestions={displayQuestions}
         canAnalyze={canAnalyze}
         canApprove={canApprove}
         reviewSubmitting={reviewSubmitting}
-        onOpenImpactEstimate={onOpenImpactEstimate}
+        approvalBlockedReason={pmJudgmentBlockReason(reviewDetail?.items ?? [], judgmentsByItem)}
         onAnswerQuestion={onAnswerQuestion}
         onSubmitFinalReview={onSubmitFinalReview}
         onOpenOrchestration={() => onStartOrOpenOrchestration(false)}
+        onOpenChat={() => onNavigateSubview('chat')}
       />
     </div>
   )

@@ -83,7 +83,7 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
   const favorites = account.favorites ?? (favorite ? [{ id: '', name: favorite }] : [])
   return <aside className={`wv-sb${collapsed ? ' collapsed' : ''}`} aria-label="사이드바">
     <div className="wv-sb-brand">
-      <span className="wv-sb-brand-name"><img src={brandIcon} alt="" /><span className="wv-sb-label">Product</span></span>
+      <span className="wv-sb-brand-name"><img src={brandIcon} alt="" /><span className="wv-sb-label">Zipper</span></span>
       <button type="button" className="wv-sb-toggle" aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}><img src={sidebarIcon} alt="" /></button>
     </div>
     <nav className="wv-sb-nav">

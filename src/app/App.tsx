@@ -20,7 +20,7 @@ import { LiveRequestDetail } from '../features/ai-workspace'
 import { LiveImpactProposalScreen } from '../features/ai-workspace'
 import { FinalImpactEstimateScreen } from '../features/ai-workspace'
 import { AiTaskJudgmentScreen, ReplyMailScreen, type AiTaskSubview } from '../features/ai-workspace'
-import { getNewChangeRequestCount, listChangeRequests, markChangeRequestViewed } from '../features/requests'
+import { getNewChangeRequestCounts, listChangeRequests, markChangeRequestViewed } from '../features/requests'
 import { Settings } from '../features/settings'
 import { RequestCreateModal, WorkspaceRequests } from '../features/requests'
 import { BaselineDocsScreen } from '../features/documents'
@@ -248,19 +248,22 @@ export default function App() {
   }, [user, company, selectedCompanyId])
   // 사이드바 "변경 요청" 신규 수: 로그인 후 화면을 옮길 때·창으로 돌아올 때·1분마다 다시 센다
   const [newRequestCount, setNewRequestCount] = useState(0)
+  // 프로젝트 목록 화면의 프로젝트 이름 옆 빨간 숫자 (같은 응답에 함께 온다)
+  const [newRequestByProject, setNewRequestByProject] = useState<Record<string, number>>({})
   const newRequestSeq = useRef(0)
   const newRequestControllerRef = useRef<AbortController | null>(null)
   const refreshNewRequests = useCallback(() => {
     newRequestControllerRef.current?.abort()
-    if (!companyId) { setNewRequestCount(0); return }
+    if (!companyId) { setNewRequestCount(0); setNewRequestByProject({}); return }
     const requestedCompanyId = companyId
     const seq = ++newRequestSeq.current
     const controller = new AbortController()
     newRequestControllerRef.current = controller
-    getNewChangeRequestCount(controller.signal)
-      .then((count) => {
+    getNewChangeRequestCounts(controller.signal)
+      .then(({ count, byProject }) => {
         if (controller.signal.aborted || companyIdRef.current !== requestedCompanyId || newRequestSeq.current !== seq) return
         setNewRequestCount(count)
+        setNewRequestByProject(byProject)
       })
       .catch(() => undefined)
   }, [companyId])
@@ -550,7 +553,7 @@ export default function App() {
     {screen === 'onboarding-invitation' && <OnboardingInvitationScreen load={loadInvitations} onJoin={joinInvitation} />}
     {screen === 'home' && (user
       /* 로그인: Figma "프로젝트" 목록 — 요약 4개·조건 패널·6열 표. 모든 값은 서버 결과를 쓴다 */
-      ? <ProjectListScreen key={companyId || 'anon'} onRequests={() => go('requests')} managers={managers}
+      ? <ProjectListScreen key={companyId || 'anon'} onRequests={() => go('requests')} managers={managers} newRequestCounts={newRequestByProject}
           onFavoriteChange={(id, favorite) => setProjects((current) => current.map((item) => item.id === id ? { ...item, favorite } : item))}
           onOpen={openProject}
           onCreate={(values, pm) => user ? createProjectForFlow(values, pm) : Promise.resolve(null)}
@@ -567,7 +570,7 @@ export default function App() {
       isProjectPm={company?.projects?.find((item) => item.projectId === project.id)?.projectRole === 'PM'} live={liveProjects.some((item) => item.id === project.id)} initialTab={parsePrimaryTab(readQuery().get('tab'))} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')}
       onInbox={() => go('requests')} openFirstReview={openFirstReview} onRequestOpened={() => setOpenFirstReview(false)}
       onDocs={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(project.id)}` }} />}
-    {screen === 'requests' && <WorkspaceRequests key={companyId || 'anon'} projects={projects} live={!!companyId} onHome={() => go('home')}
+    {screen === 'requests' && <WorkspaceRequests key={companyId || 'anon'} projects={projects} live={!!companyId} newRequestCounts={newRequestByProject} onHome={() => go('home')}
       onOpen={openFromWorkspace}
       onProject={(id) => { setProjectId(id); setOpenFirstReview(false); setProjectVisit((value) => value + 1); setScreen('project'); window.location.hash = `${projectUrl(id)}&tab=requests`; window.scrollTo(0, 0) }} />}
     {screen === 'ai-analysis' && (!user ? <AiAnalysis key={`${activeRequest.id}-${aiStep}`} project={project} request={activeRequest} userName={userName.slice(1)} initialStep={aiStep} onChangeBaseline={() => go('project')} />
