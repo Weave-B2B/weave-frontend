@@ -6,14 +6,17 @@ import { errorMessage } from '../../shared/api/client'
 import { Modal } from '../../components/Modal'
 import { aiState, baselineLabel, type Doc, dot, type Group, groupOf, groups, matchDoc, roleLabel, type Snapshot, type Source, type Version } from './baselineDocsModel'
 import { Back, Example, Pill, useOnce } from './baselineDocsParts'
+import { pendingOrder } from './autoRegisterLogic'
 import { RecentReviews } from './DocumentReview'
 
 /* 문서 / 보관함 */
 const PAGE_SIZE = 10
-export function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDetail, onPreview, onPreviewVersion, onReindexed, onDelete, onStop }: {
+export function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDetail, onPreview: openPreview, onPreviewVersion, onReindexed, onDelete, onStop }: {
   data: Snapshot; source: Source; canJudge: boolean; onRegister: () => void; onTrash: () => void; onDetail: (id: string) => void; onPreview: (doc: Doc) => void
   onPreviewVersion: (doc: Doc, version: Version) => void; onReindexed: () => void; onDelete: (docs: Doc[]) => void; onStop: (docs: Doc[]) => void
 }) {
+  // 미리보기도 '열어 봄'으로 보고 배지를 지운다
+  const onPreview = (x: Doc) => { openPreview(x); if (x.badge && x.latestVersionId) void source.markSeen(x.documentId, x.latestVersionId).then(onReindexed).catch(() => undefined) }
   // 버전이 여러 개인 문서는 펼쳐서 올라간 모든 버전(파일)을 본다
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [versionsOf, setVersionsOf] = useState<Record<string, Version[] | 'error'>>({})
@@ -29,6 +32,9 @@ export function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDet
   // 목록에서 문서를 골라 삭제하거나, 고른 것 중 AI 처리가 끝나지 않은 문서를 다시 색인(추출 실패)·중단(대기)한다 (#59). 다시 색인은 최신 버전을 요청한다
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [onlyFailed, setOnlyFailed] = useState(false)
+  // 새로 올라온 문서만 보기 — 내가 아직 안 본 최근 7일 안의 문서 (NEW·새 버전 배지, 설계 6.3)
+  const [onlyNew, setOnlyNew] = useState(false)
+  const newDocs = data.docs.filter((x) => x.badge)
   const [reindexing, setReindexing] = useState(false)
   const [reindexResults, setReindexResults] = useState<{ title: string; ok: boolean; message: string }[]>([])
   const failedDocs = data.docs.filter((x) => x.processing === 'FAILED' && x.latestVersionId)
@@ -63,14 +69,18 @@ export function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDet
   const [scope, setScope] = useState<'all' | 'in'>('all')
   const [grid, setGrid] = useState(false)
   const [page, setPage] = useState(0)
-  const rows = data.docs.filter((x) => (group === '전체' || x.group === group) && (scope === 'all' || x.inBaseline) && (!onlyFailed || x.processing === 'FAILED') && matchDoc(x, query))
+  // 색인 대기 순서 — 많이 올리면 작업 서버가 차례로 읽느라 오래 걸려서, 고장이 아니라 기다리는 중임을 알린다
+  const order = pendingOrder(data.docs)
+  const waitingCount = Object.keys(order).length
+  const aiLabel = (x: Doc) => x.processing === 'PENDING' && order[x.documentId] ? `추출 대기 · 약 ${order[x.documentId]}번째` : aiState(x.processing)[0]
+  const rows = data.docs.filter((x) => (group === '전체' || x.group === group) && (scope === 'all' || x.inBaseline) && (!onlyFailed || x.processing === 'FAILED') && (!onlyNew || !!x.badge) && matchDoc(x, query))
   // 필터·검색으로 가려진 문서는 선택에서 뺀다 (QA ABC-4: 안 보이는 문서가 삭제 대상에 남지 않게)
   const rowKey = rows.map((x) => x.documentId).join(',')
   useEffect(() => { const visible = new Set(rowKey.split(',')); setPicked((p) => [...p].every((id) => visible.has(id)) ? p : new Set([...p].filter((id) => visible.has(id)))) }, [rowKey])
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   const shown = rows.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE)
   useEffect(() => { if (page >= pages) setPage(0) }, [page, pages])
-  const reset = () => { setQuery(''); setGroup('전체'); setScope('all'); setOnlyFailed(false); setPage(0) }
+  const reset = () => { setQuery(''); setGroup('전체'); setScope('all'); setOnlyFailed(false); setOnlyNew(false); setPage(0) }
   const relation = (x: Doc) => x.type === 'IMPACT_WORKBOOK' ? '해당 없음 · 영향 산정 자료' : x.inBaseline ? `현재 기준선 V${data.baseline?.no ?? '-'} 포함${data.baseline?.docs.find((b) => b.documentId === x.documentId)?.role === 'REFERENCE' ? ' · 참고용' : ''}` : '기준선 미포함'
   const sameFileNote = (x: Doc) => {
     if (!x.sameFiles?.length) return null
@@ -108,17 +118,19 @@ export function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDet
       <span className="wv-bd__gap" />
       <button type="button" className={`wv-bd__fchip${scope === 'all' ? ' is-selected' : ''}`} onClick={() => { setScope('all'); setPage(0) }}>모든 문서</button>
       <button type="button" className={`wv-bd__fchip${scope === 'in' ? ' is-selected' : ''}`} onClick={() => { setScope('in'); setPage(0) }}>현재 기준선 포함</button>
+      {(!!newDocs.length || onlyNew) && <button type="button" className={`wv-bd__fchip${onlyNew ? ' is-selected' : ''}`} onClick={() => { setOnlyNew(!onlyNew); setPage(0) }}>새로 올라온 문서만 {newDocs.length}</button>}
       {!!failedDocs.length && <button type="button" className={`wv-bd__fchip${onlyFailed ? ' is-selected' : ''}`} onClick={() => { setOnlyFailed(!onlyFailed); setPage(0) }}>추출 실패 {failedDocs.length}</button>}
       <span className="wv-bd__count">문서 {rows.length}건</span>
       <button type="button" className={`wv-bd__icon${!grid ? ' is-selected' : ''}`} aria-label="목록 보기" onClick={() => setGrid(false)}><List size={16} /></button>
       <button type="button" className={`wv-bd__icon${grid ? ' is-selected' : ''}`} aria-label="카드 보기" onClick={() => setGrid(true)}><LayoutGrid size={16} /></button>
     </div>
+    {waitingCount > 0 && <p className="wv-bd__hint">AI가 문서를 차례로 읽고 있어요 · 대기 {waitingCount}개. 한꺼번에 많이 올리면 시간이 걸려요. 다 읽은 문서부터 기준선에 넣을 수 있어요.</p>}
     {!rows.length ? <div className="wv-bd__empty"><div aria-hidden="true" /><h3>{empty.title}</h3><p>{empty.body}</p><button type="button" className="is-primary" onClick={empty.run}>{empty.action}</button></div>
-      : grid ? <><div className="wv-bd__card-bar"><label className="wv-bd__card-all"><input type="checkbox" aria-label="목록의 문서 모두 선택" checked={allPicked(rows)} onChange={(e) => pickAll(rows, e.target.checked)} />목록의 문서 모두 선택</label>
+      : grid ? <><div className="wv-bd__card-bar"><label className="wv-bd__card-all"><input type="checkbox" aria-label="이 페이지 문서 모두 선택" checked={allPicked(shown)} onChange={(e) => pickAll(shown, e.target.checked)} />이 페이지 문서 모두 선택</label>
           {data.docs.some((x) => x.versionCount > 1) && <button type="button" className="is-plain" onClick={toggleAllVersions}>{allOpen ? '모든 버전 접기' : '모든 버전 펼치기'}</button>}</div>
         <div className="wv-bd__cards">{shown.map((x) => <article key={x.documentId} className={picked.has(x.documentId) ? 'is-picked' : ''}>
-          <label className="wv-bd__card-check"><input type="checkbox" aria-label={`${x.title} 선택`} checked={picked.has(x.documentId)} onChange={() => togglePick(x.documentId)} /><Pill tone="dark">{x.group}</Pill></label><h3>{x.title}</h3><p>{x.code} · V{x.latestNo ?? '-'} · {dot(x.createdAt)}{x.createdByName ? ` · ${x.createdByName}` : ''}</p><p>{relation(x)}</p>
-          <div><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill><Pill tone={aiState(x.processing)[1]}>{aiState(x.processing)[0]}</Pill></div>
+          <label className="wv-bd__card-check"><input type="checkbox" aria-label={`${x.title} 선택`} checked={picked.has(x.documentId)} onChange={() => togglePick(x.documentId)} /><Pill tone="dark">{x.group}</Pill></label><h3>{x.title}<Badge doc={x} /></h3><p>{x.code} · V{x.latestNo ?? '-'} · {dot(x.createdAt)}{x.createdByName ? ` · ${x.createdByName}` : ''}</p><p>{relation(x)}</p>
+          <div><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill><Pill tone={aiState(x.processing)[1]}>{aiLabel(x)}</Pill></div>
           {x.versionCount > 1 && (() => { const open = expanded.has(x.documentId), vs = versionsOf[x.documentId]
             return <section className="wv-bd__card-vers"><button type="button" className="wv-bd__ver-toggle" aria-expanded={open} onClick={() => expand(x)}>버전 {x.versionCount}개 {open ? '접기' : '모두 보기'}</button>
               {open && (!vs ? <p className="wv-bd__muted">버전 불러오는 중…</p> : vs === 'error' ? <p className="wv-bd__field-error">버전을 불러오지 못했어요.</p>
@@ -127,17 +139,17 @@ export function ArchiveView({ data, source, canJudge, onRegister, onTrash, onDet
           <div><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button></div></article>)}</div></>
       : <>{data.docs.some((x) => x.versionCount > 1) && <div className="wv-bd__ver-all"><button type="button" className="is-plain" onClick={toggleAllVersions}>{allOpen ? '모든 버전 접기' : '모든 버전 펼치기'}</button></div>}
         <div className="wv-bd__table-wrap"><table className="wv-bd__table is-archive">
-          <thead><tr><th className="wv-bd__check"><input type="checkbox" aria-label="목록의 문서 모두 선택" disabled={!rows.length}
-            checked={allPicked(rows)} onChange={(e) => pickAll(rows, e.target.checked)} /></th><th>문서</th><th>분류</th><th>버전</th><th>기준선 관계</th><th>승인·효력</th><th>AI 처리</th><th>등록</th><th aria-label="동작" /></tr></thead>
+          <thead><tr><th className="wv-bd__check"><input type="checkbox" aria-label="이 페이지 문서 모두 선택" disabled={!rows.length}
+            checked={allPicked(shown)} onChange={(e) => pickAll(shown, e.target.checked)} /></th><th>문서</th><th>분류</th><th>버전</th><th>기준선 관계</th><th>승인·효력</th><th>AI 처리</th><th>등록</th><th aria-label="동작" /></tr></thead>
           <tbody>{shown.map((x) => { const open = expanded.has(x.documentId), vs = versionsOf[x.documentId]
             return <Fragment key={x.documentId}><tr className={open ? 'is-open' : undefined}>
             <td className="wv-bd__check"><input type="checkbox" aria-label={`${x.title} 선택`} checked={picked.has(x.documentId)} onChange={() => togglePick(x.documentId)} /></td>
-            <td className="wv-bd__name is-icon"><FileText size={16} /><span>{x.title}<small>{x.code}</small></span></td>
+            <td className="wv-bd__name is-icon"><FileText size={16} /><span>{x.title}<Badge doc={x} /><small>{x.code}</small></span></td>
             <td><Pill tone="dark">{x.group}</Pill><small className="wv-bd__sub">{x.subtype}</small></td>
             <td className="wv-bd__ver-cell"><span>V{x.latestNo ?? '-'}</span>{x.versionCount > 1
               ? <button type="button" className="wv-bd__ver-toggle" aria-expanded={open} onClick={() => expand(x)}>버전 {x.versionCount}개 {open ? '접기' : '모두 보기'}</button>
               : <small className="wv-bd__sub">버전 1개</small>}</td>
-            <td>{relation(x)}{sameFileNote(x) && <small className="wv-bd__sub">{sameFileNote(x)}</small>}</td><td><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill></td><td><Pill tone={aiState(x.processing)[1]}>{aiState(x.processing)[0]}</Pill></td>
+            <td>{relation(x)}{sameFileNote(x) && <small className="wv-bd__sub">{sameFileNote(x)}</small>}</td><td><Pill tone={approval(x)[1]}>{approval(x)[0]}</Pill></td><td><Pill tone={aiState(x.processing)[1]}>{aiLabel(x)}</Pill></td>
             <td>{dot(x.createdAt)}{x.createdByName && <small className="wv-bd__sub">{x.createdByName}</small>}</td>
             <td className="wv-bd__actions"><button type="button" onClick={() => onPreview(x)}>미리보기</button><button type="button" onClick={() => onDetail(x.documentId)}>상세</button></td>
           </tr>
@@ -255,6 +267,9 @@ export function DetailView({ doc, data, source, canJudge, onDelete, onStop, onBa
   const [failure, setFailure] = useState<Record<string, ProcessingStatusView | 'error'>>({})
   const [retrying, setRetrying] = useState('')
   const [retryError, setRetryError] = useState('')
+  // 상세를 열면 NEW·새 버전 배지를 내 화면에서 지운다 (설계 6.3)
+  const badgeVersion = doc?.badge ? doc.latestVersionId : null
+  useEffect(() => { if (doc && badgeVersion) void source.markSeen(doc.documentId, badgeVersion).then(onReindexed).catch(() => undefined) }, [badgeVersion])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!doc || !versions) return
     versions.filter((v) => v.processing === 'FAILED' && !(v.id in failure)).forEach((v) =>
@@ -338,3 +353,10 @@ export function DetailView({ doc, data, source, canJudge, onDelete, onStop, onBa
 /* 문서 / 버전 비교 / 변경 내용 — 원문 비교 기능이 아직 없어 예시 데이터 */
 /* ───────── 문서 검토 결과 (BE #127 · AI #93) ───────── */
 const MAX_DIFF_VERSIONS = 5
+
+/** 보관함 NEW·새 버전 배지 (사용자별, 설계 6.3) */
+function Badge({ doc }: { doc: Doc }) {
+  if (!doc.badge) return null
+  return doc.badge === 'NEW' ? <span className="wv-bd__badge is-new" title="최근 7일 안에 올라와 아직 열어 보지 않은 문서">NEW</span>
+    : <span className="wv-bd__badge is-version" title="최근 7일 안에 새 버전이 올라와 아직 열어 보지 않은 문서">새 버전</span>
+}

@@ -6,7 +6,7 @@ import { hasInvitationEntry } from '../features/auth/invitationEntry'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, errorMessage, saveFile } from '../shared/api/client'
 import { today } from '../shared/lib/format'
-import { type CompanyMembership, type Invitation, type LoginResponse, type MyProfile, acceptInvitation, activeCompanyOf, selectCompany, getMe, confirmEmailVerification, createWorkspace, inviteMember, listInvitations, listMembers, confirmPasswordReset, disableGoogleAutoSelect, loginWithGoogle, loginWithPassword, logout as apiLogout, registerWithPassword, requestEmailVerification, requestPasswordReset, restoreSession } from '../features/auth'
+import { type CompanyMembership, type Invitation, type LoginResponse, type MyProfile, acceptInvitation, activeCompaniesOf, getMe, confirmEmailVerification, createWorkspace, getSavedCompanyId, inviteMember, listInvitations, listMembers, confirmPasswordReset, disableGoogleAutoSelect, loginWithGoogle, loginWithPassword, logout as apiLogout, registerWithPassword, requestEmailVerification, requestPasswordReset, resolveActiveCompany, restoreSession, selectCompany } from '../features/auth'
 import { createProject, exportProjects, listProjects, type ProjectListItem, type ProjectListQuery } from '../features/projects'
 import { type Screen } from '../shared/navigation'
 import { initialProjects } from '../demo/demoProjects'
@@ -19,15 +19,15 @@ import { AiAnalysis, AiDrawer, type AiStep, type DrawerMode } from '../demo/lega
 import { LiveRequestDetail } from '../features/ai-workspace'
 import { LiveImpactProposalScreen } from '../features/ai-workspace'
 import { FinalImpactEstimateScreen } from '../features/ai-workspace'
-import { AiTaskJudgmentScreen, type AiTaskSubview } from '../features/ai-workspace'
-import { listChangeRequests } from '../features/requests'
+import { AiTaskJudgmentScreen, ReplyMailScreen, type AiTaskSubview } from '../features/ai-workspace'
+import { getNewChangeRequestCounts, listChangeRequests, markChangeRequestViewed } from '../features/requests'
 import { Settings } from '../features/settings'
 import { RequestCreateModal, WorkspaceRequests } from '../features/requests'
 import { BaselineDocsScreen } from '../features/documents'
 import { Providers } from './providers/Providers'
 import { CompanyEmailVerification } from '../features/settings'
 import { ProjectAccessNotice } from '../features/projects'
-import { readHash, readQuery, readTarget, readAiSubview, readStep, readResetToken, type AnalysisTarget } from './routes'
+import { readHash, readQuery, readTarget, readAiSubview, readReplyDraftKind, readStep, readResetToken, type AnalysisTarget } from './routes'
 import { ScreenCatalog, screens } from '../demo/ScreenCatalog'
 
 type Provider = 'google' | 'email'
@@ -53,7 +53,7 @@ const toProject = (item: ProjectListItem): Project => {
 }
 /** 로그인 없이 볼 수 있는 화면. 나머지는 새로고침 시 로그인 상태를 확인한다 */
 const publicScreens: Screen[] = ['login', 'signup-profile', 'signup-verify', 'signup-password', 'password-reset', 'password-reset-sent', 'password-new']
-const redirectsWithoutSession = (screen: Screen) => !publicScreens.includes(screen) && screen !== 'impact-estimate' && screen !== 'ai-task-judgment' && screen !== 'baseline-docs'
+const redirectsWithoutSession = (screen: Screen) => !publicScreens.includes(screen) && screen !== 'impact-estimate' && screen !== 'ai-task-judgment' && screen !== 'reply-mail' && screen !== 'baseline-docs'
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>(readHash)
@@ -66,9 +66,8 @@ export default function App() {
   const [, setHashTick] = useState(0)
   const [request, setRequest] = useState<ChangeRequest | null>(null)
   // 통합 수신함에서 고른 요청 → 프로젝트 상세에서 원문 검토로 바로 연다
-  const [openRequestId, setOpenRequestId] = useState<string | undefined>()
   /** 원문 검토를 통합 수신함에서 열었는지 (목록으로·뒤로가 통합 수신함으로 돌아간다) */
-  const [openFromInbox, setOpenFromInbox] = useState(false)
+  const [openFirstReview, setOpenFirstReview] = useState(false)
   /** 프로젝트 상세로 새로 들어올 때마다 올린다: 같은 프로젝트여도 화면을 새로 열어 원문 검토·Drawer 상태를 비운다 */
   const [projectVisit, setProjectVisit] = useState(0)
   const [aiStep, setAiStep] = useState<AiStep>(readStep)
@@ -87,7 +86,9 @@ export default function App() {
   const [resetEmail, setResetEmail] = useState('')
   // 소속 회사(워크스페이스). 로그인 응답·워크스페이스 생성·초대 수락으로 채운다
   const [companies, setCompanies] = useState<CompanyMembership[]>([])
-  const company = activeCompanyOf(companies)
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null)
+  const activeCompanies = useMemo(() => activeCompaniesOf(companies), [companies])
+  const company = useMemo(() => resolveActiveCompany(companies, selectedCompanyId), [companies, selectedCompanyId])
   const [indexOpen, setIndexOpen] = useState(false)
   const indexRef = useRef<HTMLDivElement>(null)
   // 화면 목록 밖을 누르면 접는다
@@ -121,8 +122,30 @@ export default function App() {
     providerStore.set(provider)
     setUser({ name: profile.user.name, email: profile.user.email, provider })
     setCompanies(profile.companies)
+    const savedId = getSavedCompanyId(profile.user?.userId)
+    const resolved = resolveActiveCompany(profile.companies, savedId)
+    const nextCompanyId = resolved?.companyId || null
+    setSelectedCompanyId((prev) => {
+      if (prev && prev !== nextCompanyId) {
+        setProjectId('')
+        setProjects([])
+        setProjectsFor(null)
+        setProjectsError('')
+        setRequest(null)
+        setOpenFirstReview(false)
+        setTarget(null)
+        impactSelection.current = null
+        setDrawer(null)
+        setQuickCreate(null)
+        setPickingError('')
+        setManagers([])
+        setProjectVisit((value) => value + 1)
+      }
+      return nextCompanyId
+    })
+    selectCompany(nextCompanyId)
     const fromInvitation = hasInvitationEntry(window.location.search)
-    const next = target || (fromInvitation ? 'onboarding-invitation' : activeCompanyOf(profile.companies) ? 'home' : 'onboarding')
+    const next = fromInvitation ? 'onboarding-invitation' : target || (resolved ? 'home' : 'onboarding')
     if (fromInvitation) {
       const url = new URL(window.location.href)
       url.searchParams.delete('invitation')
@@ -171,16 +194,38 @@ export default function App() {
     const token = readResetToken()
     return token ? attempt(() => confirmPasswordReset(token, password)) : Promise.resolve('재설정 링크가 올바르지 않아요. 메일의 링크로 다시 들어오거나 재설정 메일을 다시 받아 주세요.')
   }
+  const resetWorkspaceState = useCallback(() => {
+    setProjectId('')
+    setProjects([])
+    setProjectsFor(null)
+    setProjectsError('')
+    setRequest(null)
+    setOpenFirstReview(false)
+    setTarget(null)
+    impactSelection.current = null
+    setDrawer(null)
+    setQuickCreate(null)
+    setPickingError('')
+    setManagers([])
+    setProjectVisit((value) => value + 1)
+  }, [])
   const logout = async () => {
     try { await apiLogout() } catch { /* 서버 세션이 이미 없어도 화면은 로그아웃 */ }
     disableGoogleAutoSelect()
-    impactSelection.current = null
+    resetWorkspaceState()
+    setSelectedCompanyId(null)
     setUser(null); setCompanies([]); go('login')
   }
   // 온보딩: 워크스페이스를 만들거나 초대를 수락하면 서버에 소속이 생겨, 다음 로그인부터 바로 프로젝트 홈으로 간다
   const joinCompany = (membership: CompanyMembership) =>
     setCompanies((current) => [membership, ...current.filter((item) => item.companyId !== membership.companyId)])
-  const createWorkspaceStep = (name: string, purpose: string) => attempt(async () => joinCompany(await createWorkspace(name, purpose)))
+  const createWorkspaceStep = (name: string, purpose: string) => attempt(async () => {
+    const membership = await createWorkspace(name, purpose)
+    joinCompany(membership)
+    resetWorkspaceState()
+    setSelectedCompanyId(membership.companyId)
+    selectCompany(membership.companyId)
+  })
   const inviteStep = async (rows: { email: string; role: string }[]) => {
     if (!company) return '먼저 워크스페이스를 만들어야 팀원을 초대할 수 있어요. 건너뛰고 나중에 초대해도 돼요.'
     const results = await Promise.allSettled(rows.map((row) => inviteMember(company.companyId, row.email.trim().toLowerCase(), row.role === '관리자' ? 'ADMIN' : 'MEMBER')))
@@ -191,20 +236,66 @@ export default function App() {
 
   // 프로젝트: 회사가 정해지면 서버 목록을 불러온다. 로그인 전(화면 목록으로 설계 확인)에는 데모 데이터
   const companyId = company?.companyId
+  const companyIdRef = useRef<string | undefined>(companyId)
+  companyIdRef.current = companyId
   useEffect(() => {
-    if (companyId && target && (screen === 'ai-analysis' || screen === 'impact-estimate' || screen === 'ai-task-judgment')) {
+    if (!user) return
+    const resolvedId = company?.companyId || null
+    if (resolvedId !== selectedCompanyId) {
+      setSelectedCompanyId(resolvedId)
+      selectCompany(resolvedId)
+    }
+  }, [user, company, selectedCompanyId])
+  // 사이드바 "변경 요청" 신규 수: 로그인 후 화면을 옮길 때·창으로 돌아올 때·1분마다 다시 센다
+  const [newRequestCount, setNewRequestCount] = useState(0)
+  // 프로젝트 목록 화면의 프로젝트 이름 옆 빨간 숫자 (같은 응답에 함께 온다)
+  const [newRequestByProject, setNewRequestByProject] = useState<Record<string, number>>({})
+  const newRequestSeq = useRef(0)
+  const newRequestControllerRef = useRef<AbortController | null>(null)
+  const refreshNewRequests = useCallback(() => {
+    newRequestControllerRef.current?.abort()
+    if (!companyId) { setNewRequestCount(0); setNewRequestByProject({}); return }
+    const requestedCompanyId = companyId
+    const seq = ++newRequestSeq.current
+    const controller = new AbortController()
+    newRequestControllerRef.current = controller
+    getNewChangeRequestCounts(controller.signal)
+      .then(({ count, byProject }) => {
+        if (controller.signal.aborted || companyIdRef.current !== requestedCompanyId || newRequestSeq.current !== seq) return
+        setNewRequestCount(count)
+        setNewRequestByProject(byProject)
+      })
+      .catch(() => undefined)
+  }, [companyId])
+  useEffect(() => { refreshNewRequests() }, [refreshNewRequests, screen])
+  useEffect(() => () => { newRequestControllerRef.current?.abort() }, [])
+  // AI 작업 및 판단에서 요청을 열었다: 신규 알림(NEW·사이드바 숫자)에서 뺀다 (주소로 바로 들어온 경우 포함)
+  const viewedProjectId = screen === 'ai-task-judgment' ? target?.projectId : undefined
+  const viewedRequestId = screen === 'ai-task-judgment' ? target?.requestId : undefined
+  useEffect(() => {
+    if (!companyId || !viewedProjectId || !viewedRequestId) return
+    markChangeRequestViewed(viewedProjectId, viewedRequestId).then(refreshNewRequests).catch(() => undefined)
+  }, [companyId, viewedProjectId, viewedRequestId, refreshNewRequests])
+  useEffect(() => {
+    if (!companyId) return
+    const timer = window.setInterval(refreshNewRequests, 60_000)
+    window.addEventListener('focus', refreshNewRequests)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refreshNewRequests) }
+  }, [companyId, refreshNewRequests])
+  useEffect(() => {
+    if (companyId && target && (screen === 'ai-analysis' || screen === 'impact-estimate' || screen === 'ai-task-judgment' || screen === 'reply-mail')) {
       impactSelection.current = { companyId, target }
     }
   }, [companyId, screen, target])
-  const activeCompanyId = useRef(companyId)
-  activeCompanyId.current = companyId
-  const reloadProjects = useCallback(async () => {
+  const projectsControllerRef = useRef<AbortController | null>(null)
+  const reloadProjects = useCallback(async (signal?: AbortSignal) => {
     if (!companyId) return
+    const requestedCompanyId = companyId
     setProjectsError('')
-    const loaded = (await listProjects()).map(toProject)
-    if (activeCompanyId.current !== companyId) return
-    setProjects(loaded)
-    setProjectsFor(companyId)
+    const items = await listProjects(signal)
+    if (signal?.aborted || companyIdRef.current !== requestedCompanyId) return
+    setProjects(items.map(toProject))
+    setProjectsFor(requestedCompanyId)
   }, [companyId])
   /* 목록 CSV 내보내기 — 화면 조건 그대로 받아 브라우저 다운로드로 저장한다 */
   const downloadProjects = useCallback(async (query: Omit<ProjectListQuery, 'page' | 'size'>) => {
@@ -212,20 +303,36 @@ export default function App() {
     saveFile(blob, filename || `프로젝트목록_${today().replace(/-/g, '')}.csv`)
   }, [])
   useEffect(() => {
+    projectsControllerRef.current?.abort()
     setProjectsFor(null)
-    if (companyId) void reloadProjects().catch(error => { if (activeCompanyId.current !== companyId) return; setProjectsError(errorMessage(error)); setProjects([]); setProjectsFor(companyId) })
-    else setProjects(user ? [] : initialProjects())
+    if (!companyId) {
+      setProjects(user ? [] : initialProjects())
+      return
+    }
+    const controller = new AbortController()
+    projectsControllerRef.current = controller
+    void reloadProjects(controller.signal).catch(error => {
+      if (controller.signal.aborted || companyIdRef.current !== companyId) return
+      setProjectsError(errorMessage(error)); setProjects([]); setProjectsFor(companyId)
+    })
+    return () => controller.abort()
   }, [companyId, reloadProjects, user])
   // 새 프로젝트의 담당 PM 후보: 회사의 활성 구성원 (목록 권한이 없으면 나만)
   const [managers, setManagers] = useState<{ id: string; name: string }[]>([])
   useEffect(() => {
     if (!company) { setManagers([]); return }
-    let alive = true
+    const controller = new AbortController()
+    const requestedCompanyId = company.companyId
     const me = { id: company.companyMemberId, name: company.memberName }
-    listMembers(company.companyId)
-      .then((members) => { if (alive) setManagers([me, ...members.filter((member) => member.memberStatus.toUpperCase() === 'ACTIVE' && member.companyMemberId !== me.id).map((member) => ({ id: member.companyMemberId, name: member.memberName }))]) })
-      .catch(() => { if (alive) setManagers([me]) })
-    return () => { alive = false }
+    listMembers(company.companyId, controller.signal)
+      .then((members) => {
+        if (controller.signal.aborted || companyIdRef.current !== requestedCompanyId) return
+        setManagers([me, ...members.filter((member) => member.memberStatus.toUpperCase() === 'ACTIVE' && member.companyMemberId !== me.id).map((member) => ({ id: member.companyMemberId, name: member.memberName }))])
+      })
+      .catch(() => {
+        if (!controller.signal.aborted && companyIdRef.current === requestedCompanyId) setManagers([me])
+      })
+    return () => controller.abort()
   }, [company])
   const createProjectForFlow = async (values: { name: string; client: string; role?: string; start?: string; end?: string; amount?: number; contractType?: 'FIXED_PRICE' | 'TIME_AND_MATERIAL'; projectDescription?: string }, pmCompanyMemberId?: string) => {
     if (!companyId) return '먼저 워크스페이스를 만들어 주세요.'
@@ -235,7 +342,7 @@ export default function App() {
       // A read failure must never turn an already saved project into a second creation attempt.
       try {
         const profile = await getMe()
-        if (activeCompanyId.current === companyId) setCompanies(profile.companies)
+        if (companyIdRef.current === companyId) setCompanies(profile.companies)
       } catch { /* Actual project access is still checked by each API. Refresh/login can reload the profile. */ }
       // POST succeeded: a failed list refresh must never offer a second creation as a retry.
       let listRefreshFailed = false
@@ -244,7 +351,24 @@ export default function App() {
     } catch (error) { return errorMessage(error) }
   }
   const addProject = async (...args: Parameters<typeof createProjectForFlow>) => { const result = await createProjectForFlow(...args); return typeof result === 'string' ? result : null }
-  const joinInvitation = (invitation: Invitation) => attempt(async () => { joinCompany(await acceptInvitation(invitation.companyMemberId)); go('home') })
+  const joinInvitation = (invitation: Invitation) => attempt(async () => {
+    const membership = await acceptInvitation(invitation.companyMemberId)
+    joinCompany(membership)
+    resetWorkspaceState()
+    setNewRequestCount(0)
+    setSelectedCompanyId(membership.companyId)
+    selectCompany(membership.companyId)
+    go('home')
+  })
+  const switchWorkspace = useCallback((nextCompanyId: string) => {
+    if (!activeCompanies.some((item) => item.companyId === nextCompanyId)) return
+    if (nextCompanyId === company?.companyId) return
+    selectCompany(nextCompanyId)
+    setSelectedCompanyId(nextCompanyId)
+    resetWorkspaceState()
+    setNewRequestCount(0)
+    go('home')
+  }, [activeCompanies, company?.companyId, resetWorkspaceState, go])
   const finishOnboarding = () => go('home')
   // 실제 연동 프로젝트. 로그인했어도 서버 목록을 받기 전에는 데모 목록(p1…)이 남아 있으므로 비워 둔다 (데모 ID로 API를 부르지 않게)
   const projectsReady = !companyId || projectsFor === companyId
@@ -270,6 +394,21 @@ export default function App() {
     window.location.hash = `/impact-estimate?project=${encodeURIComponent(selected.projectId)}&request=${encodeURIComponent(selected.requestId)}`
     window.scrollTo(0, 0)
   }
+  const goReplyMail = (nextProjectId: string, nextRequestId: string, draftKind?: string) => {
+    const next: AnalysisTarget = { projectId: nextProjectId, requestId: nextRequestId, impact: false }
+    if (companyId) impactSelection.current = { companyId, target: next }
+    setDrawer(null); setTarget(next); setScreen('reply-mail')
+    window.location.hash = `/reply-mail?project=${encodeURIComponent(nextProjectId)}&request=${encodeURIComponent(nextRequestId)}${draftKind ? `&draft=${encodeURIComponent(draftKind)}` : ''}`
+    window.scrollTo(0, 0)
+  }
+  const openReplyMail = () => {
+    const saved = impactSelection.current
+    const selected = user && companyId
+      ? readTarget() || (saved?.companyId === companyId ? saved.target : null)
+      : null
+    if (!selected) { go('reply-mail'); return }
+    goReplyMail(selected.projectId, selected.requestId)
+  }
   const goAiTaskJudgment = (nextProjectId: string, nextRequestId: string, subview: AiTaskSubview = 'workspace') => {
     const next: AnalysisTarget = { projectId: nextProjectId, requestId: nextRequestId, impact: false }
     if (companyId) impactSelection.current = { companyId, target: next }
@@ -288,9 +427,11 @@ export default function App() {
     goAiTaskJudgment(selected.projectId, selected.requestId, 'workspace')
   }
   const pickProjectForAiTask = async (chosenProjectId: string) => {
+    const requestedCompanyId = companyId
     setPickingError('')
     try {
       const crs = await listChangeRequests(chosenProjectId)
+      if (companyIdRef.current !== requestedCompanyId) return
       if (!crs.length) {
         setPickingError('선택한 프로젝트에 등록된 변경 요청이 없습니다. 프로젝트 상세에서 먼저 변경 요청을 등록해 주세요.')
         return
@@ -298,39 +439,51 @@ export default function App() {
       setProjectId(chosenProjectId)
       goAiTaskJudgment(chosenProjectId, crs[0].changeRequestId, 'workspace')
     } catch {
+      if (companyIdRef.current !== requestedCompanyId) return
       setPickingError('변경 요청 목록을 불러오지 못했습니다. 프로젝트 상세에서 다시 확인해 주세요.')
     }
   }
-  const openAnalysis = (target: ChangeRequest, step: AiStep = 'ready') => {
+  const openAnalysis = (target: ChangeRequest, step: AiStep = 'ready', inProjectId = project.id) => {
     setRequest(target)
     // 실제 연동: [AI 상세 검토]는 AI 작업 및 판단(최종 디자인)으로. 로그인 전 데모는 예전 AI 분석 화면
-    if (companyId && target.id && liveProjects.some((item) => item.id === project.id)) { goAiTaskJudgment(project.id, target.id); return }
+    if (companyId && target.id && liveProjects.some((item) => item.id === inProjectId)) { goAiTaskJudgment(inProjectId, target.id); return }
     setAiStep(step); go('ai-analysis')
+  }
+  /** 통합 수신함에서 요청을 누르면 원문 검토를 거치지 않고 바로 AI 작업 및 판단으로 */
+  const openFromWorkspace = (nextProjectId: string, requestId: string) => {
+    setProjectId(nextProjectId)
+    if (companyId && liveProjects.some((item) => item.id === nextProjectId)) { goAiTaskJudgment(nextProjectId, requestId); return }
+    const target = projects.find((item) => item.id === nextProjectId)?.requests.find((item) => item.id === requestId)
+    if (target) openAnalysis(target, 'ready', nextProjectId)
+  }
+  /** 화면 목록 > AI 패널 '요청 원문 검토 (이전 화면)': 연결 흐름에서 빠진 원문 검토를 첫 요청으로 연다 */
+  const openLegacyReview = () => {
+    setOpenFirstReview(true); setProjectVisit((value) => value + 1)
+    setDrawer(null); setScreen('project'); window.location.hash = projectUrl(project.id); window.scrollTo(0, 0)
   }
   const backToProject = (id: string) => { setProjectId(id); setScreen('project'); setDrawer(null); window.location.hash = projectUrl(id); window.scrollTo(0, 0) }
   const nav = useMemo(() => ({ screen, go }), [screen, go])
   const appScreen = ['home', 'project', 'ai-analysis'].includes(screen)
-  const openProject = useCallback((id: string) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); setScreen('project'); setDrawer(null); window.location.hash = projectUrl(id); window.scrollTo(0, 0) }, [])
+  const openProject = useCallback((id: string) => { setProjectId(id); setOpenFirstReview(false); setProjectVisit((value) => value + 1); setScreen('project'); setDrawer(null); window.location.hash = projectUrl(id); window.scrollTo(0, 0) }, [])
   // 사이드바 즐겨찾기: 로그인 후에는 서버 목록의 내 즐겨찾기 (로그인 전 미리보기는 화면이 넘긴 값)
   const favoriteProjects = useMemo(() => !companyId ? undefined : !projectsReady ? [] : projects.filter((item) => item.favorite).map((item) => ({ id: item.id, name: item.name })), [companyId, projectsReady, projects])
+  const sidebarWorkspaces = useMemo(() => user
+    ? activeCompanies.map((item) => ({
+      id: item.companyId,
+      name: item.companyName,
+      role: item.memberRole.toUpperCase() === 'OWNER' ? '소유자' : ['ADMIN', 'COMPANY_ADMIN'].includes(item.memberRole.toUpperCase()) ? '관리자' : '구성원',
+    }))
+    : undefined, [user, activeCompanies])
   // 공통 사이드바: 작업 공간·역할과 화면 간 이동 (모든 화면이 같은 값을 쓴다)
   const sidebar = useMemo(() => ({
     workspace: workspace || `${company?.memberName || userName}님의 작업 공간`,
-    role: company?.memberRole === 'OWNER' ? '소유자' : company && ['ADMIN', 'COMPANY_ADMIN'].includes(company.memberRole) ? '관리자' : '구성원',
-    companyId: company?.companyId,
-    workspaces: companies.filter(item => item.memberStatus === 'ACTIVE').map(item => ({id: item.companyId, name: item.companyName, role: item.memberRole === 'OWNER' ? '소유자' : ['ADMIN','COMPANY_ADMIN'].includes(item.memberRole) ? '관리자' : '구성원'})),
-    onWorkspace: (id: string) => {
-      const next = companies.find(item => item.companyId === id && item.memberStatus === 'ACTIVE')
-      if (!next || id === company?.companyId) return
-      selectCompany(id)
-      impactSelection.current = null
-      setTarget(null); setRequest(null); setOpenRequestId(undefined); setQuickCreate(null)
-      setCompanies(current => [next, ...current.filter(item => item.companyId !== id)])
-      go('home')
-    },
+    role: company?.memberRole.toUpperCase() === 'OWNER' ? '소유자' : company && ['ADMIN', 'COMPANY_ADMIN'].includes(company.memberRole.toUpperCase()) ? '관리자' : '구성원',
+    workspaces: sidebarWorkspaces,
+    selectedWorkspaceId: company?.companyId || null,
+    onSelectWorkspace: user ? switchWorkspace : undefined,
     onProjects: () => go('home'), onRequests: () => go('requests'), onSettings: () => go('settings-profile'),
-    favorites: favoriteProjects, onOpenFavorite: openProject,
-  }), [workspace, company, companies, userName, go, favoriteProjects, openProject])
+    favorites: favoriteProjects, onOpenFavorite: openProject, newRequestCount: companyId ? newRequestCount : undefined,
+  }), [workspace, company, userName, sidebarWorkspaces, user, switchWorkspace, go, favoriteProjects, openProject, companyId, newRequestCount])
 
   // GNB [AI 작업]: 실제 연동 프로젝트(liveProjects)의 실행 현황 → 고른 요청의 AI 작업 및 판단으로
   /** GNB [빠른 생성] 팝업: projectId 없으면 팝업에서 프로젝트를 고른다 */
@@ -346,19 +499,28 @@ export default function App() {
       if (saved && (!at?.projectId || saved.projectId === at.projectId)) { setProjectId(saved.projectId); goAiTaskJudgment(saved.projectId, saved.requestId, subview); return }
       if (!at?.projectId) { go('ai-task-judgment'); return }
       const pid = at.projectId
+      const requestedCompanyId = companyId
       listChangeRequests(pid)
-        .then((crs) => { if (crs.length) { setProjectId(pid); goAiTaskJudgment(pid, crs[0].changeRequestId, subview) } else go('ai-task-judgment') })
-        .catch(() => go('ai-task-judgment'))
+        .then((crs) => {
+          if (companyIdRef.current !== requestedCompanyId) return
+          if (crs.length) { setProjectId(pid); goAiTaskJudgment(pid, crs[0].changeRequestId, subview) } else go('ai-task-judgment')
+        })
+        .catch(() => { if (companyIdRef.current === requestedCompanyId) go('ai-task-judgment') })
     },
     quickCreate: (nextProjectId?: string) => setQuickCreate({ projectId: nextProjectId }),
-  }), [liveProjects, companyId])
+    // GNB [알림]: 신규 변경 요청 → 통합 수신함
+    notifications: companyId && newRequestCount > 0
+      ? [{ id: 'new-change-requests', message: `신규 변경 요청이 ${newRequestCount}건 있습니다.`, onOpen: () => go('requests') }]
+      : [],
+  }), [liveProjects, companyId, newRequestCount, go])
   // 화면 목록(ScreenCatalog) 버튼 동작
   const openFromCatalog = (id: Screen, tab?: PrimaryTab) => {
     if (id === 'impact-estimate') openFinalImpact()
     else if (id === 'ai-task-judgment') openAiTaskJudgment()
+    else if (id === 'reply-mail') openReplyMail()
     else if (id === 'project') {
       // 프로젝트 상세는 고른 탭으로 새로 연다 (이전에 연 원문 검토는 비운다)
-      setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1)
+      setOpenFirstReview(false); setProjectVisit((value) => value + 1)
       setDrawer(null); setScreen('project'); window.location.hash = `/project?tab=${tab || 'overview'}`; window.scrollTo(0, 0)
     } else go(id)
   }
@@ -370,9 +532,14 @@ export default function App() {
   }
   const resetFromCatalog = () => { setProjects(initialProjects()); void logout() }
 
+  const targetProjectValid = !user || !companyId || (projectsReady && !!target && liveProjects.some((item) => item.id === target.projectId))
+  const accessProjectId = !restoring && user && company && ['project','baseline-docs','ai-analysis','ai-task-judgment','impact-estimate','reply-mail'].includes(screen)
+    ? (screen === 'project' ? selectedProject?.id || null : (targetProjectValid ? (readQuery().get('project') || target?.projectId || null) : null))
+    : null
+
   return <Providers nav={nav} sidebar={sidebar} aiActivity={aiActivity}><div className="wv-app">
     <CompanyEmailVerification companyId={!restoring && user ? (companyId ?? null) : null} userName={userName} workspace={workspace} onLogout={logout}>
-    <ProjectAccessNotice inline={screen === 'project'} projectId={!restoring && user && company && ['project','baseline-docs','ai-analysis','ai-task-judgment','impact-estimate'].includes(screen) ? (screen === 'project' ? selectedProject?.id || null : readQuery().get('project') || target?.projectId || null) : null}>
+    <ProjectAccessNotice key={companyId || 'anon'} inline={screen === 'project'} projectId={accessProjectId}>
     {serverDown && !user && !publicScreens.includes(screen) ? <main className="wv-auth-page"><h1>서버에 연결하지 못했어요</h1>
       <p className="wv-notice" role="alert">지금 서버에 닿지 않아 로그인 상태와 데이터를 불러오지 못했어요. 데이터는 그대로 있어요. 잠시 뒤 다시 시도해 주세요.</p>
       <button type="button" className="wv-primary" onClick={() => window.location.reload()}>다시 시도</button></main>
@@ -392,11 +559,10 @@ export default function App() {
     {screen === 'onboarding-invitation' && <OnboardingInvitationScreen load={loadInvitations} onJoin={joinInvitation} />}
     {screen === 'home' && (user
       /* 로그인: Figma "프로젝트" 목록 — 요약 4개·조건 패널·6열 표. 모든 값은 서버 결과를 쓴다 */
-      ? <ProjectListScreen key={companyId} onRequests={() => go('requests')} managers={managers}
+      ? <ProjectListScreen key={companyId || 'anon'} onRequests={() => go('requests')} managers={managers} newRequestCounts={newRequestByProject}
           onFavoriteChange={(id, favorite) => setProjects((current) => current.map((item) => item.id === id ? { ...item, favorite } : item))}
           onOpen={openProject}
           onCreate={(values, pm) => user ? createProjectForFlow(values, pm) : Promise.resolve(null)}
-          onOpenRequest={(id, requestId) => { setProjectId(id); setOpenRequestId(requestId); setOpenFromInbox(true); setProjectVisit(value => value + 1); go('project') }}
           onOpenWorkspace={(id, requestId) => { setProjectId(id); goAiTaskJudgment(id, requestId, 'workspace') }} />
       /* 로그인 전(화면 목록 미리보기)은 예시 데이터로 그린 기존 화면 */
       : <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={openProject} managers={managers} onCreate={(created) => setProjects((current) => [created, ...current])} onDownload={downloadProjects} />)}
@@ -405,38 +571,48 @@ export default function App() {
     {screen === 'project' && projectsReady && (!companyId || !!selectedProject) && <ProjectDetail key={`${project.id}:${projectVisit}`} project={project} company={company || undefined}
       // 요청 완전 삭제는 프로젝트 PM 또는 회사 관리자 (BE UPDATE 권한). 로그인 전 미리보기는 모두 허용
       canManage={!companyId || !!company && (['OWNER', 'ADMIN'].includes(company.memberRole)
-        || company.projects?.find((item) => item.projectId === project.id)?.projectRole === 'PM')} live={liveProjects.some((item) => item.id === project.id)} initialTab={parsePrimaryTab(readQuery().get('tab'))} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')}
-      onInbox={() => go('requests')} openRequestId={openRequestId} openFromInbox={openFromInbox} onRequestOpened={() => setOpenRequestId(undefined)}
+        || company.projects?.find((item) => item.projectId === project.id)?.projectRole === 'PM')}
+      // 작업 일정 직접 등록·수정은 이 프로젝트의 PM만 (BE 권한과 같음)
+      isProjectPm={company?.projects?.find((item) => item.projectId === project.id)?.projectRole === 'PM'} live={liveProjects.some((item) => item.id === project.id)} initialTab={parsePrimaryTab(readQuery().get('tab'))} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')}
+      onInbox={() => go('requests')} openFirstReview={openFirstReview} onRequestOpened={() => setOpenFirstReview(false)}
       onDocs={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(project.id)}` }} />}
-    {screen === 'requests' && <WorkspaceRequests projects={projects} live={!!companyId} onHome={() => go('home')}
-      onOpen={(id, requestId) => { setProjectId(id); setOpenRequestId(requestId); setOpenFromInbox(true); setProjectVisit((value) => value + 1); setScreen('project'); window.location.hash = projectUrl(id) }}
-      onProject={(id) => { setProjectId(id); setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); setScreen('project'); window.location.hash = `${projectUrl(id)}&tab=requests`; window.scrollTo(0, 0) }} />}
+    {screen === 'requests' && <WorkspaceRequests key={companyId || 'anon'} projects={projects} live={!!companyId} newRequestCounts={newRequestByProject} onHome={() => go('home')}
+      onOpen={openFromWorkspace}
+      onProject={(id) => { setProjectId(id); setOpenFirstReview(false); setProjectVisit((value) => value + 1); setScreen('project'); window.location.hash = `${projectUrl(id)}&tab=requests`; window.scrollTo(0, 0) }} />}
     {screen === 'ai-analysis' && (!user ? <AiAnalysis key={`${activeRequest.id}-${aiStep}`} project={project} request={activeRequest} userName={userName.slice(1)} initialStep={aiStep} onChangeBaseline={() => go('project')} />
       : !target ? <main className="wv-page"><p className="wv-empty">분석할 변경 요청을 고르지 않았어요. 프로젝트 상세의 요청 목록에서 'AI 분석 화면에서 보기'를 눌러 주세요.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
-      : target.impact ? <LiveImpactProposalScreen key={`${target.requestId}-impact`} projectId={target.projectId} requestId={target.requestId}
+      : !projectsReady ? <main className="wv-page"><p className="wv-empty">프로젝트를 불러오는 중…</p></main>
+      : !targetProjectValid ? <main className="wv-page"><h1>프로젝트를 열 수 없습니다</h1><p className="wv-empty" role="alert">현재 워크스페이스에 없는 프로젝트이거나 조회 권한이 없습니다.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
+      : target.impact ? <LiveImpactProposalScreen key={`${companyId || 'anon'}:${target.requestId}-impact`} projectId={target.projectId} requestId={target.requestId}
           requestTitle={(request?.id === target.requestId && request.title) || projects.find((item) => item.id === target.projectId)?.name || ''} onBack={() => goAnalysis({ ...target, impact: false })} />
-      : <LiveRequestDetail key={target.requestId} projectId={target.projectId} requestId={target.requestId} projectName={projects.find((item) => item.id === target.projectId)?.name || ''}
+      : <LiveRequestDetail key={`${companyId || 'anon'}:${target.requestId}`} projectId={target.projectId} requestId={target.requestId} projectName={projects.find((item) => item.id === target.projectId)?.name || ''}
           onBack={() => backToProject(target.projectId)} onOpenImpact={() => goAnalysis({ ...target, impact: true })} />)}
-    {screen === 'impact-estimate' && (user && company && target ? <FinalImpactEstimateScreen
+    {screen === 'impact-estimate' && (user && company && target
+      ? (!projectsReady ? <main className="wv-page"><p className="wv-empty">프로젝트를 불러오는 중…</p></main>
+        : !targetProjectValid ? <main className="wv-page"><h1>영향·견적</h1><p className="wv-empty" role="alert">현재 워크스페이스에 없는 프로젝트이거나 조회 권한이 없습니다.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
+        : <FinalImpactEstimateScreen
       key={`${company.companyId}:${target.projectId}:${target.requestId}`} projectId={target.projectId} requestId={target.requestId}
       memberName={company.memberName} companyRole={company.memberRole}
       projectRole={company.projects?.find((item) => item.projectId === target.projectId)?.projectRole ?? null}
       canApprove={company.canApprove === true}
       onHome={() => go('home')} onSettings={() => go('settings-profile')} onBack={() => backToProject(target.projectId)}
-      onRequestInbox={() => { setOpenRequestId(undefined); backToProject(target.projectId) }}
+      onRequestInbox={() => backToProject(target.projectId)}
       onRequestWorkspace={() => goAiTaskJudgment(target.projectId, target.requestId)}
-      onRequestReview={() => { setOpenRequestId(target.requestId); setOpenFromInbox(false); backToProject(target.projectId) }}
+      onRequestReview={() => goAiTaskJudgment(target.projectId, target.requestId)}
       onDocuments={() => {
         setProjectId(target.projectId); setDrawer(null); setScreen('baseline-docs')
         window.location.hash = `/baseline-docs?project=${encodeURIComponent(target.projectId)}`
         window.scrollTo(0, 0)
       }}
-      onRequestAnalysis={() => goAnalysis({ ...target, impact: false })} />
+      onRequestAnalysis={() => goAnalysis({ ...target, impact: false })} />)
       : <main className="wv-page"><h1>영향·견적</h1><p className="wv-empty">{user
         ? "프로젝트와 변경 요청을 먼저 선택해 주세요. 프로젝트 상세의 요청 목록에서 'AI 분석 화면에서 보기'를 누른 뒤 화면 목록에서 다시 들어오세요."
         : '영향·견적을 보려면 로그인한 후 프로젝트와 변경 요청을 선택해 주세요.'}</p>
         <button type="button" className="wv-text" onClick={() => go(user ? 'home' : 'login')}>{user ? '프로젝트 홈으로' : '로그인하기'} →</button></main>)}
-    {screen === 'ai-task-judgment' && (user && company && target ? <AiTaskJudgmentScreen
+    {screen === 'ai-task-judgment' && (user && company && target
+      ? (!projectsReady ? <main className="wv-page"><p className="wv-empty">프로젝트를 불러오는 중…</p></main>
+        : !targetProjectValid ? <main className="wv-page"><h1>AI 작업 및 판단</h1><p className="wv-empty" role="alert">현재 워크스페이스에 없는 프로젝트이거나 조회 권한이 없습니다.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
+        : <AiTaskJudgmentScreen
       key={`${company.companyId}:${target.projectId}:${target.requestId}`}
       projectId={target.projectId}
       requestId={target.requestId}
@@ -448,6 +624,7 @@ export default function App() {
       canApprove={company.canApprove === true}
       onHome={() => go('home')}
       onSettings={() => go('settings-profile')}
+      onOpenRateCardSettings={() => { setProjectId(target.projectId); go('settings-rate-cards') }}
       onBack={() => backToProject(target.projectId)}
       onSelectRequest={(nextPid, nextRid, nextSub) => goAiTaskJudgment(nextPid, nextRid, nextSub)}
       onOpenImpactEstimate={(nextPid, nextRid) => {
@@ -456,7 +633,8 @@ export default function App() {
         setDrawer(null); setTarget(next); setScreen('impact-estimate')
         window.location.hash = `/impact-estimate?project=${encodeURIComponent(nextPid)}&request=${encodeURIComponent(nextRid)}`
         window.scrollTo(0, 0)
-      }} />
+      }}
+      onOpenReplyMail={goReplyMail} />)
       : <main className="wv-page"><h1>AI 작업 및 판단</h1><p className="wv-empty">{user
         ? "프로젝트와 변경 요청을 먼저 선택해 주세요. 아래 프로젝트 목록에서 바로 열거나 프로젝트 상세의 요청 목록에서 선택한 뒤 진입할 수 있습니다."
         : 'AI 작업 및 판단을 보려면 로그인한 후 프로젝트와 변경 요청을 선택해 주세요.'}</p>
@@ -464,6 +642,20 @@ export default function App() {
         {user && company && projects.length > 0 && <div className="wv-head-actions" style={{ flexWrap: 'wrap', marginBottom: 16 }}>
           {projects.map((item) => <button type="button" key={item.id} className="wv-chip-button" onClick={() => void pickProjectForAiTask(item.id)}>{item.name} ({item.client}) 열기</button>)}
         </div>}
+        <button type="button" className="wv-text" onClick={() => go(user ? 'home' : 'login')}>{user ? '프로젝트 홈으로' : '로그인하기'} →</button></main>)}
+    {screen === 'reply-mail' && (user && company && target
+      ? (!projectsReady ? <main className="wv-page"><p className="wv-empty">프로젝트를 불러오는 중…</p></main>
+        : !targetProjectValid ? <main className="wv-page"><h1>고객 회신 메일</h1><p className="wv-empty" role="alert">현재 워크스페이스에 없는 프로젝트이거나 조회 권한이 없습니다.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
+        : <ReplyMailScreen
+      key={`${company.companyId}:${target.projectId}:${target.requestId}`}
+      projectId={target.projectId}
+      requestId={target.requestId}
+      initialDraftKind={readReplyDraftKind()}
+      onBackToAnalysis={(nextPid, nextRid) => goAiTaskJudgment(nextPid, nextRid, 'workspace')}
+      onBackToProject={() => backToProject(target.projectId)} />)
+      : <main className="wv-page"><h1>고객 회신 메일</h1><p className="wv-empty">{user
+        ? '회신할 프로젝트와 변경 요청을 먼저 선택해 주세요. AI 작업 및 판단 화면에서 진입할 수 있습니다.'
+        : '고객 회신 메일을 작성하려면 로그인한 후 프로젝트와 변경 요청을 선택해 주세요.'}</p>
         <button type="button" className="wv-text" onClick={() => go(user ? 'home' : 'login')}>{user ? '프로젝트 홈으로' : '로그인하기'} →</button></main>)}
     {screen === 'baseline-docs' && (() => {
       // 문서·기준선 최종 디자인: #/baseline-docs?project=<ID>. 주소에 없으면 마지막으로 연 프로젝트
@@ -493,7 +685,7 @@ export default function App() {
         canManageDocs={!live || company?.projects?.find((item) => item.projectId === selected.id)?.projectRole === 'PM'}
         onProject={() => backToProject(selected.id)} />
     })()}
-    {screen.startsWith('settings-') && <Settings workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} project={user && company ? liveProjects.find(item => item.id === projectId) : undefined} onHome={() => go('home')} onLogout={logout} onMembershipChanged={profile => enter(profile, user?.provider || 'email')} onPasswordChanged={() => { disableGoogleAutoSelect(); impactSelection.current = null; setUser(null); setCompanies([]); go('login') }} />}
+    {screen.startsWith('settings-') && <Settings key={companyId || 'anon'} workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} project={user && company ? liveProjects.find(item => item.id === projectId) : undefined} onHome={() => go('home')} onLogout={logout} onMembershipChanged={profile => enter(profile, user?.provider || 'email')} onPasswordChanged={() => { disableGoogleAutoSelect(); resetWorkspaceState(); setSelectedCompanyId(null); setUser(null); setCompanies([]); go('login') }} />}
     </>}
 
     </ProjectAccessNotice>
@@ -513,12 +705,12 @@ export default function App() {
         if (!savedProjectId) return
         setProjectId(savedProjectId)
         if (analyze && created.id) { goAiTaskJudgment(savedProjectId, created.id, 'workspace'); return }
-        setOpenRequestId(undefined); setOpenFromInbox(false); setProjectVisit((value) => value + 1); setDrawer(null)
+        setOpenFirstReview(false); setProjectVisit((value) => value + 1); setDrawer(null)
         setScreen('project'); window.location.hash = `${projectUrl(savedProjectId)}&tab=requests`; window.scrollTo(0, 0)
       }} />}
 
     {/* 개발용 화면 목록: Figma 화면을 바로 열어 보기 위한 도구 */}
     <ScreenCatalog containerRef={indexRef} open={indexOpen} setOpen={setIndexOpen} screen={screen} currentTab={parsePrimaryTab(readQuery().get('tab'))}
-      onScreen={openFromCatalog} onPanel={openCatalogPanel} onDevScreen={openDevScreen} onReset={resetFromCatalog} />
+      onScreen={openFromCatalog} onPanel={openCatalogPanel} onLegacyReview={openLegacyReview} onDevScreen={openDevScreen} onReset={resetFromCatalog} />
   </div></Providers>
 }

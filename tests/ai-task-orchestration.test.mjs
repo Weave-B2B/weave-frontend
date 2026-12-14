@@ -36,6 +36,41 @@ function makeAgentStates(a1 = 'NOT_STARTED', a2 = 'NOT_STARTED', a3 = 'NOT_START
   }
 }
 
+test('changed workbook offers recalculation and sends revision while preserving the rate card', async () => {
+  const failed = { runId: 'workbook-changed', status: 'error', stateRevision: 12, action: null,
+    reason: '일정·공수 자료가 변경되었습니다. 현재 승인 자료로 재산정해 주세요.',
+    failureCode: 'IMPACT_WORKBOOK_CHANGED', agentStates: makeAgentStates('COMPLETED', 'COMPLETED', 'FAILED'),
+    estimateSummary: {}, questions: [] }
+  let captured
+  const runner = runnerMod.createOrchestrationRunner('p', 'workbook', { useSessionCache: false,
+    api: { getStatus: async () => failed,
+      recalculateStepMode: async (...args) => { captured = args; return { ...failed, status: 'waiting_final_review', stateRevision: 15, failureCode: null } } },
+  })
+  try {
+    await runner.loadInitialStatus()
+    const html = renderToStaticMarkup(React.createElement(AiOrchestrationView, {
+      crNumber: 'CR-TEST', crTitle: '자료 변경', memberName: '테스트', baseline: null,
+      projectDetail: null, snapshot: runner.getSnapshot(), canAnalyze: true,
+      onBack() {}, onNavigateSubview() {}, onOpenBaseline() {}, onOpenRateCardSettings() {},
+      onStartAnalysis() {}, onResumeAnalysis() {}, onRecalculateAnalysis() {}, onDismissDelay() {}, onRequestCancelModal() {},
+    }))
+    assert.match(html, /현재 승인 자료로 재산정/)
+    assert.doesNotMatch(html, /<button[^>]*>다시 시도<\/button>/)
+    const blockedHtml = renderToStaticMarkup(React.createElement(AiOrchestrationView, {
+      crNumber: 'CR-TEST', crTitle: '자료 변경', memberName: '테스트', baseline: null,
+      projectDetail: null, snapshot: { ...runner.getSnapshot(), errorDetail: {
+        stageTitle: '영향 산정', code: 'GLOBAL_CONFLICT', message: '현재 승인된 일정·공수 자료가 없습니다', status: 409, retryable: false,
+      } }, canAnalyze: true, onBack() {}, onNavigateSubview() {}, onOpenBaseline() {}, onOpenRateCardSettings() {},
+      onStartAnalysis() {}, onResumeAnalysis() {}, onRecalculateAnalysis() {}, onDismissDelay() {}, onRequestCancelModal() {},
+    }))
+    assert.match(blockedHtml, /현재 승인 자료로 재산정/)
+    await runner.recalculate('변경된 일정·공수 자료 반영', undefined, true)
+    assert.equal(captured[2], '변경된 일정·공수 자료 반영')
+    assert.equal(captured[3], undefined)
+    assert.equal(captured[5], 12)
+  } finally { runner.dispose() }
+})
+
 test('continuation recovery coalesces requests, backs off failures and ignores a disposed or changed run', async () => {
   const view = { runId: 'recovery', status: 'ready', stateRevision: 8 }
   let clock = 0, calls = 0, current = true, release
@@ -197,11 +232,13 @@ test('workflow step-mode API sends autoExecute:false and uses extended timeout w
   await workflow.startOrchestrationStepMode('proj-1', 'req-1')
   await workflow.stepOrchestration('proj-1', 'req-1', 1)
   await workflow.resumeOrchestration('proj-1', 'req-1', { expectedStateRevision: 2, operationId: 'op-1' })
+  await workflow.recalculateOrchestrationStepMode('proj-1', 'req-1', '자료 변경', undefined, undefined, 12)
 
   assert.deepEqual(calls, [
     ['/api/v1/projects/proj-1/change-requests/req-1/orchestrations/start', { autoExecute: false }],
     ['/api/v1/projects/proj-1/change-requests/req-1/orchestrations/step', { expectedStateRevision: 1 }],
     ['/api/v1/projects/proj-1/change-requests/req-1/orchestrations/resume', { expectedStateRevision: 2, operationId: 'op-1' }],
+    ['/api/v1/projects/proj-1/change-requests/req-1/orchestrations/recalculate', { autoExecute: false, reason: '자료 변경', preserveRateCard: true, expectedStateRevision: 12 }],
   ])
 })
 
@@ -637,6 +674,42 @@ test('step failure preserves completed steps, renders error detail card, and reu
   assert.equal(seenOperationIds[0], seenOperationIds[1])
   assert.equal(runner.getSnapshot().variant, 'completed')
   runner.dispose()
+})
+
+test('missing rate card shows setup guidance without misclassifying unrelated conflicts', async () => {
+  const cases = [
+    [new ApiError(409, 'GLOBAL_CONFLICT', '프로젝트에 유효한 현재 단가표가 없습니다. 단가표를 먼저 등록하세요.'), true],
+    [new ApiError(400, 'PROJECT_RATE_CARD_NOT_FOUND', '단가표를 찾을 수 없습니다.'), true],
+    [new ApiError(409, 'GLOBAL_CONFLICT', '현재 검토 버전과 버전 이력이 일치하지 않습니다.'), false],
+    [new ApiError(409, 'RUN_STATE_REVISION_CONFLICT', 'state_revision이 일치하지 않습니다.'), false],
+  ]
+  for (const [error, expected] of cases) {
+    const runner = runnerMod.createOrchestrationRunner('p', 'r-rate-card', {
+      useSessionCache: false,
+      api: { startStepMode: async () => { throw error } },
+    })
+    try {
+      await runner.start()
+      const html = renderToStaticMarkup(React.createElement(AiOrchestrationView, {
+        crNumber: 'CR-001', crTitle: '요청', projectName: 'TripBranch', memberName: 'mintee',
+        baseline: null, projectDetail: null, snapshot: runner.getSnapshot(), canAnalyze: true,
+        onBack() {}, onOpenBaseline() {}, onOpenRateCardSettings() {}, onNavigateSubview() {},
+        onStartAnalysis() {}, onResumeAnalysis() {}, onRecalculateAnalysis() {},
+        onDismissDelay() {}, onRequestCancelModal() {},
+      }))
+      if (expected) {
+        assert.match(html, /단가표 설정 필요/)
+        assert.match(html, /단가표 설정하기/)
+        assert.match(html, /선행 조건 미충족/)
+        assert.doesNotMatch(html, /기술 오류/)
+      } else {
+        assert.match(html, /기술 오류/)
+        assert.doesNotMatch(html, /단가표 설정하기/)
+      }
+    } finally {
+      runner.dispose()
+    }
+  }
 })
 
 test('delay threshold marks active step delayed without auto-advancing, and duplicate/disposed calls are ignored', async () => {
@@ -1157,4 +1230,23 @@ test('a stored answer followed by dispatch failure continues from the latest rea
     assert.equal(runner.getSnapshot().view.status, 'waiting_final_review')
     assert.equal(runner.getSnapshot().errorDetail, null)
   } finally { runner.dispose() }
+})
+
+test('a synthetic legacy run is not treated as an accepted run (#108)', async () => {
+  const synth = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/syntheticView.ts')
+  const base = { notStarted: true, busy: false, steps: [], attemptCount: 1, elapsedSec: 0,
+    delayThresholdMs: 60000, delayDismissed: false, cancelledByUser: false, errorDetail: null }
+  const legacy = { runId: 'legacy-ed1973cf', status: 'ready', action: null, reason: null, stateRevision: 1, items: [] }
+  assert.equal(synth.isSyntheticRunView(legacy), true)
+  assert.equal(synth.isSyntheticRunView({ ...legacy, runId: '1b48d1c7-real' }), false)
+  assert.equal(stepsMod.deriveScreenVariant({ ...base, view: legacy }), 'idle')
+  assert.equal(stepsMod.deriveScreenVariant({ ...base, notStarted: false, view: { ...legacy, runId: 'real-run' } }), 'accepted')
+})
+
+test('starting analysis without a real run calls start, not reanalyze (#108)', () => {
+  const synth = { runId: 'legacy-ed1973cf', status: 'ready' }
+  const real = { runId: '1b48d1c7-real', status: 'waiting' }
+  assert.equal(runnerMod.analysisCommand(synth), 'start')
+  assert.equal(runnerMod.analysisCommand(null), 'start')
+  assert.equal(runnerMod.analysisCommand(real), 'reanalyze')
 })

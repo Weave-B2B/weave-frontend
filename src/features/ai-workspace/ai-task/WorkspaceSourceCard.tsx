@@ -14,6 +14,8 @@ export interface WorkspaceSourceCardProps {
   expandOriginalSignal: number
 }
 
+const isMail = (channel: string | null | undefined) => ['EMAIL', 'GMAIL_AUTO'].includes((channel || '').toUpperCase())
+
 export function WorkspaceSourceCard({
   projectId,
   customerName,
@@ -27,6 +29,8 @@ export function WorkspaceSourceCard({
   const [originalOverflow, setOriginalOverflow] = useState(false)
   const originalRef = useRef<HTMLParagraphElement>(null)
   const primarySource = requestDetail?.sources?.[0]
+  // 첫 원문 이후에 붙은 원문: 메일 회신(수집 순)·직접 추가한 원문
+  const replies = (requestDetail?.sources ?? []).slice(1)
 
   useEffect(() => {
     if (expandOriginalSignal > 0) setOriginalExpanded(true)
@@ -60,6 +64,21 @@ export function WorkspaceSourceCard({
           <p ref={originalRef} className={originalExpanded ? undefined : 'is-clamped'}>
             {fullOriginalText || '원문을 불러오는 중이거나 등록된 원문이 없습니다.'}
           </p>
+          {replies.map((reply) => (
+            <article key={reply.requestSourceId} className="wv-aitask-ws__reply">
+              <header>
+                <strong>{isMail(reply.channel) ? '회신' : '추가 원문'}</strong>
+                <span>{reply.requester || '미지정'} · {(reply.receivedAt || '').slice(0, 10) || '미지정'}</span>
+              </header>
+              {reply.summary && (
+                <div className="wv-aitask-ws__source-summary">
+                  <span>AI 요약</span>
+                  <div>{reply.summary.replace(/([.!?])[ \t]+/g, '$1\n').trim()}</div>
+                </div>
+              )}
+              <p className={originalExpanded ? undefined : 'is-clamped short'}>{reply.originalText}</p>
+            </article>
+          ))}
           {projectId && (
             <RequestAttachments
               projectId={projectId}
@@ -86,7 +105,7 @@ export function WorkspaceSourceCard({
         </div>
       </div>
 
-      {(originalOverflow || originalExpanded) && (
+      {(originalOverflow || originalExpanded || replies.length > 0) && (
         <button
           type="button"
           className="wv-aitask-ws__expand-btn"

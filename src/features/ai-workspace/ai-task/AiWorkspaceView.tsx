@@ -1,4 +1,4 @@
-import { useContext, useMemo, useRef } from 'react'
+import { useContext, useMemo } from 'react'
 import type { ChangeRequestListItem } from '../../requests/api/changeRequests'
 import type { BaselineDetail, DocumentSummary } from '../../documents/api/documents'
 import type { EstimateSummaryResponse } from '../../agreements/api/estimateAgreement'
@@ -13,6 +13,7 @@ import { AiTaskLnbContext } from './AiTaskSharedShell'
 import type { PmScopeChoice } from './AiTaskOverlays'
 import type { ResolvedContractEvidence } from './contractEvidence'
 import type { OrchestrationRunnerSnapshot } from './orchestrationTypes'
+import { isSyntheticRunView } from './syntheticView'
 import type { MergedWorkspaceItem } from './workspaceItem'
 import {
   buildDisplayQuestions,
@@ -24,12 +25,13 @@ import { WorkspaceQueueSidebar } from './WorkspaceQueueSidebar'
 import { WorkspaceAnalysisBanner } from './WorkspaceAnalysisBanner'
 import { WorkspaceSourceCard } from './WorkspaceSourceCard'
 import { WorkspaceItemsEvidenceSplit } from './WorkspaceItemsEvidenceSplit'
-import { WorkspaceJudgmentSection } from './WorkspaceJudgmentSection'
+import { WorkspaceJudgmentHistory } from './WorkspaceJudgmentHistory'
 import { WorkspaceImpactSidebar } from './WorkspaceImpactSidebar'
+import { pmJudgmentBlockReason } from '../pmJudgmentGate'
+import { WorkspaceImpactResult } from './WorkspaceImpactResult'
 
 export interface AiWorkspaceViewProps {
   projectId: string
-  projectName: string
   customerName: string
   requests: ChangeRequestListItem[]
   selectedRequestId: string
@@ -52,7 +54,6 @@ export interface AiWorkspaceViewProps {
   onNavigateSubview: (subview: AiTaskSubview, options?: { selectErrorLog?: boolean }) => void
   onOpenImpactEstimate?: () => void
   onOpenEvidenceOverlay: (evidence: ResolvedContractEvidence) => void
-  onOpenItemJudgmentOverlay: (item: MergedWorkspaceItem, currentDraft: PmScopeChoice | null) => void
   onOpenStrategyOverlay: () => void
   draftChoices: Record<string, PmScopeChoice>
   savingItemId: string | null
@@ -64,7 +65,6 @@ export interface AiWorkspaceViewProps {
 
 export function AiWorkspaceView({
   projectId,
-  projectName,
   customerName,
   requests,
   selectedRequestId,
@@ -87,16 +87,15 @@ export function AiWorkspaceView({
   onNavigateSubview,
   onOpenImpactEstimate,
   onOpenEvidenceOverlay,
-  onOpenItemJudgmentOverlay,
   onOpenStrategyOverlay,
   draftChoices,
   savingItemId,
+  onConfirmItemJudgment,
   onSubmitFinalReview,
   reviewSubmitting,
   onAnswerQuestion,
 }: AiWorkspaceViewProps) {
   const lnb = useContext(AiTaskLnbContext)
-  const judgmentSectionRef = useRef<HTMLElement>(null)
   const view = runnerSnapshot.view
 
   const mergedItems = useMemo(
@@ -122,7 +121,8 @@ export function AiWorkspaceView({
   const primarySource = requestDetail?.sources?.[0]
   // 가독성: 문장 끝(. ! ? 뒤 공백)마다 줄바꿈. 저장된 요약은 그대로 둔다
   const sourceSummary = (primarySource?.summary || activeCrItem?.summary || '').replace(/([.!?])[ \t]+/g, '$1\n').trim()
-  const fullOriginalText = (requestDetail?.sources ?? []).map((s) => s.originalText).join('\n\n')
+  // 첫 원문만 본문으로 쓰고, 이후 원문(메일 회신 등)은 원문 카드에서 따로 보여 준다
+  const fullOriginalText = primarySource?.originalText || ''
 
   const isAnalysisActive =
     runnerSnapshot.busy || ['accepted', 'running', 'delayed', 'retrying'].includes(runnerSnapshot.variant)
@@ -149,32 +149,38 @@ export function AiWorkspaceView({
 
           <div className="wv-aitask-ws__title-row">
             <div>
-              <h1 className="wv-aitask__section-title">요청 원문</h1>
-              <p className="wv-aitask__muted-caption">
+              <h1 className="wv-aitask-ws__page-title">
                 {crNumber} · {crTitle}
-              </p>
+              </h1>
             </div>
-            <button
-              type="button"
-              className="wv-aitask__btn is-primary"
-              disabled={!canAnalyze || isAnalysisActive}
-              title={
-                !canAnalyze
-                  ? '쓰기 권한 필요 (PM 또는 관리자)'
+            <div className="wv-aitask-ws__title-actions">
+              <button
+                type="button"
+                className="wv-aitask__btn is-secondary"
+                disabled={!canAnalyze || isAnalysisActive}
+                title={
+                  !canAnalyze
+                    ? '쓰기 권한 필요 (PM 또는 관리자)'
+                    : isAnalysisActive
+                      ? 'AI 분석이 진행 중입니다. 끝난 뒤 다시 누르면 그 사이 바꾼 판단·답변이 반영됩니다'
+                      : 'Supervisor 단계별 AI 분석을 실행합니다'
+                }
+                onClick={() => onStartOrOpenOrchestration(true)}
+              >
+                {!canAnalyze
+                  ? '쓰기 권한 필요'
                   : isAnalysisActive
-                    ? 'AI 분석이 진행 중입니다. 끝난 뒤 다시 누르면 그 사이 바꾼 판단·답변이 반영됩니다'
-                    : 'Supervisor 단계별 AI 분석을 실행합니다'
-              }
-              onClick={() => onStartOrOpenOrchestration(true)}
-            >
-              {!canAnalyze
-                ? '쓰기 권한 필요'
-                : isAnalysisActive
-                  ? '분석 진행 중…'
-                  : view
-                    ? 'AI 재분석 시작'
-                    : 'AI 분석 시작'}
-            </button>
+                    ? '분석 진행 중…'
+                    : view && !isSyntheticRunView(view)
+                      ? 'AI 재분석 시작'
+                      : 'AI 분석 시작'}
+              </button>
+              {onOpenImpactEstimate && (
+                <button type="button" className="wv-aitask__btn is-primary" onClick={onOpenImpactEstimate}>
+                  영향 산정 및 견적
+                </button>
+              )}
+            </div>
           </div>
 
           <WorkspaceAnalysisBanner
@@ -197,20 +203,25 @@ export function AiWorkspaceView({
           <WorkspaceItemsEvidenceSplit
             mergedItems={mergedItems}
             baseline={baseline}
-            onOpenEvidenceOverlay={onOpenEvidenceOverlay}
-          />
-
-          <WorkspaceJudgmentSection
-            judgmentSectionRef={judgmentSectionRef}
-            mergedItems={mergedItems}
             judgmentsByItem={judgmentsByItem}
             draftChoices={draftChoices}
             canAnalyze={canAnalyze}
             savingItemId={savingItemId}
-            openHistorySignal={openHistorySignal}
             onOpenEvidenceOverlay={onOpenEvidenceOverlay}
-            onOpenItemJudgmentOverlay={onOpenItemJudgmentOverlay}
-            onOpenStrategyOverlay={onOpenStrategyOverlay}
+            onSelectJudgment={onConfirmItemJudgment}
+          />
+
+          <WorkspaceImpactResult
+            view={view}
+            overallScopeStatus={overallScopeStatus}
+            impact={impact}
+            onOpenImpactEstimate={onOpenImpactEstimate}
+          />
+
+          <WorkspaceJudgmentHistory
+            mergedItems={mergedItems}
+            judgmentsByItem={judgmentsByItem}
+            openHistorySignal={openHistorySignal}
           />
 
           {/* 요청 단위 판단·전략 비교 진입 카드 (2184:22332) */}
@@ -231,23 +242,24 @@ export function AiWorkspaceView({
 
       {/* Col 4: 우측 영향·공수·일정 요약 및 확정 사이드바 (360px) */}
       <WorkspaceImpactSidebar
+        projectId={projectId}
+        requestId={selectedRequestId}
         crNumber={crNumber}
-        customerName={customerName}
-        projectName={projectName}
+        baseline={baseline}
+        onOpenEvidenceOverlay={onOpenEvidenceOverlay}
         view={view}
         runnerBusy={runnerSnapshot.busy}
-        overallScopeStatus={overallScopeStatus}
-        impact={impact}
+        steps={runnerSnapshot.steps}
         openOrchQuestions={openOrchQuestions}
         displayQuestions={displayQuestions}
         canAnalyze={canAnalyze}
         canApprove={canApprove}
         reviewSubmitting={reviewSubmitting}
-        onOpenImpactEstimate={onOpenImpactEstimate}
+        approvalBlockedReason={pmJudgmentBlockReason(reviewDetail?.items ?? [], judgmentsByItem)}
         onAnswerQuestion={onAnswerQuestion}
         onSubmitFinalReview={onSubmitFinalReview}
-        onScrollToJudgment={() => judgmentSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
         onOpenOrchestration={() => onStartOrOpenOrchestration(false)}
+        onOpenChat={() => onNavigateSubview('chat')}
       />
     </div>
   )

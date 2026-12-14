@@ -35,7 +35,9 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack, o
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [impact, setImpact] = useState<workflow.ImpactStatusDto | null>(null)
   const [estimate, setEstimate] = useState<workflow.EstimateSummaryDto | null>(null)
+  const [orchestration, setOrchestration] = useState<workflow.OrchestrationView | null>(null)
   const [impactReload, setImpactReload] = useState(0)
+  const [convertingConditional, setConvertingConditional] = useState(false)
   const [stage, setStage] = useState<'items' | 'scope' | 'impact' | null>(null)
   const [confirmItems, setConfirmItems] = useState(false)
   const alive = useRef(true)
@@ -71,16 +73,20 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack, o
   // 영향 산정 상태·견적 라인 조회. 진행 중이면 3초마다 다시 조회한다
   const reviewId = detail?.review?.reviewVersionId
   useEffect(() => {
-    if (!reviewId) { setImpact(null); setEstimate(null); return }
+    if (!reviewId) { setImpact(null); setEstimate(null); setOrchestration(null); return }
     const controller = new AbortController()
     let timer = 0
     Promise.all([
       workflow.getImpactAnalysis(projectId, requestId, controller.signal).catch(() => null),
       workflow.getEstimate(reviewId, controller.signal).catch(() => null),
-    ]).then(([status, lines]) => {
+      workflow.getOrchestrationStatus(projectId, requestId, controller.signal).catch(() => null),
+    ]).then(([status, lines, orch]) => {
       if (controller.signal.aborted) return
-      setImpact(status); setEstimate(lines)
-      if (scopeRunning(status?.analysisStatus)) timer = window.setTimeout(() => setImpactReload((count) => count + 1), 3000)
+      setImpact(status); setEstimate(lines); setOrchestration(orch)
+      const orchRunning = orch?.status === 'running' || Object.values(orch?.agentStates ?? {}).some((agent) =>
+        ['RUNNING', 'QUEUED', 'IN_PROGRESS'].includes(agent.status?.toUpperCase()),
+      )
+      if (scopeRunning(status?.analysisStatus) || orchRunning) timer = window.setTimeout(() => setImpactReload((count) => count + 1), 3000)
     }).catch((reason) => { if (!controller.signal.aborted) setError(errorMessage(reason)) })
     return () => { controller.abort(); window.clearTimeout(timer) }
   }, [projectId, requestId, reviewId, reload, impactReload])
@@ -123,6 +129,32 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack, o
     setImpactReload((count) => count + 1)
     if (done.analysisStatus === 'FAILED') throw new Error('영향 산정에 실패했습니다. 다시 시도해 주십시오.')
   }
+  const convertConditional = (itemIds: string[]) => void run(async () => {
+    setConvertingConditional(true)
+    try {
+      const started = await workflow.runConditionalImpactEstimate(projectId, requestId, itemIds)
+      setOrchestration(started)
+      const isOrchRunning = (view: workflow.OrchestrationView | null) => Boolean(
+        view && (view.status === 'running' || Object.values(view.agentStates ?? {}).some((agent) =>
+          ['RUNNING', 'QUEUED', 'IN_PROGRESS'].includes(agent.status?.toUpperCase()),
+        )),
+      )
+      let current = started
+      while (isOrchRunning(current)) {
+        await new Promise((resolve) => window.setTimeout(resolve, 3000))
+        if (!alive.current) throw new Error('화면을 벗어나 진행 상태 확인을 중단했습니다. 분석은 서버에서 계속 진행됩니다.')
+        current = await workflow.getOrchestrationStatus(projectId, requestId)
+        setOrchestration(current)
+      }
+      setImpactReload((count) => count + 1)
+      if (current?.status === 'error') {
+        throw new Error(current.reason || '영향 산정에 실패했습니다. 다시 시도해 주십시오.')
+      }
+      setMessage('별도 유상 건 공수·비용 산정이 완료되었습니다.')
+    } finally {
+      if (alive.current) setConvertingConditional(false)
+    }
+  })
   const runStep = (name: 'items' | 'scope' | 'impact', step: () => Promise<unknown>) => void run(async () => {
     setStage(name)
     try { await step() } finally { if (alive.current) setStage(null) }
@@ -258,7 +290,7 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack, o
                 {editable && <button type="button" className="wv-outline wv-live-small" disabled={!canRunStep} onClick={() => runStep('scope', stepScope)}>{stage === 'scope' || scopeBusy ? '검색 중…' : '재검색'}</button>}</div>
               {scopeStale && <p className="wv-live-stale">항목이 변경되어 이전 결과입니다. 재검색이 필요합니다.</p>}
               <p className="wv-live-empty">분석 결과가 있는 항목을 선택해 주십시오.</p></section>)}
-          {(hasResults || impact?.analysisStatus) && <ImpactCard status={impact} estimate={estimate} stale={impactStale} running={stage === 'impact' || impactBusy} canRun={canRunStep && hasResults && !scopeStale} onRun={() => runStep('impact', stepImpact)} onEdit={onOpenImpact} itemNumbers={new Map(savedItems.map((value, position) => [value.requestItemId, position + 1]))} />}
+          {(hasResults || impact?.analysisStatus || orchestration?.agentStates?.agent3?.currentResultId) && <ImpactCard status={impact} estimate={estimate} stale={impactStale} running={stage === 'impact' || impactBusy || convertingConditional} canRun={canRunStep && hasResults && !scopeStale} onRun={() => runStep('impact', stepImpact)} onEdit={onOpenImpact} itemNumbers={new Map(savedItems.map((value, position) => [value.requestItemId, position + 1]))} orchestration={orchestration} converting={convertingConditional} onConvertConditional={editable ? convertConditional : undefined} />}
           </div>}
 
           {review && !editable && <p className="wv-live-state">이 검토 버전은 {review.reviewStatus} 상태이므로 수정할 수 없습니다.</p>}

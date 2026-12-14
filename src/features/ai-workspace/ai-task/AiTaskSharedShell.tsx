@@ -141,24 +141,7 @@ export function AiTaskSharedShell({
       </div>
 
       <div className="wv-aitask__lnb-right">
-        {subview === 'workspace' ? (
-          <>
-            {onOpenImpactEstimate && (
-              <button type="button" className="wv-aitask__btn is-secondary" onClick={onOpenImpactEstimate}>
-                영향 산정 및 견적
-              </button>
-            )}
-            <button type="button" className="wv-aitask__btn is-secondary" onClick={() => onNavigateSubview('chat')}>
-              AI 대화
-            </button>
-            <button type="button" className="wv-aitask__btn is-secondary" onClick={() => onNavigateSubview('logs')}>
-              실행 기록
-            </button>
-            <button type="button" className="wv-aitask__btn is-secondary" onClick={onBackToProject}>
-              이전 화면
-            </button>
-          </>
-        ) : (
+        {subview !== 'workspace' && (
           <>
             <Users size={16} className="wv-aitask__muted-icon" aria-hidden="true" />
             <button type="button" className="wv-aitask__btn is-plain" onClick={copyLink}>

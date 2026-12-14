@@ -83,8 +83,8 @@ export function buildErrorDetailFromView(
   return {
     stageTitle: steps.find((s) => s.tone === 'error')?.title || fallbackTitle,
     message: view.reason || '실행 중 오류가 발생했습니다.',
-    code: 'RUN_FAILED',
-    status: 500,
+    code: view.failureCode || 'RUN_FAILED',
+    status: 0,
     retryable: true,
   }
 }

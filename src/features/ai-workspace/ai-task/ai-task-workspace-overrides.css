@@ -199,6 +199,29 @@
   overflow: hidden;
 }
 
+/* 회신·추가 원문: 첫 원문 아래에 수집 순으로. 접힌 상태에서는 본문 2줄 */
+.wv-aitask-ws__reply {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ait-border-neutral);
+}
+.wv-aitask-ws__reply > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.wv-aitask-ws__reply > header > span {
+  color: var(--ait-fg-weak);
+}
+.wv-aitask-ws__source-box .wv-aitask-ws__reply p.is-clamped.short {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
 .wv-aitask-ws__split-col {
   min-width: 0;
   padding: 20px 22px 24px;
@@ -248,56 +271,6 @@
 .wv-aitask-ws__req-judgment-bar > div:first-child {
   flex: 1 1 260px;
   min-width: 0;
-}
-
-.wv-aitask-ws__judgment-head {
-  flex-wrap: wrap;
-}
-
-.wv-aitask-ws__judgment-head > div:first-child {
-  flex: 1 1 260px;
-  min-width: 0;
-}
-
-.wv-aitask-ws__judgment-head p {
-  line-height: 18px;
-}
-
-.wv-aitask-ws__judgment-head-actions {
-  flex-wrap: wrap;
-}
-
-.wv-aitask-ws__judgment-row {
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: 'item actions' 'state actions';
-  gap: 4px 20px;
-  padding: 14px 0;
-  align-items: center;
-}
-
-.wv-aitask-ws__jcol-item { grid-area: item; }
-.wv-aitask-ws__jcol-state { grid-area: state; }
-.wv-aitask-ws__jcol-actions { grid-area: actions; align-self: center; }
-
-.wv-aitask-ws__jcol-state {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
-}
-
-.wv-aitask-ws__jcol-item strong {
-  line-height: 20px;
-}
-
-.wv-aitask-ws__jcol-item span,
-.wv-aitask-ws__jcol-state small {
-  line-height: 16px;
-}
-
-.wv-aitask-ws__jcol-actions {
-  flex-wrap: wrap;
-  justify-content: flex-end;
 }
 
 .wv-aitask-ws__history-item {
@@ -453,137 +426,6 @@
   word-break: keep-all;
 }
 
-/* ── 항목별 담당자 판단: 카드형 행 · 상태 칩 · 컴팩트 버튼 ── */
-.wv-aitask-ws__judgment-section {
-  padding: 24px;
-  gap: 18px;
-}
-
-.wv-aitask-ws__judgment-head h2 {
-  font-size: 18px;
-  line-height: 26px;
-}
-
-.wv-aitask-ws__judgment-head p {
-  margin-top: 6px;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--ait-fg-weak);
-}
-
-.wv-aitask-ws__judgment-head-actions {
-  gap: 8px;
-}
-
-.wv-aitask-ws__judgment-section .wv-aitask__btn {
-  min-height: 32px;
-  padding: 4px 12px;
-  font-size: 13px;
-  line-height: 20px;
-}
-
-.wv-aitask-ws__judgment-rows {
-  gap: 10px;
-}
-
-.wv-aitask-ws__judgment-row {
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: 'item actions' 'state actions';
-  gap: 8px 16px;
-  padding: 16px 18px;
-  border: 1px solid var(--ait-border-neutral);
-  border-radius: 10px;
-  background: var(--ait-bg-surface);
-  transition: border-color 0.15s, background 0.15s;
-}
-
-.wv-aitask-ws__judgment-row:hover {
-  border-color: var(--ait-border-strong);
-  background: var(--ait-bg-subtle);
-}
-
-.wv-aitask-ws__jcol-item {
-  gap: 4px;
-}
-
-.wv-aitask-ws__jcol-item strong {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--ait-fg-strong);
-}
-
-.wv-aitask-ws__jno {
-  flex: 0 0 auto;
-  padding: 0 6px;
-  border-radius: 4px;
-  background: var(--ait-info-weak);
-  color: var(--ait-brand-contrast);
-  font-style: normal;
-  font-size: 12px;
-  line-height: 20px;
-  font-weight: 600;
-}
-
-.wv-aitask-ws__jcol-item span {
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--ait-fg-weak);
-}
-
-.wv-aitask-ws__jcol-state {
-  gap: 6px 8px;
-  align-items: center;
-}
-
-.wv-aitask-ws__jcol-state .wv-aitask__muted-caption {
-  display: none;
-}
-
-.wv-aitask-ws__jcol-state strong {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: var(--ait-warn-weak);
-  color: var(--ait-warn-contrast);
-  font-size: 12px;
-  line-height: 18px;
-  font-weight: 600;
-}
-
-.wv-aitask-ws__jcol-state.is-saved strong {
-  background: var(--ait-pos-weak);
-  color: var(--ait-pos);
-}
-
-.wv-aitask-ws__jcol-state small {
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--ait-fg-placeholder);
-}
-
-.wv-aitask-ws__jcol-actions {
-  gap: 6px;
-  flex-wrap: nowrap;
-  white-space: nowrap;
-}
-
-@container aitwc (max-width: 420px) {
-  .wv-aitask-ws__judgment-row {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'item' 'state' 'actions';
-  }
-  .wv-aitask-ws__jcol-actions {
-    justify-content: flex-end;
-    padding-top: 4px;
-    border-top: 1px dashed var(--ait-border-neutral);
-    padding-top: 10px;
-  }
-}
-
 /* 대응 전략 비교: "영향 산정 미반영 · 준비 중" 안내 */
 .wv-aitask-ws__preview-note {
   display: flex;
@@ -625,4 +467,420 @@
 
 .wv-aitask-ws__strategy-title + .wv-aitask__muted-caption {
   margin-top: 4px;
+}
+
+/* 요청 항목 카드: 공통 헤더 + 아래 2단 영역 */
+.wv-aitask-ws__items-card {
+  padding: 0;
+}
+.wv-aitask-ws__items-head {
+  padding: 20px 22px 0;
+}
+.wv-aitask-ws__items-card .wv-aitask-ws__split-col {
+  padding-top: 16px;
+}
+
+.wv-aitask-ws__clause-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* ⋮ 판단 선택창이 카드 밖으로 나올 수 있게 */
+.wv-aitask-ws__split-card {
+  overflow: visible;
+}
+
+/* 계약 근거가 닫혀 있으면 요청 항목만 전체 폭으로 */
+.wv-aitask-ws__split-card:not(.is-open) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.wv-aitask-ws__split-card:not(.is-open) .wv-aitask-ws__split-col:first-child {
+  border-right: 0;
+  border-bottom: 0;
+}
+/* 닫혀 있을 때만 마우스를 올린 항목을 선택 색(파랑)으로. 열려 있으면 기존 회색 */
+.wv-aitask-ws__split-card:not(.is-open) .wv-aitask-ws__item-row:hover {
+  background: var(--ait-info-weak);
+  border-color: #cde5fe;
+}
+
+/* 요청 항목 줄: 본문(근거 열기·닫기)과 ⋮ 판단 선택을 나눈다 */
+.wv-aitask-ws__split-head {
+  justify-content: flex-start;
+  gap: 8px;
+}
+.wv-aitask-ws__split-head > :last-child {
+  margin-left: auto;
+}
+.wv-aitask-ws__split-desc {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ait-fg-weak);
+}
+.wv-aitask-ws__item-line {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+.wv-aitask-ws__item-line > .wv-aitask-ws__item-row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.wv-aitask-ws__item-menu-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+}
+.wv-aitask-ws__item-menu-btn {
+  width: 28px;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ait-fg-weak);
+  font-size: 16px;
+  cursor: pointer;
+}
+.wv-aitask-ws__item-menu-btn:hover:not(:disabled),
+.wv-aitask-ws__item-menu-btn[aria-expanded='true'] {
+  background: var(--ait-bg-subtle);
+  color: var(--ait-fg-strong);
+}
+.wv-aitask-ws__item-menu-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.wv-aitask-ws__item-menu {
+  position: absolute;
+  top: calc(100% - 4px);
+  right: 0;
+  z-index: 20;
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--ait-border-neutral);
+  border-radius: 8px;
+  background: var(--ait-bg-surface);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+}
+.wv-aitask-ws__item-menu button {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  color: var(--ait-fg-strong);
+  cursor: pointer;
+}
+.wv-aitask-ws__item-menu button:hover,
+.wv-aitask-ws__item-menu button.is-current {
+  background: var(--ait-info-weak);
+}
+
+/* 영향 분석 결과: 요청 항목 아래 가로 4칸 (상태 | 공수 | 납기 | 원가) */
+.wv-aitask-ws__impact-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.wv-aitask-ws__impact-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+/* 카드 제목(요청 항목 · 영향 분석 결과) 통일 */
+.wv-aitask-ws__items-head h2,
+.wv-aitask-ws__impact-card-head h2 {
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+  color: var(--ait-fg-strong);
+}
+.wv-aitask-ws__impact-dl.is-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.wv-aitask-ws__impact-dl.is-row > div {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 6px;
+}
+@container aitwc (max-width: 760px) {
+  .wv-aitask-ws__impact-dl.is-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 작업 화면 제목: 실행 상세 화면 제목과 같은 크기 */
+.wv-aitask-ws__page-title {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+  color: var(--ait-fg-strong);
+}
+
+/* 사이드바 블록은 줄어들지 않고 내용만큼 차지한다 (넘치면 사이드바가 스크롤) */
+.wv-aitask-ws__right > * {
+  flex-shrink: 0;
+}
+/* 사이드바에서는 우측 상태 배지를 숨긴다 (왼쪽 아이콘으로 상태 구분) */
+.wv-aitask-ws__right-steps .wv-aitask__step-meta {
+  display: none;
+}
+
+/* ── 앱형 레이아웃 (작업 화면) ──
+ * 화면 전체를 뷰포트 높이에 고정하고 GNB 아래 영역(content-area)만 남은 높이를 쓴다.
+ * 넓은 화면: 요청 목록 · 본문 · 사이드바가 각자 스크롤한다 (페이지 스크롤 없음).
+ * 좁은 화면(1099px 이하, 사이드바가 본문 아래로 내려감): content-area 하나가 스크롤한다. */
+.wv-aitask:has(.wv-aitask-ws) {
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+}
+.wv-aitask:has(.wv-aitask-ws) .wv-aitask__shell-main {
+  min-height: 0;
+}
+.wv-aitask:has(.wv-aitask-ws) .wv-aitask__content-area {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  container: aitca / inline-size;
+}
+.wv-aitask:has(.wv-aitask-ws) .wv-aitask-ws {
+  min-height: 100%;
+}
+@container aitca (min-width: 1100px) {
+  .wv-aitask-ws {
+    flex: 0 0 auto;
+    height: 100%;
+    min-height: 0;
+    flex-wrap: nowrap;
+  }
+  .wv-aitask-ws__queue,
+  .wv-aitask-ws__right {
+    position: static;
+    align-self: stretch;
+    height: auto;
+    max-height: none;
+  }
+  .wv-aitask-ws__center-col,
+  .wv-aitask-ws__right {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+/* 우측 사이드바 헤더: 브랜드 아이콘 + Zipper AI */
+.wv-aitask-ws__right-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ait-fg-strong);
+  font-weight: 600;
+}
+.wv-aitask-ws__right-brand svg {
+  flex: 0 0 auto;
+}
+/* 사이드바 실행 단계: 카드 테두리·둥근 모서리·안쪽 여백 제거 (블록 여백만 사용) */
+.wv-aitask-ws__right-steps .wv-aitask__steps-card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+/* 사이드바 실행 단계: 구분선은 단계 사이에만 (첫 단계 위 선 제거, 마지막 단계 아래는 원래 선 없음) */
+.wv-aitask-ws__right-steps .wv-aitask__step-row:first-child {
+  border-top: 0;
+}
+/* 마지막 단계 아래(블록 아래 선)를 없앤다 */
+.wv-aitask-ws__right-block.wv-aitask-ws__right-steps {
+  border-bottom: 0;
+}
+/* Zipper AI 헤더: 사이드바를 스크롤해도 맨 위에 고정 */
+.wv-aitask-ws__right-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--ait-bg-surface);
+}
+
+/* 사이드바 AI 대화: 말풍선은 사이드바 폭에 맞추고, 입력창은 사이드바 바닥에 고정 */
+.wv-aitask-ws__right-chat {
+  border-top: 1px solid var(--ait-border-neutral);
+}
+.wv-aitask-ws__right-chat .wv-aitask-chat__bubble {
+  max-width: 100%;
+}
+.wv-aitask-ws__right-chat .wv-aitask-chat__bubble-body {
+  overflow-x: auto;
+}
+.wv-aitask-ws__right-composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: auto;
+  padding: 12px 16px;
+  border-top: 1px solid var(--ait-border-neutral);
+  background: var(--ait-bg-surface);
+}
+.wv-aitask-ws__right-composer .wv-aitask-chat__input-box input {
+  min-width: 0;
+}
+.wv-aitask-ws__right-send {
+  flex: 0 0 auto;
+  color: var(--ait-brand, #2563eb);
+}
+.wv-aitask-ws__right-send:disabled {
+  color: var(--ait-fg-weak);
+}
+.wv-aitask-ws__spin {
+  animation: wv-aitask-ws-spin 1s linear infinite;
+}
+@keyframes wv-aitask-ws-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* 사이드바 챗봇형 안내 한 줄 */
+.wv-aitask-ws__right .wv-aitask-ws__bot-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ait-fg-strong);
+}
+.wv-aitask-ws__bot-line .wv-aitask-chat__avatar {
+  flex: 0 0 auto;
+}
+/* 실행 단계 안내 줄과 첫 단계 사이 간격 축소 (안내 아래 12px + 첫 단계 위 12px → 4px) */
+.wv-aitask-ws__right-steps .wv-aitask-ws__bot-line {
+  margin-bottom: 4px;
+}
+.wv-aitask-ws__right-steps .wv-aitask__step-row:first-child {
+  padding-top: 0;
+}
+/* 안내 문장 아래 내용(실행 단계·확인 질문·안내·합의 초안)을 글자 시작 위치에 맞춰 들여쓴다 (아바타 20px + 간격 8px) */
+.wv-aitask-ws__right .wv-aitask-ws__bot-line ~ * {
+  margin-left: 28px;
+}
+
+/* 안내·합의 초안 토글: 제목 왼쪽, 복사 아이콘 오른쪽 */
+.wv-aitask-ws__doc-detail summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wv-aitask-ws__doc-detail summary > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.wv-aitask-ws__doc-copy {
+  flex: 0 0 auto;
+}
+/* 기본 펼침 표시는 숨기고 직접 넣은 화살표를 펼치면 아래로 돌린다 */
+.wv-aitask-ws__doc-detail summary {
+  list-style: none;
+}
+.wv-aitask-ws__doc-detail summary::-webkit-details-marker {
+  display: none;
+}
+.wv-aitask-ws__doc-chevron {
+  flex: 0 0 auto;
+  color: var(--ait-fg-weak);
+  transition: transform 0.15s ease;
+}
+.wv-aitask-ws__doc-detail[open] .wv-aitask-ws__doc-chevron {
+  transform: rotate(90deg);
+}
+/* 안내 문장 안 (상세보기) 링크 */
+.wv-aitask-ws__bot-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ait-brand);
+  cursor: pointer;
+}
+.wv-aitask-ws__bot-link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.wv-aitask-ws__bot-link:disabled {
+  color: var(--ait-fg-weak);
+  cursor: not-allowed;
+}
+/* 사이드바 대화: 내 질문 말풍선의 '나' 표시 줄은 숨긴다 */
+.wv-aitask-ws__right-chat .wv-aitask-chat__bubble.is-user .wv-aitask-chat__bubble-meta {
+  display: none;
+}
+/* 사이드바 추천 질문: 위 여백 없이 블록 안에서 시작 */
+.wv-aitask-ws__right-chat .wv-aitask-chat__suggestions {
+  margin-top: 0;
+}
+/* 제목 줄 오른쪽 버튼 묶음: AI 분석 시작 · 영향 산정 및 견적 */
+.wv-aitask-ws__title-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+/* 제목 줄의 공통 규칙(> div 늘어남)을 이겨서 버튼 묶음은 내용 폭만 차지하고 오른쪽 끝에 붙는다 */
+.wv-aitask-ws__title-row > .wv-aitask-ws__title-actions {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+/* 우측 사이드바 폭 조절 손잡이: 넓은 화면(사이드바가 옆에 있을 때)에서만 */
+.wv-aitask-ws__right-resizer {
+  display: none;
+}
+@container aitca (min-width: 1100px) {
+  .wv-aitask-ws__right {
+    flex-basis: var(--aitws-right-w, clamp(288px, 24cqw, 352px));
+  }
+  .wv-aitask-ws__right-resizer {
+    display: block;
+    flex: 0 0 6px;
+    align-self: stretch;
+    margin-right: -6px;
+    position: relative;
+    z-index: 3;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .wv-aitask-ws__right-resizer::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 2px;
+    width: 2px;
+    background: transparent;
+    transition: background 0.15s;
+  }
+  .wv-aitask-ws__right-resizer:hover::after,
+  .wv-aitask-ws__right-resizer:focus-visible::after,
+  .wv-aitask-ws__right-resizer:active::after {
+    background: var(--ait-brand);
+  }
+  .wv-aitask-ws__right-resizer:focus-visible {
+    outline: none;
+  }
+}
+/* 최종 승인을 막는 이유 (담당자 판단 누락 등) */
+.wv-aitask-ws__approval-blocked {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ait-fg-warning, #b45309);
 }

@@ -12,10 +12,12 @@ export type DocumentVersion = {
 }
 /** BE #126 세부 유형 코드 */
 export type DocumentSubtype = 'CONTRACT' | 'AMENDMENT' | 'SUPPLEMENTARY_AGREEMENT' | 'STATEMENT_OF_WORK' | 'REQUIREMENTS_DEFINITION' | 'FUNCTIONAL_SPEC'
-  | 'SCREEN_DESIGN' | 'QUOTATION' | 'COST_BREAKDOWN' | 'CONTRACT_AMOUNT' | 'CHANGE_APPROVAL' | 'APPROVAL_CONFIRMATION' | 'ACCEPTANCE_CONFIRMATION'
+  | 'SCREEN_DESIGN' | 'QUOTATION' | 'COST_BREAKDOWN' | 'CONTRACT_AMOUNT' | 'CHANGE_REQUEST' | 'CHANGE_APPROVAL' | 'APPROVAL_CONFIRMATION' | 'ACCEPTANCE_CONFIRMATION' | 'INSPECTION_DEFECT_RECORD'
   | 'MEETING_MINUTES' | 'WORK_REPORT' | 'REQUIREMENTS_REVIEW_REPORT' | 'REFERENCE' | 'CUSTOMER_MATERIAL' | 'UNCLASSIFIED' | 'IMPACT_WORKBOOK'
 /** A-11 문서 목록 항목의 BE #126 추가 필드 */
-export type DocumentSummaryExtra = { documentSubtype?: DocumentSubtype; subtypeGroup?: string; subtypeLabel?: string; versionCount?: number; createdByName?: string | null }
+export type DocumentSummaryExtra = { documentSubtype?: DocumentSubtype; subtypeGroup?: string; subtypeLabel?: string; versionCount?: number; createdByName?: string | null
+  /** 보관함 배지 (사용자별): 최근 7일 안에 올라와 내가 아직 보지 않은 최신 버전 */
+  badge?: 'NEW' | 'NEW_VERSION' | null }
 
 /** A-12 문서 등록 — 세부 유형·메모 포함 (BE #126). 기준선에는 넣지 않는다 (정책 3) */
 export const createDocumentWithSubtype = (projectId: string, values: {
@@ -66,6 +68,25 @@ type BaselineCreated = { baselineId: string; baselineVersionNo: number }
 /** expectedCurrentBaselineId: 화면이 본 현재 기준선. 그 사이 바뀌었으면 서버가 거절(PROJECT_BASELINE_OUTDATED)해 앞선 변경을 덮지 않는다 */
 export const createConfirmedBaseline = (projectId: string, documents: BaselineInput[], baselineEffectiveDate: string | null, changeReason?: string, expectedCurrentBaselineId?: string | null) =>
   api<BaselineCreated>(`${base(projectId)}/baselines`, jsonBody({ documents, baselineEffectiveDate, confirmBaselineDocuments: true, changeReason: changeReason ?? null, expectedCurrentBaselineId: expectedCurrentBaselineId ?? null }))
+/** 기준선 AI 추천 — 지금 기준선에서 출발해 사용중·추가·교체·제외를 표시한 추천 세트 */
+export type RecommendMark = 'KEEP' | 'ADD' | 'REPLACE' | 'EXCLUDE' | 'CANDIDATE'
+export type RecommendRow = {
+  mark: RecommendMark; documentId: string; documentVersionId: string; versionNo: number; fromVersionNo: number | null
+  title: string; documentCode: string | null; documentType: DocumentType; documentSubtype: string | null; subtypeLabel: string | null; subtypeGroup: string | null
+  role: JudgmentRole; processingStatus: string; reason: string | null; needsCheck: boolean; checkReason: string | null
+  /** 넣지 않은 후보의 묶음 */ candidateGroup?: CandidateGroup | null; /** AI가 표지에서 읽은 프로젝트 이름 */ coverProject?: string | null
+  /** AI가 표지에서 읽은 것 */ sameProject?: 'yes' | 'no' | 'unclear' | null; agreed?: 'agreed' | 'not_agreed' | 'unclear' | 'not_applicable' | null; coverEffectiveDate?: string | null; /** AI가 표지 글자를 읽었는지 */ coverRead?: boolean | null
+}
+export type CandidateGroup = 'CHECK' | 'NOT_AGREED' | 'REFERENCE' | 'OTHER_PROJECT' | 'WAITING'
+export type BaselineRecommendation = {
+  baseBaselineId: string | null; baseBaselineNo: number | null; included: RecommendRow[]; excluded: RecommendRow[]; candidates: RecommendRow[]
+  missing: string[]; summary: string | null; suggestedEffectiveDate: string | null; effectiveDateReason: string | null; unchanged: boolean; aiAvailable: boolean
+}
+/** documentIds가 있으면 그 문서만 AI가 읽는다 */
+export const recommendBaseline = (projectId: string, documentIds?: string[]) =>
+  api<BaselineRecommendation>(`${base(projectId)}/baselines/recommendation`, { ...jsonBody(documentIds?.length ? { documentIds } : {}), timeoutMs: 120_000 })
+export const getReanalysisTargets = (projectId: string, baselineId: string) =>
+  api<{ baselineId: string; baselineVersionNo: number; reanalysisTargetCount: number }>(`${base(projectId)}/baselines/${id(baselineId)}/reanalysis-targets`)
 export const addConfirmedBaselineDocuments = (projectId: string, baselineId: string, documents: BaselineInput[]) =>
   api<BaselineCreated>(`${base(projectId)}/baselines/${id(baselineId)}/documents`, jsonBody({ documents, confirmBaselineDocuments: true }))
 export const changeConfirmedBaselineRole = (projectId: string, baselineId: string, documentVersionId: string, judgmentRole: JudgmentRole) =>
@@ -132,3 +153,30 @@ export const stopProcessing = (projectId: string, documentId: string, versionId:
 
 export const retryProcessing = (projectId: string, documentId: string, versionId: string) =>
   api<{ documentVersionId: string; processingStatus: ProcessingStatus; requestId: string }>(`${versionBase(projectId, documentId, versionId)}/processing/retry`, jsonBody({}))
+
+/* ───────── 문서 자동 등록 (docs/document-auto-register.md) ───────── */
+const docs = (projectId: string) => `/api/v1/projects/${encodeURIComponent(projectId)}/documents`
+export type RegistrationJudgment = {
+  fileObjectId: string; status: 'JUDGED' | 'FAILED'
+  documentSubtype: DocumentSubtype; documentType: DocumentType; subtypeGroup: string; subtypeLabel: string; subtypeConfident: boolean
+  documentTitle: string; docNumber: string | null; versionLabel: string | null; documentEffectiveDate: string | null
+  draftOrUnapproved: boolean; draftEvidence: string | null
+  link: 'NEW' | 'NEW_VERSION' | 'SAME_AS_EXISTING'; linkDocumentId: string | null; linkDocumentTitle: string | null; linkConfident: boolean
+  needsReview: boolean; scanned: boolean; reason: string | null; message: string | null
+}
+/** 올린 파일의 종류·새 문서/새 버전·문서명을 AI가 판단한다. 저장하지 않는다 */
+export const judgeRegistration = (projectId: string, fileObjectId: string) =>
+  api<RegistrationJudgment>(`${docs(projectId)}/registration-judgments`, jsonBody({ fileObjectId }))
+export type VersionMoveResult = { documentId: string; documentVersionId: string; documentVersionNo: number; sourceDocumentId: string; sourceDeleted: boolean }
+/** 되돌리기: 잘못 붙은 버전을 새 문서로 분리 */
+export const splitDocumentVersion = (projectId: string, documentId: string, versionId: string, values: { documentTitle?: string | null; documentSubtype?: DocumentSubtype | null }) =>
+  api<VersionMoveResult>(`${docs(projectId)}/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}/split`, jsonBody(values))
+/** 되돌리기: 버전을 다른 문서의 새 버전으로 옮기기 */
+export const moveDocumentVersion = (projectId: string, documentId: string, versionId: string, targetDocumentId: string) =>
+  api<VersionMoveResult>(`${docs(projectId)}/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}/move`, jsonBody({ targetDocumentId }))
+/** 문서명·세부 유형 수정 */
+export const editDocument = (projectId: string, documentId: string, values: { documentTitle?: string | null; documentSubtype?: DocumentSubtype | null }) =>
+  api<unknown>(`${docs(projectId)}/${encodeURIComponent(documentId)}`, { ...jsonBody(values), method: 'PATCH' })
+/** 문서 버전을 봤다고 남긴다 — NEW·새 버전 배지를 내 화면에서 지운다 */
+export const markVersionSeen = (projectId: string, documentId: string, versionId: string) =>
+  api<void>(`${docs(projectId)}/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}/seen`, { method: 'POST' })

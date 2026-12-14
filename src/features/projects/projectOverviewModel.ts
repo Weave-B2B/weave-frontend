@@ -1,7 +1,8 @@
 import type { ChangeRequestListItem } from '../requests/api/changeRequests'
+import { isOpenRequest } from '../requests/statusLabel'
 
-// B의 열린 CR 기준과 동일하다. 요청 수와 요청 항목 수를 섞어 집계하지 않는다.
-export const isOpenRequest = (item: ChangeRequestListItem) => !['CLOSED', 'CANCELLED'].includes(item.progressStatus.toUpperCase())
+// 요청 수와 요청 항목 수를 섞어 집계하지 않는다.
+const isOpenItem = (item: ChangeRequestListItem) => isOpenRequest(item.progressStatus)
 export const requestReviewCount = (item: ChangeRequestListItem): number | null => {
   const pm = item.scopeSummary?.pm
   return pm ? pm.unjudged + pm.unclear : null
@@ -9,7 +10,7 @@ export const requestReviewCount = (item: ChangeRequestListItem): number | null =
 export type AttentionKind = 'reanalysis' | 'review' | 'ai' | 'evidence' | 'questions'
 export type OverviewAiState = { evidenceCount: number | null; questionCount: number | null; failed: boolean }
 export function attentionKinds(item: ChangeRequestListItem, state?: OverviewAiState): AttentionKind[] {
-  if (!isOpenRequest(item)) return []
+  if (!isOpenItem(item)) return []
   const kinds: AttentionKind[] = []
   if (item.needsReanalysis) kinds.push('reanalysis')
   if ((requestReviewCount(item) ?? 0) > 0 || ['RECEIVED', 'IN_REVIEW', 'REVIEWING'].includes(item.progressStatus.toUpperCase()) || item.analysisRunStatus === 'WAITING_PM_REVIEW') kinds.push('review')
@@ -19,7 +20,7 @@ export function attentionKinds(item: ChangeRequestListItem, state?: OverviewAiSt
   return kinds
 }
 export function overviewModel(requests: ChangeRequestListItem[], states: Record<string, OverviewAiState> = {}) {
-  const open = requests.filter(isOpenRequest)
+  const open = requests.filter(isOpenItem)
   return {
     open,
     attention: open.filter(item => attentionKinds(item, states[item.changeRequestId]).length > 0),

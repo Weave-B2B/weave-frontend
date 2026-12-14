@@ -5,6 +5,8 @@ export interface DynamicExecutionStepsProps {
   headerTitle?: string
   headerNote?: string
   emptyMessage?: string
+  /** 제목·안내 줄을 숨긴다 (작업 화면 사이드바) */
+  hideHeader?: boolean
 }
 
 function StepGlyph({ tone }: { tone: ExecutionStepTone }) {
@@ -57,13 +59,16 @@ export function DynamicExecutionSteps({
   headerTitle = '실행 단계',
   headerNote = '확인된 실행 단계만 순서대로 표시합니다',
   emptyMessage = '아직 시작된 실행 단계가 없습니다. AI 분석을 시작하면 진행 단계가 순서대로 표시됩니다.',
+  hideHeader = false,
 }: DynamicExecutionStepsProps) {
   return (
     <section className="wv-aitask__card wv-aitask__steps-card" aria-label={headerTitle}>
-      <header className="wv-aitask__card-head">
-        <h2 className="wv-aitask__card-title">{headerTitle}</h2>
-        <span className="wv-aitask__card-caption">{headerNote}</span>
-      </header>
+      {!hideHeader && (
+        <header className="wv-aitask__card-head">
+          <h2 className="wv-aitask__card-title">{headerTitle}</h2>
+          <span className="wv-aitask__card-caption">{headerNote}</span>
+        </header>
+      )}
 
       {steps.length === 0 ? (
         <p className="wv-aitask__steps-empty" role="status">

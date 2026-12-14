@@ -32,7 +32,7 @@ export type DocumentSummary = {
   latestVersion: { documentVersionId: string; documentVersionNo: number; documentApprovalStatus: ApprovalStatus; documentEffectiveDate: string | null; processingStatus: ProcessingStatus; originalFilename?: string | null } | null
   includedInCurrentBaseline: boolean; createdAt: string; sameFileDocuments?: SameFileDocument[]
 }
-export type BaselineInput = { documentVersionId: string; judgmentRole: JudgmentRole }
+export type BaselineInput = { documentVersionId: string; judgmentRole: JudgmentRole; /** 이 문서를 넣은 이유 (AI 추천 근거 또는 직접 입력) */ selectionReason?: string | null }
 type BaselineCreated = { baselineId: string; baselineVersionNo: number }
 
 const base = (projectId: string) => `/api/v1/projects/${encodeURIComponent(projectId)}`

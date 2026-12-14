@@ -1,7 +1,8 @@
 import { ApiError, api } from '../../shared/api/client'
 import { getScopeAnalysis, getOrchestrationStatus, type ReviewDto } from '../ai-workspace/api/workflow'
 import { isPendingQuestion } from '../ai-workspace/ai-task/questionAnswer'
-import { isOpenRequest, type OverviewAiState } from './projectOverviewModel'
+import { type OverviewAiState } from './projectOverviewModel'
+import { isOpenRequest } from '../requests/statusLabel'
 import type { ChangeRequestListItem } from '../requests/api/changeRequests'
 
 type OverviewReads = {
@@ -16,7 +17,7 @@ const reads: OverviewReads = {
 // Read-only detail lookups, at most three requests being inspected concurrently.
 export async function loadOverviewAiStates(projectId: string, requests: ChangeRequestListItem[], signal: AbortSignal, read: OverviewReads = reads): Promise<Record<string, OverviewAiState>> {
   const result: Record<string, OverviewAiState> = {}
-  const queue = requests.filter(item => isOpenRequest(item) && item.reviewVersionId)
+  const queue = requests.filter(item => isOpenRequest(item.progressStatus) && item.reviewVersionId)
   let cursor = 0
   await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
     while (!signal.aborted && cursor < queue.length) {

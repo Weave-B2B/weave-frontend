@@ -1,3 +1,40 @@
 .wv-overview{display:flex;flex-direction:column;gap:20px}.wv-overview-top{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);gap:20px;align-items:start}.wv-overview .wv-ov-card{padding:24px;border-color:var(--wv-border-neutral);border-radius:12px;gap:12px}.wv-overview .wv-overview-attention{border-color:var(--wv-border-selected)}.wv-overview-hint,.wv-overview-policy{font-size:12px;line-height:1.65;color:var(--wv-fg-weak)}.wv-overview-filters,.wv-overview-links{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.wv-overview-filters button{padding:5px 9px;border:1px solid var(--wv-border-neutral);border-radius:5px;background:var(--wv-bg-surface);font-size:12px;color:var(--wv-fg-neutral)}.wv-overview-filters button[aria-pressed=true]{border-color:var(--wv-brand);background:var(--wv-info-weak);color:var(--wv-brand-contrast)}.wv-overview-actions,.wv-overview-documents{padding:0;margin:0;list-style:none}.wv-overview-actions li{display:grid;grid-template-columns:132px minmax(0,1fr) auto;align-items:center;gap:12px;padding:18px 0;border-top:1px solid var(--wv-border-neutral)}.wv-overview-actions li:first-child{border-top:0}.wv-overview-actions strong,.wv-overview-documents strong{font-size:13px;line-height:1.6;font-weight:500;overflow-wrap:anywhere}.wv-overview-actions p,.wv-overview-state small,.wv-overview-documents small{display:block;font-size:12px;line-height:1.65;color:var(--wv-fg-weak);margin-top:4px}.wv-overview-state dl{display:grid;gap:20px;padding:8px 0}.wv-overview-state dt{font-size:12px;color:var(--wv-fg-weak);margin-bottom:5px}.wv-overview-state dd{margin:0;font-size:13px;line-height:1.6;color:var(--wv-fg-strong)}.wv-overview-table-wrap{overflow:auto}.wv-overview-table{width:100%;border-collapse:collapse;min-width:650px;text-align:left}.wv-overview-table th{font-size:12px;font-weight:400;color:var(--wv-fg-weak);padding:12px 8px}.wv-overview-table td{padding:16px 8px;border-top:1px solid var(--wv-border-neutral);font-size:13px;line-height:1.6}.wv-overview-table td strong,.wv-overview-table td small{display:block}.wv-overview-table td small{font-size:12px;color:var(--wv-fg-weak)}.wv-overview-bottom{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px;align-items:start}.wv-overview-documents li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--wv-border-neutral)}.wv-overview-documents li:last-child{border-bottom:0}.wv-overview-empty{padding:20px 0;font-size:13px;line-height:1.7;color:var(--wv-fg-neutral)}.wv-overview-empty button{margin-top:8px}.wv-overview header{flex-wrap:wrap}.wv-overview .wv-pd-button{white-space:nowrap}@media(max-width:1100px){.wv-overview-top,.wv-overview-bottom{grid-template-columns:1fr}.wv-overview-actions li{grid-template-columns:120px minmax(0,1fr)}.wv-overview-actions li>button{grid-column:2;justify-self:start}}@media(max-width:650px){.wv-overview .wv-ov-card{padding:18px}.wv-overview-actions li{grid-template-columns:1fr;gap:8px}.wv-overview-actions li>button{grid-column:1}.wv-overview .wv-pd-tag{justify-self:start}}
 
 .wv-overview-actions li>div:first-child{display:flex;flex-direction:column;align-items:flex-start;gap:6px}.wv-overview-actions small{display:block;font-size:12px;line-height:1.65;color:var(--wv-fg-weak)}
+
+
+/* Figma alignment: neutral gray workspace, quiet dividers, and a restrained slate-blue focus. */
+.wv-overview{gap:16px;color:#292f35}
+.wv-overview-top{grid-template-columns:minmax(0,1.8fr) minmax(280px,.9fr);gap:16px}
+.wv-overview .wv-ov-card{padding:22px 24px;border:1px solid #e5e7e9;border-radius:8px;background:#fff;gap:10px;box-shadow:0 1px 2px rgb(24 32 42 / 3%)}
+.wv-overview .wv-overview-attention{border-color:#dce2e7}
+.wv-overview .wv-ov-card>header{min-height:28px}
+.wv-overview .wv-ov-card h2{font-size:15px;letter-spacing:-.01em;color:#343a40}
+.wv-overview-hint,.wv-overview-policy{color:#858b93}
+.wv-overview-filters{gap:6px;margin:2px 0 4px}
+.wv-overview-filters button{padding:5px 10px;border-color:#e3e5e8;border-radius:5px;background:#f7f8f9;color:#626a73;transition:background-color .15s,border-color .15s,color .15s}
+.wv-overview-filters button:hover{background:#f0f2f4}
+.wv-overview-filters button[aria-pressed=true]{border-color:#aebdca;background:#edf1f4;color:#40576d}
+.wv-overview-actions li{grid-template-columns:126px minmax(0,1fr) auto;gap:14px;padding:15px 0;border-color:#eceef0}
+.wv-overview-actions strong,.wv-overview-documents strong{color:#343a40;font-weight:550}
+.wv-overview-actions p,.wv-overview-state small,.wv-overview-documents small{color:#858b93}
+.wv-overview-state dl{gap:17px}
+.wv-overview-state dt{color:#858b93}
+.wv-overview-state dd{color:#343a40}
+.wv-overview-table th{padding:11px 10px;background:#f6f7f8;color:#737a83;font-weight:500;border-bottom:1px solid #e8eaed}
+.wv-overview-table td{padding:14px 10px;border-color:#eceef0;color:#424950}
+.wv-overview-table td>small{color:#858b93}
+.wv-overview-documents li{padding:13px 0;border-color:#eceef0}
+.wv-overview-empty{border:1px dashed #e1e4e7;border-radius:6px;background:#fafbfb;color:#858b93}
+.wv-overview .wv-pd-button{transition:background-color .15s,border-color .15s,color .15s}
+.wv-overview .wv-pd-button:hover{border-color:#cbd1d7;background:#f5f6f7}
+.wv-overview-policy{margin:0;padding:0 2px}
+.wv-overview .wv-overview-bottom{gap:16px}
+.wv-overview .wv-overview-bottom>.wv-ov-card{min-width:0}
+.wv-overview .wv-pd-tag.ai{background:#eef2f5;color:#536b82}
+.wv-overview .wv-pd-tag.warn{background:#f6f2e8;color:#806b34}
+.wv-overview :focus-visible{outline:2px solid #8295a7;outline-offset:2px}
+@media(max-width:900px){.wv-overview-top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.wv-overview{gap:12px}.wv-overview .wv-ov-card{padding:18px 16px}.wv-overview-actions li{grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}.wv-overview-actions li>button{justify-self:start}.wv-overview-filters{gap:6px}.wv-overview-state dl{gap:14px}}
+@media(max-width:900px){.wv-overview .wv-overview-bottom{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.wv-overview .wv-overview-actions li>div:first-child{flex-direction:row;flex-wrap:wrap}.wv-overview .wv-overview-filters button{padding:5px 8px}}

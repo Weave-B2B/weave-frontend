@@ -1,5 +1,5 @@
 /* 영향 산정(Agent 3) 결과 — D에 동기화된 견적 라인. 실행·조회는 상세 화면(LiveRequestDetail)이 맡는다 */
-import type * as workflow from './api/workflow'
+import * as workflow from './api/workflow'
 
 const roleNames: Record<string, string> = { PM: '기획·PM', UX: '디자인', FE: '프론트엔드', BE: '백엔드', QA: 'QA' }
 const resultText: Record<string, string> = {
@@ -10,16 +10,26 @@ const resultText: Record<string, string> = {
 const won = (value: number | null | undefined) => value == null ? '-' : `₩${Math.round(Number(value)).toLocaleString('ko-KR')}`
 const cleanAssumption = (value: string | null) => value?.replace(/\s*\[(?:테스트 공수 기준|작업 유형별 임시 기준)[^\]]*\]/g, '').trim() || null
 
-export function ImpactCard({ status, estimate, stale, running, canRun, onRun, onEdit, itemNumbers }: {
+export function ImpactCard({ status, estimate, stale, running, canRun, onRun, onEdit, itemNumbers, orchestration, onConvertConditional, converting }: {
   status: workflow.ImpactStatusDto | null; estimate: workflow.EstimateSummaryDto | null; stale: boolean; running: boolean; canRun: boolean
   onRun: () => void; onEdit?: () => void; itemNumbers: Map<string, number>
+  orchestration?: workflow.OrchestrationView | null
+  onConvertConditional?: (itemIds: string[]) => void
+  converting?: boolean
 }) {
   const lines = estimate?.lines || []
   const roles = Object.entries(estimate?.mdByRole || {})
-  const state = status?.analysisStatus
+  const effectiveResultStatus = workflow.resolveEffectiveImpactResultStatus(status, orchestration)
+  const conditionalItemIds = workflow.findConditionalOutOfScopeItemIds(orchestration)
+  const state = status?.analysisStatus ?? (effectiveResultStatus ? 'COMPLETED' : undefined)
+  const showConditionalSwitch = !running && !converting && !stale
+    && effectiveResultStatus === 'NOT_REQUIRED'
+    && conditionalItemIds.length > 0
+    && lines.length === 0
+    && !!onConvertConditional
   const summary = running ? '영향 산정을 진행하고 있습니다.'
     : state === 'FAILED' ? `영향 산정에 실패했습니다.${status?.retryable ? ' 다시 시도해 주십시오.' : ''}`
-      : state === 'COMPLETED' ? resultText[status?.resultStatus || ''] || '계약 범위 밖 요청에 대한 추가 작업 및 비용입니다.'
+      : (state === 'COMPLETED' || effectiveResultStatus) ? resultText[effectiveResultStatus || ''] || '계약 범위 밖 요청에 대한 추가 작업 및 비용입니다.'
         : '계약 범위 밖 요청에 대한 추가 작업 및 비용을 산정합니다.'
 
   return <section className="wv-ai-card wv-live-impact">
@@ -30,6 +40,18 @@ export function ImpactCard({ status, estimate, stale, running, canRun, onRun, on
       </div></div>
     {stale && !running && <p className="wv-live-stale">근거 검색 및 판단 결과가 변경되어 이전 결과입니다. 재산정이 필요합니다.</p>}
     <p className="wv-live-empty">{summary}</p>
+    {showConditionalSwitch && (
+      <div style={{ marginTop: '8px' }}>
+        <button
+          type="button"
+          className="wv-outline wv-live-small"
+          disabled={!canRun || converting}
+          onClick={() => onConvertConditional(conditionalItemIds)}
+        >
+          {converting ? '산정 전환 중…' : '별도 유상 건으로 공수·비용 산정 실행'}
+        </button>
+      </div>
+    )}
 
     {lines.length > 0 && <>
       <dl className="wv-live-impact-summary">

@@ -1,4 +1,4 @@
-import { api, jsonBody } from '../../../shared/api/client'
+import { ApiError, api, errorMessage, jsonBody } from '../../../shared/api/client'
 
 const root = '/api/v1/mail/gmail'
 export type MailConnection = {
@@ -55,4 +55,65 @@ export function mailCallback(search: string, hash: string) {
   const status = query.get('gmail') || hashQuery.get('gmail')
   if (status !== 'connected' && status !== 'error') return null
   return { status, reason: query.get('reason') || hashQuery.get('reason') || '' }
+}
+
+export type ChangeRequestGmailDraftResponse = { draftId: string; threadId: string | null }
+export type ChangeRequestGmailSendResponse = {
+  messageId: string; threadId: string | null; fromEmail: string; to: string; sentAt: string; alreadySent: boolean
+}
+export type ChangeRequestGmailReplyItem = {
+  mailReplyId: string; fromEmail: string | null; recipientEmail: string; subject: string
+  gmailMessageId: string | null; gmailThreadId: string | null; sentAt: string | null
+}
+
+const crMailPath = (projectId: string, changeRequestId: string) =>
+  `/api/v1/projects/${encodeURIComponent(projectId)}/change-requests/${encodeURIComponent(changeRequestId)}`
+
+export const createChangeRequestGmailDraft = (
+  projectId: string,
+  changeRequestId: string,
+  payload: { to: string; subject: string; body: string },
+) => api<ChangeRequestGmailDraftResponse>(`${crMailPath(projectId, changeRequestId)}/gmail-drafts`, jsonBody(payload))
+
+export const sendChangeRequestGmailReply = (
+  projectId: string,
+  changeRequestId: string,
+  payload: { to: string; subject: string; body: string; idempotencyKey: string },
+) => api<ChangeRequestGmailSendResponse>(`${crMailPath(projectId, changeRequestId)}/gmail-send`, jsonBody(payload))
+
+export const listChangeRequestGmailReplies = (
+  projectId: string,
+  changeRequestId: string,
+  signal?: AbortSignal,
+) => api<ChangeRequestGmailReplyItem[]>(`${crMailPath(projectId, changeRequestId)}/gmail-replies`, { signal })
+
+export type GmailActionErrorInfo = {
+  message: string
+  needsAuth: boolean
+  authKind: 'connect' | 'compose' | 'reconnect' | null
+  uncertain: boolean
+  retryable: boolean
+}
+
+export function classifyGmailActionError(error: unknown): GmailActionErrorInfo {
+  if (error instanceof ApiError) {
+    if (error.code === 'MAIL_CONNECTION_NOT_FOUND') {
+      return { message: '연결된 Gmail 계정이 없습니다. Gmail 계정을 먼저 연결해 주세요.', needsAuth: true, authKind: 'connect', uncertain: false, retryable: false }
+    }
+    if (error.code === 'MAIL_COMPOSE_SCOPE_REQUIRED') {
+      return { message: 'Gmail 임시저장·발송 권한이 필요합니다. 권한 연결 후 다시 시도해 주세요.', needsAuth: true, authKind: 'compose', uncertain: false, retryable: false }
+    }
+    if (error.code === 'MAIL_CONNECTION_REVOKED') {
+      return { message: 'Gmail 인증이 만료되었거나 해제되었습니다. 다시 연결해 주세요.', needsAuth: true, authKind: 'reconnect', uncertain: false, retryable: false }
+    }
+    if (error.code === 'MAIL_SEND_IN_PROGRESS') {
+      return { message: '이미 메일을 발송 중입니다. 잠시 후 발송 이력을 확인해 주세요.', needsAuth: false, authKind: null, uncertain: true, retryable: true }
+    }
+    if (error.code === 'MAIL_INVALID_RECIPIENT') {
+      return { message: '수신자 이메일 주소가 올바르지 않습니다. 주소를 확인해 주세요.', needsAuth: false, authKind: null, uncertain: false, retryable: false }
+    }
+    const uncertain = error.status === 0 || error.status >= 500 || error.code === 'MAIL_GMAIL_UNAVAILABLE'
+    return { message: errorMessage(error), needsAuth: false, authKind: null, uncertain, retryable: uncertain || error.retryable }
+  }
+  return { message: errorMessage(error), needsAuth: false, authKind: null, uncertain: true, retryable: true }
 }

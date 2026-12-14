@@ -23,7 +23,6 @@ import {
   AiActivityDrawer,
   CancelConfirmModal,
   EvidencePreviewOverlay,
-  ItemJudgmentOverlay,
   PM_SCOPE_LABELS,
   StrategyComparisonOverlay,
   type PmScopeChoice,
@@ -35,7 +34,7 @@ import { AiWorkspaceView } from './AiWorkspaceView'
 import type { MergedWorkspaceItem } from './workspaceItem'
 import { DynamicExecutionSteps } from './DynamicExecutionSteps'
 import { buildSyntheticViewFromDomain } from './syntheticView'
-import { createOrchestrationRunner } from './orchestrationRunner'
+import { analysisCommand, createOrchestrationRunner } from './orchestrationRunner'
 import { resolveContractEvidences, type ResolvedContractEvidence } from './contractEvidence'
 import { isFavorite, toggleFavorite, useFavoriteOverrides } from '../../requests/requestFavorites'
 
@@ -56,9 +55,11 @@ export interface AiTaskJudgmentScreenProps {
   canApprove: boolean
   onHome: () => void
   onSettings: () => void
+  onOpenRateCardSettings: () => void
   onBack: () => void
   onSelectRequest?: (projectId: string, requestId: string, subview: AiTaskSubview) => void
   onOpenImpactEstimate?: (projectId: string, requestId: string) => void
+  onOpenReplyMail?: (projectId: string, requestId: string, draftKind?: string) => void
 }
 
 function contractTypeKorean(raw: string | null | undefined): string {
@@ -146,10 +147,6 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [cancelModalOpen, setCancelModalOpen] = useState(false)
   const [evidenceOverlay, setEvidenceOverlay] = useState<ResolvedContractEvidence | null>(null)
-  const [itemOverlayTarget, setItemOverlayTarget] = useState<{
-    item: MergedWorkspaceItem
-    currentChoice: PmScopeChoice | null
-  } | null>(null)
   const [strategyOverlayOpen, setStrategyOverlayOpen] = useState(false)
   const [draftChoices, setDraftChoices] = useState<Record<string, PmScopeChoice>>({})
   const [savingItemId, setSavingItemId] = useState<string | null>(null)
@@ -329,8 +326,8 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
     (autoStart: boolean) => {
       navigateSubview('orchestration')
       if (autoStart && canAnalyze && !runnerSnapshot.busy) {
-        // 이미 1차 분석이 있으면 'AI 재분석'(PM 수정 반영, 영향 산정부터 다시), 없으면 처음 시작
-        void (runnerSnapshot.view ? runner.reanalyze() : runner.start())
+        // 서버 실행이 있으면 'AI 재분석'(PM 수정 반영, 영향 산정부터 다시), 없거나 임시 실행이면 처음 시작 (#108)
+        void (analysisCommand(runnerSnapshot.view) === 'reanalyze' ? runner.reanalyze() : runner.start())
       }
     },
     [canAnalyze, navigateSubview, runner, runnerSnapshot.busy, runnerSnapshot.view],
@@ -528,7 +525,6 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
       {subview === 'workspace' && (
         <AiWorkspaceView
           projectId={projectId}
-          projectName={projectName}
           customerName={customerName}
           requests={requests}
           selectedRequestId={selectedRequestId}
@@ -553,7 +549,6 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
             onOpenImpactEstimate ? () => onOpenImpactEstimate(projectId, selectedRequestId) : undefined
           }
           onOpenEvidenceOverlay={(ev) => setEvidenceOverlay(ev)}
-          onOpenItemJudgmentOverlay={(item, currentChoice) => setItemOverlayTarget({ item, currentChoice })}
           onOpenStrategyOverlay={() => setStrategyOverlayOpen(true)}
           draftChoices={draftChoices}
           savingItemId={savingItemId}
@@ -575,10 +570,16 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           snapshot={runnerSnapshot}
           canAnalyze={canAnalyze}
           onBack={() => navigateSubview('workspace')}
+          onOpenBaseline={() => {
+            window.location.hash = `/baseline-docs?project=${encodeURIComponent(projectId)}`
+            window.scrollTo(0, 0)
+          }}
+          onOpenRateCardSettings={props.onOpenRateCardSettings}
           onNavigateSubview={navigateSubview}
           onStartAnalysis={() => void runner.start()}
           onResumeAnalysis={() => void runner.resume()}
-          onRecalculateAnalysis={() => void runner.recalculate()}
+          onRecalculateAnalysis={(preserveRateCard) => void runner.recalculate(
+            preserveRateCard ? '변경된 일정·공수 자료 반영' : undefined, undefined, preserveRateCard)}
           onDismissDelay={() => runner.dismissDelay()}
           onRequestCancelModal={() => setCancelModalOpen(true)}
           onAnswerQuestion={handleAnswerQuestion}
@@ -609,6 +610,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
 
       {subview === 'chat' && (
         <AiChatView
+          projectId={projectId}
           projectName={projectName}
           crNumber={crNumber}
           crTitle={crTitle}
@@ -623,23 +625,6 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
       )}
 
       {/* 오버레이 & 모달 & Drawer */}
-      {itemOverlayTarget && (
-        <ItemJudgmentOverlay
-          itemLabel={`${itemOverlayTarget.item.displayNo} · ${itemOverlayTarget.item.text}`}
-          currentChoice={itemOverlayTarget.currentChoice}
-          canConfirm={Boolean(canAnalyze && itemOverlayTarget.item.requestItemId && !savingItemId)}
-          disabledReason={
-            !canAnalyze
-              ? '쓰기 권한(PM 또는 관리자)이 있어야 판단을 확정할 수 있습니다.'
-              : !itemOverlayTarget.item.requestItemId
-                ? '검토 버전에 등록된 요청 항목이 있을 때 판단을 저장할 수 있습니다.'
-                : undefined
-          }
-          onConfirm={(choice) => void handleConfirmItemJudgment(itemOverlayTarget.item, choice)}
-          onClose={() => setItemOverlayTarget(null)}
-        />
-      )}
-
       {strategyOverlayOpen && (
         <StrategyComparisonOverlay
           requestHeader={`${crNumber} · ${customerName || projectName}`}

@@ -1,5 +1,7 @@
 import { rateCardIssueText, rateCardNeedsAttention } from '../billing/rateCardIssue'
-import { useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { listChangeRequests } from '../requests/api/changeRequests'
+import { pmJudgmentBlockReason, useItemJudgments } from './pmJudgmentGate'
 import { ProjectMarginMetric } from '../billing/ProjectMarginMetric'
 import { EstimateBasisEvidence } from './EstimateBasisEvidence'
 import { Plus, ChevronRight, Clock3, Bell, Search, Share2, Link2, Star, MoreHorizontal, Users } from 'lucide-react'
@@ -7,7 +9,7 @@ import { addEstimateLine, updateEstimateLine } from '../agreements/api/estimateA
 import { Modal } from '../../components/Modal'
 import type { EstimateLineResponse, EstimateSummaryResponse } from '../agreements/api/estimateAgreement'
 import type { EstimateRoleRate, RoleRateGrade } from '../projects/api/projects'
-import type { ReviewQuestionDto } from './api/workflow'
+import { findConditionalOutOfScopeItemIds, resolveEffectiveImpactResultStatus, type ReviewQuestionDto } from './api/workflow'
 import { ImpactCommercialTerms, ImpactProposalDraft, ImpactQuestionDraft, ProjectFinancialView, SupervisorReview } from './FinalImpactEstimatePanels'
 import { isSupervisorRunning, useFinalImpactEstimate, type FinalImpactData } from './useFinalImpactEstimate'
 import { AppFrame } from '../../layouts/AppLayout'
@@ -130,6 +132,35 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
   </section>
 }
 
+export function ConditionalEstimateNotice({
+  visible,
+  showSwitch,
+  disabled,
+  onConvert,
+}: {
+  visible: boolean
+  showSwitch: boolean
+  disabled: boolean
+  onConvert: () => void
+}) {
+  if (!visible) return null
+  return (
+    <div className="wv-final-impact__banner is-info" role="status">
+      <p>현재 분석 결과에 추가 산정 대상이 없습니다.</p>
+      {showSwitch && (
+        <button
+          type="button"
+          className="is-primary"
+          disabled={disabled}
+          onClick={onConvert}
+        >
+          별도 유상 건으로 공수·비용 산정 실행
+        </button>
+      )}
+    </div>
+  )
+}
+
 function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
   const data = useFinalImpactEstimate(props.projectId, props.requestId)
   const { state, project, supervisor, rateCard, proposal } = data
@@ -138,7 +169,16 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
   const [questionsOpen, setQuestionsOpen] = useState(false)
   const review = state.request?.review
   const request = state.request?.value
-  const title = request?.aiTitle || request?.title || '영향·견적'
+  // AI 변경 요청 제목은 목록 응답에만 있어 따로 받는다 (AI 작업 및 판단 화면 제목과 같은 출처)
+  const [listAiTitle, setListAiTitle] = useState<string | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    listChangeRequests(props.projectId, controller.signal)
+      .then((rows) => setListAiTitle(rows.find((r) => r.changeRequestId === props.requestId)?.aiTitle ?? null))
+      .catch(() => {})
+    return () => controller.abort()
+  }, [props.projectId, props.requestId])
+  const title = listAiTitle || request?.aiTitle || request?.title || '영향·견적'
   const questions = review?.questions?.filter((item) => !item.retired)
   const unanswered = [...(questions?.filter((item: ReviewQuestionDto) => item.questionStatus === 'OPEN') ?? []), ...(supervisor.data?.questions?.filter(q => q.status === 'open') ?? [])]
   const canAnalyze = props.projectRole === 'PM' || ['OWNER', 'ADMIN'].includes(props.companyRole)
@@ -171,12 +211,28 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
   const canShowCosts = canViewCosts && (snapshot?.totalCost != null || state.lines?.some((line) => line.internalAmount != null) === true)
   const visibleCosts = showCosts && canShowCosts
   const canToggleCosts = canViewCosts
+  // 최종 승인 전(최종 검토 대기)에 제안·합의서 생성을 누르면 이동 대신 최종 검토 창을 연다
+  const [finalReviewRequested, setFinalReviewRequested] = useState(false)
+  // 최종 승인 = 협의안 생성이라 서버가 항목별 담당자 판단을 요구한다. 미리 확인해 버튼을 막는다
+  const itemJudgments = useItemJudgments(props.projectId, review?.items, review?.reviewVersionId)
+  const approvalBlockedReason = itemJudgments ? pmJudgmentBlockReason(review?.items ?? [], itemJudgments) : null
+  const consumeFinalReviewRequest = useCallback(() => setFinalReviewRequested(false), [])
+  const canOpenFinalReview = currentSupervisor?.status === 'waiting_final_review' && Object.values(currentSupervisor.documents ?? {}).some((document) => document.body?.trim())
+  const needsFinalApproval = state.reviewStatus !== 'FROZEN' && !!canOpenFinalReview
   const planDetail = !previous ? currentSupervisor?.estimateSummary?.plan_detail : null
   const days = planDetail?.plan?.impact_business_days ?? (!previous ? snapshot?.scheduleDays : null)
   const completion = planDetail?.plan?.estimated_end_date ?? (!previous ? snapshot?.estimatedCompletionDate : null)
   const schedule = days != null ? `${days > 0 ? '+' : ''}${days}영업일${completion ? ` · ${completion} 예정` : ''}` : completion ? `${completion} 완료 예정` : planDetail?.unavailable_reason || '일정 결과 없음'
   const currency = snapshot?.currency ?? 'KRW'
   const recalculate = () => data.runSupervisor(!!supervisor.data)
+  const effectiveResultStatus = resolveEffectiveImpactResultStatus(state.impact, supervisor.data)
+  const conditionalItemIds = useMemo(() => findConditionalOutOfScopeItemIds(supervisor.data), [supervisor.data])
+  const showConditionalSwitch = !hasLines
+    && !supervisorRunning
+    && !data.running
+    && !supervisorStale
+    && effectiveResultStatus === 'NOT_REQUIRED'
+    && conditionalItemIds.length > 0
   const reviewSource = review?.reviewVersionNo ? `검토 v${review.reviewVersionNo}` : ''
   const existingProposal = proposal.data?.reviewId === state.reviewId && !!proposal.data.proposal
   const denied = state.accessDenied || project.errorStatus === 401 || project.errorStatus === 403
@@ -199,8 +255,8 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
         <button type="button" aria-label="링크 복사" onClick={() => { void navigator.clipboard.writeText(location.href) }}><Link2 size={16} /></button>
         <Star size={16} /><button type="button" aria-label="프로젝트 예산·정산" onClick={() => setView('budget')}><MoreHorizontal size={16} /></button></div></div>
       <main className="wv-final-impact__page">
-        <div className="wv-final-impact__back-row"><button type="button" className="is-plain" onClick={view === 'estimate' ? props.onBack : () => setView('estimate')}>
-          <img src={backIcon} alt="" /> {view === 'estimate' ? '변경 요청 목록' : '영향 산정 및 견적'}</button>
+        <div className="wv-final-impact__back-row"><button type="button" className="is-plain" onClick={view === 'estimate' ? props.onRequestReview : () => setView('estimate')}>
+          <img src={backIcon} alt="" /> {view === 'estimate' ? '이전' : '영향 산정 및 견적'}</button>
           {view === 'estimate' && <label className="wv-final-impact__switch" title="화면에 표시할 원가 정보를 선택합니다.">
             <input type="checkbox" checked={showCosts} disabled={!canToggleCosts} onChange={(event) => setShowCosts(event.target.checked)} /><span /> 내부 원가 표시
           </label>}
@@ -212,18 +268,16 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
         </div>}
         {view === 'estimate' && <>
           <header className="wv-final-impact__header">
-            <div><div className="wv-final-impact__heading"><h1>{title}</h1>
+            <div><div className="wv-final-impact__heading"><h1>{request?.crNumber ? `${request.crNumber} · ${title}` : title}</h1>
               {(unanswered.length > 0 || previous || pricing?.provisional) && <span className="wv-final-impact__badge is-warning">{previous ? '최신 상태 확인 필요' : pricing?.provisional ? '정책 확인 후 확정 필요' : '질문 확인 필요'}</span>}</div>
-              <p>{[request?.crNumber, request?.createdAt && `접수 ${request.createdAt.slice(0, 10)}`, review?.items && `항목 ${review.items.length}개`, reviewSource].filter(Boolean).join(' · ')}</p>
+              <p>{[request?.createdAt && `접수 ${request.createdAt.slice(0, 10)}`, review?.items && `항목 ${review.items.length}개`, reviewSource].filter(Boolean).join(' · ')}</p>
             </div>
             <div className="wv-final-impact__actions">
               {unanswered.length > 0 && <span className="wv-final-impact__badge is-warning">미답변 질문 {unanswered.length}건</span>}
               {existingProposal ? <button type="button" onClick={() => setView('proposal')}>저장된 협의안 보기</button>
-                : <button type="button" className="is-primary" disabled={disabled || previous || needRate || needInput || !hasLines} onClick={() => setView('proposal')}>제안·합의서 생성</button>}
+                : <button type="button" className="is-primary" disabled={disabled || previous || needRate || needInput || !hasLines} onClick={() => needsFinalApproval ? setFinalReviewRequested(true) : setView('proposal')}>제안·합의서 생성</button>}
             </div>
           </header>
-          <nav className="wv-final-impact__tabs" aria-label="변경 요청 검토"><button type="button" onClick={props.onRequestReview}>요청 분석 및 근거</button>
-            <button type="button" aria-current="page" className="is-active">영향 산정 및 견적</button></nav>
           {unanswered.length > 0 && <div className="wv-final-impact__banner is-dark"><strong>확인할 미답변 질문이 {unanswered.length}건 있습니다</strong>
             <p>답변을 받으면 영향을 받는 항목만 다시 검토해 주세요.</p><button type="button" onClick={() => setQuestionsOpen(true)}>질문 보기</button></div>}
           {state.loading && <div className="wv-final-impact__banner" role="status">영향·견적 데이터를 불러오는 중입니다…</div>}
@@ -240,7 +294,12 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
           {(state.notice || data.actionNotice) && <div className="wv-final-impact__banner is-info" role="status">{data.actionNotice || state.notice}</div>}
           {serverStale && <div className="wv-final-impact__banner is-warning" role="status">검토 데이터가 변경되었습니다. 요청 분석을 최신 상태로 갱신해 주세요.</div>}
           {state.impact?.estimateApplicationStatus?.startsWith('PRESERVED_') && <p role="status">새 AI 산정 후보를 보관했습니다. 아래 견적은 기존 PM 수정 또는 확정 결과입니다.</p>}
-          {state.impact?.resultStatus === 'NOT_REQUIRED' && <p role="status">현재 분석 결과에 추가 산정 대상이 없습니다.</p>}
+          <ConditionalEstimateNotice
+            visible={effectiveResultStatus === 'NOT_REQUIRED' && !supervisorRunning && !data.running}
+            showSwitch={showConditionalSwitch}
+            disabled={!canEstimate}
+            onConvert={() => { void data.convertConditionalToEstimate(conditionalItemIds) }}
+          />
           <dl className="wv-final-impact__metrics">
             <ImpactMetric title="추가 공수 · 납기 영향" value={numeric(snapshot?.pricing?.total_hours) !== null ? `+${snapshot?.pricing?.total_hours} h` : effort(snapshot?.totalMd)} detail={snapshot ? `${effort(snapshot.totalMd)} · ${schedule}` : '산정 결과 없음'} />
             <ImpactMetric title="예상 내부 원가" value={visibleCosts ? amount(snapshot?.totalCost, currency) : canViewCosts ? '비공개' : '권한 없음'} detail={visibleCosts ? '저장된 견적 라인 기준' : canShowCosts ? '원가 비공개' : '원가 결과 없음'} />
@@ -265,8 +324,8 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
               {rateCard.error && <p role="alert">단가표 조회 실패 · {rateCard.error}</p>}
               {supervisor.error && <p role="alert">Supervisor 상태 조회 실패 · {supervisor.error} <button type="button" disabled={data.busy} onClick={data.reload}>다시 조회</button></p>}
               {supervisorStale && <p role="status">Supervisor의 이전 산정 결과는 현재 요청과 일치하지 않습니다.</p>}
-              {currentSupervisor?.status === 'waiting_final_review' && Object.values(currentSupervisor.documents ?? {}).some((document) => document.body?.trim()) &&
-                <SupervisorReview data={data} supervisor={currentSupervisor} disabled={!canUseCurrent || !props.canApprove} />}
+              {canOpenFinalReview && currentSupervisor &&
+                <SupervisorReview data={data} supervisor={currentSupervisor} disabled={!canUseCurrent || !props.canApprove} autoOpen={finalReviewRequested} onAutoOpened={consumeFinalReviewRequest} approvalBlockedReason={approvalBlockedReason} />}
               {!canAnalyze && <p className="wv-final-impact__muted">AI 실행과 질문 초안 수정은 프로젝트 PM 또는 워크스페이스 관리자 권한이 필요합니다.</p>}
             </section>
             <ImpactCommercialTerms data={data} snapshot={needRate && snapshot ? {...snapshot, subtotal: null, discount: null, supplyAmount: null, vat: null, grandTotal: null, pricing: pricing ? {...pricing, profit: null, profit_ratio: null} : null} : snapshot} showCosts={visibleCosts} canViewCosts={canViewCosts} canEditPricing={!needRate && canUseCurrent && props.canApprove && !state.lines?.some((line) => line.estimateStatus === 'CONFIRMED')} />

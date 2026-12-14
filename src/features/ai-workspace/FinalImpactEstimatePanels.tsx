@@ -96,7 +96,24 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
     const payload={proposalText:body.trim()||`${values.title}\n${values.deliveryImpact}`,proposedAmount:price,currency:snapshot?.currency??'KRW',registrationDetails:details,calculationSnapshotHash:hash}
     return proposal && !newVersion ? agreement.updateProposalDraft(proposal.proposalVersionId,{...payload,expectedContentHash:proposal.contentHash}) : agreement.createProposal({...payload,reviewVersionId:data.state.reviewId})
   }
-  const save=()=>{if(!writable||stale)return; void data.act(saveDraftAction,async()=>{await persist();return '초안을 저장했습니다.'}).then(ok=>{if(ok){setDraft(null);setNewVersion(false)}})}
+  const writeBlockedReason = stale
+    ? '산정이 변경되었습니다. 변경 비교 후 현재 산정을 먼저 반영해 주세요.'
+    : data.proposal.loading
+      ? '견적서 정보를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.'
+      : data.proposal.error
+        ? '견적서 조회에 실패했습니다. 다시 시도해 주세요.'
+        : data.state.reviewStatus !== 'FROZEN'
+          ? '총괄의 최종 검토(최종 승인)를 완료한 후 견적서를 저장할 수 있습니다.'
+          : !canUseCurrent
+            ? '최신 영향 산정 결과가 확정된 후 견적서를 저장할 수 있습니다.'
+            : pending
+              ? '이미 내부 확인이 요청되어 대기 중입니다.'
+              : approved && !newVersion
+                ? '이미 내부 확인이 완료되었습니다. 수정하려면 새 견적 버전 작성을 눌러 주세요.'
+                : proposal?.status === 'DELIVERED' && !newVersion
+                  ? '이미 고객에게 전달된 견적서입니다. 새 견적 버전 작성을 눌러 주세요.'
+                  : ''
+  const save=()=>{if(writeBlockedReason){window.alert(writeBlockedReason);return} void data.act(saveDraftAction,async()=>{await persist();return '초안을 저장했습니다.'}).then(ok=>{if(ok){setDraft(null);setNewVersion(false)}})}
   const closeReview = () => {
     savedForReview.current = null
     setDialog(null)
@@ -116,10 +133,10 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
       if (ok) { setDraft(null); setNewVersion(false); closeReview() }
     })
   }
-  const openReview=()=>{setValidation(true);if(!missing.length)setDialog('review')}
+  const openReview=()=>{if(writeBlockedReason){window.alert(writeBlockedReason);return} setValidation(true);if(!missing.length)setDialog('review')}
   return <>
     <header className="wv-final-impact__header"><div><div className="wv-final-impact__heading"><h1>견적서 등록</h1><span className="wv-final-impact__badge">{newVersion?'새 버전 작성 중':stale?'재검토 필요':pending?'내부 확인 대기':approved?'내부 확인 완료':'초안'}</span></div><p>{title} · 영향 산정 기준 · 고객 발송 전 내부 문서</p></div>
-      <div className="wv-final-impact__actions">{approved && !newVersion && <button type="button" disabled={!canUseCurrent || stale || data.busy} onClick={()=>{setNewVersion(true);setDraft({...values})}}>새 견적 버전 작성</button>}{newVersion && <button type="button" disabled={data.busy} onClick={()=>{setNewVersion(false);setDraft(null)}}>새 버전 작성 취소</button>}<button type="button" disabled={!writable||stale} onClick={save}>초안 저장</button><button type="button" className="is-primary" disabled={!writable||stale} onClick={openReview}>{pending?'내부 확인 대기 중':'내부 확인 요청'}</button></div></header>
+      <div className="wv-final-impact__actions">{approved && !newVersion && <button type="button" disabled={!canUseCurrent || stale || data.busy} onClick={()=>{setNewVersion(true);setDraft({...values})}}>새 견적 버전 작성</button>}{newVersion && <button type="button" disabled={data.busy} onClick={()=>{setNewVersion(false);setDraft(null)}}>새 버전 작성 취소</button>}<button type="button" aria-disabled={!!writeBlockedReason} disabled={data.busy} onClick={save}>초안 저장</button><button type="button" className="is-primary" aria-disabled={!!writeBlockedReason} disabled={data.busy} onClick={openReview}>{pending?'내부 확인 대기 중':'내부 확인 요청'}</button></div></header>
     {newVersion && <div role="status" className="wv-final-impact__banner is-info">기존 승인본은 보존됩니다. 새 버전은 저장 후 다시 내부 확인이 필요합니다.</div>}
     {validation && missing.length>0 && <div role="alert" className="wv-final-impact__banner is-warning"><strong>필수 항목 {missing.length}개를 입력해 주세요</strong><p>{missing.join(', ')}을 입력해야 내부 확인을 요청할 수 있습니다. 입력한 다른 내용은 유지됩니다.</p></div>}
     {data.actionError && !(reviewRequestFailed && dialog === 'review') && <div role="alert" className="wv-final-impact__banner is-error">
@@ -209,8 +226,23 @@ export function ImpactQuestionDraft({ data, projectId, requestId, questions, can
   </Modal>
 }
 
-export function SupervisorReview({ data, supervisor, disabled }: { data: FinalImpactData; supervisor: OrchestrationView; disabled: boolean }) {
+export function SupervisorReview({ data, supervisor, disabled, autoOpen = false, onAutoOpened, approvalBlockedReason = null }: {
+  data: FinalImpactData; supervisor: OrchestrationView; disabled: boolean
+  /** true면 창을 열고 '최종 승인 필요' 안내를 함께 보여 준다 (제안·합의서 생성 버튼에서 사용).
+   * 한 번 열면 onAutoOpened로 부모가 끄게 해서, 재조회로 이 컴포넌트가 다시 그려져도 또 열리지 않게 한다 */
+  autoOpen?: boolean
+  onAutoOpened?: () => void
+  /** 담당자 판단 누락 등으로 최종 승인을 막는 이유. 보류·반려는 그대로 가능 */
+  approvalBlockedReason?: string | null
+}) {
   const [open, setOpen] = useState(false)
+  const [requiredNotice, setRequiredNotice] = useState(false)
+  useEffect(() => {
+    if (!autoOpen) return
+    setRequiredNotice(true)
+    setOpen(true)
+    onAutoOpened?.()
+  }, [autoOpen, onAutoOpened])
   const decide = (decision: 'approve' | 'hold' | 'reject') => {
     if (disabled) return
     void data.act('Supervisor 최종 검토', async () => {
@@ -219,9 +251,11 @@ export function SupervisorReview({ data, supervisor, disabled }: { data: FinalIm
     }).then((saved) => { if (saved) setOpen(false) })
   }
   return <>
-    <button type="button" onClick={() => setOpen(true)}>Supervisor 최종 검토 보기</button>
+    <button type="button" onClick={() => { setRequiredNotice(false); setOpen(true) }}>Supervisor 최종 검토 보기</button>
     {open && <Modal label="Supervisor 최종 검토" className="wv-final-impact-dialog" onClose={() => { if (!data.busy) setOpen(false) }}>
       <h2>Supervisor 최종 검토</h2>
+      {requiredNotice && <p role="status" className="wv-final-impact__banner is-warning">제안·합의서를 생성하려면 먼저 최종 승인이 필요합니다.</p>}
+      {approvalBlockedReason && <p role="status" className="wv-final-impact__banner is-warning">{approvalBlockedReason}. 요청 분석 화면에서 항목별 담당자 판단을 저장한 뒤 승인해 주세요.</p>}
       {!data.busy && disabled && <p role="status">현재 결과 또는 승인 권한을 확인해 주세요.</p>}
       {supervisor.assumptions && supervisor.assumptions.length > 0 && (
         <div style={{ padding: '10px 14px', background: 'var(--wv-color-bg-subtle, #f8f9fa)', borderRadius: 6, margin: '10px 0', border: '1px solid #e5e7eb' }}>
@@ -248,7 +282,7 @@ export function SupervisorReview({ data, supervisor, disabled }: { data: FinalIm
         <button type="button" disabled={data.busy} onClick={() => setOpen(false)}>닫기</button>
         <button type="button" disabled={disabled} onClick={() => decide('reject')}>반려</button>
         <button type="button" disabled={disabled} onClick={() => decide('hold')}>보류</button>
-        <button type="button" disabled={disabled} onClick={() => decide('approve')}>최종 승인</button>
+        <button type="button" disabled={disabled || !!approvalBlockedReason} title={approvalBlockedReason ?? undefined} onClick={() => decide('approve')}>최종 승인</button>
       </div>
     </Modal>}
   </>

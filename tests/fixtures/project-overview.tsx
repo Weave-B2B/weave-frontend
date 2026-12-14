@@ -12,7 +12,7 @@ function Preview() {
     <p role="status">{action}</p>
     <OverviewTab projectId="demo" live={false} onAttention={attention}
       onRequests={() => setAction('프로젝트 요청 목록 선택')} onDocs={() => setAction('기준선 보기 선택')}
-      onSource={item => setAction(`원문·항목 검토 선택: ${item.crNumber}`)} onAnalysis={item => setAction(`AI 상세 검토 선택: ${item.crNumber}`)} />
+      onAnalysis={item => setAction(`AI 상세 검토 선택: ${item.crNumber}`)} />
   </main>
 }
 createRoot(document.getElementById('root')!).render(<Preview />)

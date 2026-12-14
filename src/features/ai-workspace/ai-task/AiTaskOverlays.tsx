@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import { errorMessage } from '../../../shared/api/client'
 import {
@@ -9,6 +9,7 @@ import {
 } from '../api/workflow'
 import type { ChangeRequestListItem } from '../../requests/api/changeRequests'
 import { Modal } from '../../../components/Modal'
+import { PreviewModal } from '../../documents/PreviewModal'
 import { AiStatusBadge, type AiTaskSubview } from './aiTaskStatus'
 import type { BadgeVariant } from './orchestrationTypes'
 import type { ResolvedContractEvidence } from './contractEvidence'
@@ -19,89 +20,6 @@ export const PM_SCOPE_LABELS: Record<PmScopeChoice, string> = {
   IN_SCOPE: '기존 범위 내 가능',
   OUT_OF_SCOPE: '범위 밖 가능성',
   UNCLEAR: '보류 · 추가 확인 필요',
-}
-
-/** 2184:22443 — AI 작업 / 항목 판단 선택 · Overlay (440px)
- *  1단계: 판단 선택 → 2단계: "확정하시겠습니까?" 확인 → 확정 시 서버 저장(onConfirm) */
-export function ItemJudgmentOverlay({
-  itemLabel,
-  currentChoice,
-  canConfirm,
-  disabledReason,
-  onConfirm,
-  onClose,
-}: {
-  itemLabel: string
-  currentChoice: PmScopeChoice | null
-  canConfirm: boolean
-  disabledReason?: string
-  onConfirm: (choice: PmScopeChoice) => void
-  onClose: () => void
-}) {
-  const [pending, setPending] = useState<PmScopeChoice | null>(null)
-
-  return (
-    <Modal label="담당자 판단 선택" className="wv-aitask-overlay wv-aitask-overlay--item" onClose={onClose}>
-      <h2 className="wv-aitask-overlay__title">{pending ? '판단 확정' : '담당자 판단 선택'}</h2>
-      <div className="wv-aitask-overlay__meta-row">
-        <span className="wv-aitask-overlay__caption">선택 항목</span>
-        <strong className="wv-aitask-overlay__target">{itemLabel}</strong>
-      </div>
-
-      {pending ? (
-        <>
-          <p className="wv-aitask-overlay__confirm-text" role="alertdialog">
-            <strong>&apos;{PM_SCOPE_LABELS[pending]}&apos;</strong>(으)로 판단을 확정하시겠습니까?
-          </p>
-          <p className="wv-aitask-overlay__notice">
-            확정하면 서버에 저장됩니다. AI 제안이 자동으로 확정되지 않으며, 담당자 판단은 내부 승인이나 고객 합의와 다릅니다.
-          </p>
-          {!canConfirm && disabledReason && <p className="wv-aitask-overlay__notice">{disabledReason}</p>}
-          <div className="wv-aitask-overlay__foot-right">
-            <button type="button" className="wv-aitask__btn is-secondary" onClick={() => setPending(null)}>
-              다시 선택
-            </button>
-            <button
-              type="button"
-              className="wv-aitask__btn is-primary"
-              disabled={!canConfirm}
-              onClick={() => {
-                onConfirm(pending)
-                onClose()
-              }}
-            >
-              확정
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="wv-aitask-overlay__choice-stack">
-            {(['IN_SCOPE', 'OUT_OF_SCOPE', 'UNCLEAR'] as PmScopeChoice[]).map((choice) => (
-              <button
-                key={choice}
-                type="button"
-                className={`wv-aitask__btn is-secondary is-size-40 is-full${currentChoice === choice ? ' is-active-choice' : ''}`}
-                onClick={() => setPending(choice)}
-              >
-                {PM_SCOPE_LABELS[choice]}
-              </button>
-            ))}
-          </div>
-
-          <p className="wv-aitask-overlay__notice">
-            항목을 선택하면 확정 여부를 한 번 더 확인합니다. AI 제안이 자동으로 확정되지 않으며, 담당자 판단은 내부 승인이나 고객 합의와 다릅니다.
-          </p>
-
-          <div className="wv-aitask-overlay__foot-right">
-            <button type="button" className="wv-aitask__btn is-secondary" onClick={onClose}>
-              취소
-            </button>
-          </div>
-        </>
-      )}
-    </Modal>
-  )
 }
 
 const STRATEGY_OPTIONS = [
@@ -177,6 +95,22 @@ export function EvidencePreviewOverlay({
   const [loadingDoc, setLoadingDoc] = useState(false)
   const [chunkPreview, setChunkPreview] = useState<string | null>(null)
   const [docStatusMessage, setDocStatusMessage] = useState<string | null>(null)
+  // 원본 파일 미리보기 팝업 (문서 화면의 미리보기와 같은 창). 열려 있는 동안 근거 창은 잠시 숨긴다
+  const [filePreview, setFilePreview] = useState<{ url: string; filename: string } | null>(null)
+  // PreviewModal은 preview·source가 바뀔 때마다 주소를 다시 불러오므로 같은 객체를 유지한다
+  const previewProps = useMemo(
+    () =>
+      filePreview && {
+        preview: {
+          title: evidence.documentTitle,
+          label: evidence.versionLabel,
+          fileObjectId: filePreview.url,
+          filename: filePreview.filename || undefined,
+        },
+        source: { previewUrl: async () => filePreview.url },
+      },
+    [filePreview, evidence.documentTitle, evidence.versionLabel],
+  )
 
   const handlePreviewDocument = async () => {
     if (!evidence.documentId) {
@@ -187,14 +121,16 @@ export function EvidencePreviewOverlay({
     setDocStatusMessage(null)
     try {
       const versions = await listDocumentVersions(projectId, evidence.documentId)
-      const matchedVersion =
-        versions.content.find((v) => v.documentVersionId === evidence.documentVersionId) || versions.content[0]
+      const matchedVersion = evidence.documentVersionId
+        ? versions.content.find((v) => v.documentVersionId === evidence.documentVersionId)
+        : versions.content[0]
+      if (evidence.documentVersionId && !matchedVersion) {
+        setDocStatusMessage(`요청한 문서 버전(${evidence.versionLabel})을 찾을 수 없습니다.`)
+        return
+      }
       if (matchedVersion?.fileObjectId) {
         const signed = await getFileDownloadUrl(projectId, matchedVersion.fileObjectId, 'inline')
-        if (typeof window !== 'undefined') {
-          window.open(signed.downloadUrl, '_blank', 'noopener,noreferrer')
-        }
-        setDocStatusMessage(`${signed.originalFilename || evidence.documentTitle} 원본 문서를 새 창에서 열었습니다.`)
+        setFilePreview({ url: signed.downloadUrl, filename: signed.originalFilename || '' })
         return
       }
       if (matchedVersion?.documentVersionId) {
@@ -226,6 +162,10 @@ export function EvidencePreviewOverlay({
     evidence.sectionLabel ? `조항 ${evidence.sectionLabel}` : null,
     evidence.documentCode || '문서 코드 미지정',
   ].filter(Boolean)
+
+  if (previewProps) {
+    return <PreviewModal preview={previewProps.preview} source={previewProps.source} onClose={() => setFilePreview(null)} />
+  }
 
   return (
     <Modal label="계약 근거 인용 미리보기" className="wv-aitask-overlay wv-aitask-overlay--evidence" onClose={onClose}>

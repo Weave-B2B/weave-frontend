@@ -5,7 +5,8 @@ import type { BaselineSummary } from './api/baselineDocs'
 import { errorMessage } from '../../shared/api/client'
 import { Modal } from '../../components/Modal'
 import { MoreMenu } from '../../components/MoreMenu'
-import { aiState, type BaseDoc, type BaselineOption, busy, docLabel, dot, type Draft, judgeable, judgeHint, roleLabel, type Snapshot, type Source, typeName } from './baselineDocsModel'
+import { aiState, type BaseDoc, type BaselineOption, busy, docLabel, dot, type Draft, judgeable, judgeHint, roleLabel, type Doc, type Snapshot, type Source, typeName, type Version } from './baselineDocsModel'
+import { type Candidate, countMarks, coverLines, excludedOf, groupCandidates, markOf, sameAsCurrent } from './baselineRecommendLogic'
 import { Back, Pill, useOnce } from './baselineDocsParts'
 
 /* 기준선 기본 (현재 / 과거 기준선 열람) */
@@ -211,17 +212,35 @@ export function EmptyBaseline({ docCount, onArchive, onLoad }: { docCount: numbe
 
 /* 새 버전 / 시작 방식 · Modal */
 
-/* 새 버전 / 작성 */
-export function DraftView({ draft, setDraft, panelOpen, canJudge, onLoad, onCancel, onSave, conflict, onRestart, onSwap }: {
-  draft: Draft; setDraft: (update: (d: Draft | null) => Draft | null) => void; panelOpen: boolean; canJudge: boolean
-  onLoad: () => void; onCancel: () => void; onSave: () => Promise<void>; conflict: boolean; onRestart: (keep: boolean) => void; onSwap: (documentId: string) => void
+/* 새 버전 / 작성 — AI 추천을 지금 기준선 위에 표시하고, 이 화면 하나에서 빼고 넣고 바꾼다 */
+export function DraftView({ draft, setDraft, current, source, panelOpen, canJudge, onLoad, onCancel, onSave, conflict, onRestart, onRecommend, onPreview, onDiff, onCheck, newDocs, library }: {
+  draft: Draft; setDraft: (update: (d: Draft | null) => Draft | null) => void; current: BaseDoc[]; source: Source; panelOpen: boolean; canJudge: boolean
+  onLoad: () => void; onCancel: () => void; onSave: () => Promise<void>; conflict: boolean; onRestart: (keep: boolean) => void; onRecommend: () => void
+  onPreview: (doc: BaseDoc) => void; onDiff: (documentId: string, versions: Version[]) => void
+  onCheck: (ids: string[], mode: 'check' | 'recommend') => void; newDocs: { documentId: string; title: string }[]
+  /** 문서함 문서 (문서 번호·세부 종류 표시) */ library: Doc[]
 }) {
   const [confirmSave, setConfirmSave] = useState(false)
   const [confirmCancel, setConfirmCancel] = useState(false)   // 취소하면 작성 중인 변경안이 사라지므로 한 번 묻는다 (QA N-3)
   const saveLock = useRef(false)
-  const [menu, setMenu] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [impact, setImpact] = useState<number | null>(null)
+  useEffect(() => { if (draft.baseId) source.reanalysisCount(draft.baseId).then(setImpact).catch(() => setImpact(null)) }, [draft.baseId, source])
+  const ai = draft.ai
   const update = (fn: (items: BaseDoc[]) => BaseDoc[]) => setDraft((d) => d && { ...d, items: fn(d.items) })
+  const addManual = (doc: BaseDoc) => setDraft((d) => d && { ...d, items: [...d.items.filter((x) => x.documentId !== doc.documentId), doc], ai: d.ai && { ...d.ai, manual: [...d.ai.manual.filter((id) => id !== doc.documentId), doc.documentId] } })
+  const revert = (documentId: string) => { const rec = ai?.recommended.find((r) => r.documentId === documentId); if (rec) update((items) => items.map((y) => y.documentId === documentId ? rec : y)) }
+  const excluded = excludedOf(draft.items, current)
+  const candidates = (ai?.candidates || []).filter((c) => !draft.items.some((x) => x.documentId === c.documentId))
+  const counts = countMarks(draft.items, current)
+  const [info, setInfo] = useState<string | null>(null)
+  const [memoOpen, setMemoOpen] = useState<string | null>(null)
+  const setMemo = (id: string, text: string) => setDraft((d) => d && { ...d, memos: { ...(d.memos || {}), [id]: text.slice(0, 200) } })
+  const unchanged = !!current.length && sameAsCurrent(draft.items, current)
+  const loading = ai?.state === 'loading'
+  const blocked = saving || conflict || !draft.items.length || !canJudge || unchanged
+  const blockedWhy = conflict ? '최신 기준선으로 다시 시작한 뒤 저장할 수 있어요.' : !canJudge ? judgeHint : !draft.items.length ? '포함할 문서를 하나 이상 넣어 주세요.' : unchanged ? '지금 기준선과 같아서 새로 만들 게 없어요.' : undefined
+  const impactText = impact ? `저장하면 검토 중인 변경 요청 ${impact}건이 재검토 대상으로 바뀌어요.` : ''
   return <>
     {conflict && <div className="wv-bd__warning wv-bd__conflict" role="alert">
       <p><strong>그 사이 현재 기준선이 바뀌었어요.</strong> 다른 탭이나 다른 사람이 새 기준선을 적용해서 작성 중인 기준선은 저장할 수 없어요. 최신 기준선 위에서 다시 시작해 주세요.</p>
@@ -229,11 +248,12 @@ export function DraftView({ draft, setDraft, panelOpen, canJudge, onLoad, onCanc
         <button type="button" onClick={() => onRestart(false)}>최신 기준선 문서로 다시 시작</button></div></div>}
     <div className="wv-bd__draft-head">
       <div><p><strong>새 기준선 V{draft.from + 1}</strong><span className="wv-bd__dot">작성 중 · 저장 전</span></p><small>현재 적용 V{draft.from || '-'} · "새 기준선 저장"을 누르면 적용일부터 현재 기준선으로 바로 적용돼요.</small></div>
-      <label className="wv-bd__date">적용일<input type="date" value={draft.effective} onChange={(e) => { const value = e.target.value; setDraft((d) => d && { ...d, effective: value }) }} /></label>
+      <label className="wv-bd__date">적용일<input type="date" value={draft.effective} onChange={(e) => { const value = e.target.value; setDraft((d) => d && { ...d, effective: value }) }} />
+        {ai?.state === 'done' && ai.effectiveReason && <small className="wv-bd__rec-why" title={ai.effectiveReason}>AI 제안: {ai.effectiveReason}</small>}</label>
       <button type="button" onClick={() => setConfirmCancel(true)}>취소</button>
-      <button type="button" className="is-primary" disabled={saving || conflict || !draft.items.length || !canJudge} title={conflict ? '최신 기준선으로 다시 시작한 뒤 저장할 수 있어요.' : !canJudge ? judgeHint : draft.items.length ? undefined : '포함할 문서를 하나 이상 넣어 주세요.'}
-        onClick={() => setConfirmSave(true)}>{saving ? '저장 중…' : '새 기준선 저장'}</button>
+      <button type="button" className="is-primary" disabled={blocked} title={blockedWhy} onClick={() => setConfirmSave(true)}>{saving ? '저장 중…' : '새 기준선 저장'}</button>
     </div>
+    {impactText && !unchanged && <p className="wv-bd__muted wv-bd__rec-impact">{impactText}</p>}
     {confirmCancel && <Modal label="새 기준선 작성 취소" onClose={() => setConfirmCancel(false)} className="wv-bd-modal is-small">
       <div className="wv-bd-modal__head"><h2>작성 취소</h2></div>
       <p className="wv-bd-modal__label">작성 중인 새 기준선 V{draft.from + 1}을 버릴까요?</p>
@@ -244,24 +264,154 @@ export function DraftView({ draft, setDraft, panelOpen, canJudge, onLoad, onCanc
     {confirmSave && <Modal label="새 기준선 저장" onClose={() => setConfirmSave(false)} className="wv-bd-modal is-small">
       <div className="wv-bd-modal__head"><h2>새 기준선으로 적용</h2></div>
       <p className="wv-bd-modal__label">새 기준선 V{draft.from + 1}을 저장하고 {dot(draft.effective)}부터 현재 기준선으로 적용할까요?</p>
-      <p className="wv-bd__muted">포함 문서 {draft.items.length}개. 저장하면 바로 적용되고, 지금 기준선(V{draft.from || '-'})은 이전 기준선으로 남아요.</p>
+      <p className="wv-bd__muted">포함 문서 {draft.items.length}개 (추가 {counts.add} · 교체 {counts.replace} · 역할 변경 {counts.role} · 사용중 {counts.keep} · 제외 {counts.exclude}). 지금 기준선(V{draft.from || '-'})은 이전 기준선으로 남아요.</p>
+      {impactText && <p className="wv-bd__muted">{impactText}</p>}
       <div className="wv-bd-modal__actions"><button type="button" disabled={saving} onClick={() => setConfirmSave(false)}>취소</button>
         <button type="button" className="is-primary" disabled={saving} onClick={async () => {
           if (saveLock.current) return; saveLock.current = true   // 같은 순간의 연타로 기준선이 여러 개 생기지 않게 (QA E-높음1)
           setSaving(true); try { await onSave() } finally { saveLock.current = false; setSaving(false); setConfirmSave(false) } }}>{saving ? '저장 중…' : '저장하고 적용'}</button></div>
     </Modal>}
-    <div className="wv-bd__draft-bar"><h3>포함할 문서</h3><span>시작 기준선 <b>V{draft.from || '-'}</b></span>
-      <button type="button" onClick={onLoad} disabled={panelOpen}>저장된 문서 불러오기</button></div>
-    <table className="wv-bd__table is-flat">
-      <thead><tr><th>문서</th><th>문서 유형</th><th>문서 버전</th><th>AI 사용 방식</th><th>상태</th><th aria-label="동작" /></tr></thead>
-      <tbody>{!draft.items.length ? <tr><td colSpan={6} className="wv-bd__none">포함할 문서가 없어요. 저장된 문서를 불러와 주세요.</td></tr>
-        : draft.items.map((x) => <tr key={x.documentVersionId}>
-          <td className="wv-bd__name">{x.title}</td><td>{typeName[x.type] || x.type}</td><td>V{x.versionNo}</td><td>{roleLabel(x.role)}</td><td>{busy(x.processing) || x.processing === 'FAILED' ? aiState(x.processing)[0] : '—'}</td>
-          <td><MoreMenu open={menu === x.documentVersionId} onToggle={(open) => setMenu(open ? x.documentVersionId : null)} label={`${x.title} 더보기`} items={[
-            ...(x.role === 'BASELINE' || judgeable(x.type) ? [{ label: x.role === 'BASELINE' ? '참고용으로 바꾸기' : '판단 근거로 사용', onClick: () => update((items) => items.map((y) => y.documentVersionId === x.documentVersionId ? { ...y, role: y.role === 'BASELINE' ? 'REFERENCE' as JudgmentRole : 'BASELINE' as JudgmentRole } : y)) }] : []),
-            { label: '다른 버전으로 바꾸기', onClick: () => onSwap(x.documentId) },
-            { label: '새 기준선에서 빼기', danger: true, onClick: () => update((items) => items.filter((y) => y.documentVersionId !== x.documentVersionId)) },
-          ]} /></td></tr>)}</tbody>
+    <div className={`wv-bd__rec${ai?.state === 'failed' ? ' is-failed' : ''}`} role="status">
+      {loading ? <p>AI가 문서함을 읽고 추천을 만들고 있어요… 지금 기준선을 먼저 보여 드려요.</p>
+        : ai?.state === 'failed' ? <p>AI 추천을 받지 못했어요. {ai.error || ''} 지금 기준선에서 직접 고칠 수 있어요.</p>
+        : ai?.state === 'done' ? <p><b>AI 추천</b> {ai.summary || '지금 기준선을 바탕으로 추천했어요.'}{ai.aiAvailable === false && <span className="wv-bd__muted"> · AI 판단 없이 규칙으로만 만들었어요.</span>}</p>
+        : <p>지금 기준선에서 시작했어요.</p>}
+      <div className="wv-bd__row">
+        <button type="button" disabled={loading} onClick={onRecommend}>{ai ? '전체 다시 추천' : 'AI 추천 받기'}</button>
+        <button type="button" onClick={onLoad} disabled={panelOpen}>문서함에서 불러오기</button>
+      </div>
+    </div>
+    {ai?.state === 'done' && !!ai.missing?.length && <p className="wv-bd__warning wv-bd__rec-missing">빠진 종류가 있어요: {ai.missing.join(', ')}. 문서함에 있으면 불러와 주세요.</p>}
+    {(() => { const n = (ai?.checking || []).filter((id) => !draft.items.some((x) => x.documentId === id)).length; return n ? <p className="wv-bd__muted wv-bd__rec-same">AI가 새 문서 {n}개를 읽고 있어요…</p> : null })()}
+    {!!newDocs.length && <div className="wv-bd__rec wv-bd__rec-new" role="status"><p>추천 뒤에 문서함에 새 문서 {newDocs.length}개가 생겼어요: {newDocs.slice(0, 3).map((x) => x.title).join(', ')}{newDocs.length > 3 ? ` 외 ${newDocs.length - 3}개` : ''}</p>
+      <div className="wv-bd__row"><button type="button" className="is-primary" onClick={() => onCheck(newDocs.map((x) => x.documentId), 'recommend')}>이 문서만 추천받기</button></div></div>}
+    {unchanged && <p className="wv-bd__muted wv-bd__rec-same">지금 기준선과 같아요. 바뀐 게 없으면 새 기준선을 만들지 않아요.</p>}
+    <div className="wv-bd__draft-bar"><h3>포함할 문서 {draft.items.length}</h3>
+      <span>추가 <b>{counts.add}</b></span><span>교체 <b>{counts.replace}</b></span>{!!counts.role && <span>역할 변경 <b>{counts.role}</b></span>}<span>사용중 <b>{counts.keep}</b></span><span>제외 <b>{counts.exclude}</b></span></div>
+    <table className="wv-bd__table is-flat wv-bd__rec-table">
+      <colgroup><col className="is-mark" /><col /><col className="is-ver" /><col className="is-role" /><col className="is-acts" /></colgroup>
+      <thead><tr><th>표시</th><th>문서</th><th>문서 버전</th><th>AI 사용 방식</th><th aria-label="동작" /></tr></thead>
+      <tbody>{!draft.items.length ? <tr><td colSpan={5} className="wv-bd__none">포함할 문서가 없어요. 문서함에서 불러와 주세요.</td></tr>
+        : draft.items.map((x) => {
+          const m = markOf(x, current, ai)
+          const note = ai?.notes[x.documentId] || ai?.candidates.find((c) => c.documentId === x.documentId)
+          const state = busy(x.processing) || x.processing === 'FAILED' ? aiState(x.processing)[0] : ''
+          const lib = library.find((d) => d.documentId === x.documentId)
+          const kind = [lib?.code, lib?.subtype || typeName[x.type] || x.type].filter(Boolean).join(' · ')
+          const readNo = ai?.recommended.find((r) => r.documentId === x.documentId)?.versionNo ?? ai?.candidates.find((c) => c.documentId === x.documentId)?.versionNo
+          const date = readNo === x.versionNo ? note?.seen?.date : null
+          const noText = note?.seen?.read === false
+          const human = m.manual || m.edited || (!ai && m.kind !== 'keep')
+          const memo = draft.memos?.[x.documentId] || ''
+          return <tr key={x.documentId} className={m.kind !== 'keep' ? `is-changed is-${m.kind}` : undefined}>
+            <td className="wv-bd__rec-markcell"><span className={`wv-bd__mark is-${m.kind}${m.manual || m.edited ? ' is-manual' : ''}`}>{m.base}</span>{m.who && <small>{m.who}</small>}</td>
+            <td className="wv-bd__name"><button type="button" className="wv-bd__doclink" onClick={() => setInfo(x.documentId)}>{x.title}</button>
+              <small className="wv-bd__rec-kind">{kind}{noText && <span className="wv-bd__rec-notext" title="원문 파일이 없거나 글자를 읽지 못해 AI가 표지를 확인하지 못했어요">원문 없음</span>}</small>
+              {(note?.reason || state) && <small className="wv-bd__rec-reason" title={note?.reason || undefined}>{[state, note?.reason].filter(Boolean).join(' · ')}</small>}
+              {ai?.checking?.includes(x.documentId) ? <small className="wv-bd__rec-check is-busy">AI가 이 문서를 확인하는 중…</small>
+                : note?.check && <small className="wv-bd__rec-check">확인 필요 · {note.check}</small>}
+              {human && (memoOpen === x.documentId
+                ? <input className="wv-bd__rec-memo" autoFocus maxLength={200} placeholder="바꾼 이유 (선택, 저장 때 함께 남아요)" aria-label={`${x.title} 바꾼 이유`} value={memo}
+                    onChange={(e) => setMemo(x.documentId, e.target.value)} onBlur={() => setMemoOpen(null)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') setMemoOpen(null) }} />
+                : <button type="button" className="wv-bd__doclink wv-bd__rec-memo-link" onClick={() => setMemoOpen(x.documentId)}>{memo ? `메모: ${memo}` : '+ 바꾼 이유 적기'}</button>)}</td>
+            <td><VersionPick doc={x} source={source} onPick={(v) => update((items) => items.map((y) => y.documentId === x.documentId ? { ...y, documentVersionId: v.id, versionNo: v.no, processing: v.processing } : y))} />
+              {date && <small className="wv-bd__rec-date" title="AI가 표지에서 읽은 효력일">효력 {dot(date)}</small>}</td>
+            <td>{judgeable(x.type) ? <select aria-label={`${x.title} AI 사용 방식`} value={x.role} onChange={(e) => { const role = e.target.value as JudgmentRole; update((items) => items.map((y) => y.documentId === x.documentId ? { ...y, role } : y)) }}>
+              <option value="BASELINE">{roleLabel('BASELINE')}</option><option value="REFERENCE">{roleLabel('REFERENCE')}</option></select> : roleLabel(x.role)}</td>
+            <td className="wv-bd__rec-acts">
+              {m.edited && <button type="button" className="is-icon" title="AI 추천대로 되돌리기" aria-label={`${x.title} 추천대로 되돌리기`} onClick={() => revert(x.documentId)}>↺</button>}
+              <button type="button" className="is-icon" title="새 기준선에서 빼기" aria-label={`${x.title} 빼기`} onClick={() => update((items) => items.filter((y) => y.documentId !== x.documentId))}>✕</button></td>
+          </tr>
+        })}</tbody>
     </table>
+    {!!excluded.length && <details className="wv-bd__rec-more"><summary>제외 {excluded.length}개 · 지금 기준선에서 빠져요</summary>
+      <ul>{excluded.map((x) => <li key={x.documentId}><span className="wv-bd__mark is-exclude">제외</span><button type="button" className="wv-bd__doclink" onClick={() => setInfo(x.documentId)}>{x.title} · V{x.versionNo}</button>
+        {ai?.notes[x.documentId]?.reason && <small>{ai.notes[x.documentId].reason}</small>}
+        <button type="button" onClick={() => update((items) => [...items, x])}>다시 넣기</button></li>)}</ul></details>}
+    {!!candidates.length && <div className="wv-bd__cand">
+      <h4>넣지 않은 후보 {candidates.length}개 <small>AI가 보고 뺀 문서예요. 필요하면 [넣기]로 추가해요.</small></h4>
+      {groupCandidates(candidates).map((g) => <details key={g.key} className={`wv-bd__cand-group is-${g.key.toLowerCase()}`} open={g.open}>
+        <summary><b>{g.label}</b> {g.items.length}개<span>{g.key === 'OTHER_PROJECT' && g.projects.length ? g.projects.map((p) => `${p.name} ${p.items.length}`).join(' · ') : g.hint}</span></summary>
+        {g.key === 'OTHER_PROJECT'
+          ? g.projects.map((p) => <div key={p.name} className="wv-bd__cand-project"><p>{p.name} <span>{p.items.length}개</span></p>
+            <ul>{p.items.map((c) => <CandidateItem key={c.documentId} c={c} showCheck={false} onAdd={addManual} onOpen={setInfo} />)}</ul></div>)
+          : <ul>{g.items.map((c) => <CandidateItem key={c.documentId} c={c} showCheck onAdd={addManual} onOpen={setInfo} />)}</ul>}
+      </details>)}
+    </div>}
+    {info && <DocInfoPanel documentId={info} draft={draft} current={current} excluded={excluded} source={source} onClose={() => setInfo(null)} onPreview={onPreview} onDiff={onDiff}
+      onAdd={(doc) => { const cur = current.find((c) => c.documentId === doc.documentId); if (cur) update((items) => [...items, cur]); else addManual(doc) }}
+      onRemove={(id) => update((items) => items.filter((y) => y.documentId !== id))} />}
   </>
+}
+
+/** 후보 → 넣을 문서 (후보 전용 값은 뺀다) */
+const candidateDoc = (c: Candidate): BaseDoc => ({ documentId: c.documentId, documentVersionId: c.documentVersionId, title: c.title, type: c.type, versionNo: c.versionNo, role: c.role, processing: c.processing })
+
+/** 문서 정보 패널 — AI가 표지에서 읽은 것, 표지 미리보기, 버전·기준선 이력, 넣기·빼기 */
+function DocInfoPanel({ documentId, draft, current, excluded, source, onClose, onPreview, onDiff, onAdd, onRemove }: {
+  documentId: string; draft: Draft; current: BaseDoc[]; excluded: BaseDoc[]; source: Source; onClose: () => void
+  onPreview: (doc: BaseDoc) => void; onDiff: (documentId: string, versions: Version[]) => void; onAdd: (doc: BaseDoc) => void; onRemove: (documentId: string) => void
+}) {
+  const ai = draft.ai
+  const item = draft.items.find((x) => x.documentId === documentId)
+  const cand = ai?.candidates.find((c) => c.documentId === documentId)
+  const out = excluded.find((x) => x.documentId === documentId)
+  const doc: BaseDoc | undefined = item || (cand && candidateDoc(cand)) || out
+  const note = ai?.notes[documentId] || cand
+  const [versions, setVersions] = useState<Version[] | null>(null)
+  const [cover, setCover] = useState<string | null | undefined>(undefined)
+  useEffect(() => { setVersions(null); source.versions(documentId).then(setVersions).catch(() => setVersions([])) }, [documentId, source])
+  const shown = versions?.find((v) => v.id === doc?.documentVersionId)
+  useEffect(() => { setCover(undefined); if (shown?.fileObjectId) source.previewUrl(shown.fileObjectId).then(setCover).catch(() => setCover(null)) }, [shown?.fileObjectId, source])
+  if (!doc) return null
+  const cur = current.find((c) => c.documentId === documentId)
+  const mark = item ? markOf(item, current, ai).label : out ? '제외' : '넣지 않은 후보'
+  const curVersion = cur && versions?.find((v) => v.id === cur.documentVersionId)
+  const canDiff = !!item && !!cur && cur.documentVersionId !== item.documentVersionId && !!curVersion && !!shown
+  const lines = coverLines(note?.seen)
+  const readNo = ai?.recommended.find((r) => r.documentId === documentId)?.versionNo ?? cand?.versionNo
+  return <aside className="wv-bd__info" aria-label={`${doc.title} 문서 정보`}>
+    <div className="wv-bd__info-head"><div><strong title={doc.title}>{doc.title}</strong><small>{cand?.label || typeName[doc.type] || doc.type} · V{doc.versionNo} · {mark}</small></div>
+      <button type="button" className="is-icon" aria-label="닫기" onClick={onClose}>✕</button></div>
+    <section><h5>AI가 표지에서 읽은 것</h5>
+      {readNo && readNo !== doc.versionNo && <p className="wv-bd__muted">AI가 읽은 건 V{readNo} 기준이에요. 지금 고른 V{doc.versionNo}는 원문으로 확인해 주세요.</p>}
+      {lines.length || note?.reason ? <dl>{lines.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+        {note?.reason && <div><dt>근거</dt><dd>{note.reason}</dd></div>}
+        {note?.check && <div className="is-check"><dt>확인 필요</dt><dd>{note.check}</dd></div>}</dl>
+        : <p className="wv-bd__muted">{ai?.state === 'loading' ? 'AI가 읽는 중이에요.' : 'AI가 읽은 내용이 없어요. 다시 추천을 받거나 원문을 확인해 주세요.'}</p>}
+    </section>
+    <section><h5>표지 미리보기 <button type="button" onClick={() => onPreview(doc)}>원문 보기</button></h5>
+      {cover ? <iframe className="wv-bd__info-cover" title={`${doc.title} 표지`} src={`${cover}#page=1&toolbar=0&navpanes=0&view=FitH`} />
+        : <p className="wv-bd__muted">{cover === undefined ? '불러오는 중…' : '미리보기를 불러오지 못했어요. 원문 보기로 확인해 주세요.'}</p>}
+    </section>
+    <section><h5>버전</h5>
+      {!versions ? <p className="wv-bd__muted">불러오는 중…</p> : <ul className="wv-bd__info-versions">{versions.map((v) => <li key={v.id}>
+        <b>V{v.no}</b><span>{[v.id === doc.documentVersionId && (item ? '넣을 버전' : '이 버전'), cur?.documentVersionId === v.id && '지금 기준선', v.effective && `효력일 ${v.effective}`].filter(Boolean).join(' · ')}</span>
+        <small>{v.baselineNos.length ? `기준선 V${v.baselineNos.join(', V')}에 사용` : '기준선에 쓴 적 없음'}</small></li>)}</ul>}
+    </section>
+    <div className="wv-bd__row wv-bd__info-acts">
+      {canDiff && <button type="button" title="문서 검토로 두 버전의 달라진 점을 봐요 (AI를 한 번 더 사용해요)" onClick={() => onDiff(documentId, [curVersion!, shown!].sort((a, b) => a.no - b.no))}>지금 기준선 V{cur!.versionNo}와 비교</button>}
+      {item ? <button type="button" className="is-delete" onClick={() => onRemove(documentId)}>빼기</button>
+        : <button type="button" className="is-primary" onClick={() => onAdd(doc)}>넣기</button>}
+    </div>
+  </aside>
+}
+
+/** 넣지 않은 후보 한 줄 — 문서명 · 종류 · 한 줄 이유 · [넣기] */
+function CandidateItem({ c, showCheck, onAdd, onOpen }: { c: Candidate; showCheck: boolean; onAdd: (doc: BaseDoc) => void; onOpen: (documentId: string) => void }) {
+  const why = [showCheck && c.check, c.reason].filter(Boolean).join(' · ')
+  return <li><button type="button" className="wv-bd__cand-title wv-bd__doclink" title={c.title} onClick={() => onOpen(c.documentId)}>{c.title}</button><em>{c.label || typeName[c.type] || c.type} · V{c.versionNo}</em>
+    <small title={why}>{why}</small>
+    <button type="button" onClick={() => { onAdd(candidateDoc(c)) }}>넣기</button></li>
+}
+
+/** 버전 고르기 — 펼칠 때 버전 목록을 불러온다 */
+function VersionPick({ doc, source, onPick }: { doc: BaseDoc; source: Source; onPick: (v: Version) => void }) {
+  const [versions, setVersions] = useState<Version[] | null>(null)
+  const load = () => { if (!versions) source.versions(doc.documentId).then(setVersions).catch(() => setVersions([])) }
+  const list = versions?.length ? versions : [{ id: doc.documentVersionId, no: doc.versionNo } as Version]
+  return <select aria-label={`${doc.title} 버전`} value={doc.documentVersionId} onFocus={load} onMouseDown={load}
+    onChange={(e) => { const v = versions?.find((y) => y.id === e.target.value); if (v) onPick(v) }}>
+    {list.map((v) => <option key={v.id} value={v.id}>V{v.no}{v.processing === 'FAILED' ? ' · 읽기 실패' : ''}</option>)}
+  </select>
 }

@@ -1,5 +1,5 @@
 /* Figma "04-요청 수신함-목록" — 공통 틀 (GNB·LNB·헤더·탭; 사이드바는 components/Sidebar). GNB 액션은 아직 기능이 없어 비활성으로 둔다 */
-import { Fragment, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AiActivityContext, AiActivityPanel } from '../features/ai-workspace/aiActivity'
 import {
   AlarmClock, Bell, ChevronLeft, ChevronRight, CircleUserRound, Copy, Ellipsis, Link, Plus, Search, Share2, UserPlus, type LucideIcon,
@@ -8,7 +8,7 @@ import { ProjectTimeline } from '../features/projects/ProjectTimeline'
 import { CompanyVerificationNotice } from '../features/settings/CompanyEmailVerification'
 
 /** 상단 GNB 동작 — 모든 화면 공통 기본 동작(AiActivityContext)을 쓰고, 넘긴 값이 있으면 그 화면 동작으로 바꾼다.
- * [AI 작업]·[알림] = AI 작업 현황, [AI] = AI 대화, [검색] = 실행 기록, [빠른 생성] = 변경 요청 등록 팝업. [앞으로]는 비활성 */
+ * [AI 작업] = AI 작업 현황, [알림] = 시스템 알림 목록, [AI] = AI 대화, [검색] = 실행 기록, [빠른 생성] = 변경 요청 등록 팝업. [앞으로]는 비활성 */
 export type AppGnbActions = {
   onActivity?: () => void
   /** AI 작업 버튼 옆 상태 표시 (진행·확인 건수 등) */
@@ -22,7 +22,8 @@ export type AppGnbActions = {
 /** 상단 GNB — 모든 화면 공통. projectId·requestId: 지금 보고 있는 프로젝트·요청 (AI 작업 현황·AI 대화·빠른 생성 대상) */
 export function AppGnb({ onBack, projectId, requestId, onActivity, activityBadge, onAi, onQuickCreate, onSearch, onNotifications }: { onBack: () => void; projectId?: string; requestId?: string } & AppGnbActions) {
   const [activity, setActivity] = useState(false)
-  const { openAi, quickCreate } = useContext(AiActivityContext)
+  const { openAi, quickCreate, notifications = [] } = useContext(AiActivityContext)
+  const [notificationOpen, setNotificationOpen] = useState(false)
   const showActivity = onActivity || (() => setActivity(true))
   const ai = onAi || (openAi && (() => openAi('chat', { projectId, requestId })))
   const search = onSearch || (openAi && (() => openAi('runs', { projectId, requestId })))
@@ -38,12 +39,31 @@ export function AppGnb({ onBack, projectId, requestId, onActivity, activityBadge
       <button type="button" className="wv-pd-outline" disabled={!create} onClick={create}><Plus size={16} strokeWidth={1.5} />빠른 생성</button>
       <div className="wv-pd-row">
         <button type="button" className="wv-pd-icon-button" aria-label="검색" disabled={!search} onClick={search}><Search size={16} strokeWidth={1.5} /></button>
-        <button type="button" className="wv-pd-icon-button dot" aria-label="알림" onClick={onNotifications || showActivity}><Bell size={16} strokeWidth={1.5} /></button>
+        <span className="wv-pd-notify-wrap">
+          <button type="button" className={`wv-pd-icon-button${notifications.length ? ' dot' : ''}`} aria-label={notifications.length ? `알림 ${notifications.length}건` : '알림'}
+            aria-haspopup="dialog" aria-expanded={notificationOpen} onClick={onNotifications || (() => setNotificationOpen((value) => !value))}><Bell size={16} strokeWidth={1.5} /></button>
+          {notificationOpen && <NotificationPanel items={notifications} onClose={() => setNotificationOpen(false)} />}
+        </span>
         <button type="button" className="wv-pd-icon-button" aria-label="내 정보" disabled><CircleUserRound size={16} strokeWidth={1.5} /></button>
       </div>
     </div>
     {activity && <AiActivityPanel projectId={projectId} onClose={() => setActivity(false)} />}
   </header><CompanyVerificationNotice /></>
+}
+
+/** GNB 알림 목록. 항목을 누르면 그 화면으로 가고 닫힌다. Esc·바깥 클릭으로 닫는다 */
+function NotificationPanel({ items, onClose }: { items: { id: string; message: string; onOpen: () => void }[]; onClose: () => void }) {
+  const panel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    const onClick = (event: MouseEvent) => { if (!panel.current?.parentElement?.contains(event.target as Node)) onClose() }
+    document.addEventListener('keydown', onKey); document.addEventListener('mousedown', onClick)
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onClick) }
+  }, [onClose])
+  return <div ref={panel} className="wv-pd-notify" role="dialog" aria-label="알림">
+    {items.length ? <ul>{items.map((item) => <li key={item.id}><button type="button" onClick={() => { onClose(); item.onOpen() }}>{item.message}</button></li>)}</ul>
+      : <p>새 알림이 없습니다.</p>}
+  </div>
 }
 
 /** plain: 워크스페이스 화면 — 썸네일·복사·공유 도구 없이 경로만 */

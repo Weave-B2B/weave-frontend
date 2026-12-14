@@ -16,8 +16,14 @@ export type ChangeRequest = {
   runStatus?: string | null
   /** 로그인 사용자의 즐겨찾기 여부 (서버 저장) */
   favorite?: boolean
+  /** 로그인 사용자에게 신규 (아직 열지 않은 새 요청). 수신함 카드에 NEW로 표시 */
+  isNew?: boolean
   /** 요청 항목 내용과 판단 문구 (수신함 카드 R-1~ 행, 항목 순서). 비면 항목 분석 전 */
   itemRows?: { content: string; judgment: string }[]
+  /** 현재 검토 버전 (분해 요청용) */
+  reviewVersionId?: string | null
+  /** 수집 메일 분류: 사람이 변경요청 여부를 판단해야 함 / 분류 결과가 있는 자동 수집 요청 / 분류 사유 */
+  intakeReview?: boolean; intakeClassified?: boolean; intakeReason?: string | null
   /** 로그인 전 데모: Figma 예시 데이터(requestDemoData) */
   demo?: import('./demo').RequestDemo
 }

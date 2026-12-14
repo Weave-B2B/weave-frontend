@@ -1,0 +1,782 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, Check, Copy, ExternalLink, FileText, Mail, RefreshCw, Send } from 'lucide-react'
+import { AppFrame } from '../../../layouts/AppLayout'
+import { errorMessage } from '../../../shared/api/client'
+import { getProjectDetail, type ProjectDetailData } from '../../projects/api/projects'
+import {
+  classifyGmailActionError,
+  createChangeRequestGmailDraft,
+  getMailAuthorizeUrl,
+  getMailComposeAuthorizeUrl,
+  getMailConnection,
+  listChangeRequestGmailReplies,
+  mailAuthorizeTarget,
+  sendChangeRequestGmailReply,
+  type ChangeRequestGmailReplyItem,
+  type ChangeRequestGmailSendResponse,
+  type MailConnection,
+} from '../../settings/api/mail'
+import { getOrchestrationStatus, getRequest, type OrchestrationView, type RequestDetailDto } from '../api/workflow'
+import {
+  createIdempotencyKey,
+  draftKindLabel,
+  evaluateGmailAuthState,
+  extractEmailAddress,
+  pickReplyDraft,
+  validateReplyForm,
+  type ReplyFormErrors,
+} from './replyMailModel'
+
+export interface ReplyMailScreenProps {
+  projectId: string
+  requestId: string
+  initialDraftKind?: string | null
+  onBackToAnalysis: (projectId: string, requestId: string) => void
+  onBackToProject: () => void
+}
+
+type DraftLoadState = 'loading' | 'analyzing' | 'failed' | 'empty' | 'ready'
+type SendPhase = 'idle' | 'confirming' | 'sending' | 'sent' | 'error'
+
+export function ReplyMailScreen({
+  projectId,
+  requestId,
+  initialDraftKind,
+  onBackToAnalysis,
+  onBackToProject,
+}: ReplyMailScreenProps) {
+  const [project, setProject] = useState<ProjectDetailData | null>(null)
+  const [requestDetail, setRequestDetail] = useState<RequestDetailDto | null>(null)
+  const [orchestration, setOrchestration] = useState<OrchestrationView | null>(null)
+  const [loadError, setLoadError] = useState('')
+  const [loadingContext, setLoadingContext] = useState(true)
+
+  const [connection, setConnection] = useState<MailConnection | null | undefined>(undefined)
+  const [connectionError, setConnectionError] = useState('')
+  const [authorizing, setAuthorizing] = useState(false)
+
+  const [selectedKind, setSelectedKind] = useState<string | null>(initialDraftKind ?? null)
+  const [to, setTo] = useState('')
+  const [subject, setSubject] = useState('')
+  const [body, setBody] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<ReplyFormErrors>({})
+
+  const toEdited = useRef(false)
+  const subjectEdited = useRef(false)
+  const bodyEdited = useRef(false)
+  const idempotencyKeyRef = useRef(createIdempotencyKey())
+
+  const [copied, setCopied] = useState(false)
+  const [draftSaving, setDraftSaving] = useState(false)
+  const [draftResult, setDraftResult] = useState<{ draftId: string; threadId: string | null } | null>(null)
+  const [draftError, setDraftError] = useState('')
+
+  const [sendPhase, setSendPhase] = useState<SendPhase>('idle')
+  const [sendResult, setSendResult] = useState<ChangeRequestGmailSendResponse | null>(null)
+  const [sendError, setSendError] = useState<{ message: string; needsAuth: boolean; authKind: 'connect' | 'compose' | 'reconnect' | null; uncertain: boolean } | null>(null)
+  const [replyHistory, setReplyHistory] = useState<ChangeRequestGmailReplyItem[]>([])
+
+  const loadAll = useCallback(async (signal?: AbortSignal) => {
+    setLoadingContext(true)
+    setLoadError('')
+    setConnectionError('')
+
+    const [projRes, reqRes, orchRes, connRes, historyRes] = await Promise.allSettled([
+      getProjectDetail(projectId, signal),
+      getRequest(projectId, requestId, signal),
+      getOrchestrationStatus(projectId, requestId, signal),
+      getMailConnection(signal),
+      listChangeRequestGmailReplies(projectId, requestId, signal),
+    ])
+
+    if (signal?.aborted) return
+
+    if (projRes.status === 'fulfilled') setProject(projRes.value)
+    if (reqRes.status === 'fulfilled') {
+      setRequestDetail(reqRes.value.value)
+      if (!toEdited.current) {
+        const detected = extractEmailAddress(reqRes.value.value.sources[0]?.requester)
+        if (detected) setTo(detected)
+      }
+    } else {
+      setLoadError(errorMessage(reqRes.reason))
+    }
+
+    if (orchRes.status === 'fulfilled') {
+      setOrchestration(orchRes.value)
+    } else {
+      setOrchestration(null)
+    }
+
+    if (connRes.status === 'fulfilled') {
+      setConnection(connRes.value)
+    } else {
+      setConnection(null)
+      setConnectionError(errorMessage(connRes.reason))
+    }
+
+    if (historyRes.status === 'fulfilled') {
+      setReplyHistory(historyRes.value)
+    }
+
+    setLoadingContext(false)
+  }, [projectId, requestId])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void loadAll(controller.signal)
+    return () => controller.abort()
+  }, [loadAll])
+
+  const draftPick = useMemo(
+    () => pickReplyDraft(orchestration?.documents, selectedKind, requestDetail?.aiTitle || requestDetail?.title),
+    [orchestration?.documents, selectedKind, requestDetail?.aiTitle, requestDetail?.title],
+  )
+
+  useEffect(() => {
+    if (!subjectEdited.current && draftPick.subject) {
+      setSubject(draftPick.subject)
+    }
+    if (!bodyEdited.current && draftPick.hasAiDraft) {
+      setBody(draftPick.body)
+    }
+    if (!selectedKind && draftPick.selectedKind) {
+      setSelectedKind(draftPick.selectedKind)
+    }
+  }, [draftPick, selectedKind])
+
+  const draftLoadState: DraftLoadState = useMemo(() => {
+    if (loadingContext) return 'loading'
+    if (draftPick.hasAiDraft) return 'ready'
+    const status = orchestration?.status?.toLowerCase() || ''
+    if (status === 'running' || status === 'queued' || status === 'pending') return 'analyzing'
+    if (status === 'error' || status === 'failed') return 'failed'
+    return 'empty'
+  }, [loadingContext, draftPick.hasAiDraft, orchestration?.status])
+
+  const authState = useMemo(() => evaluateGmailAuthState(connection), [connection])
+
+  const resetSendKeyOnEdit = () => {
+    idempotencyKeyRef.current = createIdempotencyKey()
+    if (sendPhase === 'sent' || sendPhase === 'error') {
+      setSendPhase('idle')
+      setSendError(null)
+    }
+    setDraftResult(null)
+    setDraftError('')
+  }
+
+  const handleSelectDraftKind = (kind: string) => {
+    const picked = pickReplyDraft(orchestration?.documents, kind, requestDetail?.aiTitle || requestDetail?.title)
+    setSelectedKind(kind)
+    subjectEdited.current = false
+    bodyEdited.current = false
+    setSubject(picked.subject)
+    setBody(picked.body)
+    setFieldErrors({})
+    resetSendKeyOnEdit()
+  }
+
+  const handleAuthorize = async (kind: 'connect' | 'compose' | 'reconnect') => {
+    setAuthorizing(true)
+    setConnectionError('')
+    try {
+      const result = kind === 'compose'
+        ? await getMailComposeAuthorizeUrl()
+        : await getMailAuthorizeUrl()
+      window.location.assign(mailAuthorizeTarget(result.authorizeUrl))
+    } catch (e) {
+      setConnectionError(errorMessage(e))
+      setAuthorizing(false)
+    }
+  }
+
+  const handleCopy = async () => {
+    const text = [subject.trim() ? `제목: ${subject.trim()}` : '', body].filter(Boolean).join('\n\n')
+    if (!text.trim()) return
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setDraftError('클립보드 복사에 실패했습니다. 본문을 직접 선택해 복사해 주세요.')
+    }
+  }
+
+  const validateBeforeAction = (): boolean => {
+    const errors = validateReplyForm({ to, subject, body })
+    setFieldErrors(errors)
+    return Object.keys(errors).length === 0
+  }
+
+  const handleSaveDraft = async () => {
+    if (!validateBeforeAction() || !authState.ready || draftSaving || sendPhase === 'sending') return
+    setDraftSaving(true)
+    setDraftError('')
+    setDraftResult(null)
+    try {
+      const res = await createChangeRequestGmailDraft(projectId, requestId, {
+        to: to.trim(),
+        subject: subject.trim(),
+        body,
+      })
+      setDraftResult(res)
+    } catch (e) {
+      const info = classifyGmailActionError(e)
+      setDraftError(info.uncertain ? `${info.message} · 저장 여부가 불확실하면 Gmail 임시보관함을 먼저 확인해 주세요.` : info.message)
+      if (info.needsAuth) {
+        void getMailConnection().then(setConnection).catch(() => undefined)
+      }
+    } finally {
+      setDraftSaving(false)
+    }
+  }
+
+  const handleOpenConfirm = () => {
+    if (!validateBeforeAction() || !authState.ready || sendPhase === 'sending') return
+    setSendError(null)
+    setSendPhase('confirming')
+  }
+
+  const handleConfirmSend = async () => {
+    if (!validateBeforeAction() || !authState.ready || sendPhase === 'sending') return
+    setSendPhase('sending')
+    setSendError(null)
+    try {
+      const result = await sendChangeRequestGmailReply(projectId, requestId, {
+        to: to.trim(),
+        subject: subject.trim(),
+        body,
+        idempotencyKey: idempotencyKeyRef.current,
+      })
+      setSendResult(result)
+      setSendPhase('sent')
+      idempotencyKeyRef.current = createIdempotencyKey()
+      listChangeRequestGmailReplies(projectId, requestId).then(setReplyHistory).catch(() => undefined)
+    } catch (e) {
+      const info = classifyGmailActionError(e)
+      setSendError(info)
+      setSendPhase('error')
+      if (info.needsAuth) {
+        void getMailConnection().then(setConnection).catch(() => undefined)
+      }
+    }
+  }
+
+  const requesterRaw = requestDetail?.sources[0]?.requester || ''
+  const detectedEmail = extractEmailAddress(requesterRaw)
+  const primarySource = requestDetail?.sources[0]
+
+  return (
+    <AppFrame
+      sidebar={{
+        active: '변경 요청',
+        favorite: project?.projectName || '현재 프로젝트',
+        onFavorite: onBackToProject,
+        onRequests: () => onBackToAnalysis(projectId, requestId),
+      }}
+    >
+      <div className="wv-reply-mail">
+        <div className="wv-reply-mail__body">
+          <div className="wv-reply-mail__project-bar">
+            <span>
+              {project?.projectName || '프로젝트'} · {project?.customerName || '고객사 미지정'}
+            </span>
+            <span>{requestDetail?.crNumber || ''}</span>
+          </div>
+
+        <main className="wv-reply-mail__page">
+          <div className="wv-reply-mail__back-row">
+            <button
+              type="button"
+              className="wv-reply-mail__btn is-plain"
+              onClick={() => onBackToAnalysis(projectId, requestId)}
+            >
+              <ArrowLeft size={15} aria-hidden="true" />
+              AI 작업 및 판단으로 돌아가기
+            </button>
+            <button
+              type="button"
+              className="wv-reply-mail__btn"
+              onClick={() => void loadAll()}
+              disabled={loadingContext}
+            >
+              <RefreshCw size={14} aria-hidden="true" />
+              상태 새로고침
+            </button>
+          </div>
+
+          <header className="wv-reply-mail__header">
+            <div>
+              <h1>고객 회신 메일 검토 및 발송</h1>
+              <p className="wv-reply-mail__subtitle">
+                AI가 작성한 초안을 검토·수정하고, 수신자를 확인한 뒤 Gmail 임시저장 또는 실제 발송을 진행합니다.
+              </p>
+            </div>
+            <div className="wv-reply-mail__header-actions">
+              {authState.ready ? (
+                <span className="wv-reply-mail__badge is-success">
+                  <Mail size={13} aria-hidden="true" />
+                  연결 계정: {authState.emailAddress}
+                </span>
+              ) : (
+                <span className="wv-reply-mail__badge is-warning">Gmail 발송 권한 확인 필요</span>
+              )}
+            </div>
+          </header>
+
+          {loadError && (
+            <div className="wv-reply-mail__banner is-error" role="alert">
+              <div className="wv-reply-mail__banner-copy">
+                <strong>요청 정보를 불러오지 못했습니다.</strong>
+                <p>{loadError}</p>
+              </div>
+              <button type="button" className="wv-reply-mail__btn" onClick={() => void loadAll()}>
+                다시 불러오기
+              </button>
+            </div>
+          )}
+
+          {/* Gmail 연결/권한 안내 배너 */}
+          {!authState.ready && (
+            <div
+              className={`wv-reply-mail__banner ${authState.status === 'checking' ? 'is-info' : 'is-warning'}`}
+              role="status"
+            >
+              <div className="wv-reply-mail__banner-copy">
+                <strong>
+                  {authState.status === 'not_connected'
+                    ? 'Gmail 계정 연결이 필요합니다'
+                    : authState.status === 'expired'
+                      ? 'Gmail 인증을 다시 연결해 주세요'
+                      : authState.status === 'needs_compose'
+                        ? 'Gmail 발송·임시저장 권한 동의가 필요합니다'
+                        : 'Gmail 연결 확인 중'}
+                </strong>
+                <p>{connectionError || authState.message}</p>
+              </div>
+              {authState.status !== 'checking' && (
+                <button
+                  type="button"
+                  className="wv-reply-mail__btn is-primary"
+                  disabled={authorizing}
+                  onClick={() =>
+                    void handleAuthorize(
+                      authState.status === 'needs_compose'
+                        ? 'compose'
+                        : authState.status === 'expired'
+                          ? 'reconnect'
+                          : 'connect',
+                    )
+                  }
+                >
+                  {authorizing
+                    ? '이동 중...'
+                    : authState.status === 'needs_compose'
+                      ? '발송 권한 연결'
+                      : authState.status === 'expired'
+                        ? 'Gmail 다시 연결'
+                        : 'Gmail 계정 연결'}
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="wv-reply-mail__grid">
+            {/* 왼쪽: 메일 초안 검토·수정 및 발송 */}
+            <section className="wv-reply-mail__card" aria-label="메일 초안 작성 및 발송">
+              <div className="wv-reply-mail__card-head">
+                <h2>회신 메일 작성</h2>
+                {primarySource?.channel === 'EMAIL' && (
+                  <span className="wv-reply-mail__badge is-info">기존 메일 스레드에 회신 연결</span>
+                )}
+              </div>
+
+              {/* 초안 생성 상태 배너 */}
+              {draftLoadState === 'loading' && (
+                <div className="wv-reply-mail__banner is-info" role="status">
+                  <div className="wv-reply-mail__banner-copy">
+                    <strong>AI 초안과 요청 정보를 불러오는 중입니다...</strong>
+                  </div>
+                </div>
+              )}
+              {draftLoadState === 'analyzing' && (
+                <div className="wv-reply-mail__banner is-info" role="status">
+                  <div className="wv-reply-mail__banner-copy">
+                    <strong>AI 분석이 아직 진행 중입니다.</strong>
+                    <p>분석이 완료되면 생성된 초안을 불러올 수 있습니다. 필요한 경우 아래에 직접 작성해 발송할 수도 있습니다.</p>
+                  </div>
+                </div>
+              )}
+              {draftLoadState === 'failed' && (
+                <div className="wv-reply-mail__banner is-error" role="alert">
+                  <div className="wv-reply-mail__banner-copy">
+                    <strong>AI 회신 초안 생성에 실패했습니다.</strong>
+                    <p>원문을 참고해 직접 내용을 작성하거나, AI 분석 화면으로 돌아가 분석을 다시 실행해 주세요.</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="wv-reply-mail__btn"
+                    onClick={() => onBackToAnalysis(projectId, requestId)}
+                  >
+                    AI 분석 화면으로
+                  </button>
+                </div>
+              )}
+              {draftLoadState === 'empty' && (
+                <div className="wv-reply-mail__banner" role="status">
+                  <div className="wv-reply-mail__banner-copy">
+                    <strong>아직 생성된 AI 회신 초안이 없습니다.</strong>
+                    <p>수신자와 제목, 본문을 직접 입력해 임시저장하거나 발송할 수 있습니다.</p>
+                  </div>
+                </div>
+              )}
+              {draftLoadState === 'ready' && (
+                <div className="wv-reply-mail__banner is-info" role="status">
+                  <div className="wv-reply-mail__banner-copy">
+                    <strong>{draftKindLabel(selectedKind || 'email')}을 불러왔습니다.</strong>
+                    <p>AI가 작성한 내용은 발송 전 반드시 담당자가 검토하고 필요 시 수정해 주세요.</p>
+                  </div>
+                </div>
+              )}
+
+              {draftPick.availableDrafts.length > 1 && (
+                <div className="wv-reply-mail__draft-chips" role="group" aria-label="AI 초안 종류 선택">
+                  {draftPick.availableDrafts.map((doc) => (
+                    <button
+                      key={doc.kind}
+                      type="button"
+                      className={`wv-reply-mail__chip${selectedKind === doc.kind ? ' is-active' : ''}`}
+                      onClick={() => handleSelectDraftKind(doc.kind)}
+                    >
+                      {doc.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <form
+                className="wv-reply-mail__form"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  handleOpenConfirm()
+                }}
+                noValidate
+              >
+                <div className={`wv-reply-mail__field${fieldErrors.to ? ' has-error' : ''}`}>
+                  <label htmlFor="reply-mail-to" className="wv-reply-mail__field-label">
+                    <span>받는 사람 이메일 (필수)</span>
+                    {requesterRaw && <span>원문 요청자: {requesterRaw}</span>}
+                  </label>
+                  <input
+                    id="reply-mail-to"
+                    type="email"
+                    maxLength={320}
+                    placeholder="customer@company.com"
+                    value={to}
+                    onChange={(e) => {
+                      toEdited.current = true
+                      setTo(e.target.value)
+                      setFieldErrors((prev) => ({ ...prev, to: undefined }))
+                      resetSendKeyOnEdit()
+                    }}
+                  />
+                  {!detectedEmail && !to.trim() && (
+                    <span className="wv-reply-mail__hint">
+                      요청 원문에서 수신자 이메일을 찾지 못했습니다. 회신할 고객 이메일 주소를 직접 입력해 주세요.
+                    </span>
+                  )}
+                  {fieldErrors.to && (
+                    <span className="wv-reply-mail__error" role="alert">
+                      {fieldErrors.to}
+                    </span>
+                  )}
+                </div>
+
+                <div className={`wv-reply-mail__field${fieldErrors.subject ? ' has-error' : ''}`}>
+                  <label htmlFor="reply-mail-subject" className="wv-reply-mail__field-label">
+                    <span>제목 (필수)</span>
+                    <span>{subject.length}/300</span>
+                  </label>
+                  <input
+                    id="reply-mail-subject"
+                    type="text"
+                    maxLength={300}
+                    placeholder="회신 메일 제목을 입력해 주세요"
+                    value={subject}
+                    onChange={(e) => {
+                      subjectEdited.current = true
+                      setSubject(e.target.value)
+                      setFieldErrors((prev) => ({ ...prev, subject: undefined }))
+                      resetSendKeyOnEdit()
+                    }}
+                  />
+                  {fieldErrors.subject && (
+                    <span className="wv-reply-mail__error" role="alert">
+                      {fieldErrors.subject}
+                    </span>
+                  )}
+                </div>
+
+                <div className={`wv-reply-mail__field${fieldErrors.body ? ' has-error' : ''}`}>
+                  <label htmlFor="reply-mail-body" className="wv-reply-mail__field-label">
+                    <span>본문 (필수)</span>
+                    <span>{body.length.toLocaleString('ko-KR')}/20,000</span>
+                  </label>
+                  <textarea
+                    id="reply-mail-body"
+                    rows={14}
+                    maxLength={20000}
+                    placeholder="고객에게 보낼 회신 내용을 작성해 주세요"
+                    value={body}
+                    onChange={(e) => {
+                      bodyEdited.current = true
+                      setBody(e.target.value)
+                      setFieldErrors((prev) => ({ ...prev, body: undefined }))
+                      resetSendKeyOnEdit()
+                    }}
+                  />
+                  {fieldErrors.body && (
+                    <span className="wv-reply-mail__error" role="alert">
+                      {fieldErrors.body}
+                    </span>
+                  )}
+                </div>
+
+                {/* 임시저장/발송 결과 알림 */}
+                {draftError && (
+                  <div className="wv-reply-mail__banner is-error" role="alert">
+                    <div className="wv-reply-mail__banner-copy">
+                      <strong>Gmail 임시저장에 실패했습니다.</strong>
+                      <p>{draftError}</p>
+                    </div>
+                  </div>
+                )}
+
+                {draftResult && (
+                  <div className="wv-reply-mail__banner is-success" role="status">
+                    <div className="wv-reply-mail__banner-copy">
+                      <strong>Gmail 임시보관함에 저장했습니다. (고객에게 발송되지 않았습니다)</strong>
+                      <p>Gmail 임시보관함에서 저장된 초안을 확인하거나, 아래 발송 버튼으로 바로 발송할 수 있습니다.</p>
+                    </div>
+                    <a
+                      className="wv-reply-mail__btn"
+                      href="https://mail.google.com/mail/#drafts"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Gmail 열기
+                      <ExternalLink size={13} aria-hidden="true" />
+                    </a>
+                  </div>
+                )}
+
+                {sendPhase === 'sending' && (
+                  <div className="wv-reply-mail__banner is-info" role="status">
+                    <div className="wv-reply-mail__banner-copy">
+                      <strong>Gmail로 메일을 발송하고 있습니다...</strong>
+                      <p>서버에서 실제 발송 응답을 확인할 때까지 잠시 기다려 주세요.</p>
+                    </div>
+                  </div>
+                )}
+
+                {sendPhase === 'sent' && sendResult && (
+                  <div className="wv-reply-mail__banner is-success" role="status">
+                    <div className="wv-reply-mail__banner-copy">
+                      <strong>메일을 발송했습니다.</strong>
+                      <p>
+                        발신: {sendResult.fromEmail} → 수신: {sendResult.to}
+                        {sendResult.alreadySent ? ' (동일 요청 중복 발송 방지 처리됨)' : ''}
+                      </p>
+                    </div>
+                    <a
+                      className="wv-reply-mail__btn"
+                      href="https://mail.google.com/mail/#sent"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      보낸편지함 열기
+                      <ExternalLink size={13} aria-hidden="true" />
+                    </a>
+                  </div>
+                )}
+
+                {sendPhase === 'error' && sendError && (
+                  <div className="wv-reply-mail__banner is-error" role="alert">
+                    <div className="wv-reply-mail__banner-copy">
+                      <strong>메일 발송에 실패했습니다.</strong>
+                      <p>
+                        {sendError.message}
+                        {sendError.uncertain ? ' · 발송 여부가 불확실하면 보낸편지함을 먼저 확인한 뒤 재시도해 주세요.' : ''}
+                      </p>
+                    </div>
+                    {sendError.needsAuth && sendError.authKind ? (
+                      <button
+                        type="button"
+                        className="wv-reply-mail__btn is-primary"
+                        disabled={authorizing}
+                        onClick={() => void handleAuthorize(sendError.authKind!)}
+                      >
+                        Gmail 다시 연결
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="wv-reply-mail__btn"
+                        onClick={() => void handleConfirmSend()}
+                      >
+                        다시 시도
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className="wv-reply-mail__actions">
+                  <div className="wv-reply-mail__actions-group">
+                    <button
+                      type="button"
+                      className="wv-reply-mail__btn"
+                      onClick={() => void handleCopy()}
+                      disabled={!subject.trim() && !body.trim()}
+                    >
+                      {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                      {copied ? '복사됨' : '메일 내용 복사'}
+                    </button>
+                    <button
+                      type="button"
+                      className="wv-reply-mail__btn"
+                      onClick={() => void handleSaveDraft()}
+                      disabled={!authState.ready || draftSaving || sendPhase === 'sending'}
+                      title={!authState.ready ? 'Gmail 발송·임시저장 권한 연결 후 사용할 수 있습니다' : '발송하지 않고 Gmail 임시보관함에만 저장합니다'}
+                    >
+                      <FileText size={14} aria-hidden="true" />
+                      {draftSaving ? '임시저장 중...' : 'Gmail에 임시저장'}
+                    </button>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="wv-reply-mail__btn is-primary"
+                    disabled={!authState.ready || sendPhase === 'sending' || draftSaving}
+                    title={!authState.ready ? 'Gmail 발송 권한 연결 후 발송할 수 있습니다' : '수신자와 내용을 최종 확인한 뒤 발송합니다'}
+                  >
+                    <Send size={14} aria-hidden="true" />
+                    {sendPhase === 'sending' ? '발송 중...' : '메일 발송'}
+                  </button>
+                </div>
+              </form>
+            </section>
+
+            {/* 오른쪽: 관련 요청 원문 & 발송 이력 */}
+            <aside className="wv-reply-mail__card" aria-label="관련 요청 원문 및 발송 이력">
+              <div className="wv-reply-mail__card-head">
+                <h2>관련 요청 정보</h2>
+                <button
+                  type="button"
+                  className="wv-reply-mail__btn"
+                  onClick={() => onBackToAnalysis(projectId, requestId)}
+                >
+                  원문 · 분석 보기
+                </button>
+              </div>
+
+              <dl className="wv-reply-mail__meta-list">
+                <div className="wv-reply-mail__meta-row">
+                  <dt>요청 번호</dt>
+                  <dd>{requestDetail?.crNumber || '—'}</dd>
+                </div>
+                <div className="wv-reply-mail__meta-row">
+                  <dt>요청 제목</dt>
+                  <dd>{requestDetail?.aiTitle || requestDetail?.title || '—'}</dd>
+                </div>
+                <div className="wv-reply-mail__meta-row">
+                  <dt>요청자</dt>
+                  <dd>{requesterRaw || '정보 없음'}</dd>
+                </div>
+                <div className="wv-reply-mail__meta-row">
+                  <dt>수신 채널</dt>
+                  <dd>{primarySource?.channel || '—'}</dd>
+                </div>
+                <div className="wv-reply-mail__meta-row">
+                  <dt>수신 일시</dt>
+                  <dd>{primarySource?.receivedAt ? primarySource.receivedAt.slice(0, 16).replace('T', ' ') : '—'}</dd>
+                </div>
+              </dl>
+
+              {primarySource?.originalText && (
+                <div>
+                  <div className="wv-reply-mail__field-label" style={{ marginBottom: 6 }}>
+                    <span>요청 원문</span>
+                  </div>
+                  <pre className="wv-reply-mail__source-text">{primarySource.originalText}</pre>
+                </div>
+              )}
+
+              {replyHistory.length > 0 && (
+                <div>
+                  <div className="wv-reply-mail__field-label" style={{ marginBottom: 6 }}>
+                    <span>이 요청에 발송된 회신 이력 ({replyHistory.length}건)</span>
+                  </div>
+                  <div className="wv-reply-mail__history-list">
+                    {replyHistory.map((item) => (
+                      <div key={item.mailReplyId} className="wv-reply-mail__history-item">
+                        <strong>{item.subject}</strong>
+                        <span>수신: {item.recipientEmail}</span>
+                        <span>
+                          {item.sentAt ? item.sentAt.slice(0, 16).replace('T', ' ') : '발송 완료'}
+                          {item.fromEmail ? ` · 발신: ${item.fromEmail}` : ''}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </aside>
+          </div>
+        </main>
+      </div>
+
+      {/* 명시적 최종 발송 확인 모달 */}
+      {sendPhase === 'confirming' && (
+        <div className="wv-reply-mail__modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="reply-send-confirm-title">
+          <div className="wv-reply-mail__modal">
+            <h2 id="reply-send-confirm-title">고객에게 회신 메일을 발송할까요?</h2>
+            <p className="wv-reply-mail__subtitle">
+              발송 버튼을 누르면 연결된 Gmail 계정에서 고객에게 실제 메일이 전송됩니다. 수신자와 내용을 한 번 더 확인해 주세요.
+            </p>
+            <div className="wv-reply-mail__preview-box">
+              <div>
+                <strong>보내는 계정:</strong> {authState.ready ? authState.emailAddress : '—'}
+              </div>
+              <div>
+                <strong>받는 사람:</strong> {to.trim()}
+              </div>
+              <div>
+                <strong>제목:</strong> {subject.trim()}
+              </div>
+              <div className="wv-reply-mail__preview-body">{body}</div>
+            </div>
+            <div className="wv-reply-mail__modal-actions">
+              <button
+                type="button"
+                className="wv-reply-mail__btn"
+                onClick={() => setSendPhase('idle')}
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                className="wv-reply-mail__btn is-primary"
+                onClick={() => void handleConfirmSend()}
+              >
+                <Send size={14} aria-hidden="true" />
+                최종 발송하기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      </div>
+    </AppFrame>
+  )
+}
