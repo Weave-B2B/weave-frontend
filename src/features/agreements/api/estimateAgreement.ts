@@ -247,7 +247,7 @@ export const requestEstimateReview = (proposalId: string, payload: { reviewerMem
   api<InternalApprovalResponse>(`/api/v1/estimates/proposals/${encodeURIComponent(proposalId)}/review-requests`, jsonBody(payload))
 
 
-export type ProposalPdfKind = 'QUOTATION' | 'AGREEMENT_DRAFT'
+export type ProposalPdfKind = 'QUOTATION'
 
 export const createProposalGmailDraft = (proposalId: string, payload: {
   expectedContentHash: string; approvalId: string; to: string; subject: string; body: string

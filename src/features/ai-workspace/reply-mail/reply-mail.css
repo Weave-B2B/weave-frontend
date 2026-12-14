@@ -167,6 +167,13 @@ body:has(.wv-reply-mail) {
   }
 }
 
+.wv-reply-mail__sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
 .wv-reply-mail__card {
   display: flex;
   flex-direction: column;

@@ -3,16 +3,17 @@ import { errorMessage } from '../../shared/api/client'
 import { fetchProposalPdf, type ProposalPdfKind } from './api/estimateAgreement'
 import { Modal } from '../../components/Modal'
 
-const labels = { QUOTATION: '견적서', AGREEMENT_DRAFT: '변경협의서 초안' }
+const labels = { QUOTATION: '변경견적서' }
 
 type Props = {
   proposalId: string | undefined
   contentHash: string | undefined
   approvalId: string | undefined
   blockedReason?: string
+  compact?: boolean
 }
 
-export function ProposalPdfPanel({ proposalId, contentHash, approvalId, blockedReason }: Props) {
+export function ProposalPdfPanel({ proposalId, contentHash, approvalId, blockedReason, compact = false }: Props) {
   const [action, setAction] = useState<{ kind: ProposalPdfKind; download: boolean } | null>(null)
   const [preview, setPreview] = useState<{ label: string; url: string } | null>(null)
   const [failure, setFailure] = useState('')
@@ -57,8 +58,8 @@ export function ProposalPdfPanel({ proposalId, contentHash, approvalId, blockedR
     setFailure('')
     setAction({ kind, download })
   }
-  return <section className="wv-final-impact__panel wv-proposal-pdf">
-    <h2>고객 발송 준비</h2>
+  return <section className={compact ? "wv-proposal-pdf" : "wv-final-impact__panel wv-proposal-pdf"}>
+    {!compact && <h2>고객 발송 준비</h2>}
     {(blockedReason || !approvalId) && <p>{blockedReason || '내부 확인을 완료하면 PDF를 다운로드할 수 있습니다.'}</p>}
     {Object.entries(labels).map(([key, label]) => {
       const kind = key as ProposalPdfKind
@@ -67,8 +68,8 @@ export function ProposalPdfPanel({ proposalId, contentHash, approvalId, blockedR
       return <div className="wv-proposal-pdf__document" key={kind}>
         <h3>{label}</h3>
         <div className="wv-proposal-pdf__actions">
-          <button type="button" aria-label={label + ' 미리보기'} aria-disabled={isBlocked} disabled={!!action} onClick={() => start(kind, false)}>미리보기</button>
-          <button type="button" aria-label={label + ' PDF 다운로드'} aria-disabled={isDownloadBlocked} disabled={!!action} onClick={() => start(kind, true)}>PDF 다운로드</button>
+          <button type="button" className={compact ? "wv-reply-mail__btn" : undefined} aria-label={label + ' 미리보기'} aria-disabled={isBlocked} disabled={!!action} onClick={() => start(kind, false)}>미리보기</button>
+          <button type="button" className={compact ? "wv-reply-mail__btn" : undefined} aria-label={label + ' PDF 다운로드'} aria-disabled={isDownloadBlocked} disabled={!!action} onClick={() => start(kind, true)}>PDF 다운로드</button>
         </div>
       </div>
     })}
