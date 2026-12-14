@@ -55,7 +55,11 @@ export function WorkspaceItemsEvidenceSplit({
   const selectedItem = mergedItems.find((item) => item.key === selectedItemKey) || null
 
   return (
-    <section className="wv-aitask__card wv-aitask-ws__items-card" aria-label="요청 항목 및 계약 근거">
+    <section
+      className="wv-aitask__card wv-aitask-ws__items-card"
+      aria-label="요청 항목 및 계약 근거"
+      data-spotlight-target="items"
+    >
       {/* 제목·설명은 항상 전체 폭. 항목을 누르면 아래만 2단(목록 | 계약 근거)으로 나뉜다 */}
       <header className="wv-aitask-ws__split-head wv-aitask-ws__items-head">
         <h2>요청 항목</h2>

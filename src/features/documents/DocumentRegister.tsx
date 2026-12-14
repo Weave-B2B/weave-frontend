@@ -113,6 +113,7 @@ function NewFiles({ data, source, versionOf, onBusy, onClose, onLoad, onRegister
   const drop = (event: DragEvent) => { event.preventDefault(); setOver(false); add(event.dataTransfer.files) }
   return <div className="wv-bd__panel-body">
     <p className="wv-bd__label">파일</p>
+    <p><a href={`${import.meta.env.BASE_URL}templates/impact-workbook-template.xlsx`} download>일정·공수 및 단가표 양식 다운로드</a></p>
     <div className={`wv-bd__dropzone is-left${over ? ' is-over' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={drop}>
       <strong>파일을 드래그하거나 선택하세요.</strong><small>PDF 최대 50MB · 일정·공수 XLSX 최대 10MB</small>
       <button type="button" disabled={sending} onClick={() => input.current?.click()}><Plus size={16} />파일 선택</button>

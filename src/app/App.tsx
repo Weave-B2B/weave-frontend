@@ -653,6 +653,12 @@ export default function App() {
       requestId={target.requestId}
       initialDraftKind={readReplyDraftKind()}
       onBackToAnalysis={(nextPid, nextRid) => goAiTaskJudgment(nextPid, nextRid, 'workspace')}
+      onOpenProposal={(nextPid, nextRid) => {
+        const next = { projectId: nextPid, requestId: nextRid, impact: true }
+        setDrawer(null); setTarget(next); setScreen('impact-estimate')
+        window.location.hash = `/impact-estimate?project=${encodeURIComponent(nextPid)}&request=${encodeURIComponent(nextRid)}`
+        window.scrollTo(0, 0)
+      }}
       onBackToProject={() => backToProject(target.projectId)} />)
       : <main className="wv-page"><h1>고객 회신 메일</h1><p className="wv-empty">{user
         ? '회신할 프로젝트와 변경 요청을 먼저 선택해 주세요. AI 작업 및 판단 화면에서 진입할 수 있습니다.'

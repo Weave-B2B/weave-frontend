@@ -23,24 +23,34 @@ test('extractEmailAddress parses display-name format, plain email, and missing r
   assert.equal(model.extractEmailAddress(null), '')
 })
 
-test('pickReplyDraft selects preferred kind or falls back by priority without quote', () => {
+test('pickReplyDraft uses email draft as primary when present and falls back without agreement', () => {
   const docs = {
     email: { subject: '고객 안내', body: '안내 본문' },
     scope_reply: { subject: '범위 확인 회신', body: '범위 확인 본문' },
     needs_info: { subject: '추가 정보 요청', body: '추가 정보 본문' },
+    agreement: { subject: '변경 합의서', body: '합의서 본문' },
   }
   const auto = model.pickReplyDraft(docs, null, '요청 제목')
   assert.equal(auto.hasAiDraft, true)
-  assert.equal(auto.selectedKind, 'scope_reply')
-  assert.equal(auto.subject, '범위 확인 회신')
-  assert.equal(auto.body, '범위 확인 본문')
-  assert.equal(auto.availableDrafts.length, 3)
+  assert.equal(auto.selectedKind, 'email')
+  assert.equal(auto.subject, '고객 안내')
+  assert.equal(auto.body, '안내 본문')
+  assert.equal(auto.availableDrafts.length, 1)
 
-  const preferred = model.pickReplyDraft(docs, 'needs_info', '요청 제목')
+  const fallbackDocs = {
+    scope_reply: { subject: '범위 확인 회신', body: '범위 확인 본문' },
+    needs_info: { subject: '추가 정보 요청', body: '추가 정보 본문' },
+    agreement: { subject: '변경 합의서', body: '합의서 본문' },
+  }
+  const fallback = model.pickReplyDraft(fallbackDocs, null, '요청 제목')
+  assert.equal(fallback.selectedKind, 'scope_reply')
+  assert.equal(fallback.availableDrafts.length, 2)
+
+  const preferred = model.pickReplyDraft(fallbackDocs, 'needs_info', '요청 제목')
   assert.equal(preferred.selectedKind, 'needs_info')
   assert.equal(preferred.body, '추가 정보 본문')
 
-  const empty = model.pickReplyDraft({}, null, '로그인 개선 요청')
+  const empty = model.pickReplyDraft({ agreement: { subject: '변경 합의서', body: '합의서 본문' } }, null, '로그인 개선 요청')
   assert.equal(empty.hasAiDraft, false)
   assert.equal(empty.subject, 'Re: 로그인 개선 요청')
   assert.equal(empty.body, '')

@@ -127,6 +127,13 @@
   flex-shrink: 0;
 }
 
+.wv-aitask-ws__req-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .wv-aitask-ws__req-row2 {
   font-size: 12px;
   color: var(--ait-fg-neutral);

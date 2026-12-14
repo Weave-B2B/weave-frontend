@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Loader2, SendHorizontal, Sparkles } from 'lucide-react'
 import type { BaselineDetail } from '../../documents/api/documents'
+import type { ContextCitationSelection } from './ChatEvidenceCard'
 import { CHAT_SUGGESTIONS, ChatMessageList } from './ChatMessageList'
 import type { ResolvedContractEvidence } from './contractEvidence'
 import { useRequestChat } from './useRequestChat'
@@ -19,6 +20,7 @@ export function WorkspaceSidebarChatMessages({
   baseline,
   locked = false,
   onOpenEvidenceOverlay,
+  onInspectContextCitation,
 }: {
   chat: ReturnType<typeof useRequestChat>
   crNumber: string
@@ -26,6 +28,7 @@ export function WorkspaceSidebarChatMessages({
   /** 분석 진행 중이면 추천 질문도 누를 수 없다 */
   locked?: boolean
   onOpenEvidenceOverlay: (ev: ResolvedContractEvidence) => void
+  onInspectContextCitation?: (selection: ContextCitationSelection) => void
 }) {
   const { messages, loading, sending, error, canRetry, send, retry } = chat
   // 대화가 없으면 AI 대화 화면과 같은 추천 질문을 보여 준다
@@ -56,6 +59,7 @@ export function WorkspaceSidebarChatMessages({
             baseline={baseline}
             send={send}
             onOpenEvidenceOverlay={onOpenEvidenceOverlay}
+            onInspectContextCitation={onInspectContextCitation}
           />
         </div>
       )}

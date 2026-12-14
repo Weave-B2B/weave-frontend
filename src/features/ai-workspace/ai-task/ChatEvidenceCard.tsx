@@ -1,10 +1,59 @@
 import { useState } from 'react'
-import { Calculator, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, FileText, GitCommitHorizontal, GitPullRequest, Sparkles } from 'lucide-react'
+import { Calculator, CheckCircle2, ChevronDown, ChevronUp, ExternalLink, FileText, GitCommitHorizontal, GitPullRequest, LocateFixed, Sparkles } from 'lucide-react'
 import type { ChatCitationDto } from '../api/chat'
 import type { BaselineDetail } from '../../documents/api/documents'
 import { AiStatusBadge } from './aiTaskStatus'
 import { friendlyDocumentLabel, type ResolvedContractEvidence } from './contractEvidence'
 import { citationToResolvedEvidence } from './useRequestChat'
+
+export type ContextCitationTarget = 'analysis' | 'judgment' | 'estimate'
+
+export interface ContextCitationSelection {
+  target: ContextCitationTarget
+  typeLabel: string
+  itemLabel: string | null
+  description: string
+  referenceId: string | null
+}
+
+const CONTEXT_CITATION_META: Record<
+  string,
+  { target: ContextCitationTarget; typeLabel: string; description: string }
+> = {
+  ANALYSIS: {
+    target: 'analysis',
+    typeLabel: 'AI 분석 내용',
+    description: '요청 항목별 AI 범위 분석 결과를 참고해 답변했어요.',
+  },
+  JUDGMENT: {
+    target: 'judgment',
+    typeLabel: '담당자 범위 판단',
+    description: '담당자(PM)가 기록한 범위 판단 결과를 참고해 답변했어요.',
+  },
+  ESTIMATE: {
+    target: 'estimate',
+    typeLabel: '공수·견적 산정표',
+    description: '산정된 공수·납기·금액 결과를 참고해 답변했어요.',
+  },
+}
+
+export function resolveContextCitationMeta(cit: ChatCitationDto): ContextCitationSelection {
+  const key = (cit.sourceType || '').toUpperCase()
+  const meta = CONTEXT_CITATION_META[key] ?? {
+    target: 'analysis' as const,
+    typeLabel: '요청 참고 자료',
+    description: '현재 변경 요청에 등록된 분석·판단 자료를 참고해 답변했어요.',
+  }
+  const rawLabel = cit.label?.trim() || null
+  const itemLabel = rawLabel && rawLabel.toUpperCase() !== key ? rawLabel : null
+  return {
+    target: meta.target,
+    typeLabel: meta.typeLabel,
+    itemLabel,
+    description: meta.description,
+    referenceId: cit.referenceId || null,
+  }
+}
 
 function formatDocMeta(cit: ChatCitationDto, rawTitle: string | null, friendlyTitle: string): string {
   const parts: string[] = []
@@ -249,12 +298,14 @@ export function ChatCitationsSection({
   baseline,
   messageBaselineId,
   onOpenEvidenceOverlay,
+  onInspectContextCitation,
 }: {
   messageId: string
   citations: ChatCitationDto[]
   baseline: BaselineDetail | null
   messageBaselineId?: string | null
   onOpenEvidenceOverlay: (ev: ResolvedContractEvidence) => void
+  onInspectContextCitation?: (selection: ContextCitationSelection) => void
 }) {
   const [showAllGithub, setShowAllGithub] = useState(false)
   if (!citations || citations.length === 0) return null
@@ -317,13 +368,47 @@ export function ChatCitationsSection({
       )}
 
       {ctxCitations.length > 0 && (
-        <div className="wv-aitask-chat__citations">
-          {ctxCitations.map((cit, idx) => (
-            <span key={`${messageId}-ctx-${idx}`} className="wv-aitask-chat__citation-tag">
-              {contextIcon(cit.sourceType)}
-              <span>{cit.label || cit.sourceType}</span>
-            </span>
-          ))}
+        <div className="wv-aitask-chat__doc-cards">
+          <span className="wv-aitask-chat__citation-group-label">참고한 요청 자료 · {ctxCitations.length}건</span>
+          <div className="wv-aitask-chat__ctx-list">
+            {ctxCitations.map((cit, idx) => {
+              const info = resolveContextCitationMeta(cit)
+              const content = (
+                <>
+                  <span className="wv-aitask-chat__ctx-icon" aria-hidden="true">
+                    {contextIcon(cit.sourceType)}
+                  </span>
+                  <span className="wv-aitask-chat__ctx-body">
+                    <span className="wv-aitask-chat__ctx-type">{info.typeLabel}</span>
+                    {info.itemLabel && <span className="wv-aitask-chat__ctx-label">{info.itemLabel}</span>}
+                  </span>
+                  {onInspectContextCitation && (
+                    <span className="wv-aitask-chat__ctx-action">
+                      <LocateFixed size={13} aria-hidden="true" />
+                      <span>위치 보기</span>
+                    </span>
+                  )}
+                </>
+              )
+              if (onInspectContextCitation) {
+                return (
+                  <button
+                    key={`${messageId}-ctx-${idx}`}
+                    type="button"
+                    className="wv-aitask-chat__ctx-item is-interactive"
+                    onClick={() => onInspectContextCitation(info)}
+                  >
+                    {content}
+                  </button>
+                )
+              }
+              return (
+                <span key={`${messageId}-ctx-${idx}`} className="wv-aitask-chat__ctx-item">
+                  {content}
+                </span>
+              )
+            })}
+          </div>
         </div>
       )}
     </div>

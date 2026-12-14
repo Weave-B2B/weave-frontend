@@ -60,11 +60,21 @@ export function draftKindLabel(kind: string): string {
   }
 }
 
-const DRAFT_PRIORITY = ['scope_reply', 'email', 'needs_info', 'in_scope', 'agreement']
+const DRAFT_PRIORITY = ['email', 'scope_reply', 'needs_info', 'in_scope']
 
 export function collectReplyDrafts(documents: OrchestrationView['documents'] | undefined): ReplyDraftDoc[] {
   if (!documents) return []
-  const keys = Object.keys(documents).filter((k) => Boolean(documents[k]?.body?.trim()))
+  const toDoc = (kind: string): ReplyDraftDoc => ({
+    kind,
+    label: draftKindLabel(kind),
+    subject: documents[kind]?.subject?.trim() || '',
+    body: documents[kind]?.body?.trim() || '',
+  })
+  // 고객 안내 메일 초안(email)이 있으면 메인 메일 본문으로 단독 사용한다.
+  if (documents.email?.body?.trim()) {
+    return [toDoc('email')]
+  }
+  const keys = Object.keys(documents).filter((k) => k !== 'agreement' && Boolean(documents[k]?.body?.trim()))
   keys.sort((a, b) => {
     const ia = DRAFT_PRIORITY.indexOf(a)
     const ib = DRAFT_PRIORITY.indexOf(b)
@@ -73,12 +83,7 @@ export function collectReplyDrafts(documents: OrchestrationView['documents'] | u
     if (ib === -1) return -1
     return ia - ib
   })
-  return keys.map((kind) => ({
-    kind,
-    label: draftKindLabel(kind),
-    subject: documents[kind]?.subject?.trim() || '',
-    body: documents[kind]?.body?.trim() || '',
-  }))
+  return keys.map(toDoc)
 }
 
 export function pickReplyDraft(

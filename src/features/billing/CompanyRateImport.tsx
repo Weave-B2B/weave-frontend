@@ -32,6 +32,7 @@ export function CompanyRateImport({ onClose, onRegistered, projectId }: { onClos
     <header><h2>{title}</h2><button type="button" aria-label="닫기" disabled={busy} onClick={onClose}>×</button></header>
     {confirming ? <><p>이 {title}를 등록할까요? 적용일 {parsed?.rateEffectiveDate ?? '—'}</p><footer><button type="button" disabled={busy} onClick={() => setConfirming(false)}>취소</button><button type="button" className="wv-rate-card-dialog__primary" disabled={busy} onClick={() => void confirm()}>등록 확정</button></footer></> : <section className="wv-rate-import">
       <p>{projectId ? '일부 직군·등급만 등록할 수 있으며, 유효한 회사 표준과 통화·1MD 기준 시간이 같아야 합니다.' : '회사 표준 단가표 엑셀(.xlsx) 파일을 선택해 주세요.'}</p>
+      <p><a href={`${import.meta.env.BASE_URL}templates/impact-workbook-template.xlsx`} download>일정·공수 및 단가표 양식 다운로드</a></p>
       <div className="wv-rate-import__file">
         <input type="file" accept=".xlsx" aria-label="엑셀 파일" disabled={busy} onChange={e => { setFile(e.target.files?.[0] ?? null); setPreview(null); setError('') }} />
         <button type="button" className="wv-rate-card-dialog__primary" disabled={!file || busy} onClick={() => void runPreview()}>{busy ? '처리 중…' : '미리보기'}</button>

@@ -58,16 +58,17 @@ export function ProposalPdfPanel({ proposalId, contentHash, approvalId, blockedR
     setFailure('')
     setAction({ kind, download })
   }
-  return <section className={compact ? "wv-proposal-pdf" : "wv-final-impact__panel wv-proposal-pdf"}>
+  const entries = compact ? ([['QUOTATION', labels.QUOTATION]] as const) : Object.entries(labels)
+  return <section className={compact ? "wv-proposal-pdf is-compact" : "wv-final-impact__panel wv-proposal-pdf"} style={compact ? { display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } : undefined}>
     {!compact && <h2>고객 발송 준비</h2>}
-    {(blockedReason || !approvalId) && <p>{blockedReason || '내부 확인을 완료하면 PDF를 다운로드할 수 있습니다.'}</p>}
-    {Object.entries(labels).map(([key, label]) => {
+    {!compact && (blockedReason || !approvalId) && <p>{blockedReason || '내부 확인을 완료하면 PDF를 다운로드할 수 있습니다.'}</p>}
+    {entries.map(([key, label]) => {
       const kind = key as ProposalPdfKind
       const isBlocked = !!blockedReason
       const isDownloadBlocked = !!blockedReason || !approvalId
-      return <div className="wv-proposal-pdf__document" key={kind}>
-        <h3>{label}</h3>
-        <div className="wv-proposal-pdf__actions">
+      return <div className="wv-proposal-pdf__document" key={kind} style={compact ? { display: 'inline-flex', alignItems: 'center', gap: 8, margin: 0, padding: 0, border: 0 } : undefined}>
+        {!compact && <h3>{label}</h3>}
+        <div className="wv-proposal-pdf__actions" style={compact ? { display: 'inline-flex', alignItems: 'center', gap: 8 } : undefined}>
           <button type="button" className={compact ? "wv-reply-mail__btn" : undefined} aria-label={label + ' 미리보기'} aria-disabled={isBlocked} disabled={!!action} onClick={() => start(kind, false)}>미리보기</button>
           <button type="button" className={compact ? "wv-reply-mail__btn" : undefined} aria-label={label + ' PDF 다운로드'} aria-disabled={isDownloadBlocked} disabled={!!action} onClick={() => start(kind, true)}>PDF 다운로드</button>
         </div>

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Mail } from 'lucide-react'
 import * as agreement from '../agreements/api/estimateAgreement'
 import { errorMessage } from '../../shared/api/client'
 import { answerOrchestration, reviewOrchestration, saveReviewQuestions, type OrchestrationView, type ReviewQuestionDto, type ReviewQuestionInput } from './api/workflow'
 import { Modal } from '../../components/Modal'
 import { ProposalPdfPanel } from '../agreements/ProposalPdfPanel'
-import { ProposalGmailDraftPanel } from '../agreements/ProposalGmailDraftPanel'
 import { amount, numeric, percent } from './impactFormat'
 import type { FinalImpactData } from './useFinalImpactEstimate'
 import { registrationMissing, proposalIsStale } from './impactViewState'
@@ -137,7 +137,7 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
   const openReview=()=>{if(writeBlockedReason){window.alert(writeBlockedReason);return} setValidation(true);if(!missing.length)setDialog('review')}
   return <>
     <header className="wv-final-impact__header"><div><div className="wv-final-impact__heading"><h1>견적서 등록</h1><span className="wv-final-impact__badge">{newVersion?'새 버전 작성 중':stale?'재검토 필요':pending?'내부 확인 대기':approved?'내부 확인 완료':'초안'}</span></div><p>{title} · 영향 산정 기준 · 고객 발송 전 내부 문서</p></div>
-      <div className="wv-final-impact__actions">{approved && !newVersion && <button type="button" disabled={!canUseCurrent || stale || data.busy} onClick={()=>{setNewVersion(true);setDraft({...values})}}>새 견적 버전 작성</button>}{newVersion && <button type="button" disabled={data.busy} onClick={()=>{setNewVersion(false);setDraft(null)}}>새 버전 작성 취소</button>}<button type="button" aria-disabled={!!writeBlockedReason} disabled={data.busy} onClick={save}>초안 저장</button><button type="button" className="is-primary" aria-disabled={!!writeBlockedReason} disabled={data.busy} onClick={openReview}>{pending?'내부 확인 대기 중':'내부 확인 요청'}</button>{onOpenReplyMail && <button type="button" className="is-primary" disabled={data.busy || stale || !canUseCurrent || newVersion || !!draft || !proposal} title={draft || newVersion ? '변경한 견적서를 먼저 저장해 주세요.' : '메일 작성 화면에서 변경견적서 첨부와 내용을 확인합니다.'} onClick={onOpenReplyMail}>외부 확인 요청</button>}</div></header>
+      <div className="wv-final-impact__actions">{approved && !newVersion && <button type="button" disabled={!canUseCurrent || stale || data.busy} onClick={()=>{setNewVersion(true);setDraft({...values})}}>새 견적 버전 작성</button>}{newVersion && <button type="button" disabled={data.busy} onClick={()=>{setNewVersion(false);setDraft(null)}}>새 버전 작성 취소</button>}<button type="button" aria-disabled={!!writeBlockedReason} disabled={data.busy} onClick={save}>초안 저장</button><button type="button" className="is-primary" aria-disabled={!!writeBlockedReason} disabled={data.busy} onClick={openReview}>{pending?'내부 확인 대기 중':'내부 확인 요청'}</button>{onOpenReplyMail && <button type="button" className="is-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} disabled={data.busy || stale || !canUseCurrent || newVersion || !!draft || !proposal} title={draft || newVersion ? '변경한 견적서를 먼저 저장해 주세요.' : '메일 작성 화면에서 변경견적서 첨부와 내용을 확인합니다.'} onClick={onOpenReplyMail}>외부 확인 요청<Mail size={15} aria-hidden="true" /></button>}</div></header>
     {newVersion && <div role="status" className="wv-final-impact__banner is-info">기존 승인본은 보존됩니다. 새 버전은 저장 후 다시 내부 확인이 필요합니다.</div>}
     {validation && missing.length>0 && <div role="alert" className="wv-final-impact__banner is-warning"><strong>필수 항목 {missing.length}개를 입력해 주세요</strong><p>{missing.join(', ')}을 입력해야 내부 확인을 요청할 수 있습니다. 입력한 다른 내용은 유지됩니다.</p></div>}
     {data.actionError && !(reviewRequestFailed && dialog === 'review') && <div role="alert" className="wv-final-impact__banner is-error">
@@ -174,10 +174,6 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
         approvalId={approved ? approval?.internalApprovalId : undefined}
         blockedReason={stale || !canUseCurrent ? '최신 산정을 견적서에 반영한 뒤 다시 확인해 주세요.'
           : draft || !proposal ? '초안을 저장하면 저장된 내용으로 미리 볼 수 있습니다.' : undefined} />
-      <ProposalGmailDraftPanel key={JSON.stringify([proposal?.proposalVersionId, proposal?.contentHash, approved, stale])}
-        proposalId={proposal?.proposalVersionId} contentHash={proposal?.contentHash}
-        approvalId={approved ? approval?.internalApprovalId : undefined} version={proposal?.versionNo}
-        title={values.title} emailDraft={supervisor?.documents?.email} onOpenReplyMail={onOpenReplyMail} blocked={stale || !canUseCurrent || newVersion || !!draft || !proposal || missing.length > 0} />
     </aside></div>
     {dialog==='compare'&&<Modal label="영향 산정 변경 비교" className="wv-final-impact-dialog" onClose={()=>setDialog(null)}><h2>영향 산정 변경 비교</h2><p>기존 제안 금액 {amount(proposal?.proposedAmount,snapshot?.currency)}</p><p>현재 제안 금액 {amount(price,snapshot?.currency)}</p><p>현재 산정을 반영하면 기존 내부 확인은 무효화됩니다.</p><div className="wv-final-impact-dialog__actions"><button onClick={()=>setDialog(null)}>닫기</button><button disabled={!writable} onClick={()=>{void data.act('최신 산정 반영',async()=>{await persist();return '현재 산정을 반영했습니다. 내부 확인을 다시 요청해 주세요.'}).then(ok=>{if(ok){setDraft(null);setDialog(null)}})}}>현재 산정 반영</button></div></Modal>}
     {dialog==='approve' && proposal && <Modal label="견적서 내부 확인" className="wv-final-impact-dialog" onClose={()=>{if(!data.busy)setDialog(null)}}><h2>견적서 내부 확인</h2><p>{values.title} · 견적 v{proposal.versionNo} · {amount(price,snapshot?.currency)} (VAT 별도)</p><p>내용을 확인한 뒤 이 버전을 승인합니다. 고객 합의나 발송은 이뤄지지 않습니다.</p><form onSubmit={e=>{e.preventDefault();if(!approvalReason.trim() || !pending || !canApprove)return;void data.act('내부 확인',async()=>{await agreement.approveProposal(proposal.proposalVersionId,{expectedContentHash:proposal.contentHash,reason:approvalReason.trim()});return '이 견적 버전의 내부 확인을 완료했습니다.'}).then(ok=>{if(ok){setDialog(null);setApprovalReason('')}})}}><label>확인 사유<textarea required value={approvalReason} onChange={e=>setApprovalReason(e.target.value)} /></label>{data.actionError && <p role="alert">{data.actionError}</p>}<div className="wv-final-impact-dialog__actions"><button type="button" onClick={()=>setDialog(null)} disabled={data.busy}>취소</button><button disabled={data.busy || !approvalReason.trim()}>내부 확인 완료</button></div></form></Modal>}

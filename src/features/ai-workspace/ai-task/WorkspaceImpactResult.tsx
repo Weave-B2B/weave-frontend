@@ -12,7 +12,11 @@ export interface WorkspaceImpactResultProps {
 /** 영향 분석 결과 — 요청 항목 아래 중앙 패널에 상태·공수·납기·원가를 가로 4칸으로 보여 준다 */
 export function WorkspaceImpactResult({ view, overallScopeStatus, impact, onOpenImpactEstimate }: WorkspaceImpactResultProps) {
   return (
-    <section className="wv-aitask__card wv-aitask-ws__impact-card" aria-label="영향 분석 결과">
+    <section
+      className="wv-aitask__card wv-aitask-ws__impact-card"
+      aria-label="영향 분석 결과"
+      data-spotlight-target="estimate"
+    >
       <header className="wv-aitask-ws__impact-card-head">
         <h2>영향 분석 결과</h2>
         {onOpenImpactEstimate && (

@@ -35,6 +35,7 @@ export interface ReplyMailScreenProps {
   requestId: string
   initialDraftKind?: string | null
   onBackToAnalysis: (projectId: string, requestId: string) => void
+  onOpenProposal?: (projectId: string, requestId: string) => void
   onBackToProject: () => void
 }
 
@@ -46,6 +47,7 @@ export function ReplyMailScreen({
   requestId,
   initialDraftKind,
   onBackToAnalysis,
+  onOpenProposal,
   onBackToProject,
 }: ReplyMailScreenProps) {
   const [project, setProject] = useState<ProjectDetailData | null>(null)
@@ -562,6 +564,61 @@ export function ReplyMailScreen({
                   )}
                 </div>
 
+                {/* Gmail 스타일 메일 하단 첨부 파일 영역 */}
+                {(attachment?.required || attachmentError) && (
+                  <div
+                    className="wv-reply-mail__field"
+                    aria-label="메일 본문 하단 첨부 파일"
+                    style={{
+                      border: '1px solid var(--wv-border, #e5e7eb)',
+                      borderRadius: 10,
+                      padding: '12px 14px',
+                      background: '#f8fafc',
+                      gap: 8,
+                    }}
+                  >
+                    {attachmentError ? (
+                      <p role="alert" style={{ margin: 0, fontSize: 13 }}>
+                        첨부 확인 실패 · {attachmentError} · 상태 새로고침 후 다시 확인해 주세요.
+                      </p>
+                    ) : (
+                      <>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                            <strong style={{ fontSize: 13 }}>
+                              📎 {attachment?.fileName || '변경견적서 PDF 1개'}
+                            </strong>
+                            <span style={{ fontSize: 12, color: '#4b5563' }}>
+                              {attachment?.blockedReason || '이 변경견적서 PDF가 메일 발송·임시저장 시 함께 첨부됩니다.'}
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <ProposalPdfPanel
+                              compact
+                              proposalId={attachment?.quotation?.proposalId}
+                              contentHash={attachment?.quotation?.contentHash}
+                              approvalId={attachment?.quotation?.approvalId}
+                              blockedReason={
+                                attachment?.blockedReason ||
+                                (!attachment?.quotation ? '변경견적서 PDF가 아직 준비되지 않았습니다.' : undefined)
+                              }
+                            />
+                            {attachment?.blockedReason && (
+                              <button
+                                type="button"
+                                className="wv-reply-mail__btn"
+                                onClick={() => (onOpenProposal ?? onBackToAnalysis)(projectId, requestId)}
+                              >
+                                견적서 확인하기
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+
                 {/* 임시저장/발송 결과 알림 */}
                 {draftError && (
                   <div className="wv-reply-mail__banner is-error" role="alert">
@@ -751,18 +808,6 @@ export function ReplyMailScreen({
                   </div>
                 </div>
               )}
-              </section>
-              <section className="wv-reply-mail__card" aria-label="메일 첨부 문서">
-                <h2>첨부 문서</h2>
-                {loadingContext ? <p role="status">변경견적서 첨부 상태를 확인하고 있습니다.</p>
-                  : attachmentError ? <p role="alert">첨부 확인 실패 · {attachmentError} · 상태 새로고침 후 다시 확인해 주세요.</p>
-                  : attachment?.required ? <>
-                    <p>{attachment.fileName || '변경견적서 PDF 1개'}</p>
-                    <p>{attachment.blockedReason || '이 변경견적서가 Gmail 임시저장 및 발송 시 첨부됩니다.'}</p>
-                    {attachment.quotation && <ProposalPdfPanel compact proposalId={attachment.quotation.proposalId}
-                      contentHash={attachment.quotation.contentHash} approvalId={attachment.quotation.approvalId} />}
-                    {attachment.blockedReason && <button type="button" className="wv-reply-mail__btn" onClick={() => onBackToAnalysis(projectId, requestId)}>견적서 확인하기</button>}
-                  </> : <p>첨부 문서 없음 · 영향 산정이 있는 변경요청은 내부 확인을 완료한 변경견적서를 첨부합니다.</p>}
               </section>
             </aside>
           </div>
