@@ -27,6 +27,7 @@ import { WorkspaceSourceCard } from './WorkspaceSourceCard'
 import { WorkspaceItemsEvidenceSplit } from './WorkspaceItemsEvidenceSplit'
 import { WorkspaceJudgmentHistory } from './WorkspaceJudgmentHistory'
 import { WorkspaceImpactSidebar } from './WorkspaceImpactSidebar'
+import { pmJudgmentBlockReason } from '../pmJudgmentGate'
 import { WorkspaceImpactResult } from './WorkspaceImpactResult'
 
 export interface AiWorkspaceViewProps {
@@ -254,6 +255,7 @@ export function AiWorkspaceView({
         canAnalyze={canAnalyze}
         canApprove={canApprove}
         reviewSubmitting={reviewSubmitting}
+        approvalBlockedReason={pmJudgmentBlockReason(reviewDetail?.items ?? [], judgmentsByItem)}
         onAnswerQuestion={onAnswerQuestion}
         onSubmitFinalReview={onSubmitFinalReview}
         onOpenOrchestration={() => onStartOrOpenOrchestration(false)}

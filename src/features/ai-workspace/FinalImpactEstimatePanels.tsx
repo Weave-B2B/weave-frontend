@@ -226,8 +226,23 @@ export function ImpactQuestionDraft({ data, projectId, requestId, questions, can
   </Modal>
 }
 
-export function SupervisorReview({ data, supervisor, disabled }: { data: FinalImpactData; supervisor: OrchestrationView; disabled: boolean }) {
+export function SupervisorReview({ data, supervisor, disabled, autoOpen = false, onAutoOpened, approvalBlockedReason = null }: {
+  data: FinalImpactData; supervisor: OrchestrationView; disabled: boolean
+  /** true면 창을 열고 '최종 승인 필요' 안내를 함께 보여 준다 (제안·합의서 생성 버튼에서 사용).
+   * 한 번 열면 onAutoOpened로 부모가 끄게 해서, 재조회로 이 컴포넌트가 다시 그려져도 또 열리지 않게 한다 */
+  autoOpen?: boolean
+  onAutoOpened?: () => void
+  /** 담당자 판단 누락 등으로 최종 승인을 막는 이유. 보류·반려는 그대로 가능 */
+  approvalBlockedReason?: string | null
+}) {
   const [open, setOpen] = useState(false)
+  const [requiredNotice, setRequiredNotice] = useState(false)
+  useEffect(() => {
+    if (!autoOpen) return
+    setRequiredNotice(true)
+    setOpen(true)
+    onAutoOpened?.()
+  }, [autoOpen, onAutoOpened])
   const decide = (decision: 'approve' | 'hold' | 'reject') => {
     if (disabled) return
     void data.act('Supervisor 최종 검토', async () => {
@@ -236,9 +251,11 @@ export function SupervisorReview({ data, supervisor, disabled }: { data: FinalIm
     }).then((saved) => { if (saved) setOpen(false) })
   }
   return <>
-    <button type="button" onClick={() => setOpen(true)}>Supervisor 최종 검토 보기</button>
+    <button type="button" onClick={() => { setRequiredNotice(false); setOpen(true) }}>Supervisor 최종 검토 보기</button>
     {open && <Modal label="Supervisor 최종 검토" className="wv-final-impact-dialog" onClose={() => { if (!data.busy) setOpen(false) }}>
       <h2>Supervisor 최종 검토</h2>
+      {requiredNotice && <p role="status" className="wv-final-impact__banner is-warning">제안·합의서를 생성하려면 먼저 최종 승인이 필요합니다.</p>}
+      {approvalBlockedReason && <p role="status" className="wv-final-impact__banner is-warning">{approvalBlockedReason}. 요청 분석 화면에서 항목별 담당자 판단을 저장한 뒤 승인해 주세요.</p>}
       {!data.busy && disabled && <p role="status">현재 결과 또는 승인 권한을 확인해 주세요.</p>}
       {supervisor.assumptions && supervisor.assumptions.length > 0 && (
         <div style={{ padding: '10px 14px', background: 'var(--wv-color-bg-subtle, #f8f9fa)', borderRadius: 6, margin: '10px 0', border: '1px solid #e5e7eb' }}>
@@ -265,7 +282,7 @@ export function SupervisorReview({ data, supervisor, disabled }: { data: FinalIm
         <button type="button" disabled={data.busy} onClick={() => setOpen(false)}>닫기</button>
         <button type="button" disabled={disabled} onClick={() => decide('reject')}>반려</button>
         <button type="button" disabled={disabled} onClick={() => decide('hold')}>보류</button>
-        <button type="button" disabled={disabled} onClick={() => decide('approve')}>최종 승인</button>
+        <button type="button" disabled={disabled || !!approvalBlockedReason} title={approvalBlockedReason ?? undefined} onClick={() => decide('approve')}>최종 승인</button>
       </div>
     </Modal>}
   </>

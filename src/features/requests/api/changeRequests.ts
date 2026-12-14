@@ -57,6 +57,10 @@ export const markChangeRequestViewed = (projectId: string, changeRequestId: stri
   api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}/view`, { method: 'PUT' })
 /** 사이드바 "변경 요청" 신규 수 (참여 중인 프로젝트 전체) */
 export const getNewChangeRequestCount = (signal?: AbortSignal) => api<{ count: number }>('/api/v1/change-requests/new-count', { signal }).then((value) => value.count)
+/** 전체 신규 수와 프로젝트별 신규 수 (신규 없는 프로젝트는 빠진다. 구 서버면 byProject가 비어 있다) */
+export const getNewChangeRequestCounts = (signal?: AbortSignal) =>
+  api<{ count: number; byProject?: Record<string, number> }>('/api/v1/change-requests/new-count', { signal })
+    .then((value) => ({ count: value.count, byProject: value.byProject ?? {} }))
 
 export const deleteChangeRequest = (projectId: string, changeRequestId: string) =>
   api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}`, { method: 'DELETE' })

@@ -25,6 +25,8 @@ export interface WorkspaceImpactSidebarProps {
   canAnalyze: boolean
   canApprove: boolean
   reviewSubmitting: boolean
+  /** 담당자 판단 누락 등으로 최종 승인을 막는 이유. 없으면 null */
+  approvalBlockedReason: string | null
   onAnswerQuestion?: (questionId: string, answer: string, disposition: 'provided' | 'unknown') => Promise<void>
   onSubmitFinalReview: (decision: 'approve' | 'hold' | 'reject') => void
   onOpenOrchestration: () => void
@@ -45,6 +47,7 @@ export function WorkspaceImpactSidebar({
   canAnalyze,
   canApprove,
   reviewSubmitting,
+  approvalBlockedReason,
   onAnswerQuestion,
   onSubmitFinalReview,
   onOpenOrchestration,
@@ -158,6 +161,11 @@ export function WorkspaceImpactSidebar({
         {/* 최종 검토 버튼: 담당자 최종 검토 대기일 때만 (상태 문구는 실행 단계 마지막 줄과 겹쳐 두지 않는다) */}
         {view?.status === 'waiting_final_review' && (
           <section className="wv-aitask-ws__right-block is-last">
+            {approvalBlockedReason && (
+              <p className="wv-aitask-ws__approval-blocked" role="status">
+                {approvalBlockedReason}
+              </p>
+            )}
             <div className="wv-aitask-ws__right-btn-pair">
               <button
                 type="button"
@@ -171,8 +179,12 @@ export function WorkspaceImpactSidebar({
               <button
                 type="button"
                 className="wv-aitask__btn is-primary"
-                disabled={!canApprove || reviewSubmitting}
-                title={!canApprove ? '승인 권한이 있는 담당자만 확정할 수 있습니다' : 'Supervisor 최종 검토를 승인 확정합니다'}
+                disabled={!canApprove || reviewSubmitting || !!approvalBlockedReason}
+                title={
+                  !canApprove
+                    ? '승인 권한이 있는 담당자만 확정할 수 있습니다'
+                    : approvalBlockedReason || 'Supervisor 최종 검토를 승인 확정합니다'
+                }
                 onClick={() => onSubmitFinalReview('approve')}
               >
                 {reviewSubmitting ? '처리 중…' : '판단 확정'}

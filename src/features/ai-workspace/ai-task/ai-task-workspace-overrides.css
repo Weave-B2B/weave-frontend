@@ -877,3 +877,10 @@
     outline: none;
   }
 }
+/* 최종 승인을 막는 이유 (담당자 판단 누락 등) */
+.wv-aitask-ws__approval-blocked {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ait-fg-warning, #b45309);
+}
