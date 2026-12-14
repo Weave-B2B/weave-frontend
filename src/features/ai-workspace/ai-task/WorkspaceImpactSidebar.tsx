@@ -1,12 +1,13 @@
+import { ExternalLink, Sparkles } from 'lucide-react'
 import type { OrchestrationQuestionDto, OrchestrationView } from '../api/workflow'
+import { DynamicExecutionSteps } from './DynamicExecutionSteps'
+import type { ExecutionStepItem } from './orchestrationTypes'
 import { WorkspaceQuestionCard, QuestionAnswerHistory } from './WorkspaceQuestionCard'
 
 export interface WorkspaceImpactSidebarProps {
-  crNumber: string
-  customerName: string
-  projectName: string
   view: OrchestrationView | null
   runnerBusy: boolean
+  steps: ExecutionStepItem[]
   openOrchQuestions: OrchestrationQuestionDto[]
   displayQuestions: Array<{ id: string; text: string }>
   canAnalyze: boolean
@@ -18,11 +19,9 @@ export interface WorkspaceImpactSidebarProps {
 }
 
 export function WorkspaceImpactSidebar({
-  crNumber,
-  customerName,
-  projectName,
   view,
   runnerBusy,
+  steps,
   openOrchQuestions,
   displayQuestions,
   canAnalyze,
@@ -35,10 +34,26 @@ export function WorkspaceImpactSidebar({
   return (
     <aside className="wv-aitask-ws__right" aria-label="영향 요약 및 최종 확정">
       <header className="wv-aitask-ws__right-head">
-        <span>
-          {crNumber} · {customerName || projectName}
+        <span className="wv-aitask-ws__right-brand">
+          <Sparkles size={14} aria-hidden="true" />
+          Zipper AI
         </span>
+        <button
+          type="button"
+          className="wv-aitask__icon-btn is-small"
+          aria-label="작업 상세 화면 열기"
+          title={canAnalyze ? '작업 상세' : '쓰기 권한 필요 (PM 또는 관리자)'}
+          disabled={!canAnalyze}
+          onClick={onOpenOrchestration}
+        >
+          <ExternalLink size={15} />
+        </button>
       </header>
+
+      {/* 실행 단계: 작업 상세 화면과 같은 목록 (스크롤은 사이드바 전체) */}
+      <section className="wv-aitask-ws__right-block wv-aitask-ws__right-steps">
+        <DynamicExecutionSteps steps={steps} headerTitle="실행 단계" hideHeader />
+      </section>
 
       {/* 확인 질문 필요 블록 (고도화된 Clarifier 질문 인라인 답변 폼) */}
       <section className="wv-aitask-ws__right-block" aria-label="확인 질문 필요">
@@ -131,16 +146,7 @@ export function WorkspaceImpactSidebar({
               {reviewSubmitting ? '처리 중…' : '판단 확정'}
             </button>
           </div>
-        ) : (
-          <button
-            type="button"
-            className="wv-aitask__btn is-primary is-full"
-            disabled={!canAnalyze}
-            onClick={onOpenOrchestration}
-          >
-            작업 상세
-          </button>
-        )}
+        ) : null}
       </section>
     </aside>
   )

@@ -31,7 +31,6 @@ import { WorkspaceImpactResult } from './WorkspaceImpactResult'
 
 export interface AiWorkspaceViewProps {
   projectId: string
-  projectName: string
   customerName: string
   requests: ChangeRequestListItem[]
   selectedRequestId: string
@@ -65,7 +64,6 @@ export interface AiWorkspaceViewProps {
 
 export function AiWorkspaceView({
   projectId,
-  projectName,
   customerName,
   requests,
   selectedRequestId,
@@ -236,11 +234,9 @@ export function AiWorkspaceView({
 
       {/* Col 4: 우측 영향·공수·일정 요약 및 확정 사이드바 (360px) */}
       <WorkspaceImpactSidebar
-        crNumber={crNumber}
-        customerName={customerName}
-        projectName={projectName}
         view={view}
         runnerBusy={runnerSnapshot.busy}
+        steps={runnerSnapshot.steps}
         openOrchQuestions={openOrchQuestions}
         displayQuestions={displayQuestions}
         canAnalyze={canAnalyze}
