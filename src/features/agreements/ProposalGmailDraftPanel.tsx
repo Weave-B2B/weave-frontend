@@ -43,10 +43,10 @@ export function ProposalGmailDraftPanel({ proposalId, contentHash, approvalId, v
   return <section className="wv-final-impact__panel wv-gmail-draft"><h2>Gmail 메일 임시저장</h2>
     <div className="wv-gmail-draft__actions">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? '접기' : '메일 내용 확인'}</button>
-      {onOpenReplyMail && <button type="button" className="is-primary" disabled={busy} onClick={onOpenReplyMail}>전송하기</button>}
+      {onOpenReplyMail && <button type="button" className="is-primary" disabled={busy || blocked} onClick={onOpenReplyMail}>전송하기</button>}
     </div>
     {open && <>
-      <p>견적서 v{version ?? '—'}와 같은 버전의 변경협의서 PDF를 첨부합니다. Gmail에 임시저장하며 고객에게 발송하지 않습니다.</p>
+      <p>변경 검토 내용과 협의 사항을 포함한 변경견적서 v{version ?? '—'} PDF 1개를 첨부합니다. Gmail에 임시저장하며 고객에게 발송하지 않습니다.</p>
       <p>{emailDraft?.body?.trim() ? '현재 산정과 일치하는 AI 협의 안내 문안을 불러왔습니다. 내용을 확인하고 수정할 수 있습니다.' : '현재 산정과 일치하는 AI 메일 문안을 찾지 못했습니다. 내용을 직접 입력해 주세요.'}</p>
       {blocked || !approvalId ? <p>최신 산정과 수신자·유효기간을 확인하고 내부 확인을 완료한 뒤 메일을 임시저장할 수 있습니다.</p> : null}
       {connection === null || (connection && !connection.canCompose) ? <><p>Gmail 연결 및 메일 임시저장 권한이 필요합니다. 동의 후 이 화면으로 돌아와 주세요.</p><button type="button" disabled={busy} onClick={() => void authorize()}>Gmail 권한 연결</button></> : null}

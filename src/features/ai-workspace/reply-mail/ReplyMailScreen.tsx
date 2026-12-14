@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Check, Copy, ExternalLink, FileText, Mail, RefreshCw, Send } from 'lucide-react'
+import { ProposalPdfPanel } from '../../agreements/ProposalPdfPanel'
 import { AppFrame } from '../../../layouts/AppLayout'
 import { errorMessage } from '../../../shared/api/client'
 import { getProjectDetail, type ProjectDetailData } from '../../projects/api/projects'
 import {
   classifyGmailActionError,
   createChangeRequestGmailDraft,
+  getChangeRequestQuotationAttachment,
+  type QuotationAttachmentView,
   getMailAuthorizeUrl,
   getMailComposeAuthorizeUrl,
   getMailConnection,
@@ -49,6 +52,8 @@ export function ReplyMailScreen({
   const [requestDetail, setRequestDetail] = useState<RequestDetailDto | null>(null)
   const [orchestration, setOrchestration] = useState<OrchestrationView | null>(null)
   const [loadError, setLoadError] = useState('')
+  const [attachment, setAttachment] = useState<QuotationAttachmentView | null>(null)
+  const [attachmentError, setAttachmentError] = useState('')
   const [loadingContext, setLoadingContext] = useState(true)
 
   const [connection, setConnection] = useState<MailConnection | null | undefined>(undefined)
@@ -80,13 +85,16 @@ export function ReplyMailScreen({
     setLoadingContext(true)
     setLoadError('')
     setConnectionError('')
+    setAttachmentError('')
+    setAttachment(null)
 
-    const [projRes, reqRes, orchRes, connRes, historyRes] = await Promise.allSettled([
+    const [projRes, reqRes, orchRes, connRes, historyRes, attachmentRes] = await Promise.allSettled([
       getProjectDetail(projectId, signal),
       getRequest(projectId, requestId, signal),
       getOrchestrationStatus(projectId, requestId, signal),
       getMailConnection(signal),
       listChangeRequestGmailReplies(projectId, requestId, signal),
+      getChangeRequestQuotationAttachment(projectId, requestId, signal),
     ])
 
     if (signal?.aborted) return
@@ -119,6 +127,8 @@ export function ReplyMailScreen({
       setReplyHistory(historyRes.value)
     }
 
+    if (attachmentRes.status === 'fulfilled') setAttachment(attachmentRes.value)
+    else setAttachmentError(errorMessage(attachmentRes.reason))
     setLoadingContext(false)
   }, [projectId, requestId])
 
@@ -155,6 +165,13 @@ export function ReplyMailScreen({
   }, [loadingContext, draftPick.hasAiDraft, orchestration?.status])
 
   const authState = useMemo(() => evaluateGmailAuthState(connection), [connection])
+
+  const attachmentBlocked = loadingContext || !attachment || !!attachment.blockedReason || (attachment.required && !attachment.quotation)
+  useEffect(() => {
+    idempotencyKeyRef.current = createIdempotencyKey()
+    setDraftResult(null)
+    setSendPhase('idle')
+  }, [attachment?.quotation?.proposalId, attachment?.quotation?.contentHash, attachment?.quotation?.approvalId])
 
   const resetSendKeyOnEdit = () => {
     idempotencyKeyRef.current = createIdempotencyKey()
@@ -210,7 +227,7 @@ export function ReplyMailScreen({
   }
 
   const handleSaveDraft = async () => {
-    if (!validateBeforeAction() || !authState.ready || draftSaving || sendPhase === 'sending') return
+    if (!validateBeforeAction() || attachmentBlocked || !authState.ready || draftSaving || sendPhase === 'sending') return
     setDraftSaving(true)
     setDraftError('')
     setDraftResult(null)
@@ -219,6 +236,7 @@ export function ReplyMailScreen({
         to: to.trim(),
         subject: subject.trim(),
         body,
+        quotation: attachment?.quotation ?? undefined,
       })
       setDraftResult(res)
     } catch (e) {
@@ -233,13 +251,13 @@ export function ReplyMailScreen({
   }
 
   const handleOpenConfirm = () => {
-    if (!validateBeforeAction() || !authState.ready || sendPhase === 'sending') return
+    if (!validateBeforeAction() || attachmentBlocked || !authState.ready || sendPhase === 'sending') return
     setSendError(null)
     setSendPhase('confirming')
   }
 
   const handleConfirmSend = async () => {
-    if (!validateBeforeAction() || !authState.ready || sendPhase === 'sending') return
+    if (!validateBeforeAction() || attachmentBlocked || !authState.ready || sendPhase === 'sending') return
     setSendPhase('sending')
     setSendError(null)
     try {
@@ -247,6 +265,7 @@ export function ReplyMailScreen({
         to: to.trim(),
         subject: subject.trim(),
         body,
+        quotation: attachment?.quotation ?? undefined,
         idempotencyKey: idempotencyKeyRef.current,
       })
       setSendResult(result)
@@ -646,7 +665,7 @@ export function ReplyMailScreen({
                       type="button"
                       className="wv-reply-mail__btn"
                       onClick={() => void handleSaveDraft()}
-                      disabled={!authState.ready || draftSaving || sendPhase === 'sending'}
+                      disabled={attachmentBlocked || !authState.ready || draftSaving || sendPhase === 'sending'}
                       title={!authState.ready ? 'Gmail 발송·임시저장 권한 연결 후 사용할 수 있습니다' : '발송하지 않고 Gmail 임시보관함에만 저장합니다'}
                     >
                       <FileText size={14} aria-hidden="true" />
@@ -657,7 +676,7 @@ export function ReplyMailScreen({
                   <button
                     type="submit"
                     className="wv-reply-mail__btn is-primary"
-                    disabled={!authState.ready || sendPhase === 'sending' || draftSaving}
+                    disabled={attachmentBlocked || !authState.ready || sendPhase === 'sending' || draftSaving}
                     title={!authState.ready ? 'Gmail 발송 권한 연결 후 발송할 수 있습니다' : '수신자와 내용을 최종 확인한 뒤 발송합니다'}
                   >
                     <Send size={14} aria-hidden="true" />
@@ -668,7 +687,8 @@ export function ReplyMailScreen({
             </section>
 
             {/* 오른쪽: 관련 요청 원문 & 발송 이력 */}
-            <aside className="wv-reply-mail__card" aria-label="관련 요청 원문 및 발송 이력">
+            <aside className="wv-reply-mail__sidebar" aria-label="관련 요청 및 첨부 문서">
+              <section className="wv-reply-mail__card" aria-label="관련 요청 원문 및 발송 이력">
               <div className="wv-reply-mail__card-head">
                 <h2>관련 요청 정보</h2>
                 <button
@@ -731,6 +751,19 @@ export function ReplyMailScreen({
                   </div>
                 </div>
               )}
+              </section>
+              <section className="wv-reply-mail__card" aria-label="메일 첨부 문서">
+                <h2>첨부 문서</h2>
+                {loadingContext ? <p role="status">변경견적서 첨부 상태를 확인하고 있습니다.</p>
+                  : attachmentError ? <p role="alert">첨부 확인 실패 · {attachmentError} · 상태 새로고침 후 다시 확인해 주세요.</p>
+                  : attachment?.required ? <>
+                    <p>{attachment.fileName || '변경견적서 PDF 1개'}</p>
+                    <p>{attachment.blockedReason || '이 변경견적서가 Gmail 임시저장 및 발송 시 첨부됩니다.'}</p>
+                    {attachment.quotation && <ProposalPdfPanel compact proposalId={attachment.quotation.proposalId}
+                      contentHash={attachment.quotation.contentHash} approvalId={attachment.quotation.approvalId} />}
+                    {attachment.blockedReason && <button type="button" className="wv-reply-mail__btn" onClick={() => onBackToAnalysis(projectId, requestId)}>견적서 확인하기</button>}
+                  </> : <p>첨부 문서 없음 · 영향 산정이 있는 변경요청은 내부 확인을 완료한 변경견적서를 첨부합니다.</p>}
+              </section>
             </aside>
           </div>
         </main>
@@ -742,6 +775,7 @@ export function ReplyMailScreen({
           <div className="wv-reply-mail__modal">
             <h2 id="reply-send-confirm-title">고객에게 회신 메일을 발송할까요?</h2>
             <p className="wv-reply-mail__subtitle">
+              {attachment?.required && <span style={{ display: 'block' }}>첨부: {attachment.fileName} · 변경견적서 PDF 1개</span>}
               발송 버튼을 누르면 연결된 Gmail 계정에서 고객에게 실제 메일이 전송됩니다. 수신자와 내용을 한 번 더 확인해 주세요.
             </p>
             <div className="wv-reply-mail__preview-box">

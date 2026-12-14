@@ -69,16 +69,23 @@ export type ChangeRequestGmailReplyItem = {
 const crMailPath = (projectId: string, changeRequestId: string) =>
   `/api/v1/projects/${encodeURIComponent(projectId)}/change-requests/${encodeURIComponent(changeRequestId)}`
 
+export type QuotationAttachmentRef = { proposalId: string; contentHash: string; approvalId: string }
+export type QuotationAttachmentView = {
+  required: boolean; quotation: QuotationAttachmentRef | null; fileName: string | null; blockedReason: string | null
+}
+export const getChangeRequestQuotationAttachment = (projectId: string, requestId: string, signal?: AbortSignal) =>
+  api<QuotationAttachmentView>(`${crMailPath(projectId, requestId)}/gmail-attachment`, { signal })
+
 export const createChangeRequestGmailDraft = (
   projectId: string,
   changeRequestId: string,
-  payload: { to: string; subject: string; body: string },
+  payload: { to: string; subject: string; body: string; quotation?: QuotationAttachmentRef },
 ) => api<ChangeRequestGmailDraftResponse>(`${crMailPath(projectId, changeRequestId)}/gmail-drafts`, jsonBody(payload))
 
 export const sendChangeRequestGmailReply = (
   projectId: string,
   changeRequestId: string,
-  payload: { to: string; subject: string; body: string; idempotencyKey: string },
+  payload: { to: string; subject: string; body: string; idempotencyKey: string; quotation?: QuotationAttachmentRef },
 ) => api<ChangeRequestGmailSendResponse>(`${crMailPath(projectId, changeRequestId)}/gmail-send`, jsonBody(payload))
 
 export const listChangeRequestGmailReplies = (
