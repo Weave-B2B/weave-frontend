@@ -36,11 +36,9 @@ export function buildMergedWorkspaceItems(params: {
 
   if (orchItems.length > 0) {
     return orchItems.map((orch, idx) => {
-      const normalizedText = orch.text.trim()
-      const matchedDb =
-        dbItems.find((d) => d.content.trim() === normalizedText) ||
-        (dbItems.length === orchItems.length ? dbItems[idx] : undefined)
-      const requestItemId = matchedDb?.requestItemId ?? null
+      // 요청 항목 ID는 서버가 짝지은 값만 쓴다 (화면에서 문장·순서로 다시 짝지으면 한 항목에 둘이 연결될 수 있다)
+      const requestItemId = orch.request_item_id ?? null
+      const matchedDb = requestItemId ? dbItems.find((d) => d.requestItemId === requestItemId) : undefined
       const orchAssessment = orchAssessments.find((a) => a.item_id === orch.item_id)
       const dbAssessment = requestItemId ? dbScopeItems.find((s) => s.requestItemId === requestItemId) : undefined
 
@@ -54,7 +52,7 @@ export function buildMergedWorkspaceItems(params: {
       })
 
       return {
-        key: requestItemId || orch.item_id,
+        key: orch.item_id,
         displayNo: orch.display_no || `R${idx + 1}`,
         text: orch.text,
         itemType: orch.item_type || matchedDb?.itemType || 'function',
