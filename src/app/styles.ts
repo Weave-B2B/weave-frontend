@@ -30,3 +30,5 @@ import '../features/settings/integration.css'
 import '../features/auth/components/account-departure.css'
 
 import '../features/projects/project-work.css'
+
+import '../features/projects/project-members.css'

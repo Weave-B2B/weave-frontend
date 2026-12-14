@@ -6,7 +6,7 @@ import { hasInvitationEntry } from '../features/auth/invitationEntry'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, errorMessage, saveFile } from '../shared/api/client'
 import { today } from '../shared/lib/format'
-import { type CompanyMembership, type Invitation, type LoginResponse, type MyProfile, acceptInvitation, activeCompaniesOf, confirmEmailVerification, createWorkspace, getSavedCompanyId, inviteMember, listInvitations, listMembers, confirmPasswordReset, disableGoogleAutoSelect, loginWithGoogle, loginWithPassword, logout as apiLogout, registerWithPassword, requestEmailVerification, requestPasswordReset, resolveActiveCompany, restoreSession, selectCompany } from '../features/auth'
+import { type CompanyMembership, type Invitation, type LoginResponse, type MyProfile, acceptInvitation, activeCompaniesOf, getMe, confirmEmailVerification, createWorkspace, getSavedCompanyId, inviteMember, listInvitations, listMembers, confirmPasswordReset, disableGoogleAutoSelect, loginWithGoogle, loginWithPassword, logout as apiLogout, registerWithPassword, requestEmailVerification, requestPasswordReset, resolveActiveCompany, restoreSession, selectCompany } from '../features/auth'
 import { createProject, exportProjects, listProjects, type ProjectListItem, type ProjectListQuery } from '../features/projects'
 import { type Screen } from '../shared/navigation'
 import { initialProjects } from '../demo/demoProjects'
@@ -338,6 +338,12 @@ export default function App() {
     if (!companyId) return '먼저 워크스페이스를 만들어 주세요.'
     try {
       const created = await createProject({ projectName: values.name, customerName: values.client, companyRoleName: values.role, startDate: values.start, endDate: values.end, contractAmount: values.amount, pmCompanyMemberId, contractType: values.contractType, projectDescription: values.projectDescription })
+      // Refresh server memberships so PM-only document/analysis actions work immediately after creation.
+      // A read failure must never turn an already saved project into a second creation attempt.
+      try {
+        const profile = await getMe()
+        if (companyIdRef.current === companyId) setCompanies(profile.companies)
+      } catch { /* Actual project access is still checked by each API. Refresh/login can reload the profile. */ }
       // POST succeeded: a failed list refresh must never offer a second creation as a retry.
       let listRefreshFailed = false
       try { await reloadProjects() } catch { listRefreshFailed = true }
@@ -465,13 +471,13 @@ export default function App() {
     ? activeCompanies.map((item) => ({
       id: item.companyId,
       name: item.companyName,
-      role: ['OWNER', 'ADMIN', 'COMPANY_ADMIN'].includes(item.memberRole.toUpperCase()) ? '관리자' : '멤버',
+      role: item.memberRole.toUpperCase() === 'OWNER' ? '소유자' : ['ADMIN', 'COMPANY_ADMIN'].includes(item.memberRole.toUpperCase()) ? '관리자' : '구성원',
     }))
     : undefined, [user, activeCompanies])
   // 공통 사이드바: 작업 공간·역할과 화면 간 이동 (모든 화면이 같은 값을 쓴다)
   const sidebar = useMemo(() => ({
     workspace: workspace || `${company?.memberName || userName}님의 작업 공간`,
-    role: company && ['OWNER', 'ADMIN', 'COMPANY_ADMIN'].includes(company.memberRole.toUpperCase()) ? '관리자' : '멤버',
+    role: company?.memberRole.toUpperCase() === 'OWNER' ? '소유자' : company && ['ADMIN', 'COMPANY_ADMIN'].includes(company.memberRole.toUpperCase()) ? '관리자' : '구성원',
     workspaces: sidebarWorkspaces,
     selectedWorkspaceId: company?.companyId || null,
     onSelectWorkspace: user ? switchWorkspace : undefined,
@@ -562,7 +568,7 @@ export default function App() {
       : <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={openProject} managers={managers} onCreate={(created) => setProjects((current) => [created, ...current])} onDownload={downloadProjects} />)}
     {screen === 'project' && !projectsReady && <main className="wv-page"><p className="wv-empty">프로젝트를 불러오는 중…</p></main>}
     {screen === 'project' && projectsReady && companyId && !selectedProject && <main className="wv-page"><h1>프로젝트를 열 수 없습니다</h1><p className="wv-empty" role="alert">{projectsError || '프로젝트가 없거나 조회 권한이 없습니다. 프로젝트 홈에서 다시 선택해 주세요.'}</p><button className="wv-text" onClick={() => void reloadProjects().catch(error => setProjectsError(errorMessage(error)))}>다시 시도</button><button className="wv-text" onClick={() => go('home')}>프로젝트 홈으로</button></main>}
-    {screen === 'project' && projectsReady && (!companyId || !!selectedProject) && <ProjectDetail key={`${project.id}:${projectVisit}`} project={project}
+    {screen === 'project' && projectsReady && (!companyId || !!selectedProject) && <ProjectDetail key={`${project.id}:${projectVisit}`} project={project} company={company || undefined}
       // 요청 완전 삭제는 프로젝트 PM 또는 회사 관리자 (BE UPDATE 권한). 로그인 전 미리보기는 모두 허용
       canManage={!companyId || !!company && (['OWNER', 'ADMIN'].includes(company.memberRole)
         || company.projects?.find((item) => item.projectId === project.id)?.projectRole === 'PM')}

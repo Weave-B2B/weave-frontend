@@ -1,3 +1,5 @@
+import { ProjectMembersTab } from './ProjectMembersTab'
+import type { CompanyMembership } from '../auth/api/auth'
 import { ProjectWorkTab } from './ProjectWorkTab'
 import { ProjectBudgetTab } from './ProjectBudgetTab'
 import { recordProjectView } from './api/projects'
@@ -213,8 +215,8 @@ export function CreateProjectModal({ managers, customers, onClose, onCreate }: {
 
 /* ───────── 프로젝트 상세 ───────── */
 
-export function ProjectDetail({ project, live = false, canManage = true, isProjectPm = false, onChange, onAnalyze, onAssistant, onHome, onInbox, openFirstReview = false, onRequestOpened, onDocs, initialTab }: {
-  project: Project; live?: boolean; onChange: (project: Project) => void; onAnalyze: (request: ChangeRequest) => void; onAssistant: (request: ChangeRequest) => void; onHome: () => void
+export function ProjectDetail({ project, company, live = false, canManage = true, isProjectPm = false, onChange, onAnalyze, onAssistant, onHome, onInbox, openFirstReview = false, onRequestOpened, onDocs, initialTab }: {
+  company?: CompanyMembership; project: Project; live?: boolean; onChange: (project: Project) => void; onAnalyze: (request: ChangeRequest) => void; onAssistant: (request: ChangeRequest) => void; onHome: () => void
   /** 수신함 "전체 요청 보기": 통합 수신함으로 */ onInbox?: () => void
   /** 화면 목록 '요청 원문 검토 (이전 화면)': 첫 요청의 원문 검토를 연다 */ openFirstReview?: boolean
   /** 원문 검토를 열었다: 다시 프로젝트 상세로 들어올 때 또 열리지 않도록 비운다 */ onRequestOpened?: () => void
@@ -386,6 +388,7 @@ export function ProjectDetail({ project, live = false, canManage = true, isProje
         onTab={(next) => { if (next === 'docs') { onDocs(); return } setTab(next); setDrawer(null); const params = new URLSearchParams({project:project.id,tab:next}); window.history.replaceState(null,'',`#/project?${params}`) }} sub={tab === 'tasks' ? workView : sub} onSub={(next) => { if (next === 'schedule' || next === 'linked') setWorkView(next); else setSub(next); setDrawer(null); setTrashOpen(false); setDismissedOpen(false) }}
         subTabs={tab === 'requests' ? [{ id: 'inbox', label: '수신함' }, { id: 'list', label: '요청 목록' }] : tab === 'tasks' ? [{ id: 'schedule', label: '일정' }, { id: 'linked', label: '업무' }] : []} />
       <section className="wv-pd-content">
+      {tab === 'members' && <ProjectMembersTab key={project.id} projectId={project.id} live={live} company={company} />}
       {tab === 'tasks' && <ProjectWorkTab key={`${project.id}-${workView}`} project={{...project,name:headerDetail?.projectName||project.name,start:headerDetail?headerDetail.startDate||'':project.start,end:headerDetail?headerDetail.endDate||'':project.end}} live={live} canEditSchedule={live&&isProjectPm} view={workView}/>}
       {tab === 'budget' && <ProjectBudgetTab projectId={project.id} live={live} canManage={canManage} onOverview={()=>setTab('overview')} onRequests={()=>{setTab('requests');setSub('list')}} onDocs={onDocs}/>}
       {tab === 'overview' && <OverviewTab key={`${live ? 'live' : 'demo'}:${project.id}`} projectId={project.id} live={live} onDetail={setHeaderDetail} onAttention={setAttention}
