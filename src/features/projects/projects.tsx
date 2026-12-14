@@ -1,3 +1,5 @@
+import { ProjectMembersTab } from './ProjectMembersTab'
+import type { CompanyMembership } from '../auth/api/auth'
 import { ProjectWorkTab } from './ProjectWorkTab'
 import { ProjectBudgetTab } from './ProjectBudgetTab'
 import { recordProjectView } from './api/projects'
@@ -213,8 +215,8 @@ export function CreateProjectModal({ managers, customers, onClose, onCreate }: {
 
 /* ───────── 프로젝트 상세 ───────── */
 
-export function ProjectDetail({ project, live = false, canManage = true, onChange, onAnalyze, onAssistant, onHome, onInbox, openRequestId, openFromInbox = false, onRequestOpened, onDocs, initialTab }: {
-  project: Project; live?: boolean; onChange: (project: Project) => void; onAnalyze: (request: ChangeRequest) => void; onAssistant: (request: ChangeRequest) => void; onHome: () => void
+export function ProjectDetail({ project, company, live = false, canManage = true, onChange, onAnalyze, onAssistant, onHome, onInbox, openRequestId, openFromInbox = false, onRequestOpened, onDocs, initialTab }: {
+  company?: CompanyMembership; project: Project; live?: boolean; onChange: (project: Project) => void; onAnalyze: (request: ChangeRequest) => void; onAssistant: (request: ChangeRequest) => void; onHome: () => void
   /** 수신함 "전체 요청 보기": 통합 수신함으로 */ onInbox?: () => void
   /** 통합 수신함에서 고른 요청: 불러오면 바로 원문 검토를 연다 */ openRequestId?: string
   /** 원문 검토를 통합 수신함에서 열었으면 목록으로·뒤로가 통합 수신함으로 돌아간다 */ openFromInbox?: boolean
@@ -355,6 +357,7 @@ export function ProjectDetail({ project, live = false, canManage = true, onChang
         onTab={(next) => { if (next === 'docs') { onDocs(); return } setTab(next); setDrawer(null); const params = new URLSearchParams({project:project.id,tab:next}); window.history.replaceState(null,'',`#/project?${params}`) }} sub={tab === 'tasks' ? workView : sub} onSub={(next) => { if (next === 'schedule' || next === 'linked') setWorkView(next); else setSub(next); setDrawer(null); setTrashOpen(false) }}
         subTabs={tab === 'requests' ? [{ id: 'inbox', label: '수신함' }, { id: 'list', label: '요청 목록' }] : tab === 'tasks' ? [{ id: 'schedule', label: '일정' }, { id: 'linked', label: '연동 업무' }] : []} />
       <section className="wv-pd-content">
+      {tab === 'members' && <ProjectMembersTab key={project.id} projectId={project.id} live={live} company={company} />}
       {tab === 'tasks' && <ProjectWorkTab key={project.id} project={{...project,name:headerDetail?.projectName||project.name,start:headerDetail?headerDetail.startDate||'':project.start,end:headerDetail?headerDetail.endDate||'':project.end}} live={live} view={workView}/>}
       {tab === 'budget' && <ProjectBudgetTab projectId={project.id} live={live} canManage={canManage} onOverview={()=>setTab('overview')} onRequests={()=>{setTab('requests');setSub('list')}} onDocs={onDocs}/>}
       {tab === 'overview' && <OverviewTab key={`${live ? 'live' : 'demo'}:${project.id}`} projectId={project.id} live={live} onDetail={setHeaderDetail} onAttention={setAttention}

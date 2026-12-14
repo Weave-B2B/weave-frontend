@@ -47,7 +47,7 @@ export function AppGnb({ onBack, projectId, requestId, onActivity, activityBadge
 }
 
 /** plain: 워크스페이스 화면 — 썸네일·복사·공유 도구 없이 경로만 */
-export function ProjectLnb({ path, plain = false }: { path: string[]; plain?: boolean }) {
+export function ProjectLnb({ path, plain = false, onMembers }: { path: string[]; plain?: boolean; onMembers?: () => void }) {
   if (plain) return <div className="wv-pd-lnb"><span className="wv-pd-crumbs">{path.map((label, index) => <span key={`${label}-${index}`}>{index > 0 && <i aria-hidden="true" />}{label}</span>)}</span></div>
   return <div className="wv-pd-lnb">
     <div className="wv-pd-row">
@@ -58,7 +58,7 @@ export function ProjectLnb({ path, plain = false }: { path: string[]; plain?: bo
       <span className="wv-pd-avatars" aria-hidden="true">{[0, 1, 2].map((key) => <span key={key}><CircleUserRound size={12} strokeWidth={1.5} /></span>)}</span>
       <button type="button" className="wv-pd-text-button" disabled><Share2 size={16} strokeWidth={1.5} />공유</button>
       <button type="button" className="wv-pd-icon-button" aria-label="링크" disabled><Link size={16} strokeWidth={1.5} /></button>
-      <button type="button" className="wv-pd-icon-button" aria-label="멤버 초대" disabled><UserPlus size={16} strokeWidth={1.5} /></button>
+      <button type="button" className="wv-pd-icon-button" aria-label="프로젝트 멤버" disabled={!onMembers} onClick={onMembers}><UserPlus size={16} strokeWidth={1.5} /></button>
       <button type="button" className="wv-pd-icon-button" aria-label="더보기" disabled><Ellipsis size={16} strokeWidth={1.5} /></button>
     </div>
   </div>
@@ -83,7 +83,7 @@ export function ProjectHeader({ name, status, start, end, metrics }: { name: str
 export type PrimaryTab = 'overview' | 'tasks' | 'requests' | 'proposal' | 'budget' | 'docs' | 'members'
 const primaryTabs: { id: PrimaryTab; label: string; enabled?: boolean }[] = [
   { id: 'overview', label: '개요', enabled: true }, { id: 'tasks', label: '작업·일정', enabled: true }, { id: 'requests', label: '변경 요청', enabled: true },
-  { id: 'proposal', label: '제안·합의' }, { id: 'budget', label: '예산·정산', enabled: true }, { id: 'docs', label: '문서', enabled: true }, { id: 'members', label: '멤버' },
+  { id: 'proposal', label: '제안·합의' }, { id: 'budget', label: '예산·정산', enabled: true }, { id: 'docs', label: '문서', enabled: true }, { id: 'members', label: '멤버', enabled: true },
 ]
 export const primaryTabLabel = (id: PrimaryTab) => primaryTabs.find((tab) => tab.id === id)?.label || ''
 /** 주소의 ?tab= 값을 1단 탭으로 읽는다. 모르는 값이면 null (이동하지 않는다) */

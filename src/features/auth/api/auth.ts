@@ -17,14 +17,23 @@ type EmailVerificationConfirmed = { verificationToken: string; expiresInSeconds:
 
 let accessToken: string | null = null
 let companyId: string | null = null
+let sessionUserId: string | null = null
+const workspaceKey = (userId: string) => `wv.workspace.${userId}`
+function savedWorkspace(userId: string): string | null {
+  try { return localStorage.getItem(workspaceKey(userId)) } catch { return null }
+}
 const apply = () => setApiSession(accessToken, companyId)
 
-export const activeCompanyOf = (companies: CompanyMembership[]) => companies.find((item) => item.memberStatus?.toUpperCase() === 'ACTIVE') || null
+export const activeCompanyOf = (companies: CompanyMembership[]) =>
+  companies.find(item => item.companyId === companyId && item.memberStatus?.toUpperCase() === 'ACTIVE')
+  || companies.find(item => item.memberStatus?.toUpperCase() === 'ACTIVE') || null
 
 /** 로그인 응답을 받으면 토큰과 요청에 쓸 회사(X-Company-Id)를 저장한다 */
 function startSession(response: LoginResponse) {
   accessToken = response.accessToken
-  companyId = activeCompanyOf(response.companies)?.companyId || null
+  sessionUserId = response.user.userId
+  companyId = savedWorkspace(sessionUserId)
+  selectCompany(activeCompanyOf(response.companies)?.companyId || null)
   apply()
   return response
 }
@@ -52,7 +61,9 @@ export function restoreSession(): Promise<MyProfile | null> {
     const token = await refreshAccessToken()
     if (!token) return null
     const me = await getMe()
-    companyId = activeCompanyOf(me.companies)?.companyId || null
+    sessionUserId = me.user.userId
+    companyId = savedWorkspace(sessionUserId)
+    selectCompany(activeCompanyOf(me.companies)?.companyId || null)
     apply()
     return me
   })().finally(() => { restoring = null })
@@ -84,7 +95,13 @@ export type Invitation = {
 export type InviteRole = 'ADMIN' | 'MEMBER'
 
 /** 요청에 쓸 회사(X-Company-Id)를 바꾼다 */
-export function selectCompany(id: string | null) { companyId = id; apply() }
+export function selectCompany(id: string | null) {
+  companyId = id
+  if (sessionUserId) {
+    try { if (id) localStorage.setItem(workspaceKey(sessionUserId), id); else localStorage.removeItem(workspaceKey(sessionUserId)) } catch { /* memory selection still works */ }
+  }
+  apply()
+}
 
 /** 새 워크스페이스 생성 (만든 사람 = OWNER) */
 export async function createWorkspace(companyName: string, usagePurpose: string) {

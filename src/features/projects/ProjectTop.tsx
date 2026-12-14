@@ -43,7 +43,7 @@ export function ProjectTop<S extends string>({ project, live, detail, tab, onTab
   const contract = header?.contractType === 'TIME_AND_MATERIAL' ? '준위임 계약' : header?.contractType === 'FIXED_PRICE' ? '도급 계약' : primaryTabLabel(tab)
   return <div className="wv-pd-top">
     <AppGnb onBack={onHome} projectId={project.id} />
-    <ProjectLnb path={[header?.customerName || project.client, contract]} />
+    <ProjectLnb path={[header?.customerName || project.client, contract]} onMembers={() => onTab('members')} />
     <ProjectHeader name={header?.projectName || project.name} status={header ? statusText[header.projectStatus] : project.status} start={start} end={end} metrics={metrics} />
     <div className="wv-pd-gap" />
     <ProjectTabs tab={tab} onTab={onTab} sub={sub as S} subTabs={subTabs} onSub={onSub || (() => {})} />

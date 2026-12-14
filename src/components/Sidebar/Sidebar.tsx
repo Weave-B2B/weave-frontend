@@ -14,6 +14,7 @@ import settingsIcon from '../../shared/assets/icons/settings.svg'
 /** 화면과 무관한 공통 정보·이동 — App이 한 번 넣어 준다 */
 export type SidebarAccount = {
   workspace: string; role: string
+  companyId?: string; workspaces?: { id: string; name: string; role: string }[]; onWorkspace?: (id: string) => void
   onProjects?: () => void; onRequests?: () => void; onSettings?: () => void
   /** 로그인 후: 내 즐겨찾기 프로젝트와 이동. 없으면(로그인 전 미리보기) 화면이 넘긴 favorite을 쓴다 */
   favorites?: { id: string; name: string }[]; onOpenFavorite?: (projectId: string) => void
@@ -77,7 +78,9 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
     </div>
     <div className="wv-sb-workspace">
       <span className="wv-sb-workspace-icon" aria-hidden="true"><i /></span>
-      <span className="wv-sb-workspace-name">{account.workspace || '워크스페이스'}</span>
+      {account.workspaces && account.workspaces.length > 1 && account.onWorkspace ? <select aria-label="워크스페이스 선택" title="현재 워크스페이스" value={account.companyId || ''} onChange={event => account.onWorkspace?.(event.target.value)} style={{ minWidth: 0, width: '100%', background: 'transparent', border: 0, font: 'inherit', color: 'inherit' }}>
+        {account.workspaces.map((item, index) => <option key={item.id} value={item.id}>{item.name} · {item.role}{account.workspaces!.filter(other => other.name === item.name && other.role === item.role).length > 1 ? ` (${index + 1})` : ''}</option>)}
+      </select> : <span className="wv-sb-workspace-name">{account.workspace || '워크스페이스'}</span>}
       {account.role && <span className="wv-sb-role">{account.role}</span>}
       <ChevronDown size={16} strokeWidth={1.5} className="wv-sb-fold" aria-hidden="true" />
     </div>

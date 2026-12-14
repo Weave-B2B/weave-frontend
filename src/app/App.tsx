@@ -6,7 +6,7 @@ import { hasInvitationEntry } from '../features/auth/invitationEntry'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, errorMessage, saveFile } from '../shared/api/client'
 import { today } from '../shared/lib/format'
-import { type CompanyMembership, type Invitation, type LoginResponse, type MyProfile, acceptInvitation, activeCompanyOf, confirmEmailVerification, createWorkspace, inviteMember, listInvitations, listMembers, confirmPasswordReset, disableGoogleAutoSelect, loginWithGoogle, loginWithPassword, logout as apiLogout, registerWithPassword, requestEmailVerification, requestPasswordReset, restoreSession } from '../features/auth'
+import { type CompanyMembership, type Invitation, type LoginResponse, type MyProfile, acceptInvitation, activeCompanyOf, selectCompany, getMe, confirmEmailVerification, createWorkspace, inviteMember, listInvitations, listMembers, confirmPasswordReset, disableGoogleAutoSelect, loginWithGoogle, loginWithPassword, logout as apiLogout, registerWithPassword, requestEmailVerification, requestPasswordReset, restoreSession } from '../features/auth'
 import { createProject, exportProjects, listProjects, type ProjectListItem, type ProjectListQuery } from '../features/projects'
 import { type Screen } from '../shared/navigation'
 import { initialProjects } from '../demo/demoProjects'
@@ -196,10 +196,14 @@ export default function App() {
       impactSelection.current = { companyId, target }
     }
   }, [companyId, screen, target])
+  const activeCompanyId = useRef(companyId)
+  activeCompanyId.current = companyId
   const reloadProjects = useCallback(async () => {
     if (!companyId) return
     setProjectsError('')
-    setProjects((await listProjects()).map(toProject))
+    const loaded = (await listProjects()).map(toProject)
+    if (activeCompanyId.current !== companyId) return
+    setProjects(loaded)
     setProjectsFor(companyId)
   }, [companyId])
   /* 목록 CSV 내보내기 — 화면 조건 그대로 받아 브라우저 다운로드로 저장한다 */
@@ -209,22 +213,30 @@ export default function App() {
   }, [])
   useEffect(() => {
     setProjectsFor(null)
-    if (companyId) void reloadProjects().catch(error => { setProjectsError(errorMessage(error)); setProjects([]); setProjectsFor(companyId) })
+    if (companyId) void reloadProjects().catch(error => { if (activeCompanyId.current !== companyId) return; setProjectsError(errorMessage(error)); setProjects([]); setProjectsFor(companyId) })
     else setProjects(user ? [] : initialProjects())
   }, [companyId, reloadProjects, user])
   // 새 프로젝트의 담당 PM 후보: 회사의 활성 구성원 (목록 권한이 없으면 나만)
   const [managers, setManagers] = useState<{ id: string; name: string }[]>([])
   useEffect(() => {
     if (!company) { setManagers([]); return }
+    let alive = true
     const me = { id: company.companyMemberId, name: company.memberName }
     listMembers(company.companyId)
-      .then((members) => setManagers([me, ...members.filter((member) => member.memberStatus.toUpperCase() === 'ACTIVE' && member.companyMemberId !== me.id).map((member) => ({ id: member.companyMemberId, name: member.memberName }))]))
-      .catch(() => setManagers([me]))
+      .then((members) => { if (alive) setManagers([me, ...members.filter((member) => member.memberStatus.toUpperCase() === 'ACTIVE' && member.companyMemberId !== me.id).map((member) => ({ id: member.companyMemberId, name: member.memberName }))]) })
+      .catch(() => { if (alive) setManagers([me]) })
+    return () => { alive = false }
   }, [company])
   const createProjectForFlow = async (values: { name: string; client: string; role?: string; start?: string; end?: string; amount?: number; contractType?: 'FIXED_PRICE' | 'TIME_AND_MATERIAL'; projectDescription?: string }, pmCompanyMemberId?: string) => {
     if (!companyId) return '먼저 워크스페이스를 만들어 주세요.'
     try {
       const created = await createProject({ projectName: values.name, customerName: values.client, companyRoleName: values.role, startDate: values.start, endDate: values.end, contractAmount: values.amount, pmCompanyMemberId, contractType: values.contractType, projectDescription: values.projectDescription })
+      // Refresh server memberships so PM-only document/analysis actions work immediately after creation.
+      // A read failure must never turn an already saved project into a second creation attempt.
+      try {
+        const profile = await getMe()
+        if (activeCompanyId.current === companyId) setCompanies(profile.companies)
+      } catch { /* Actual project access is still checked by each API. Refresh/login can reload the profile. */ }
       // POST succeeded: a failed list refresh must never offer a second creation as a retry.
       let listRefreshFailed = false
       try { await reloadProjects() } catch { listRefreshFailed = true }
@@ -304,10 +316,21 @@ export default function App() {
   // 공통 사이드바: 작업 공간·역할과 화면 간 이동 (모든 화면이 같은 값을 쓴다)
   const sidebar = useMemo(() => ({
     workspace: workspace || `${company?.memberName || userName}님의 작업 공간`,
-    role: company && ['OWNER', 'ADMIN'].includes(company.memberRole) ? '관리자' : '멤버',
+    role: company?.memberRole === 'OWNER' ? '소유자' : company && ['ADMIN', 'COMPANY_ADMIN'].includes(company.memberRole) ? '관리자' : '구성원',
+    companyId: company?.companyId,
+    workspaces: companies.filter(item => item.memberStatus === 'ACTIVE').map(item => ({id: item.companyId, name: item.companyName, role: item.memberRole === 'OWNER' ? '소유자' : ['ADMIN','COMPANY_ADMIN'].includes(item.memberRole) ? '관리자' : '구성원'})),
+    onWorkspace: (id: string) => {
+      const next = companies.find(item => item.companyId === id && item.memberStatus === 'ACTIVE')
+      if (!next || id === company?.companyId) return
+      selectCompany(id)
+      impactSelection.current = null
+      setTarget(null); setRequest(null); setOpenRequestId(undefined); setQuickCreate(null)
+      setCompanies(current => [next, ...current.filter(item => item.companyId !== id)])
+      go('home')
+    },
     onProjects: () => go('home'), onRequests: () => go('requests'), onSettings: () => go('settings-profile'),
     favorites: favoriteProjects, onOpenFavorite: openProject,
-  }), [workspace, company, userName, go, favoriteProjects, openProject])
+  }), [workspace, company, companies, userName, go, favoriteProjects, openProject])
 
   // GNB [AI 작업]: 실제 연동 프로젝트(liveProjects)의 실행 현황 → 고른 요청의 AI 작업 및 판단으로
   /** GNB [빠른 생성] 팝업: projectId 없으면 팝업에서 프로젝트를 고른다 */
@@ -369,7 +392,7 @@ export default function App() {
     {screen === 'onboarding-invitation' && <OnboardingInvitationScreen load={loadInvitations} onJoin={joinInvitation} />}
     {screen === 'home' && (user
       /* 로그인: Figma "프로젝트" 목록 — 요약 4개·조건 패널·6열 표. 모든 값은 서버 결과를 쓴다 */
-      ? <ProjectListScreen onRequests={() => go('requests')} managers={managers}
+      ? <ProjectListScreen key={companyId} onRequests={() => go('requests')} managers={managers}
           onFavoriteChange={(id, favorite) => setProjects((current) => current.map((item) => item.id === id ? { ...item, favorite } : item))}
           onOpen={openProject}
           onCreate={(values, pm) => user ? createProjectForFlow(values, pm) : Promise.resolve(null)}
@@ -379,7 +402,7 @@ export default function App() {
       : <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={openProject} managers={managers} onCreate={(created) => setProjects((current) => [created, ...current])} onDownload={downloadProjects} />)}
     {screen === 'project' && !projectsReady && <main className="wv-page"><p className="wv-empty">프로젝트를 불러오는 중…</p></main>}
     {screen === 'project' && projectsReady && companyId && !selectedProject && <main className="wv-page"><h1>프로젝트를 열 수 없습니다</h1><p className="wv-empty" role="alert">{projectsError || '프로젝트가 없거나 조회 권한이 없습니다. 프로젝트 홈에서 다시 선택해 주세요.'}</p><button className="wv-text" onClick={() => void reloadProjects().catch(error => setProjectsError(errorMessage(error)))}>다시 시도</button><button className="wv-text" onClick={() => go('home')}>프로젝트 홈으로</button></main>}
-    {screen === 'project' && projectsReady && (!companyId || !!selectedProject) && <ProjectDetail key={`${project.id}:${projectVisit}`} project={project}
+    {screen === 'project' && projectsReady && (!companyId || !!selectedProject) && <ProjectDetail key={`${project.id}:${projectVisit}`} project={project} company={company || undefined}
       // 요청 완전 삭제는 프로젝트 PM 또는 회사 관리자 (BE UPDATE 권한). 로그인 전 미리보기는 모두 허용
       canManage={!companyId || !!company && (['OWNER', 'ADMIN'].includes(company.memberRole)
         || company.projects?.find((item) => item.projectId === project.id)?.projectRole === 'PM')} live={liveProjects.some((item) => item.id === project.id)} initialTab={parsePrimaryTab(readQuery().get('tab'))} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')}
