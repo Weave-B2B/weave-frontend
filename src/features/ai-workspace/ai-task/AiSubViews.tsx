@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, Sparkles } from 'lucide-react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import type { ChangeRequestListItem } from '../../requests/api/changeRequests'
 import type { BaselineDetail } from '../../documents/api/documents'
 import { AiStatusBadge, type AiTaskSubview } from './aiTaskStatus'
@@ -9,9 +7,8 @@ import { classifyRunBucket, type ProjectRunSummaryRow } from './AiTaskOverlays'
 import { hydrateStepsFromView } from './orchestrationSteps'
 import type { ExecutionLogEvent, OrchestrationRunnerSnapshot } from './orchestrationTypes'
 import type { ResolvedContractEvidence } from './contractEvidence'
-import { ChatCitationsSection } from './ChatEvidenceCard'
-import { ChatPresentationSection } from './ChatPresentationCards'
-import { resolveParentUserMessage, useRequestChat } from './useRequestChat'
+import { CHAT_SUGGESTIONS, ChatMessageList } from './ChatMessageList'
+import { useRequestChat } from './useRequestChat'
 
 /** 2184:23990 — AI 작업 / 실행 목록 / 기본 */
 export function AiRunListView({
@@ -433,13 +430,6 @@ export function AiExecutionLogsView({
   )
 }
 
-const CHAT_SUGGESTIONS = [
-  '이번 변경 요청의 핵심은 뭐야?',
-  '왜 계약 범위 외로 판단했어?',
-  '관련 계약서 조항을 쉽게 설명해 줘.',
-  '이번 변경 요청과 관련된 Jira 작업이 있어?',
-]
-
 /** 2184:24804 (빈 상태 · 대화) & 2184:24111 (기록 조회 레이아웃) — AI 대화 */
 export function AiChatView({
   projectId,
@@ -577,85 +567,14 @@ export function AiChatView({
             </div>
           ) : (
             <div className="wv-aitask-chat__timeline" role="log" aria-live="polite">
-              {messages.map((msg) => {
-                const isUser = msg.role === 'USER'
-                return (
-                  <article
-                    key={msg.messageId}
-                    className={`wv-aitask-chat__bubble ${isUser ? 'is-user' : 'is-assistant'}`}
-                  >
-                    <header className="wv-aitask-chat__bubble-meta">
-                      {isUser ? (
-                        <strong>나</strong>
-                      ) : (
-                        <span className="wv-aitask-chat__author">
-                          <span className="wv-aitask-chat__avatar" aria-hidden="true">
-                            <Sparkles size={12} />
-                          </span>
-                          <strong>Zipper AI</strong>
-                        </span>
-                      )}
-                      {!isUser && msg.status === 'FAILED' && (
-                        <AiStatusBadge label="응답 실패" variant="error" />
-                      )}
-                      {!isUser && msg.status !== 'FAILED' && msg.groundingStatus === 'INSUFFICIENT_EVIDENCE' && (
-                        <AiStatusBadge label="추가 확인 필요" variant="warning" />
-                      )}
-                      {!isUser && msg.status !== 'FAILED' && msg.groundingStatus === 'OUT_OF_SCOPE' && (
-                        <AiStatusBadge label="지원 범위 안내" variant="neutral" />
-                      )}
-                    </header>
-                    <div className="wv-aitask-chat__bubble-body">
-                      {isUser ? (
-                        <p>{msg.content}</p>
-                      ) : (
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
-                      )}
-                    </div>
-                    {!isUser && msg.presentation && msg.presentation.length > 0 && (
-                      <ChatPresentationSection presentation={msg.presentation} />
-                    )}
-                    {!isUser && msg.status === 'FAILED' && (() => {
-                      const parentUser = resolveParentUserMessage(messages, msg)
-                      if (!parentUser || !parentUser.clientMessageId) return null
-                      return (
-                        <div className="wv-aitask-chat__citations">
-                          <button
-                            type="button"
-                            className="wv-aitask__btn is-secondary"
-                            disabled={loading || sending}
-                            onClick={() => void send(parentUser.content, parentUser.clientMessageId!)}
-                          >
-                            다시 시도
-                          </button>
-                        </div>
-                      )
-                    })()}
-                    {!isUser && msg.citations && msg.citations.length > 0 && (
-                      <ChatCitationsSection
-                        messageId={msg.messageId}
-                        citations={msg.citations}
-                        baseline={baseline}
-                        messageBaselineId={msg.baselineId}
-                        onOpenEvidenceOverlay={onOpenEvidenceOverlay}
-                      />
-                    )}
-                  </article>
-                )
-              })}
-              {sending && (
-                <article className="wv-aitask-chat__bubble is-assistant is-loading">
-                  <header className="wv-aitask-chat__bubble-meta">
-                    <span className="wv-aitask-chat__author">
-                      <span className="wv-aitask-chat__avatar" aria-hidden="true">
-                        <Sparkles size={12} />
-                      </span>
-                      <strong>Zipper AI</strong>
-                    </span>
-                  </header>
-                  <p>답변에 필요한 정보를 확인하고 있어요.</p>
-                </article>
-              )}
+              <ChatMessageList
+                messages={messages}
+                loading={loading}
+                sending={sending}
+                baseline={baseline}
+                send={send}
+                onOpenEvidenceOverlay={onOpenEvidenceOverlay}
+              />
               <div ref={messagesEndRef} />
             </div>
           )}

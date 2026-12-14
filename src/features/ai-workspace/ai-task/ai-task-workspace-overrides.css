@@ -715,3 +715,165 @@
   z-index: 2;
   background: var(--ait-bg-surface);
 }
+
+/* 사이드바 AI 대화: 말풍선은 사이드바 폭에 맞추고, 입력창은 사이드바 바닥에 고정 */
+.wv-aitask-ws__right-chat {
+  border-top: 1px solid var(--ait-border-neutral);
+}
+.wv-aitask-ws__right-chat .wv-aitask-chat__bubble {
+  max-width: 100%;
+}
+.wv-aitask-ws__right-chat .wv-aitask-chat__bubble-body {
+  overflow-x: auto;
+}
+.wv-aitask-ws__right-composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: auto;
+  padding: 12px 16px;
+  border-top: 1px solid var(--ait-border-neutral);
+  background: var(--ait-bg-surface);
+}
+.wv-aitask-ws__right-composer .wv-aitask-chat__input-box input {
+  min-width: 0;
+}
+.wv-aitask-ws__right-send {
+  flex: 0 0 auto;
+  color: var(--ait-brand, #2563eb);
+}
+.wv-aitask-ws__right-send:disabled {
+  color: var(--ait-fg-weak);
+}
+.wv-aitask-ws__spin {
+  animation: wv-aitask-ws-spin 1s linear infinite;
+}
+@keyframes wv-aitask-ws-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* 사이드바 챗봇형 안내 한 줄 */
+.wv-aitask-ws__right .wv-aitask-ws__bot-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ait-fg-strong);
+}
+.wv-aitask-ws__bot-line .wv-aitask-chat__avatar {
+  flex: 0 0 auto;
+}
+/* 실행 단계 안내 줄과 첫 단계 사이 간격 축소 (안내 아래 12px + 첫 단계 위 12px → 4px) */
+.wv-aitask-ws__right-steps .wv-aitask-ws__bot-line {
+  margin-bottom: 4px;
+}
+.wv-aitask-ws__right-steps .wv-aitask__step-row:first-child {
+  padding-top: 0;
+}
+/* 안내 문장 아래 내용(실행 단계·확인 질문·안내·합의 초안)을 글자 시작 위치에 맞춰 들여쓴다 (아바타 20px + 간격 8px) */
+.wv-aitask-ws__right .wv-aitask-ws__bot-line ~ * {
+  margin-left: 28px;
+}
+
+/* 안내·합의 초안 토글: 제목 왼쪽, 복사 아이콘 오른쪽 */
+.wv-aitask-ws__doc-detail summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wv-aitask-ws__doc-detail summary > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.wv-aitask-ws__doc-copy {
+  flex: 0 0 auto;
+}
+/* 기본 펼침 표시는 숨기고 직접 넣은 화살표를 펼치면 아래로 돌린다 */
+.wv-aitask-ws__doc-detail summary {
+  list-style: none;
+}
+.wv-aitask-ws__doc-detail summary::-webkit-details-marker {
+  display: none;
+}
+.wv-aitask-ws__doc-chevron {
+  flex: 0 0 auto;
+  color: var(--ait-fg-weak);
+  transition: transform 0.15s ease;
+}
+.wv-aitask-ws__doc-detail[open] .wv-aitask-ws__doc-chevron {
+  transform: rotate(90deg);
+}
+/* 안내 문장 안 (상세보기) 링크 */
+.wv-aitask-ws__bot-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ait-brand);
+  cursor: pointer;
+}
+.wv-aitask-ws__bot-link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.wv-aitask-ws__bot-link:disabled {
+  color: var(--ait-fg-weak);
+  cursor: not-allowed;
+}
+/* 사이드바 대화: 내 질문 말풍선의 '나' 표시 줄은 숨긴다 */
+.wv-aitask-ws__right-chat .wv-aitask-chat__bubble.is-user .wv-aitask-chat__bubble-meta {
+  display: none;
+}
+/* 사이드바 추천 질문: 위 여백 없이 블록 안에서 시작 */
+.wv-aitask-ws__right-chat .wv-aitask-chat__suggestions {
+  margin-top: 0;
+}
+/* 제목 줄 오른쪽 버튼 묶음: AI 분석 시작 · 영향 산정 및 견적 */
+.wv-aitask-ws__title-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+/* 제목 줄의 공통 규칙(> div 늘어남)을 이겨서 버튼 묶음은 내용 폭만 차지하고 오른쪽 끝에 붙는다 */
+.wv-aitask-ws__title-row > .wv-aitask-ws__title-actions {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+/* 우측 사이드바 폭 조절 손잡이: 넓은 화면(사이드바가 옆에 있을 때)에서만 */
+.wv-aitask-ws__right-resizer {
+  display: none;
+}
+@container aitca (min-width: 1100px) {
+  .wv-aitask-ws__right {
+    flex-basis: var(--aitws-right-w, clamp(288px, 24cqw, 352px));
+  }
+  .wv-aitask-ws__right-resizer {
+    display: block;
+    flex: 0 0 6px;
+    align-self: stretch;
+    margin-right: -6px;
+    position: relative;
+    z-index: 3;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .wv-aitask-ws__right-resizer::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 2px;
+    width: 2px;
+    background: transparent;
+    transition: background 0.15s;
+  }
+  .wv-aitask-ws__right-resizer:hover::after,
+  .wv-aitask-ws__right-resizer:focus-visible::after,
+  .wv-aitask-ws__right-resizer:active::after {
+    background: var(--ait-brand);
+  }
+  .wv-aitask-ws__right-resizer:focus-visible {
+    outline: none;
+  }
+}
