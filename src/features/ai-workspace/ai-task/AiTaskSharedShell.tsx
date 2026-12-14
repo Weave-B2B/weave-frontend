@@ -154,9 +154,6 @@ export function AiTaskSharedShell({
             <button type="button" className="wv-aitask__btn is-secondary" onClick={() => onNavigateSubview('logs')}>
               실행 기록
             </button>
-            <button type="button" className="wv-aitask__btn is-secondary" onClick={onBackToProject}>
-              이전 화면
-            </button>
           </>
         ) : (
           <>

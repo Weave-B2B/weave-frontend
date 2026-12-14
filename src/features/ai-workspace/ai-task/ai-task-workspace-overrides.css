@@ -597,9 +597,13 @@
   justify-content: space-between;
   gap: 8px;
 }
+/* 카드 제목(요청 항목 · 영향 분석 결과) 통일 */
+.wv-aitask-ws__items-head h2,
 .wv-aitask-ws__impact-card-head h2 {
-  font-size: 17px;
+  font-size: 18px;
+  line-height: 26px;
   font-weight: 600;
+  color: var(--ait-fg-strong);
 }
 .wv-aitask-ws__impact-dl.is-row {
   display: grid;
@@ -615,4 +619,12 @@
   .wv-aitask-ws__impact-dl.is-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* 작업 화면 제목: 실행 상세 화면 제목과 같은 크기 */
+.wv-aitask-ws__page-title {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+  color: var(--ait-fg-strong);
 }

@@ -150,10 +150,9 @@ export function AiWorkspaceView({
 
           <div className="wv-aitask-ws__title-row">
             <div>
-              <h1 className="wv-aitask__section-title">요청 원문</h1>
-              <p className="wv-aitask__muted-caption">
+              <h1 className="wv-aitask-ws__page-title">
                 {crNumber} · {crTitle}
-              </p>
+              </h1>
             </div>
             <button
               type="button"
