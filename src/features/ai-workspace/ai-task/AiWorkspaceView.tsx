@@ -1,4 +1,4 @@
-import { useContext, useMemo, useRef } from 'react'
+import { useContext, useMemo } from 'react'
 import type { ChangeRequestListItem } from '../../requests/api/changeRequests'
 import type { BaselineDetail, DocumentSummary } from '../../documents/api/documents'
 import type { EstimateSummaryResponse } from '../../agreements/api/estimateAgreement'
@@ -25,7 +25,7 @@ import { WorkspaceQueueSidebar } from './WorkspaceQueueSidebar'
 import { WorkspaceAnalysisBanner } from './WorkspaceAnalysisBanner'
 import { WorkspaceSourceCard } from './WorkspaceSourceCard'
 import { WorkspaceItemsEvidenceSplit } from './WorkspaceItemsEvidenceSplit'
-import { WorkspaceJudgmentSection } from './WorkspaceJudgmentSection'
+import { WorkspaceJudgmentHistory } from './WorkspaceJudgmentHistory'
 import { WorkspaceImpactSidebar } from './WorkspaceImpactSidebar'
 
 export interface AiWorkspaceViewProps {
@@ -53,7 +53,6 @@ export interface AiWorkspaceViewProps {
   onNavigateSubview: (subview: AiTaskSubview, options?: { selectErrorLog?: boolean }) => void
   onOpenImpactEstimate?: () => void
   onOpenEvidenceOverlay: (evidence: ResolvedContractEvidence) => void
-  onOpenItemJudgmentOverlay: (item: MergedWorkspaceItem, currentDraft: PmScopeChoice | null) => void
   onOpenStrategyOverlay: () => void
   draftChoices: Record<string, PmScopeChoice>
   savingItemId: string | null
@@ -88,16 +87,15 @@ export function AiWorkspaceView({
   onNavigateSubview,
   onOpenImpactEstimate,
   onOpenEvidenceOverlay,
-  onOpenItemJudgmentOverlay,
   onOpenStrategyOverlay,
   draftChoices,
   savingItemId,
+  onConfirmItemJudgment,
   onSubmitFinalReview,
   reviewSubmitting,
   onAnswerQuestion,
 }: AiWorkspaceViewProps) {
   const lnb = useContext(AiTaskLnbContext)
-  const judgmentSectionRef = useRef<HTMLElement>(null)
   const view = runnerSnapshot.view
 
   const mergedItems = useMemo(
@@ -199,20 +197,18 @@ export function AiWorkspaceView({
           <WorkspaceItemsEvidenceSplit
             mergedItems={mergedItems}
             baseline={baseline}
-            onOpenEvidenceOverlay={onOpenEvidenceOverlay}
-          />
-
-          <WorkspaceJudgmentSection
-            judgmentSectionRef={judgmentSectionRef}
-            mergedItems={mergedItems}
             judgmentsByItem={judgmentsByItem}
             draftChoices={draftChoices}
             canAnalyze={canAnalyze}
             savingItemId={savingItemId}
-            openHistorySignal={openHistorySignal}
             onOpenEvidenceOverlay={onOpenEvidenceOverlay}
-            onOpenItemJudgmentOverlay={onOpenItemJudgmentOverlay}
-            onOpenStrategyOverlay={onOpenStrategyOverlay}
+            onSelectJudgment={onConfirmItemJudgment}
+          />
+
+          <WorkspaceJudgmentHistory
+            mergedItems={mergedItems}
+            judgmentsByItem={judgmentsByItem}
+            openHistorySignal={openHistorySignal}
           />
 
           {/* 요청 단위 판단·전략 비교 진입 카드 (2184:22332) */}
@@ -248,7 +244,6 @@ export function AiWorkspaceView({
         onOpenImpactEstimate={onOpenImpactEstimate}
         onAnswerQuestion={onAnswerQuestion}
         onSubmitFinalReview={onSubmitFinalReview}
-        onScrollToJudgment={() => judgmentSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
         onOpenOrchestration={() => onStartOrOpenOrchestration(false)}
       />
     </div>

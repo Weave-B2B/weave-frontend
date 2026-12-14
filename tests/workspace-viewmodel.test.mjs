@@ -143,3 +143,28 @@ test('buildImpactDisplaySummary summarizes total MD by role and hides UUID role 
 
   assert.deepEqual(onlyUuids.groupLinesSummary, ['총 2개 작업 · 상세는 영향·견적에서 확인'])
 })
+
+test('buildMergedWorkspaceItems uses server request_item_id and never links one request item to two rows', () => {
+  const items = vm.buildMergedWorkspaceItems({
+    view: {
+      runId: 'run-1', status: 'ready', stateRevision: 1, action: null, reason: null, agentStates: {}, estimateSummary: {},
+      items: [
+        { item_id: 'CR-1', text: '쿠폰 조건 변경', request_item_id: 'req-2' },
+        { item_id: 'CR-2', text: '문장이 조금 다른 항목', request_item_id: null },
+      ],
+    },
+    reviewDetail: {
+      reviewVersionId: 'rv-1', reviewStatus: 'DRAFT', itemRevision: 1,
+      items: [
+        { requestItemId: 'req-1', itemType: 'function', content: '다른 항목', requestSourceId: null, sourceStart: null, sourceEnd: null },
+        { requestItemId: 'req-2', itemType: 'function', content: '쿠폰 조건 변경', requestSourceId: null, sourceStart: null, sourceEnd: null },
+      ],
+    },
+    scopeAnalysis: null,
+    baseline: null,
+    documents: [],
+  })
+
+  assert.deepEqual(items.map((item) => item.key), ['CR-1', 'CR-2'])
+  assert.deepEqual(items.map((item) => item.requestItemId), ['req-2', null])
+})

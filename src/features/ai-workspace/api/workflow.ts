@@ -128,6 +128,8 @@ export type OrchestrationQuestionDto = {
 
 export type OrchestrationItemDto = {
   item_id: string
+  /** 서버가 짝지은 현재 검토 버전 요청 항목 ID (유형·내용 1:1). 없으면 판단 저장 불가 */
+  request_item_id?: string | null
   case_id?: string
   display_no?: string
   item_type?: string
