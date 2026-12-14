@@ -593,6 +593,7 @@ export default function App() {
       onRequestInbox={() => backToProject(target.projectId)}
       onRequestWorkspace={() => goAiTaskJudgment(target.projectId, target.requestId)}
       onRequestReview={() => goAiTaskJudgment(target.projectId, target.requestId)}
+      onOpenReplyMail={() => goReplyMail(target.projectId, target.requestId, 'email')}
       onDocuments={() => {
         setProjectId(target.projectId); setDrawer(null); setScreen('baseline-docs')
         window.location.hash = `/baseline-docs?project=${encodeURIComponent(target.projectId)}`

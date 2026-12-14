@@ -31,6 +31,8 @@ export type FinalImpactEstimateProps = {
   onRequestInbox: () => void
   onRequestWorkspace: () => void
   onRequestReview: () => void
+  /** 고객 회신 메일 화면으로 (Gmail 임시저장 패널의 전송하기) */
+  onOpenReplyMail?: () => void
   onDocuments: () => void
   onRequestAnalysis: () => void
 }
@@ -331,7 +333,7 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
             <ImpactCommercialTerms data={data} snapshot={needRate && snapshot ? {...snapshot, subtotal: null, discount: null, supplyAmount: null, vat: null, grandTotal: null, pricing: pricing ? {...pricing, profit: null, profit_ratio: null} : null} : snapshot} showCosts={visibleCosts} canViewCosts={canViewCosts} canEditPricing={!needRate && canUseCurrent && props.canApprove && !state.lines?.some((line) => line.estimateStatus === 'CONFIRMED')} />
           </div>
         </>}
-        {view === 'proposal' && <ImpactProposalDraft key={state.reviewId ?? 'pending'} data={data} title={title} schedule={schedule} canApprove={props.canApprove}
+        {view === 'proposal' && <ImpactProposalDraft key={state.reviewId ?? 'pending'} onOpenReplyMail={props.onOpenReplyMail} data={data} title={title} schedule={schedule} canApprove={props.canApprove}
           supervisor={currentSupervisor} canUseCurrent={canUseCurrent && !needRate && !needInput} showImpact={() => setView('estimate')} />}
         {(view === 'budget' || view === 'settlement') && <ProjectFinancialView projectId={props.projectId} requestId={props.requestId} project={project} view={view} setView={setView}
           onProjectBack={props.onBack} onRequestInbox={props.onRequestInbox} onDocuments={props.onDocuments} />}
