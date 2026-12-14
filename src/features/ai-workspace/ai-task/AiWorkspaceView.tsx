@@ -27,6 +27,7 @@ import { WorkspaceSourceCard } from './WorkspaceSourceCard'
 import { WorkspaceItemsEvidenceSplit } from './WorkspaceItemsEvidenceSplit'
 import { WorkspaceJudgmentHistory } from './WorkspaceJudgmentHistory'
 import { WorkspaceImpactSidebar } from './WorkspaceImpactSidebar'
+import { WorkspaceImpactResult } from './WorkspaceImpactResult'
 
 export interface AiWorkspaceViewProps {
   projectId: string
@@ -205,6 +206,13 @@ export function AiWorkspaceView({
             onSelectJudgment={onConfirmItemJudgment}
           />
 
+          <WorkspaceImpactResult
+            view={view}
+            overallScopeStatus={overallScopeStatus}
+            impact={impact}
+            onOpenImpactEstimate={onOpenImpactEstimate}
+          />
+
           <WorkspaceJudgmentHistory
             mergedItems={mergedItems}
             judgmentsByItem={judgmentsByItem}
@@ -234,14 +242,11 @@ export function AiWorkspaceView({
         projectName={projectName}
         view={view}
         runnerBusy={runnerSnapshot.busy}
-        overallScopeStatus={overallScopeStatus}
-        impact={impact}
         openOrchQuestions={openOrchQuestions}
         displayQuestions={displayQuestions}
         canAnalyze={canAnalyze}
         canApprove={canApprove}
         reviewSubmitting={reviewSubmitting}
-        onOpenImpactEstimate={onOpenImpactEstimate}
         onAnswerQuestion={onAnswerQuestion}
         onSubmitFinalReview={onSubmitFinalReview}
         onOpenOrchestration={() => onStartOrOpenOrchestration(false)}

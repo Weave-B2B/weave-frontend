@@ -584,3 +584,35 @@
 .wv-aitask-ws__item-menu button.is-current {
   background: var(--ait-info-weak);
 }
+
+/* 영향 분석 결과: 요청 항목 아래 가로 4칸 (상태 | 공수 | 납기 | 원가) */
+.wv-aitask-ws__impact-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.wv-aitask-ws__impact-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.wv-aitask-ws__impact-card-head h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.wv-aitask-ws__impact-dl.is-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.wv-aitask-ws__impact-dl.is-row > div {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 6px;
+}
+@container aitwc (max-width: 760px) {
+  .wv-aitask-ws__impact-dl.is-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

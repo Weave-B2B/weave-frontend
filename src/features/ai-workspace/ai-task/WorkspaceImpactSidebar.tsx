@@ -1,6 +1,4 @@
-import { ExternalLink } from 'lucide-react'
 import type { OrchestrationQuestionDto, OrchestrationView } from '../api/workflow'
-import type { ImpactDisplaySummary } from './workspaceViewModel'
 import { WorkspaceQuestionCard, QuestionAnswerHistory } from './WorkspaceQuestionCard'
 
 export interface WorkspaceImpactSidebarProps {
@@ -9,14 +7,11 @@ export interface WorkspaceImpactSidebarProps {
   projectName: string
   view: OrchestrationView | null
   runnerBusy: boolean
-  overallScopeStatus: string
-  impact: ImpactDisplaySummary
   openOrchQuestions: OrchestrationQuestionDto[]
   displayQuestions: Array<{ id: string; text: string }>
   canAnalyze: boolean
   canApprove: boolean
   reviewSubmitting: boolean
-  onOpenImpactEstimate?: () => void
   onAnswerQuestion?: (questionId: string, answer: string, disposition: 'provided' | 'unknown') => Promise<void>
   onSubmitFinalReview: (decision: 'approve' | 'hold' | 'reject') => void
   onOpenOrchestration: () => void
@@ -28,14 +23,11 @@ export function WorkspaceImpactSidebar({
   projectName,
   view,
   runnerBusy,
-  overallScopeStatus,
-  impact,
   openOrchQuestions,
   displayQuestions,
   canAnalyze,
   canApprove,
   reviewSubmitting,
-  onOpenImpactEstimate,
   onAnswerQuestion,
   onSubmitFinalReview,
   onOpenOrchestration,
@@ -46,59 +38,7 @@ export function WorkspaceImpactSidebar({
         <span>
           {crNumber} · {customerName || projectName}
         </span>
-        {onOpenImpactEstimate && (
-          <button
-            type="button"
-            className="wv-aitask__icon-btn is-small"
-            aria-label="영향·견적 상세 화면 열기"
-            title="영향·견적 · 최종 디자인 화면으로 이동"
-            onClick={onOpenImpactEstimate}
-          >
-            <ExternalLink size={15} />
-          </button>
-        )}
       </header>
-
-      <section className="wv-aitask-ws__right-block">
-        <dl className="wv-aitask-ws__impact-dl">
-          <div>
-            <dt>상태</dt>
-            <dd>
-              <strong>{overallScopeStatus}</strong>
-              <small>{view?.reason || '원문 및 계약 근거 대조 기준'}</small>
-            </dd>
-          </div>
-          <div>
-            <dt>공수 계산</dt>
-            <dd>
-              <strong>{impact.totalHoursText}</strong>
-              {impact.groupLinesSummary.length > 0 ? (
-                <ul className="wv-aitask-ws__sublines">
-                  {impact.groupLinesSummary.map((line, i) => (
-                    <li key={i}>{line}</li>
-                  ))}
-                </ul>
-              ) : (
-                <small>서버 공식 단가·공수 산정 값</small>
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>납기 영향</dt>
-            <dd>
-              <strong>{impact.scheduleText}</strong>
-              <small>{impact.scheduleSubText}</small>
-            </dd>
-          </div>
-          <div>
-            <dt>원가 영향</dt>
-            <dd>
-              <strong>{impact.costText}</strong>
-              <small>{impact.canViewCosts ? `제안 공급가액 ${impact.supplyText}` : 'PM·승인권자만 내부 원가 열람 가능'}</small>
-            </dd>
-          </div>
-        </dl>
-      </section>
 
       {/* 확인 질문 필요 블록 (고도화된 Clarifier 질문 인라인 답변 폼) */}
       <section className="wv-aitask-ws__right-block" aria-label="확인 질문 필요">
