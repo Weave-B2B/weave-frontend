@@ -19,7 +19,6 @@ export interface WorkspaceImpactSidebarProps {
   onOpenImpactEstimate?: () => void
   onAnswerQuestion?: (questionId: string, answer: string, disposition: 'provided' | 'unknown') => Promise<void>
   onSubmitFinalReview: (decision: 'approve' | 'hold' | 'reject') => void
-  onScrollToJudgment: () => void
   onOpenOrchestration: () => void
 }
 
@@ -39,7 +38,6 @@ export function WorkspaceImpactSidebar({
   onOpenImpactEstimate,
   onAnswerQuestion,
   onSubmitFinalReview,
-  onScrollToJudgment,
   onOpenOrchestration,
 }: WorkspaceImpactSidebarProps) {
   return (
@@ -194,23 +192,14 @@ export function WorkspaceImpactSidebar({
             </button>
           </div>
         ) : (
-          <div className="wv-aitask-ws__right-btn-pair">
-            <button
-              type="button"
-              className="wv-aitask__btn is-secondary"
-              onClick={onScrollToJudgment}
-            >
-              판단 수정
-            </button>
-            <button
-              type="button"
-              className="wv-aitask__btn is-primary"
-              disabled={!canAnalyze}
-              onClick={onOpenOrchestration}
-            >
-              작업 상세
-            </button>
-          </div>
+          <button
+            type="button"
+            className="wv-aitask__btn is-primary is-full"
+            disabled={!canAnalyze}
+            onClick={onOpenOrchestration}
+          >
+            작업 상세
+          </button>
         )}
       </section>
     </aside>

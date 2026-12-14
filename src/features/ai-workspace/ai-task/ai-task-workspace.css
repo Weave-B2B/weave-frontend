@@ -558,75 +558,15 @@
   text-align: right;
 }
 
-.wv-aitask-ws__judgment-section {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.wv-aitask-ws__judgment-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.wv-aitask-ws__judgment-head h2,
-.wv-aitask-ws__req-judgment-bar h2,
-.wv-aitask-ws__history-panel h2 {
-  font-size: 17px;
-  font-weight: 600;
-}
-
-.wv-aitask-ws__judgment-head p {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--ait-fg-weak);
-}
-
-.wv-aitask-ws__judgment-head-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.wv-aitask-ws__judgment-rows {
-  display: flex;
-  flex-direction: column;
-}
-
-.wv-aitask-ws__judgment-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 18px;
-  padding: 14px 0;
-  border-top: 1px solid var(--ait-border-weak);
-}
-
-.wv-aitask-ws__jcol-item,
-.wv-aitask-ws__jcol-state {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.wv-aitask-ws__jcol-item span,
-.wv-aitask-ws__jcol-state small {
-  font-size: 12px;
-  color: var(--ait-fg-weak);
-}
-
-.wv-aitask-ws__jcol-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.wv-aitask-ws__history-panel {
+.wv-aitask-ws__history-card {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.wv-aitask-ws__req-judgment-bar h2 {
+  font-size: 17px;
+  font-weight: 600;
 }
 
 .wv-aitask-ws__history-list {

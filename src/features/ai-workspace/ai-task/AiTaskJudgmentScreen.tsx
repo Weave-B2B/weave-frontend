@@ -23,7 +23,6 @@ import {
   AiActivityDrawer,
   CancelConfirmModal,
   EvidencePreviewOverlay,
-  ItemJudgmentOverlay,
   PM_SCOPE_LABELS,
   StrategyComparisonOverlay,
   type PmScopeChoice,
@@ -148,10 +147,6 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [cancelModalOpen, setCancelModalOpen] = useState(false)
   const [evidenceOverlay, setEvidenceOverlay] = useState<ResolvedContractEvidence | null>(null)
-  const [itemOverlayTarget, setItemOverlayTarget] = useState<{
-    item: MergedWorkspaceItem
-    currentChoice: PmScopeChoice | null
-  } | null>(null)
   const [strategyOverlayOpen, setStrategyOverlayOpen] = useState(false)
   const [draftChoices, setDraftChoices] = useState<Record<string, PmScopeChoice>>({})
   const [savingItemId, setSavingItemId] = useState<string | null>(null)
@@ -555,7 +550,6 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
             onOpenImpactEstimate ? () => onOpenImpactEstimate(projectId, selectedRequestId) : undefined
           }
           onOpenEvidenceOverlay={(ev) => setEvidenceOverlay(ev)}
-          onOpenItemJudgmentOverlay={(item, currentChoice) => setItemOverlayTarget({ item, currentChoice })}
           onOpenStrategyOverlay={() => setStrategyOverlayOpen(true)}
           draftChoices={draftChoices}
           savingItemId={savingItemId}
@@ -632,23 +626,6 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
       )}
 
       {/* 오버레이 & 모달 & Drawer */}
-      {itemOverlayTarget && (
-        <ItemJudgmentOverlay
-          itemLabel={`${itemOverlayTarget.item.displayNo} · ${itemOverlayTarget.item.text}`}
-          currentChoice={itemOverlayTarget.currentChoice}
-          canConfirm={Boolean(canAnalyze && itemOverlayTarget.item.requestItemId && !savingItemId)}
-          disabledReason={
-            !canAnalyze
-              ? '쓰기 권한(PM 또는 관리자)이 있어야 판단을 확정할 수 있습니다.'
-              : !itemOverlayTarget.item.requestItemId
-                ? '검토 버전에 등록된 요청 항목이 있을 때 판단을 저장할 수 있습니다.'
-                : undefined
-          }
-          onConfirm={(choice) => void handleConfirmItemJudgment(itemOverlayTarget.item, choice)}
-          onClose={() => setItemOverlayTarget(null)}
-        />
-      )}
-
       {strategyOverlayOpen && (
         <StrategyComparisonOverlay
           requestHeader={`${crNumber} · ${customerName || projectName}`}
