@@ -228,3 +228,5 @@ body:has(.wv-final-impact) { margin: 0; }
 }
 /* 제목: AI 작업 및 판단 화면 제목(CR 번호 · 요청 제목)과 같은 크기 */
 .wv-final-impact .wv-final-impact__heading h1 { font-size: 24px; line-height: 32px; font-weight: 600; }
+/* Gmail 패널: 메일 내용 확인 · 전송하기 한 줄 */
+.wv-gmail-draft__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
