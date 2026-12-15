@@ -188,6 +188,7 @@ export function ReplyMailScreen({
   const authState = useMemo(() => evaluateGmailAuthState(connection), [connection])
 
   const attachmentBlocked = loadingContext || !attachment || !!attachment.blockedReason || (attachment.required && !attachment.quotation)
+  const isUnapprovedDraft = Boolean(attachment?.required && (!attachment?.quotation || attachment?.blockedReason))
   const hasGmailThread = useMemo(
     () =>
       (requestDetail?.sources ?? []).some((s) => (s.channel || '').toUpperCase() === 'GMAIL_AUTO') ||
@@ -261,16 +262,21 @@ export function ReplyMailScreen({
   }
 
   const handleSaveDraft = async () => {
-    if (draftSaving || sendPhase === 'sending') return
-    if (attachmentBlocked) {
-      triggerBlockedHighlight('attachment')
-      return
-    }
+    if (draftSaving || sendPhase === 'sending' || loadingContext) return
     if (!authState.ready) {
       triggerBlockedHighlight('auth')
       return
     }
     if (!validateBeforeAction()) return
+    if (isUnapprovedDraft) {
+      const confirmed = window.confirm(
+        '아직 내부 승인이 완료되지 않은 견적입니다.\n\n' +
+          '• 변경견적서 PDF는 첨부되지 않고 본문만 Gmail 임시보관함에 저장됩니다.\n' +
+          '• 본문 상단에 [내부 승인 전 임시 초안] 안내가 포함되니, 승인 완료 전 Gmail에서 직접 발송하지 않도록 주의해 주세요.\n\n' +
+          '계속 임시저장할까요?',
+      )
+      if (!confirmed) return
+    }
     setDraftSaving(true)
     setDraftError('')
     setDraftResult(null)
@@ -279,7 +285,7 @@ export function ReplyMailScreen({
         to: to.trim(),
         subject: subject.trim(),
         body,
-        quotation: attachment?.quotation ?? undefined,
+        quotation: !isUnapprovedDraft ? attachment?.quotation ?? undefined : undefined,
       })
       setDraftResult(res)
     } catch (e) {
@@ -659,9 +665,13 @@ export function ReplyMailScreen({
                               <button
                                 type="button"
                                 className="wv-reply-mail__btn"
-                                onClick={() => (onOpenProposal ?? onBackToAnalysis)(projectId, requestId)}
+                                onClick={() =>
+                                  attachment.blockedReason?.includes('재분석')
+                                    ? onBackToAnalysis(projectId, requestId)
+                                    : (onOpenProposal ?? onBackToAnalysis)(projectId, requestId)
+                                }
                               >
-                                견적서 확인하기
+                                {attachment.blockedReason.includes('재분석') ? '요청 분석에서 재분석하기' : '견적서 확인하기'}
                               </button>
                             )}
                           </div>
@@ -778,11 +788,17 @@ export function ReplyMailScreen({
                     </button>
                     <button
                       type="button"
-                      className={`wv-reply-mail__btn${attachmentBlocked || !authState.ready ? ' is-blocked' : ''}`}
-                      aria-disabled={attachmentBlocked || !authState.ready}
+                      className={`wv-reply-mail__btn${loadingContext || !authState.ready ? ' is-blocked' : ''}`}
+                      aria-disabled={loadingContext || !authState.ready}
                       onClick={() => void handleSaveDraft()}
                       disabled={draftSaving || sendPhase === 'sending'}
-                      title={sendDisabledReason || '발송하지 않고 Gmail 임시보관함에만 저장합니다'}
+                      title={
+                        !authState.ready
+                          ? sendDisabledReason
+                          : isUnapprovedDraft
+                            ? '내부 승인 전이므로 PDF 첨부 없이 본문만 Gmail 임시보관함에 저장합니다'
+                            : '발송하지 않고 Gmail 임시보관함에만 저장합니다'
+                      }
                     >
                       <FileText size={14} aria-hidden="true" />
                       {draftSaving ? '임시저장 중...' : 'Gmail에 임시저장'}

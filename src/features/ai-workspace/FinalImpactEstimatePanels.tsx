@@ -76,8 +76,9 @@ function PricingDialog({ data, adjustments, reviewId, hash, onClose }: { data: F
     </form></Modal>
 }
 
-const saveDraftAction = '초안 저장'
-const requestReviewAction = '내부 확인 요청'
+const autoSaveAction = '견적서 자동 저장'
+const confirmAndMailAction = '견적 확정 및 메일 작성'
+const requestReviewAction = '내부 승인 요청'
 
 export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canApprove,showImpact,supervisor,onOpenReplyMail,initialGuide }: {
   data: FinalImpactData; title: string; schedule: string; canUseCurrent: boolean; canApprove: boolean; showImpact: () => void; supervisor: OrchestrationView | null
@@ -88,11 +89,19 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
   const proposal=model?.proposal, snapshot=data.state.summary, hash=snapshot?.pricing?.input_hash, price=snapshot?.supplyAmount
   const stale=proposalIsStale(proposal,hash,price,!!data.state.loadError)
   const approval=model?.approval
+  const needsReanalysis = Boolean(data.state.request?.value?.needsReanalysis)
   const pending=!stale && approval?.internalApprovalStatus==='PENDING' && approval.approvedContentHash===proposal?.contentHash
   const approved=!stale && approval?.internalApprovalStatus==='APPROVED' && approval.approvedContentHash===proposal?.contentHash
   const [draft,setDraft]=useState<agreement.RegistrationDetails & {body:string}|null>(null)
   const [newVersion,setNewVersion]=useState(false)
-  const values=draft ?? {title:proposal?.registrationDetails?.title ?? title,recipient:proposal?.registrationDetails?.recipient ?? '',validUntil:proposal?.registrationDetails?.validUntil ?? '',deliveryImpact:proposal?.registrationDetails?.deliveryImpact ?? schedule,body:proposal?.proposalText ?? supervisor?.documents?.agreement?.body ?? ''}
+  const defaultRecipient = '고객사 담당자'
+  const values=draft ?? {
+    title:proposal?.registrationDetails?.title?.trim() ? proposal.registrationDetails.title : title,
+    recipient:proposal?.registrationDetails?.recipient?.trim() ? proposal.registrationDetails.recipient : defaultRecipient,
+    validUntil:proposal?.registrationDetails?.validUntil || addDaysIso(today(), 14),
+    deliveryImpact:proposal?.registrationDetails?.deliveryImpact?.trim() ? proposal.registrationDetails.deliveryImpact : schedule,
+    body:proposal?.proposalText ?? supervisor?.documents?.agreement?.body ?? '',
+  }
   const change=(key:keyof typeof values,value:string)=>setDraft({...values,[key]:value})
   const [validation,setValidation]=useState(false), [dialog,setDialog]=useState<'review'|'compare'|'approve'|null>(null)
   const [approvalReason,setApprovalReason]=useState('')
@@ -100,7 +109,7 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
   const savedForReview = useRef<Pick<agreement.ProposalResponse, 'proposalVersionId' | 'contentHash'> | null>(null)
   const writable=canUseCurrent && data.state.reviewStatus==='FROZEN' && !pending && (!approved || newVersion) && (proposal?.status!=='DELIVERED' || newVersion) && !data.proposal.loading && !data.proposal.error
   const missing=registrationMissing(values,today())
-  const draftSaveFailed = data.actionError.startsWith(`${saveDraftAction} 실패 · `)
+  const draftSaveFailed = data.actionError.startsWith(`${autoSaveAction} 실패 · `)
   const reviewRequestFailed = data.actionError.startsWith(`${requestReviewAction} 실패 · `)
   useEffect(()=>{
     if(dialog!=='review'||!data.state.reviewId)return
@@ -114,8 +123,10 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
     const payload={proposalText:body.trim()||`${values.title}\n${values.deliveryImpact}`,proposedAmount:price,currency:snapshot?.currency??'KRW',registrationDetails:details,calculationSnapshotHash:hash}
     return proposal && !newVersion ? agreement.updateProposalDraft(proposal.proposalVersionId,{...payload,expectedContentHash:proposal.contentHash}) : agreement.createProposal({...payload,reviewVersionId:data.state.reviewId})
   }
-  const writeBlockedReason = stale
-    ? '산정이 변경되었습니다. 변경 비교 후 현재 산정을 먼저 반영해 주세요.'
+  const writeBlockedReason = needsReanalysis
+    ? '요청 내용 또는 기준 문서가 변경되어 재분석이 필요합니다. 영향 산정 화면에서 재분석을 먼저 진행해 주세요.'
+    : stale
+      ? '산정이 변경되었습니다. 변경 비교 후 현재 산정을 먼저 반영해 주세요.'
     : data.proposal.loading
       ? '견적서 정보를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.'
       : data.proposal.error
@@ -131,7 +142,6 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
                 : proposal?.status === 'DELIVERED' && !newVersion
                   ? '이미 고객에게 전달된 견적서입니다. 새 견적 버전 작성을 눌러 주세요.'
                   : ''
-  const save=()=>{if(writeBlockedReason){window.alert(writeBlockedReason);return} void data.act(saveDraftAction,async()=>{await persist();return '초안을 저장했습니다.'}).then(ok=>{if(ok){setDraft(null);setNewVersion(false)}})}
   const closeReview = () => {
     savedForReview.current = null
     setDialog(null)
@@ -151,31 +161,96 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
       if (ok) { setDraft(null); setNewVersion(false); closeReview() }
     })
   }
-  const [saveHighlight, setSaveHighlight] = useState(false)
   const [dismissedGuideStep, setDismissedGuideStep] = useState<string | null>(null)
-  const needsDraftSave = Boolean(draft) || newVersion || !proposal
-  const triggerSaveHighlight = () => {
-    setSaveHighlight(true)
-    window.setTimeout(() => setSaveHighlight(false), 2200)
-  }
+  const [autoSaving, setAutoSaving] = useState(false)
+  const needsAutoSave = writable && !stale && !missing.length && (Boolean(draft) || newVersion || !proposal || !proposal.registrationDetails?.recipient?.trim() || !proposal.registrationDetails?.validUntil)
+
+  useEffect(() => {
+    if (!needsAutoSave || data.busy || dialog) return
+    const timer = window.setTimeout(() => {
+      setAutoSaving(true)
+      void data.act(autoSaveAction, async () => {
+        await persist()
+        return '견적서 초안을 자동 저장했습니다.'
+      }).then((ok) => {
+        setAutoSaving(false)
+        if (ok) { setDraft(null); setNewVersion(false) }
+      })
+    }, 800)
+    return () => window.clearTimeout(timer)
+  }, [needsAutoSave, data.busy, dialog, draft, newVersion, proposal?.proposalVersionId, proposal?.contentHash])
+
   const openReview = () => {
     if (writeBlockedReason) { window.alert(writeBlockedReason); return }
     setValidation(true)
     if (missing.length) return
-    if (needsDraftSave) {
-      triggerSaveHighlight()
+    setDialog('review')
+  }
+
+  const confirmAndOpenMail = () => {
+    if (needsReanalysis) {
+      window.alert('요청 내용 또는 기준 문서가 변경되어 재분석이 필요합니다. 영향 산정 화면으로 이동해 재분석을 먼저 진행해 주세요.')
       return
     }
-    setDialog('review')
+    if (!canApprove) {
+      if (approved && !newVersion && !stale && canUseCurrent) onOpenReplyMail?.()
+      return
+    }
+    if (approved && !newVersion && !draft && !stale && canUseCurrent) {
+      onOpenReplyMail?.()
+      return
+    }
+    if (pending && proposal && !newVersion && !stale && canUseCurrent) {
+      void data.act(confirmAndMailAction, async () => {
+        await agreement.approveProposal(proposal.proposalVersionId, {
+          expectedContentHash: proposal.contentHash,
+          reason: 'PM 견적 확정 및 내부 승인',
+        })
+        return '견적을 확정하고 내부 승인을 완료했습니다.'
+      }).then((ok) => {
+        if (ok) onOpenReplyMail?.()
+      })
+      return
+    }
+    if (writeBlockedReason) { window.alert(writeBlockedReason); return }
+    setValidation(true)
+    if (missing.length) return
+    void data.act(confirmAndMailAction, async () => {
+      const saved = await persist()
+      await agreement.approveProposal(saved.proposalVersionId, {
+        expectedContentHash: saved.contentHash,
+        reason: 'PM 견적 확정 및 내부 승인',
+      })
+      return '견적을 확정하고 내부 승인을 완료했습니다.'
+    }).then((ok) => {
+      if (ok) {
+        setDraft(null)
+        setNewVersion(false)
+        onOpenReplyMail?.()
+      }
+    })
   }
 
   const guideActive = initialGuide === 'approve'
   const guideStep: { id: string; spotlight: SpotlightConfig } | null = (() => {
     if (!guideActive) return null
+    if (needsReanalysis) {
+      return {
+        id: 'reanalysis',
+        spotlight: {
+          badge: '진행 단계 안내',
+          targetSelector: '[data-spotlight-target="proposal-go-impact"]',
+          title: '1단계 · 변경요청 재분석 필요',
+          itemLabel: null,
+          description: '요청 내용이나 기준 문서가 변경되어 영향 산정 화면으로 이동해 재분석을 먼저 완료해야 메일을 발송할 수 있습니다.',
+        },
+      }
+    }
     if (data.state.reviewStatus !== 'FROZEN') {
       return {
         id: 'final-review',
         spotlight: {
+          badge: '진행 단계 안내',
           targetSelector: '[data-spotlight-target="proposal-go-impact"]',
           title: '1단계 · 최종 검토 완료 필요',
           itemLabel: null,
@@ -187,21 +262,23 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
       return {
         id: 'fields',
         spotlight: {
+          badge: '진행 단계 안내',
           targetSelector: '[data-spotlight-target="proposal-fields"]',
-          title: '1단계 · 필수 항목 입력',
+          title: '1단계 · 필수 항목 확인',
           itemLabel: null,
-          description: `비어 있는 필수 항목(${missing.join(', ')})을 먼저 입력해 주세요.`,
+          description: `비어 있는 필수 항목(${missing.join(', ')})을 확인해 주세요. 입력 시 자동 저장됩니다.`,
         },
       }
     }
-    if (needsDraftSave) {
+    if (canApprove) {
       return {
-        id: 'save',
+        id: 'confirm-mail',
         spotlight: {
-          targetSelector: '[data-spotlight-target="proposal-save"]',
-          title: '2단계 · 초안 저장',
+          badge: '진행 단계 안내',
+          targetSelector: '[data-spotlight-target="proposal-confirm-mail"]',
+          title: '다음 단계 · 견적 확정 및 메일 작성',
           itemLabel: null,
-          description: "입력한 내용을 반영하려면 '초안 저장' 버튼을 눌러 주세요.",
+          description: "'견적 확정 및 메일 작성'을 누르면 내부 승인이 완료되고 고객 회신 메일 화면으로 이동합니다.",
         },
       }
     }
@@ -209,58 +286,88 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
       return {
         id: 'review',
         spotlight: {
+          badge: '진행 단계 안내',
           targetSelector: '[data-spotlight-target="proposal-review"]',
-          title: '3단계 · 내부 확인 요청',
+          title: '다음 단계 · 내부 승인 요청',
           itemLabel: null,
-          description: "'내부 확인 요청' 버튼을 눌러 내부 승인 절차를 시작해 주세요.",
+          description: "'내부 승인 요청' 버튼을 눌러 승인 권한자에게 검토를 요청해 주세요.",
         },
       }
     }
     if (pending) {
-      return canApprove
-        ? {
-            id: 'approve',
-            spotlight: {
-              targetSelector: '[data-spotlight-target="proposal-approve"]',
-              title: '4단계 · 내부 확인 승인',
-              itemLabel: null,
-              description: "'내부 확인하기' 버튼을 눌러 이 견적 버전을 승인 완료해 주세요.",
-            },
-          }
-        : {
-            id: 'pending-wait',
-            spotlight: {
-              targetSelector: '[data-spotlight-target="proposal-pending-banner"]',
-              title: '내부 확인 대기 중',
-              itemLabel: null,
-              description: '승인 권한자의 내부 확인이 완료되면 메일을 발송할 수 있습니다.',
-            },
-          }
+      return {
+        id: 'pending-wait',
+        spotlight: {
+          badge: '진행 단계 안내',
+          targetSelector: '[data-spotlight-target="proposal-pending-banner"]',
+          title: '내부 승인 대기 중',
+          itemLabel: null,
+          description: '승인 권한자의 내부 승인이 완료되면 고객 회신 메일을 발송할 수 있습니다.',
+        },
+      }
     }
     if (approved) {
       return {
-        id: 'external',
+        id: 'confirm-mail',
         spotlight: {
-          targetSelector: '[data-spotlight-target="proposal-external"]',
-          title: '마지막 단계 · 외부 확인 요청',
+          badge: '진행 단계 안내',
+          targetSelector: '[data-spotlight-target="proposal-confirm-mail"]',
+          title: '마지막 단계 · 고객 회신 메일 작성',
           itemLabel: null,
-          description: "내부 승인이 완료되었어요! '외부 확인 요청'을 눌러 고객 회신 메일을 발송하세요.",
+          description: "내부 승인이 완료되었어요! '고객 회신 메일 작성'을 눌러 메일을 발송하세요.",
         },
       }
     }
     return null
   })()
   return <>
-    <header className="wv-final-impact__header"><div><div className="wv-final-impact__heading"><h1>견적서 등록</h1><span className="wv-final-impact__badge">{newVersion?'새 버전 작성 중':stale?'재검토 필요':pending?'내부 확인 대기':approved?'내부 확인 완료':'초안'}</span></div><p>{title} · 영향 산정 기준 · 고객 발송 전 내부 문서</p></div>
-      <div className="wv-final-impact__actions">{approved && !newVersion && <button type="button" disabled={!canUseCurrent || stale || data.busy} onClick={()=>{setNewVersion(true);setDraft({...values})}}>새 견적 버전 작성</button>}{newVersion && <button type="button" disabled={data.busy} onClick={()=>{setNewVersion(false);setDraft(null)}}>새 버전 작성 취소</button>}<button type="button" data-spotlight-target="proposal-save" className={saveHighlight ? 'is-save-highlighted' : undefined} aria-disabled={!!writeBlockedReason} disabled={data.busy} onClick={() => { setSaveHighlight(false); save() }}>초안 저장</button><button type="button" data-spotlight-target="proposal-review" className="is-primary" aria-disabled={!!writeBlockedReason} disabled={data.busy} onClick={openReview}>{pending?'내부 확인 대기 중':'내부 확인 요청'}</button>{onOpenReplyMail && <button type="button" data-spotlight-target="proposal-external" className="is-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} disabled={data.busy || stale || !canUseCurrent} title={needsDraftSave ? '먼저 초안 저장을 눌러 주세요.' : '메일 작성 화면에서 변경견적서 첨부와 내용을 확인합니다.'} onClick={() => { if (needsDraftSave) { setValidation(true); triggerSaveHighlight(); return } onOpenReplyMail() }}>외부 확인 요청<Mail size={15} aria-hidden="true" /></button>}</div></header>
-    {saveHighlight && <div role="status" className="wv-final-impact__banner is-info"><strong>먼저 &apos;초안 저장&apos;을 눌러 주세요</strong><p>입력·수정한 내용을 초안으로 저장한 뒤 다음 단계(내부 확인 요청 · 외부 확인 요청)를 진행할 수 있습니다.</p></div>}
-    {newVersion && <div role="status" className="wv-final-impact__banner is-info">기존 승인본은 보존됩니다. 새 버전은 저장 후 다시 내부 확인이 필요합니다.</div>}
-    {validation && missing.length>0 && <div role="alert" className="wv-final-impact__banner is-warning"><strong>필수 항목 {missing.length}개를 입력해 주세요</strong><p>{missing.join(', ')}을 입력해야 내부 확인을 요청할 수 있습니다. 입력한 다른 내용은 유지됩니다.</p></div>}
+    <header className="wv-final-impact__header"><div><div className="wv-final-impact__heading"><h1>견적서 등록</h1><span className="wv-final-impact__badge">{newVersion?'새 버전 작성 중':stale?'재검토 필요':pending?'내부 승인 대기':approved?'내부 승인 완료':'초안 · 자동 저장'}</span></div><p>{title} · 영향 산정 기준 · {autoSaving ? '자동 저장 중…' : '변경 시 자동 저장됩니다'}</p></div>
+      <div className="wv-final-impact__actions">
+        {approved && !newVersion && <button type="button" disabled={!canUseCurrent || stale || data.busy} onClick={()=>{setNewVersion(true);setDraft({...values})}}>새 견적 버전 작성</button>}
+        {newVersion && <button type="button" disabled={data.busy} onClick={()=>{setNewVersion(false);setDraft(null)}}>새 버전 작성 취소</button>}
+        {canApprove ? (
+          <button
+            type="button"
+            data-spotlight-target="proposal-confirm-mail"
+            className="is-primary"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            disabled={data.busy || stale || !canUseCurrent}
+            onClick={confirmAndOpenMail}
+          >
+            {approved && !newVersion && !draft ? '고객 회신 메일 작성' : '견적 확정 및 메일 작성'}
+            <Mail size={15} aria-hidden="true" />
+          </button>
+        ) : (!approved || newVersion) ? (
+          <button
+            type="button"
+            data-spotlight-target="proposal-review"
+            className="is-primary"
+            aria-disabled={!!writeBlockedReason}
+            disabled={data.busy || pending}
+            onClick={openReview}
+          >
+            {pending ? '내부 승인 대기 중' : '내부 승인 요청'}
+          </button>
+        ) : (
+          onOpenReplyMail && <button
+            type="button"
+            data-spotlight-target="proposal-confirm-mail"
+            className="is-primary"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            disabled={data.busy || stale || !canUseCurrent}
+            onClick={onOpenReplyMail}
+          >
+            고객 회신 메일 작성
+            <Mail size={15} aria-hidden="true" />
+          </button>
+        )}
+      </div></header>
+    {newVersion && <div role="status" className="wv-final-impact__banner is-info">기존 승인본은 보존됩니다. 새 버전은 수정 후 다시 내부 승인이 필요합니다.</div>}
+    {validation && missing.length>0 && <div role="alert" className="wv-final-impact__banner is-warning"><strong>필수 항목 {missing.length}개를 입력해 주세요</strong><p>{missing.join(', ')}을 입력해야 다음 단계를 진행할 수 있습니다. 입력한 다른 내용은 유지됩니다.</p></div>}
     {data.actionError && !(reviewRequestFailed && dialog === 'review') && <div role="alert" className="wv-final-impact__banner is-error">
-      {draftSaveFailed && <strong>초안을 저장하지 못했습니다</strong>}
-      {reviewRequestFailed && <strong>내부 확인을 요청하지 못했습니다</strong>}
+      {draftSaveFailed && <strong>초안을 자동 저장하지 못했습니다</strong>}
+      {reviewRequestFailed && <strong>내부 승인을 요청하지 못했습니다</strong>}
       <p>{data.actionError} · 입력한 내용은 유지됩니다.</p>
-      {draftSaveFailed && <button type="button" disabled={!writable||stale} onClick={save}>다시 시도</button>}
     </div>}
     {data.actionNotice && <div role="status" className="wv-final-impact__banner is-info">{data.actionNotice}</div>}
     {data.proposal.error && <div role="alert" className="wv-final-impact__banner is-error">견적서 조회 실패 · {data.proposal.error}<button onClick={data.reload}>다시 시도</button></div>}
@@ -313,7 +420,7 @@ export function ImpactProposalDraft({ data,title,schedule,canUseCurrent,canAppro
         proposalId={proposal?.proposalVersionId} contentHash={proposal?.contentHash}
         approvalId={approved ? approval?.internalApprovalId : undefined}
         blockedReason={stale || !canUseCurrent ? '최신 산정을 견적서에 반영한 뒤 다시 확인해 주세요.'
-          : draft || !proposal ? '초안을 저장하면 저장된 내용으로 미리 볼 수 있습니다.' : undefined} />
+          : draft || !proposal ? '변경 내용을 자동 저장 중입니다. 잠시 후 미리 볼 수 있습니다.' : undefined} />
     </aside></div>
     {dialog==='compare'&&<Modal label="영향 산정 변경 비교" className="wv-final-impact-dialog" onClose={()=>setDialog(null)}><h2>영향 산정 변경 비교</h2><p>기존 제안 금액 {amount(proposal?.proposedAmount,snapshot?.currency)}</p><p>현재 제안 금액 {amount(price,snapshot?.currency)}</p><p>현재 산정을 반영하면 기존 내부 확인은 무효화됩니다.</p><div className="wv-final-impact-dialog__actions"><button onClick={()=>setDialog(null)}>닫기</button><button disabled={!writable} onClick={()=>{void data.act('최신 산정 반영',async()=>{await persist();return '현재 산정을 반영했습니다. 내부 확인을 다시 요청해 주세요.'}).then(ok=>{if(ok){setDraft(null);setDialog(null)}})}}>현재 산정 반영</button></div></Modal>}
     {dialog==='approve' && proposal && <Modal label="견적서 내부 확인" className="wv-final-impact-dialog" onClose={()=>{if(!data.busy)setDialog(null)}}><h2>견적서 내부 확인</h2><p>{values.title} · 견적 v{proposal.versionNo} · {amount(price,snapshot?.currency)} (VAT 별도)</p><p>내용을 확인한 뒤 이 버전을 승인합니다. 고객 합의나 발송은 이뤄지지 않습니다.</p><form onSubmit={e=>{e.preventDefault();if(!approvalReason.trim() || !pending || !canApprove)return;void data.act('내부 확인',async()=>{await agreement.approveProposal(proposal.proposalVersionId,{expectedContentHash:proposal.contentHash,reason:approvalReason.trim()});return '이 견적 버전의 내부 확인을 완료했습니다.'}).then(ok=>{if(ok){setDialog(null);setApprovalReason('')}})}}><label>확인 사유<textarea required value={approvalReason} onChange={e=>setApprovalReason(e.target.value)} /></label>{data.actionError && <p role="alert">{data.actionError}</p>}<div className="wv-final-impact-dialog__actions"><button type="button" onClick={()=>setDialog(null)} disabled={data.busy}>취소</button><button disabled={data.busy || !approvalReason.trim()}>내부 확인 완료</button></div></form></Modal>}

@@ -6,6 +6,7 @@ export interface SpotlightConfig {
   title: string
   itemLabel: string | null
   description: string
+  badge?: string
 }
 
 interface BoxRect {
@@ -165,7 +166,7 @@ export function SpotlightOverlay({
         <div className="wv-aitask-spotlight__callout-head">
           <span className="wv-aitask-spotlight__badge">
             <Sparkles size={13} aria-hidden="true" />
-            <span>참고한 근거 위치</span>
+            <span>{spotlight.badge || '참고한 근거 위치'}</span>
           </span>
           <button
             type="button"
