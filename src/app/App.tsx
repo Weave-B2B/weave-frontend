@@ -27,7 +27,7 @@ import { BaselineDocsScreen } from '../features/documents'
 import { Providers } from './providers/Providers'
 import { CompanyEmailVerification } from '../features/settings'
 import { ProjectAccessNotice } from '../features/projects'
-import { readHash, readQuery, readTarget, readAiSubview, readReplyDraftKind, readStep, readResetToken, type AnalysisTarget } from './routes'
+import { readHash, readQuery, readTarget, readAiSubview, readReplyDraftKind, readImpactEstimateTab, readImpactGuide, readStep, readResetToken, type AnalysisTarget } from './routes'
 import { ScreenCatalog, screens } from '../demo/ScreenCatalog'
 
 type Provider = 'google' | 'email'
@@ -591,7 +591,9 @@ export default function App() {
       ? (!projectsReady ? <main className="wv-page"><p className="wv-empty">프로젝트를 불러오는 중…</p></main>
         : !targetProjectValid ? <main className="wv-page"><h1>영향·견적</h1><p className="wv-empty" role="alert">현재 워크스페이스에 없는 프로젝트이거나 조회 권한이 없습니다.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
         : <FinalImpactEstimateScreen
-      key={`${company.companyId}:${target.projectId}:${target.requestId}`} projectId={target.projectId} requestId={target.requestId}
+      key={`${company.companyId}:${target.projectId}:${target.requestId}:${readImpactEstimateTab()}:${readImpactGuide() ?? ''}`} projectId={target.projectId} requestId={target.requestId}
+      initialView={readImpactEstimateTab()}
+      initialGuide={readImpactGuide()}
       memberName={company.memberName} companyRole={company.memberRole}
       projectRole={company.projects?.find((item) => item.projectId === target.projectId)?.projectRole ?? null}
       canApprove={company.canApprove === true}
@@ -656,7 +658,7 @@ export default function App() {
       onOpenProposal={(nextPid, nextRid) => {
         const next = { projectId: nextPid, requestId: nextRid, impact: true }
         setDrawer(null); setTarget(next); setScreen('impact-estimate')
-        window.location.hash = `/impact-estimate?project=${encodeURIComponent(nextPid)}&request=${encodeURIComponent(nextRid)}`
+        window.location.hash = `/impact-estimate?project=${encodeURIComponent(nextPid)}&request=${encodeURIComponent(nextRid)}&tab=proposal&guide=approve`
         window.scrollTo(0, 0)
       }}
       onBackToProject={() => backToProject(target.projectId)} />)

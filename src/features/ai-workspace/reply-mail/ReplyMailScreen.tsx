@@ -79,6 +79,18 @@ export function ReplyMailScreen({
   const [draftError, setDraftError] = useState('')
 
   const [sendPhase, setSendPhase] = useState<SendPhase>('idle')
+  const authBannerRef = useRef<HTMLDivElement | null>(null)
+  const attachmentBoxRef = useRef<HTMLDivElement | null>(null)
+  const [highlightTarget, setHighlightTarget] = useState<'auth' | 'attachment' | null>(null)
+
+  const triggerBlockedHighlight = useCallback((kind: 'auth' | 'attachment') => {
+    setHighlightTarget(kind)
+    const target = kind === 'attachment' ? attachmentBoxRef.current : authBannerRef.current
+    target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    window.setTimeout(() => {
+      setHighlightTarget((prev) => (prev === kind ? null : prev))
+    }, 2400)
+  }, [])
   const [sendResult, setSendResult] = useState<ChangeRequestGmailSendResponse | null>(null)
   const [sendError, setSendError] = useState<{ message: string; needsAuth: boolean; authKind: 'connect' | 'compose' | 'reconnect' | null; uncertain: boolean } | null>(null)
   const [replyHistory, setReplyHistory] = useState<ChangeRequestGmailReplyItem[]>([])
@@ -105,7 +117,10 @@ export function ReplyMailScreen({
     if (reqRes.status === 'fulfilled') {
       setRequestDetail(reqRes.value.value)
       if (!toEdited.current) {
-        const detected = extractEmailAddress(reqRes.value.value.sources[0]?.requester)
+        const sources = reqRes.value.value.sources ?? []
+        const gmailSource = sources.find((s) => (s.channel || '').toUpperCase() === 'GMAIL_AUTO' && extractEmailAddress(s.requester))
+        const anySource = sources.find((s) => extractEmailAddress(s.requester))
+        const detected = extractEmailAddress((gmailSource ?? anySource)?.requester)
         if (detected) setTo(detected)
       }
     } else {
@@ -127,6 +142,10 @@ export function ReplyMailScreen({
 
     if (historyRes.status === 'fulfilled') {
       setReplyHistory(historyRes.value)
+      if (!toEdited.current) {
+        const historyTo = extractEmailAddress(historyRes.value.find((h) => h.recipientEmail)?.recipientEmail)
+        if (historyTo) setTo((prev) => prev || historyTo)
+      }
     }
 
     if (attachmentRes.status === 'fulfilled') setAttachment(attachmentRes.value)
@@ -169,6 +188,19 @@ export function ReplyMailScreen({
   const authState = useMemo(() => evaluateGmailAuthState(connection), [connection])
 
   const attachmentBlocked = loadingContext || !attachment || !!attachment.blockedReason || (attachment.required && !attachment.quotation)
+  const hasGmailThread = useMemo(
+    () =>
+      (requestDetail?.sources ?? []).some((s) => (s.channel || '').toUpperCase() === 'GMAIL_AUTO') ||
+      replyHistory.some((h) => Boolean(h.gmailThreadId)),
+    [requestDetail?.sources, replyHistory],
+  )
+  const sendDisabledReason = !authState.ready
+    ? 'Gmail 발송·임시저장 권한 연결 후 사용할 수 있습니다.'
+    : loadingContext
+      ? '요청과 첨부 상태를 확인하고 있습니다.'
+      : attachmentError
+        ? `첨부 확인 실패: ${attachmentError}`
+        : attachment?.blockedReason || (attachment?.required && !attachment?.quotation ? '변경견적서 내부 확인(승인)을 완료해야 메일을 발송할 수 있습니다.' : '')
   useEffect(() => {
     idempotencyKeyRef.current = createIdempotencyKey()
     setDraftResult(null)
@@ -229,7 +261,16 @@ export function ReplyMailScreen({
   }
 
   const handleSaveDraft = async () => {
-    if (!validateBeforeAction() || attachmentBlocked || !authState.ready || draftSaving || sendPhase === 'sending') return
+    if (draftSaving || sendPhase === 'sending') return
+    if (attachmentBlocked) {
+      triggerBlockedHighlight('attachment')
+      return
+    }
+    if (!authState.ready) {
+      triggerBlockedHighlight('auth')
+      return
+    }
+    if (!validateBeforeAction()) return
     setDraftSaving(true)
     setDraftError('')
     setDraftResult(null)
@@ -253,7 +294,16 @@ export function ReplyMailScreen({
   }
 
   const handleOpenConfirm = () => {
-    if (!validateBeforeAction() || attachmentBlocked || !authState.ready || sendPhase === 'sending') return
+    if (sendPhase === 'sending' || draftSaving) return
+    if (attachmentBlocked) {
+      triggerBlockedHighlight('attachment')
+      return
+    }
+    if (!authState.ready) {
+      triggerBlockedHighlight('auth')
+      return
+    }
+    if (!validateBeforeAction()) return
     setSendError(null)
     setSendPhase('confirming')
   }
@@ -361,7 +411,8 @@ export function ReplyMailScreen({
           {/* Gmail 연결/권한 안내 배너 */}
           {!authState.ready && (
             <div
-              className={`wv-reply-mail__banner ${authState.status === 'checking' ? 'is-info' : 'is-warning'}`}
+              ref={authBannerRef}
+              className={`wv-reply-mail__banner ${authState.status === 'checking' ? 'is-info' : 'is-warning'}${highlightTarget === 'auth' ? ' is-highlighted' : ''}`}
               role="status"
             >
               <div className="wv-reply-mail__banner-copy">
@@ -408,7 +459,7 @@ export function ReplyMailScreen({
             <section className="wv-reply-mail__card" aria-label="메일 초안 작성 및 발송">
               <div className="wv-reply-mail__card-head">
                 <h2>회신 메일 작성</h2>
-                {primarySource?.channel === 'EMAIL' && (
+                {hasGmailThread && (
                   <span className="wv-reply-mail__badge is-info">기존 메일 스레드에 회신 연결</span>
                 )}
               </div>
@@ -567,7 +618,8 @@ export function ReplyMailScreen({
                 {/* Gmail 스타일 메일 하단 첨부 파일 영역 */}
                 {(attachment?.required || attachmentError) && (
                   <div
-                    className="wv-reply-mail__field"
+                    ref={attachmentBoxRef}
+                    className={`wv-reply-mail__field wv-reply-mail__attachment-box${highlightTarget === 'attachment' ? ' is-highlighted' : ''}`}
                     aria-label="메일 본문 하단 첨부 파일"
                     style={{
                       border: '1px solid var(--wv-border, #e5e7eb)',
@@ -707,6 +759,12 @@ export function ReplyMailScreen({
                   </div>
                 )}
 
+                {sendDisabledReason && (
+                  <p className="wv-reply-mail__hint" role="status">
+                    {sendDisabledReason}
+                  </p>
+                )}
+
                 <div className="wv-reply-mail__actions">
                   <div className="wv-reply-mail__actions-group">
                     <button
@@ -720,10 +778,11 @@ export function ReplyMailScreen({
                     </button>
                     <button
                       type="button"
-                      className="wv-reply-mail__btn"
+                      className={`wv-reply-mail__btn${attachmentBlocked || !authState.ready ? ' is-blocked' : ''}`}
+                      aria-disabled={attachmentBlocked || !authState.ready}
                       onClick={() => void handleSaveDraft()}
-                      disabled={attachmentBlocked || !authState.ready || draftSaving || sendPhase === 'sending'}
-                      title={!authState.ready ? 'Gmail 발송·임시저장 권한 연결 후 사용할 수 있습니다' : '발송하지 않고 Gmail 임시보관함에만 저장합니다'}
+                      disabled={draftSaving || sendPhase === 'sending'}
+                      title={sendDisabledReason || '발송하지 않고 Gmail 임시보관함에만 저장합니다'}
                     >
                       <FileText size={14} aria-hidden="true" />
                       {draftSaving ? '임시저장 중...' : 'Gmail에 임시저장'}
@@ -732,9 +791,10 @@ export function ReplyMailScreen({
 
                   <button
                     type="submit"
-                    className="wv-reply-mail__btn is-primary"
-                    disabled={attachmentBlocked || !authState.ready || sendPhase === 'sending' || draftSaving}
-                    title={!authState.ready ? 'Gmail 발송 권한 연결 후 발송할 수 있습니다' : '수신자와 내용을 최종 확인한 뒤 발송합니다'}
+                    className={`wv-reply-mail__btn is-primary${attachmentBlocked || !authState.ready ? ' is-blocked' : ''}`}
+                    aria-disabled={attachmentBlocked || !authState.ready}
+                    disabled={sendPhase === 'sending' || draftSaving}
+                    title={sendDisabledReason || '수신자와 내용을 최종 확인한 뒤 발송합니다'}
                   >
                     <Send size={14} aria-hidden="true" />
                     {sendPhase === 'sending' ? '발송 중...' : '메일 발송'}

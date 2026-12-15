@@ -24,6 +24,11 @@ export const readAiSubview = (): AiTaskSubview => {
   return raw === 'orchestration' || raw === 'runs' || raw === 'logs' || raw === 'chat' ? raw : 'workspace'
 }
 export const readReplyDraftKind = () => readQuery().get('draft') || null
+export const readImpactEstimateTab = (): 'estimate' | 'proposal' | 'budget' | 'settlement' => {
+  const raw = readQuery().get('tab')
+  return raw === 'proposal' || raw === 'budget' || raw === 'settlement' ? raw : 'estimate'
+}
+export const readImpactGuide = () => readQuery().get('guide') || null
 export const readStep = (): AiStep => {
   const step = readQuery().get('step')
   return (step === 'impact' || step === 'result' || step === 'analyzing') ? step : 'ready'
