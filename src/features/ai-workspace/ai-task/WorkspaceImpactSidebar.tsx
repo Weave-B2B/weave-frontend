@@ -1,5 +1,5 @@
-import { useRef, type CSSProperties } from 'react'
-import { ExternalLink, Sparkles } from 'lucide-react'
+import { useRef, useState, type CSSProperties } from 'react'
+import { CheckCircle2, ChevronDown, ChevronUp, ExternalLink, Sparkles } from 'lucide-react'
 import type { OrchestrationQuestionDto, OrchestrationView } from '../api/workflow'
 import type { BaselineDetail } from '../../documents/api/documents'
 import type { ContextCitationSelection } from './ChatEvidenceCard'
@@ -29,6 +29,7 @@ export interface WorkspaceImpactSidebarProps {
   reviewSubmitting: boolean
   /** 담당자 판단 누락 등으로 최종 승인을 막는 이유. 없으면 null */
   approvalBlockedReason: string | null
+  onFocusPendingJudgment?: () => void
   onAnswerQuestion?: (questionId: string, answer: string, disposition: 'provided' | 'unknown') => Promise<void>
   onSubmitFinalReview: (decision: 'approve' | 'hold' | 'reject') => void
   onOpenOrchestration: () => void
@@ -51,6 +52,7 @@ export function WorkspaceImpactSidebar({
   canApprove,
   reviewSubmitting,
   approvalBlockedReason,
+  onFocusPendingJudgment,
   onAnswerQuestion,
   onSubmitFinalReview,
   onOpenOrchestration,
@@ -59,6 +61,12 @@ export function WorkspaceImpactSidebar({
   const chat = useSidebarChat(projectId, requestId)
   // 분석 진행 중(실행 중이거나 진행·지연 중인 단계가 있음)에는 대화 입력을 막는다
   const analyzing = runnerBusy || steps.some((s) => isActiveTone(s.tone))
+  const allStepsDone =
+    !analyzing &&
+    steps.length > 0 &&
+    (view?.status === 'completed' || view?.status === 'waiting_final_review') &&
+    !steps.some((s) => s.tone === 'error' || s.tone === 'warning')
+  const [stepsExpanded, setStepsExpanded] = useState(false)
   // 항목(단계·질문·초안·대화)이 쌓이면 사이드바를 맨 아래로 따라 내린다. 질문을 보내면 위치와 상관없이 내려간다
   const asideRef = useRef<HTMLElement | null>(null)
   useStickToBottom(asideRef, chat.sending)
@@ -89,10 +97,10 @@ export function WorkspaceImpactSidebar({
           </button>
         </header>
 
-        {/* 실행 단계: 작업 상세 화면과 같은 목록 (스크롤은 사이드바 전체) */}
+        {/* 실행 단계: 완료 시 기본 접힘, 진행 중·오류 시 자동 펼침 */}
         <section className="wv-aitask-ws__right-block wv-aitask-ws__right-steps">
           <BotLine>
-            고객의 요청 사항을 읽어보고 있어요.{' '}
+            {allStepsDone ? 'AI 분석이 완료되었어요.' : '고객의 요청 사항을 읽어보고 있어요.'}{' '}
             <button
               type="button"
               className="wv-aitask-ws__bot-link"
@@ -103,7 +111,34 @@ export function WorkspaceImpactSidebar({
               (상세보기)
             </button>
           </BotLine>
-          <DynamicExecutionSteps steps={steps} headerTitle="실행 단계" hideHeader />
+          {allStepsDone && !stepsExpanded ? (
+            <button
+              type="button"
+              className="wv-aitask-ws__steps-collapse-btn"
+              aria-expanded={false}
+              onClick={() => setStepsExpanded(true)}
+            >
+              <CheckCircle2 size={14} aria-hidden="true" />
+              <span>{steps.length}단계 실행 완료 · 펼쳐보기</span>
+              <ChevronDown size={14} aria-hidden="true" />
+            </button>
+          ) : (
+            <>
+              {allStepsDone && (
+                <button
+                  type="button"
+                  className="wv-aitask-ws__steps-collapse-btn is-open"
+                  aria-expanded={true}
+                  onClick={() => setStepsExpanded(false)}
+                >
+                  <CheckCircle2 size={14} aria-hidden="true" />
+                  <span>{steps.length}단계 실행 완료 · 접기</span>
+                  <ChevronUp size={14} aria-hidden="true" />
+                </button>
+              )}
+              <DynamicExecutionSteps steps={steps} headerTitle="실행 단계" hideHeader />
+            </>
+          )}
         </section>
 
         {/* 확인 질문: 답할 질문이 있을 때만 */}
@@ -141,9 +176,20 @@ export function WorkspaceImpactSidebar({
         {view?.status === 'waiting_final_review' && (
           <section className="wv-aitask-ws__right-block is-last">
             {approvalBlockedReason && (
-              <p className="wv-aitask-ws__approval-blocked" role="status">
-                {approvalBlockedReason}
-              </p>
+              onFocusPendingJudgment ? (
+                <button
+                  type="button"
+                  className="wv-aitask-ws__approval-blocked is-clickable"
+                  onClick={onFocusPendingJudgment}
+                >
+                  {approvalBlockedReason}
+                  <span className="wv-aitask-ws__approval-blocked-link">위치 보기</span>
+                </button>
+              ) : (
+                <p className="wv-aitask-ws__approval-blocked" role="status">
+                  {approvalBlockedReason}
+                </p>
+              )
             )}
             <div className="wv-aitask-ws__right-btn-pair">
               <button

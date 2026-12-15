@@ -4,7 +4,7 @@ import { listChangeRequests } from '../requests/api/changeRequests'
 import { pmJudgmentBlockReason, useItemJudgments } from './pmJudgmentGate'
 import { ProjectMarginMetric } from '../billing/ProjectMarginMetric'
 import { EstimateBasisEvidence } from './EstimateBasisEvidence'
-import { Plus, ChevronRight, Clock3, Bell, Search, Share2, Link2, Star, MoreHorizontal, Users } from 'lucide-react'
+import { Plus, ChevronRight, Clock3, Bell, Search, Share2, Link2, Star, MoreHorizontal, Users, Info } from 'lucide-react'
 import { addEstimateLine, updateEstimateLine } from '../agreements/api/estimateAgreement'
 import { Modal } from '../../components/Modal'
 import type { EstimateLineResponse, EstimateSummaryResponse } from '../agreements/api/estimateAgreement'
@@ -25,6 +25,7 @@ export type FinalImpactEstimateProps = {
   projectRole: string | null
   canApprove: boolean
   initialView?: 'estimate' | 'proposal' | 'budget' | 'settlement'
+  initialGuide?: string | null
   onHome: () => void
   onSettings: () => void
   onBack: () => void
@@ -44,6 +45,57 @@ const rateLabel = (rate: EstimateRoleRate) => `${rate.jobRoleName} · ${gradeLab
 const matchesAppliedRate = (line: EstimateLineResponse, rate: EstimateRoleRate) =>
   rate.jobRoleId === line.jobRoleId && (!line.roleRateId || line.roleRateId === rate.roleRateId)
 const effort = (value?: number | string | null) => numeric(value) === null ? '—' : `${Number(value).toLocaleString('ko-KR')} MD`
+
+interface ParsedEffortItem {
+  name: string
+  baseHours: string
+  rangeText: string | null
+  basisText: string | null
+}
+
+interface ParsedEffortBreakdown {
+  totalLabel: string | null
+  items: ParsedEffortItem[]
+  overlapNote: string | null
+}
+
+function parseEffortBreakdown(assumptions: string | null | undefined): ParsedEffortBreakdown | null {
+  if (!assumptions) return null
+  const idx = assumptions.indexOf('[공수 내역]')
+  if (idx < 0) return null
+  const block = assumptions.slice(idx).trim()
+  const lines = block.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  if (lines.length === 0) return null
+
+  const headerMatch = lines[0].match(/합계\s*([0-9]+(?:\.[0-9]+)?h)/)
+  const totalLabel = headerMatch ? headerMatch[1] : null
+  const items: ParsedEffortItem[] = []
+  let overlapNote: string | null = null
+
+  for (const line of lines.slice(1)) {
+    if (!line.startsWith('-')) continue
+    const body = line.slice(1).trim()
+    if (!body) continue
+    if (body.startsWith('중복 제외:')) {
+      overlapNote = body.replace(/^중복 제외:\s*/, '').trim()
+      continue
+    }
+    const m = body.match(/^(.+?)\s+(\d+(?:\.\d+)?h)(\([^)]*\))?(?:\s*·\s*(.*))?$/)
+    if (m) {
+      items.push({
+        name: m[1].trim(),
+        baseHours: m[2].trim(),
+        rangeText: m[3]?.trim() || null,
+        basisText: m[4]?.trim() || null,
+      })
+    } else {
+      items.push({ name: body, baseHours: '', rangeText: null, basisText: null })
+    }
+  }
+
+  if (items.length === 0 && !overlapNote) return null
+  return { totalLabel, items, overlapNote }
+}
 
 function LineEffort({ line, disabled, hoursPerMd, save }: { line: EstimateLineResponse; disabled: boolean; hoursPerMd: number; save: (value: number) => Promise<boolean> }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -83,6 +135,16 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
   const hasMissingRate = rateCard.data?.rateCardVersionId === data.rateCardId && lines.some(line => !rateOptions.some(rate => matchesAppliedRate(line, rate)))
   const columnCount = 8
   const [adding, setAdding] = useState(false)
+  const [hoveredTask, setHoveredTask] = useState<{ text: string; top: number; left: number } | null>(null)
+  const [hoveredEffort, setHoveredEffort] = useState<{
+    title: string
+    totalLabel: string | null
+    appliedLabel: string | null
+    items: ParsedEffortItem[]
+    overlapNote: string | null
+    top: number
+    left: number
+  } | null>(null)
   const hoursPerMd = numeric(snapshot?.pricing?.hours_per_md) || rateCard.data?.hoursPerMd || 8
   const costLabel = showCosts ? null : canViewCosts ? '비공개' : '권한 없음'
   const bill = (line: EstimateLineResponse, billable: boolean) => void data.act('처리 방식 저장', async () => {
@@ -98,7 +160,7 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
       {excluded.length > 0 && <p className="wv-final-impact__excluded"><strong>기승인 변경</strong>
         {excluded.map((item) => [items.find(value => value.requestItemId === item.requestItemId)?.content, item.approvedChangeRef, item.rationale].filter(Boolean).join(' · ')).join(' / ')}</p>}
       <table aria-label="항목별 견적" className="wv-final-impact__table">
-        <thead><tr><th scope="col">세부 과업 (항목)</th><th scope="col">투입 직군·등급</th><th scope="col">예상 공수</th>
+        <thead><tr><th scope="col">세부 과업 (항목)</th><th scope="col">투입 직군·등급</th><th scope="col" className="is-ai-effort">예상 공수 <span className="wv-final-impact__ai-col-tag">AI 추론</span></th>
           <th scope="col">내부 단가</th><th scope="col">원가 소계</th>
           <th scope="col">청구 단가</th><th scope="col">청구 소계</th><th scope="col">처리 방식</th></tr></thead>
         <tbody>{lines.map((line) => {
@@ -108,14 +170,59 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
           const missingRate = rateCard.data?.rateCardVersionId === data.rateCardId && !rateOptions.some(rate => matchesAppliedRate(line, rate))
           const editable = canEdit && line.estimateStatus !== 'CONFIRMED'
           const linkedItems = items.filter((item) => (line.itemIds?.length ? line.itemIds : [line.requestItemId]).includes(item.requestItemId))
+          const linkedSummary = linkedItems
+            .map((item) => item.content.split(/\s+[—–]\s+/)[0].trim())
+            .filter(Boolean)
+            .join(' · ')
+          const showTooltip = (el: HTMLElement) => {
+            if (!linkedSummary) return
+            const rect = el.getBoundingClientRect()
+            setHoveredTask({ text: linkedSummary, top: rect.top, left: rect.left })
+          }
+          const breakdown = parseEffortBreakdown(line.assumptions)
+          const appliedHoursLabel = `${line.estimatedMd * hoursPerMd}h`
+          const showEffortTooltip = (el: HTMLElement) => {
+            if (!breakdown) return
+            const rect = el.getBoundingClientRect()
+            setHoveredEffort({
+              title: '세부 과업별 공수',
+              totalLabel: breakdown.totalLabel,
+              appliedLabel: breakdown.totalLabel && breakdown.totalLabel !== appliedHoursLabel ? appliedHoursLabel : null,
+              items: breakdown.items,
+              overlapNote: breakdown.overlapNote,
+              top: rect.top,
+              left: rect.left + rect.width / 2,
+            })
+          }
           return <tr key={line.estimateLineId} className={missingRate ? 'has-rate-error' : undefined}>
-            <th scope="row">{linkedItems.length > 0 && <small>{linkedItems.map((item) => item.content).join(' · ')}</small>}{line.task}</th>
+            <th scope="row">
+              <span
+                className={`wv-final-impact__task-name${linkedSummary ? ' has-linked' : ''}`}
+                tabIndex={linkedSummary ? 0 : undefined}
+                title={linkedSummary || undefined}
+                onMouseEnter={(e) => showTooltip(e.currentTarget)}
+                onMouseLeave={() => setHoveredTask(null)}
+                onFocus={(e) => showTooltip(e.currentTarget)}
+                onBlur={() => setHoveredTask(null)}
+              >
+                {line.task}
+              </span>
+            </th>
             <td>{rateOptions.length ? <select aria-label={`${line.task} 투입 직군·등급`} value={currentRate?.roleRateId ?? ''} disabled={!editable}
               onChange={(event) => { const rate = rateOptions.find(option => option.roleRateId === event.target.value); if (rate) void saveLine(line.estimateLineId, line.estimatedMd, rate) }}>
               {!currentRate && <option value="" disabled>{fallbackLabel}</option>}
               {rateOptions.map(rate => <option key={rate.roleRateId} value={rate.roleRateId}>{rateLabel(rate)}</option>)}</select>
               : fallbackLabel}</td>
-            <td><LineEffort key={`${line.estimateLineId}:${line.estimatedMd}`} line={line} disabled={!editable} hoursPerMd={hoursPerMd} save={(md) => saveLine(line.estimateLineId, md)} /></td>
+            <td
+              className={`is-ai-effort${breakdown ? ' has-breakdown' : ''}`}
+              onMouseEnter={(e) => showEffortTooltip(e.currentTarget)}
+              onMouseLeave={() => setHoveredEffort(null)}
+            >
+              <div className="wv-final-impact__effort-cell">
+                <LineEffort key={`${line.estimateLineId}:${line.estimatedMd}`} line={line} disabled={!editable} hoursPerMd={hoursPerMd} save={(md) => saveLine(line.estimateLineId, md)} />
+                {breakdown && <Info size={14} className="wv-final-impact__effort-info" aria-label="세부 과업별 공수 내역 보기" />}
+              </div>
+            </td>
             <td>{costLabel || amount(line.internalRateSnapshot / hoursPerMd, currency)}</td><td>{costLabel || amount(line.internalAmount, currency)}</td>
             <td>{missingRate ? <span className="wv-final-impact__missing-rate">단가 없음</span> : amount(line.sellingRateSnapshot / hoursPerMd, currency)}</td><td><strong>{line.billable === false ? '청구 제외' : missingRate ? '—' : amount(line.sellingAmount, currency)}</strong></td>
             <td><select aria-label={`${line.task} 처리 방식`} value={line.billable === false ? 'FREE' : 'BILLABLE'} disabled={!editable}
@@ -127,9 +234,99 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
           {!state.loading && canEdit && rateOptions.length > 0 && <div><button type="button" onClick={() => setAdding(true)}>과업 행 추가</button></div>}
         </td></tr></tbody>}
       </table>
-      {lines.length > 0 && <div className="wv-final-impact__totals"><strong>합계 {numeric(totalHours) !== null ? `${totalHours}h (${effort(snapshot?.totalMd)})` : effort(snapshot?.totalMd)}</strong>
-        <span>원가 {costLabel || amount(snapshot?.totalCost, currency)}</span><strong>청구 대상 {hasMissingRate ? '— (단가 확인 필요)' : amount(snapshot?.totalPrice, currency)}</strong></div>}
+      {lines.length > 0 && (
+        <div className="wv-final-impact__totals">
+          <strong
+            className="wv-final-impact__total-effort"
+            onMouseEnter={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect()
+              const totalText = numeric(totalHours) !== null ? `${totalHours}h` : effort(snapshot?.totalMd)
+              setHoveredEffort({
+                title: '합계 공수 구성 (과업별)',
+                totalLabel: totalText,
+                appliedLabel: null,
+                items: lines.map((line) => {
+                  const rawHours = line.estimatedMd * hoursPerMd
+                  const parsed = parseEffortBreakdown(line.assumptions)
+                  const rawTotal = parsed?.totalLabel
+                  return {
+                    name: line.task,
+                    baseHours: `${rawHours}h`,
+                    rangeText: rawTotal && rawTotal !== `${rawHours}h` ? `(추정 ${rawTotal} → 0.25 MD 단위 반영)` : null,
+                    basisText: null,
+                  }
+                }),
+                overlapNote: null,
+                top: rect.top,
+                left: rect.left + rect.width / 2,
+              })
+            }}
+            onMouseLeave={() => setHoveredEffort(null)}
+          >
+            합계 {numeric(totalHours) !== null ? `${totalHours}h (${effort(snapshot?.totalMd)})` : effort(snapshot?.totalMd)}
+            <Info size={14} className="wv-final-impact__effort-info" aria-hidden="true" />
+          </strong>
+          <span>원가 {costLabel || amount(snapshot?.totalCost, currency)}</span>
+          <strong>청구 대상 {hasMissingRate ? '— (단가 확인 필요)' : amount(snapshot?.totalPrice, currency)}</strong>
+        </div>
+      )}
     </div>
+    {hoveredTask && (
+      <div
+        className="wv-final-impact__task-tooltip"
+        role="tooltip"
+        style={{
+          top: `${Math.max(12, hoveredTask.top - 8)}px`,
+          left: `${Math.max(12, hoveredTask.left)}px`,
+        }}
+      >
+        <small>연결된 요청 항목</small>
+        <strong>{hoveredTask.text}</strong>
+      </div>
+    )}
+    {hoveredEffort && (
+      <div
+        className="wv-final-impact__effort-tooltip"
+        role="tooltip"
+        style={{
+          top: `${Math.max(12, hoveredEffort.top - 10)}px`,
+          left: `${Math.max(236, Math.min(typeof window !== 'undefined' ? window.innerWidth - 236 : 1000, hoveredEffort.left))}px`,
+        }}
+      >
+        <div className="wv-final-impact__effort-tooltip-head">
+          <span>{hoveredEffort.title}</span>
+          {hoveredEffort.totalLabel && (
+            <strong>합계 {hoveredEffort.totalLabel}</strong>
+          )}
+        </div>
+        {hoveredEffort.appliedLabel && (
+          <div className="wv-final-impact__effort-tooltip-overlap" style={{ borderTop: 0, paddingTop: 0, color: '#93c5fd' }}>
+            표 반영 공수 {hoveredEffort.appliedLabel} (0.25 MD · {hoursPerMd * 0.25}h 단위 반올림)
+          </div>
+        )}
+        <ul className="wv-final-impact__effort-tooltip-list">
+          {hoveredEffort.items.map((item, idx) => (
+            <li key={idx}>
+              <div className="wv-final-impact__effort-tooltip-row">
+                <span className="wv-final-impact__effort-tooltip-name">{item.name}</span>
+                {item.baseHours && (
+                  <span className="wv-final-impact__effort-tooltip-hours">
+                    <strong>{item.baseHours}</strong>
+                    {item.rangeText && <small>{item.rangeText}</small>}
+                  </span>
+                )}
+              </div>
+              {item.basisText && <p>{item.basisText}</p>}
+            </li>
+          ))}
+        </ul>
+        {hoveredEffort.overlapNote && (
+          <div className="wv-final-impact__effort-tooltip-overlap">
+            중복 제외: {hoveredEffort.overlapNote}
+          </div>
+        )}
+      </div>
+    )}
     {adding && <AddTaskDialog data={data} rateOptions={rateOptions} hoursPerMd={hoursPerMd} onClose={() => setAdding(false)} />}
   </section>
 }
@@ -334,7 +531,7 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
           </div>
         </>}
         {view === 'proposal' && <ImpactProposalDraft key={state.reviewId ?? 'pending'} onOpenReplyMail={props.onOpenReplyMail} data={data} title={title} schedule={schedule} canApprove={props.canApprove}
-          supervisor={currentSupervisor} canUseCurrent={canUseCurrent && !needRate && !needInput} showImpact={() => setView('estimate')} />}
+          supervisor={currentSupervisor} canUseCurrent={canUseCurrent && !needRate && !needInput} showImpact={() => setView('estimate')} initialGuide={props.initialGuide} />}
         {(view === 'budget' || view === 'settlement') && <ProjectFinancialView projectId={props.projectId} requestId={props.requestId} project={project} view={view} setView={setView}
           onProjectBack={props.onBack} onRequestInbox={props.onRequestInbox} onDocuments={props.onDocuments} />}
         {questionsOpen && <ImpactQuestionDraft data={data} projectId={props.projectId} requestId={props.requestId} questions={questions}

@@ -19,6 +19,13 @@ export interface WorkspaceItemsEvidenceSplitProps {
 
 const SCOPE_CHOICES: PmScopeChoice[] = ['IN_SCOPE', 'OUT_OF_SCOPE', 'UNCLEAR']
 
+const NON_SCOPE_TYPE_LABELS: Record<string, string> = {
+  constraint: '조건·제약',
+  deadline: '일정·기한',
+  dependency: '외부 의존',
+  question: '문의·요청',
+}
+
 export function WorkspaceItemsEvidenceSplit({
   mergedItems,
   baseline,
@@ -82,9 +89,32 @@ export function WorkspaceItemsEvidenceSplit({
                 const draftChoice = draftChoices[item.key] ?? null
                 const currentChoice = draftChoice ?? latestSaved?.scopeStatus ?? null
                 const saving = Boolean(item.requestItemId) && savingItemId === item.requestItemId
-                const judgmentText = draftChoice
-                  ? `임시 선택: ${PM_SCOPE_LABELS[draftChoice]} (확정 전)`
-                  : latestSaved ? `확정 · ${PM_SCOPE_LABELS[latestSaved.scopeStatus]}` : '담당자 판단 · 미확정'
+                const normalizedType = (item.itemType || '').toLowerCase()
+                const nonScopeTypeLabel = NON_SCOPE_TYPE_LABELS[normalizedType] ?? null
+                const isNonScopeItem =
+                  nonScopeTypeLabel !== null && !(normalizedType === 'question' && Boolean(latestSaved))
+                const aiTone =
+                  item.aiLabel === 'OUT_OF_SCOPE'
+                    ? 'is-out'
+                    : item.aiLabel === 'IN_SCOPE'
+                      ? 'is-in'
+                      : item.aiLabel === 'UNCLEAR'
+                        ? 'is-unclear'
+                        : 'is-pending'
+                const judgmentText = saving
+                  ? '저장 중…'
+                  : draftChoice
+                    ? `임시 · ${PM_SCOPE_LABELS[draftChoice]}`
+                    : latestSaved
+                      ? `확정 · ${PM_SCOPE_LABELS[latestSaved.scopeStatus]}`
+                      : '미확정'
+                const judgmentTone = saving
+                  ? 'is-unconfirmed'
+                  : draftChoice
+                    ? 'is-draft'
+                    : latestSaved
+                      ? 'is-confirmed'
+                      : 'is-unconfirmed'
                 const disabledReason = !canAnalyze
                   ? '쓰기 권한(PM 또는 관리자)이 있어야 판단을 확정할 수 있습니다.'
                   : !item.requestItemId
@@ -104,44 +134,65 @@ export function WorkspaceItemsEvidenceSplit({
                         <span className="wv-aitask-ws__item-text">{item.text}</span>
                       </div>
                       <div className="wv-aitask-ws__item-right">
-                        <strong>{scopeInfo.main}</strong>
-                        <small>{scopeInfo.sub}</small>
-                        <small>{saving ? '저장 중…' : judgmentText}</small>
+                        {isNonScopeItem ? (
+                          <>
+                            <span className="wv-aitask-ws__scope-pill is-nonscope">
+                              {nonScopeTypeLabel}
+                            </span>
+                            <span
+                              className="wv-aitask-ws__judge-pill is-nonscope"
+                              title="기능 항목이 아니어서 범위 판정 대상에서 제외됩니다"
+                            >
+                              판정 비대상
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className={`wv-aitask-ws__scope-pill ${aiTone}`} title={scopeInfo.sub}>
+                              {scopeInfo.main}
+                            </span>
+                            <span className={`wv-aitask-ws__judge-pill ${judgmentTone}`}>
+                              {judgmentText}
+                            </span>
+                          </>
+                        )}
                       </div>
                     </button>
-                    <div className="wv-aitask-ws__item-menu-wrap">
-                      <button
-                        type="button"
-                        className="wv-aitask-ws__item-menu-btn"
-                        aria-label={`${item.displayNo} 판단 선택`}
-                        aria-haspopup="menu"
-                        aria-expanded={menuOpen}
-                        title={disabledReason}
-                        disabled={Boolean(disabledReason) || Boolean(savingItemId)}
-                        onClick={() => setMenuItemKey(menuOpen ? '' : item.key)}
-                      >
-                        ⋮
-                      </button>
-                      {menuOpen && (
-                        <div className="wv-aitask-ws__item-menu" role="menu" aria-label="담당자 판단 선택">
-                          {SCOPE_CHOICES.map((choice) => (
-                            <button
-                              key={choice}
-                              type="button"
-                              role="menuitemradio"
-                              aria-checked={currentChoice === choice}
-                              className={currentChoice === choice ? 'is-current' : ''}
-                              onClick={() => {
-                                setMenuItemKey('')
-                                onSelectJudgment(item, choice)
-                              }}
-                            >
-                              {PM_SCOPE_LABELS[choice]}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                    {!isNonScopeItem && (
+                      <div className="wv-aitask-ws__item-menu-wrap">
+                        <button
+                          type="button"
+                          className="wv-aitask-ws__item-menu-btn"
+                          aria-label={`${item.displayNo} 판단 선택`}
+                          aria-haspopup="menu"
+                          aria-expanded={menuOpen}
+                          title={disabledReason}
+                          disabled={Boolean(disabledReason) || Boolean(savingItemId)}
+                          onClick={() => setMenuItemKey(menuOpen ? '' : item.key)}
+                        >
+                          ⋮
+                        </button>
+                        {menuOpen && (
+                          <div className="wv-aitask-ws__item-menu" role="menu" aria-label="담당자 판단 선택">
+                            {SCOPE_CHOICES.map((choice) => (
+                              <button
+                                key={choice}
+                                type="button"
+                                role="menuitemradio"
+                                aria-checked={currentChoice === choice}
+                                className={currentChoice === choice ? 'is-current' : ''}
+                                onClick={() => {
+                                  setMenuItemKey('')
+                                  onSelectJudgment(item, choice)
+                                }}
+                              >
+                                {PM_SCOPE_LABELS[choice]}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </li>
                 )
               })}

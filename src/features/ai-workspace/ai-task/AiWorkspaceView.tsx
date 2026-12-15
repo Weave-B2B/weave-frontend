@@ -56,6 +56,7 @@ export interface AiWorkspaceViewProps {
   onOpenImpactEstimate?: () => void
   onOpenEvidenceOverlay: (evidence: ResolvedContractEvidence) => void
   onInspectContextCitation?: (selection: ContextCitationSelection) => void
+  onFocusPendingJudgment?: () => void
   onOpenStrategyOverlay: () => void
   draftChoices: Record<string, PmScopeChoice>
   savingItemId: string | null
@@ -90,6 +91,7 @@ export function AiWorkspaceView({
   onOpenImpactEstimate,
   onOpenEvidenceOverlay,
   onInspectContextCitation,
+  onFocusPendingJudgment,
   onOpenStrategyOverlay,
   draftChoices,
   savingItemId,
@@ -260,6 +262,7 @@ export function AiWorkspaceView({
         canApprove={canApprove}
         reviewSubmitting={reviewSubmitting}
         approvalBlockedReason={pmJudgmentBlockReason(reviewDetail?.items ?? [], judgmentsByItem)}
+        onFocusPendingJudgment={onFocusPendingJudgment}
         onAnswerQuestion={onAnswerQuestion}
         onSubmitFinalReview={onSubmitFinalReview}
         onOpenOrchestration={() => onStartOrOpenOrchestration(false)}

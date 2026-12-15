@@ -101,6 +101,15 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
   const [openHistorySignal, setOpenHistorySignal] = useState(0)
   const [spotlight, setSpotlight] = useState<SpotlightConfig | null>(null)
 
+  const handleFocusPendingJudgment = useCallback(() => {
+    setSpotlight({
+      targetSelector: '[data-spotlight-target="items"]',
+      title: '담당자 범위 판단 필요',
+      itemLabel: null,
+      description: '요청 항목 오른쪽 ⋮ 메뉴에서 범위 내·범위 밖·불명확 판단을 저장하면 판단 확정을 진행할 수 있어요.',
+    })
+  }, [])
+
   const handleInspectContextCitation = useCallback(
     (selection: ContextCitationSelection) => {
       const targetSelector =
@@ -211,29 +220,52 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
     const controller = new AbortController()
     setAccessDenied(false)
 
-    Promise.all([
-      getProjectDetail(projectId, controller.signal),
-      listChangeRequests(projectId),
-      getCurrentBaseline(projectId).catch(() => ({ currentBaseline: null, excludedDocuments: [] })),
-      listDocuments(projectId).catch(() => []),
-    ])
-      .then(([proj, crs, baseResp, docs]) => {
-        if (controller.signal.aborted) return
-        setProjectDetail(proj)
-        setRequests(crs)
-        setBaseline(baseResp.currentBaseline)
-        setDocuments(docs)
-        void refreshProjectRuns(crs, controller.signal)
+    const handleAuthError = (error: unknown) => {
+      if (controller.signal.aborted) return
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        setAccessDenied(true)
+      }
+    }
+
+    // 4개 프로젝트 조회를 분리해 먼저 도착하는 요청 목록·프로젝트명부터 즉시 렌더링한다
+    void getProjectDetail(projectId, controller.signal)
+      .then((proj) => {
+        if (!controller.signal.aborted) setProjectDetail(proj)
       })
-      .catch((error) => {
-        if (controller.signal.aborted) return
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-          setAccessDenied(true)
-        }
+      .catch(handleAuthError)
+
+    void listChangeRequests(projectId)
+      .then((crs) => {
+        if (!controller.signal.aborted) setRequests(crs)
+      })
+      .catch(handleAuthError)
+
+    void getCurrentBaseline(projectId)
+      .then((baseResp) => {
+        if (!controller.signal.aborted) setBaseline(baseResp.currentBaseline)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setBaseline(null)
+      })
+
+    void listDocuments(projectId)
+      .then((docs) => {
+        if (!controller.signal.aborted) setDocuments(docs)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setDocuments([])
       })
 
     return () => controller.abort()
-  }, [projectId, refreshProjectRuns])
+  }, [projectId])
+
+  // 전체 요청 실행 상태는 '실행 목록' 화면에 들어왔을 때만 조회해 초기 진입 병목을 막는다 (드로어는 onOpenDrawer에서 조회)
+  useEffect(() => {
+    if (!projectId || subview !== 'runs' || requests.length === 0) return
+    const controller = new AbortController()
+    void refreshProjectRuns(requests, controller.signal)
+    return () => controller.abort()
+  }, [projectId, subview, requests, refreshProjectRuns])
 
   // 왼쪽 요청 목록의 '항목 N건 · 미확정 M건' 요약은 판단·승인·분석 결과에 따라 바뀌므로 그때마다 다시 불러온다
   const refreshRequestList = useCallback(async () => {
@@ -572,6 +604,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           }
           onOpenEvidenceOverlay={(ev) => setEvidenceOverlay(ev)}
           onInspectContextCitation={handleInspectContextCitation}
+          onFocusPendingJudgment={handleFocusPendingJudgment}
           onOpenStrategyOverlay={() => setStrategyOverlayOpen(true)}
           draftChoices={draftChoices}
           savingItemId={savingItemId}

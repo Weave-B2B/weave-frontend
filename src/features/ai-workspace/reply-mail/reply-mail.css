@@ -129,10 +129,16 @@ body:has(.wv-reply-mail) {
   outline-offset: 2px;
 }
 
-.wv-reply-mail__btn:disabled {
+.wv-reply-mail__btn:disabled,
+.wv-reply-mail__btn.is-blocked {
   color: var(--rm-fg-weak);
   background: var(--rm-bg-pressed);
+}
+.wv-reply-mail__btn:disabled {
   cursor: not-allowed;
+}
+.wv-reply-mail__btn.is-blocked {
+  cursor: pointer;
 }
 
 .wv-reply-mail__btn.is-primary {
@@ -141,7 +147,8 @@ body:has(.wv-reply-mail) {
   color: #fff;
 }
 
-.wv-reply-mail__btn.is-primary:disabled {
+.wv-reply-mail__btn.is-primary:disabled,
+.wv-reply-mail__btn.is-primary.is-blocked {
   color: var(--rm-fg-weak);
   background: var(--rm-bg-pressed);
   border-color: var(--rm-border-neutral);
@@ -255,6 +262,22 @@ body:has(.wv-reply-mail) {
 .wv-reply-mail__banner.is-success {
   background: var(--rm-pos-weak);
   color: var(--rm-pos);
+}
+
+.wv-reply-mail__banner.is-highlighted,
+.wv-reply-mail__attachment-box.is-highlighted {
+  border: 2px solid var(--rm-brand) !important;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.22);
+  animation: wv-reply-mail-pulse 0.85s ease-in-out 2;
+}
+
+@keyframes wv-reply-mail-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.26);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(37, 99, 235, 0.08);
+  }
 }
 
 .wv-reply-mail__banner-copy {

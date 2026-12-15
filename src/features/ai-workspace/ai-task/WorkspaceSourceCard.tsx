@@ -14,7 +14,18 @@ export interface WorkspaceSourceCardProps {
   expandOriginalSignal: number
 }
 
-const isMail = (channel: string | null | undefined) => ['EMAIL', 'GMAIL_AUTO'].includes((channel || '').toUpperCase())
+function stripDuplicateTitleLine(text: string, title: string): string {
+  if (!text) return text
+  const normalizedTitle = title.replace(/^제목\s*:\s*/i, '').trim()
+  if (!normalizedTitle) return text
+  const lines = text.split(/\r?\n/)
+  const first = lines[0]?.trim() || ''
+  const firstBody = first.replace(/^제목\s*:\s*/i, '').trim()
+  if (firstBody && firstBody === normalizedTitle) {
+    return lines.slice(1).join('\n').replace(/^\s*\n+/, '')
+  }
+  return text
+}
 
 export function WorkspaceSourceCard({
   projectId,
@@ -28,6 +39,9 @@ export function WorkspaceSourceCard({
   const [originalExpanded, setOriginalExpanded] = useState(false)
   const [originalOverflow, setOriginalOverflow] = useState(false)
   const originalRef = useRef<HTMLParagraphElement>(null)
+  const isMail = (channel: string | null | undefined) => ['EMAIL', 'GMAIL_AUTO'].includes((channel || '').toUpperCase())
+  const displayTitle = requestDetail?.title || crTitle
+  const cleanedOriginalText = stripDuplicateTitleLine(fullOriginalText, displayTitle)
   const primarySource = requestDetail?.sources?.[0]
   // 첫 원문 이후에 붙은 원문: 메일 회신(수집 순)·직접 추가한 원문
   const replies = (requestDetail?.sources ?? []).slice(1)
@@ -36,7 +50,7 @@ export function WorkspaceSourceCard({
     if (expandOriginalSignal > 0) setOriginalExpanded(true)
   }, [expandOriginalSignal])
 
-  // 원문은 5줄까지 보이고, 넘칠 때만 '원문 전체 보기'를 보인다
+  // 원문은 3줄까지 보이고, 넘칠 때만 '원문 전체 보기'를 보인다
   useEffect(() => {
     const el = originalRef.current
     if (!el || originalExpanded) return
@@ -45,7 +59,7 @@ export function WorkspaceSourceCard({
     const observer = new ResizeObserver(check)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [fullOriginalText, originalExpanded])
+  }, [cleanedOriginalText, originalExpanded])
 
   return (
     <section className="wv-aitask__card wv-aitask-ws__source-card" aria-label="고객 요청 원문">
@@ -54,7 +68,7 @@ export function WorkspaceSourceCard({
           {(primarySource?.requester || customerName || '고객').slice(0, 1)}
         </span>
         <div className="wv-aitask-ws__source-box">
-          <strong>{requestDetail?.title || crTitle}</strong>
+          <strong>{displayTitle}</strong>
           {sourceSummary && (
             <div className="wv-aitask-ws__source-summary">
               <span>AI 요약</span>
@@ -62,7 +76,7 @@ export function WorkspaceSourceCard({
             </div>
           )}
           <p ref={originalRef} className={originalExpanded ? undefined : 'is-clamped'}>
-            {fullOriginalText || '원문을 불러오는 중이거나 등록된 원문이 없습니다.'}
+            {cleanedOriginalText || '원문을 불러오는 중이거나 등록된 원문이 없습니다.'}
           </p>
           {replies.map((reply) => (
             <article key={reply.requestSourceId} className="wv-aitask-ws__reply">
