@@ -158,41 +158,45 @@ export function WorkspaceItemsEvidenceSplit({
                         )}
                       </div>
                     </button>
-                    {!isNonScopeItem && (
-                      <div className="wv-aitask-ws__item-menu-wrap">
-                        <button
-                          type="button"
-                          className="wv-aitask-ws__item-menu-btn"
-                          aria-label={`${item.displayNo} 판단 선택`}
-                          aria-haspopup="menu"
-                          aria-expanded={menuOpen}
-                          title={disabledReason}
-                          disabled={Boolean(disabledReason) || Boolean(savingItemId)}
-                          onClick={() => setMenuItemKey(menuOpen ? '' : item.key)}
-                        >
-                          ⋮
-                        </button>
-                        {menuOpen && (
-                          <div className="wv-aitask-ws__item-menu" role="menu" aria-label="담당자 판단 선택">
-                            {SCOPE_CHOICES.map((choice) => (
-                              <button
-                                key={choice}
-                                type="button"
-                                role="menuitemradio"
-                                aria-checked={currentChoice === choice}
-                                className={currentChoice === choice ? 'is-current' : ''}
-                                onClick={() => {
-                                  setMenuItemKey('')
-                                  onSelectJudgment(item, choice)
-                                }}
-                              >
-                                {PM_SCOPE_LABELS[choice]}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
+                    <div className="wv-aitask-ws__item-menu-wrap" aria-hidden={isNonScopeItem || undefined}>
+                      {isNonScopeItem ? (
+                        <span className="wv-aitask-ws__item-menu-btn is-placeholder" />
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="wv-aitask-ws__item-menu-btn"
+                            aria-label={`${item.displayNo} 판단 선택`}
+                            aria-haspopup="menu"
+                            aria-expanded={menuOpen}
+                            title={disabledReason}
+                            disabled={Boolean(disabledReason) || Boolean(savingItemId)}
+                            onClick={() => setMenuItemKey(menuOpen ? '' : item.key)}
+                          >
+                            ⋮
+                          </button>
+                          {menuOpen && (
+                            <div className="wv-aitask-ws__item-menu" role="menu" aria-label="담당자 판단 선택">
+                              {SCOPE_CHOICES.map((choice) => (
+                                <button
+                                  key={choice}
+                                  type="button"
+                                  role="menuitemradio"
+                                  aria-checked={currentChoice === choice}
+                                  className={currentChoice === choice ? 'is-current' : ''}
+                                  onClick={() => {
+                                    setMenuItemKey('')
+                                    onSelectJudgment(item, choice)
+                                  }}
+                                >
+                                  {PM_SCOPE_LABELS[choice]}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
                   </li>
                 )
               })}
