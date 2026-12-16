@@ -1,3 +1,4 @@
+import { MailMaskingBadge } from './MailMaskingBadge'
 /* Figma "04-요청 수신함-목록" — 변경 요청 수신함 카드, 요청 목록(표·카드), 검색·필터, 요청 검토 Drawer, 조회 상태 */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -488,10 +489,6 @@ export function RequestDrawer({ request, client, onClose, onAnalyze, onAssistant
     setIntakeBusy(true); void action().finally(() => setIntakeBusy(false))
   }
   const showIntake = !!onDismiss && !!request.intakeClassified && !request.runStatus
-  const maskingLabel = {
-    MASKED: '마스킹 적용', CHECKED: '검사 완료 · 치환 없음', HELD: '전송 보류',
-    OFF: '마스킹 OFF', UNKNOWN: '처리 결과 확인 불가',
-  }[request.intakeMaskingStatus ?? 'UNKNOWN'] ?? '처리 결과 확인 불가'
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
     document.addEventListener('keydown', onKey)
@@ -511,9 +508,7 @@ export function RequestDrawer({ request, client, onClose, onAnalyze, onAssistant
       <button type="button" className="wv-pd-button" onClick={onClose}>닫기</button>
     </div>
     {(request.intakeClassified || request.intakeMaskingStatus) && <div className="wv-pd-row gap8">
-      <StatusBadge tone={request.intakeMaskingStatus === 'HELD' ? 'warn' : 'neutral'}>
-        AI 메일 분류 · {maskingLabel}
-      </StatusBadge>
+      <MailMaskingBadge status={request.intakeMaskingStatus} reason={request.intakeReason} />
     </div>}
     {showIntake && <div className="wv-pd-row gap8">
       {request.intakeReview && <StatusBadge tone="warn">검토 필요</StatusBadge>}
