@@ -2,7 +2,6 @@
  * 화면 CSS가 새지 않도록 각 화면 최상위 요소 바깥(AppFrame)에 그리고, 접힘 상태는 화면을 옮겨도 그대로 유지한다 */
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Check, ChevronDown, CircleHelp, type LucideIcon } from 'lucide-react'
-import brandIcon from '../../shared/assets/icons/brand.svg'
 import sidebarIcon from '../../shared/assets/icons/sidebar.svg'
 import folderIcon from '../../shared/assets/icons/folder.svg'
 import requestIcon from '../../shared/assets/icons/request.svg'
@@ -10,6 +9,8 @@ import opportunityIcon from '../../shared/assets/icons/opportunity.svg'
 import agreementIcon from '../../shared/assets/icons/agreement.svg'
 import invoiceIcon from '../../shared/assets/icons/invoice.svg'
 import settingsIcon from '../../shared/assets/icons/settings.svg'
+
+const brandIcon = `${import.meta.env.BASE_URL}zipercent-logo.svg`
 
 export type SidebarWorkspace = { id: string; name: string; role: string }
 
@@ -83,7 +84,7 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
   const favorites = account.favorites ?? (favorite ? [{ id: '', name: favorite }] : [])
   return <aside className={`wv-sb${collapsed ? ' collapsed' : ''}`} aria-label="사이드바">
     <div className="wv-sb-brand">
-      <span className="wv-sb-brand-name"><img src={brandIcon} alt="" /><span className="wv-sb-label">Zipper</span></span>
+      <span className="wv-sb-brand-name"><img src={brandIcon} alt="" /><span className="wv-sb-label">zipercent</span></span>
       <button type="button" className="wv-sb-toggle" aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}><img src={sidebarIcon} alt="" /></button>
     </div>
     <nav className="wv-sb-nav">
