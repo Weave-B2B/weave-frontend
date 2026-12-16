@@ -27,16 +27,17 @@ export function normalizeScopeLabel(raw: string | null | undefined): MergedWorks
   return null
 }
 
-export function aiScopeText(label: MergedWorkspaceItem['aiLabel']): { main: string; sub: string } {
+// 기승인 변경은 범위 내로 보이고, 변경합의서로 승인된 것임을 보조 표시(tag)로 구분한다
+export function aiScopeText(label: MergedWorkspaceItem['aiLabel']): { main: string; sub: string; tag?: string } {
   switch (label) {
     case 'IN_SCOPE':
-      return { main: '기존 범위 내', sub: '신규 견적 불필요' }
+      return { main: '범위 내', sub: '신규 견적 불필요' }
     case 'OUT_OF_SCOPE':
       return { main: '범위 밖 가능성', sub: '추가 공수·협의 검토' }
     case 'APPROVED_CHANGE':
-      return { main: '기승인 변경', sub: '신규 견적 제외' }
+      return { main: '범위 내', sub: '변경합의로 승인된 내용 · 신규 견적 제외', tag: '변경합의' }
     case 'UNCLEAR':
-      return { main: '산정 보류', sub: '추가 확인 필요' }
+      return { main: '판단 보류', sub: '추가 확인 필요' }
     default:
       return { main: '분석 전', sub: 'AI 검토 대기' }
   }

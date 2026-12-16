@@ -27,7 +27,7 @@ const RUNNING = ['QUEUED', 'PENDING', 'RUNNING', 'IN_PROGRESS']
 const judgmentBadge: Record<Judgment, Badge> = {
   IN_SCOPE: { label: '범위 내', tone: 'success' }, OUT_OF_SCOPE: { label: '범위 밖', tone: 'warn' }, UNCLEAR: { label: '판단 보류', tone: 'warn' },
 }
-const aiLabel: Record<string, string> = { IN_SCOPE: '범위 내', OUT_OF_SCOPE: '범위 밖 가능성', UNCLEAR: '판단 보류', APPROVED_CHANGE: '승인된 변경' }
+const aiLabel: Record<string, string> = { IN_SCOPE: '범위 내', OUT_OF_SCOPE: '범위 밖 가능성', UNCLEAR: '판단 보류', APPROVED_CHANGE: '범위 내 · 변경합의' }
 const AI_NOTE = 'AI 결과는 제안입니다. 범위 판단은 담당자가 근거를 확인한 뒤 확정합니다.'
 const ymd = (value?: string | null) => value ? value.slice(0, 10).replace(/-/g, '.') : null
 const fileSize = (bytes: number | null) => bytes === null ? '' : bytes < 1024 * 1024 ? ` · ${Math.max(1, Math.round(bytes / 1024))} KB` : ` · ${(bytes / 1024 / 1024).toFixed(1)} MB`

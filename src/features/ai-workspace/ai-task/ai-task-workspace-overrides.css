@@ -334,6 +334,15 @@
   color: #15803d;
 }
 
+.wv-aitask-ws__scope-tag {
+  margin-left: 6px;
+  padding-left: 6px;
+  border-left: 1px solid currentColor;
+  font-size: 10.5px;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
 .wv-aitask-ws__scope-pill.is-unclear {
   background: rgba(217, 119, 6, 0.12);
   color: #b45309;

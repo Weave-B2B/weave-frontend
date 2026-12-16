@@ -185,7 +185,7 @@ function RelatedJudgments({ source, rows }: { source: Source; rows: CompareRow[]
     {!!byCr.size && <p className="wv-bd__muted">기준선을 바꾸면 백엔드가 재분석 대상 변경 요청을 알려 줘요.</p>}
   </section>
 }
-const judgmentLabel: Record<string, string> = { in_scope: '범위 안', out_of_scope: '범위 밖', approved_change: '승인된 변경', unclear: '판단 보류' }
+const judgmentLabel: Record<string, string> = { in_scope: '범위 내', out_of_scope: '범위 밖 가능성', approved_change: '범위 내 · 변경합의', unclear: '판단 보류' }
 
 /** 검토 결과 상태 배지. '담당자 확인 필요'는 아직 확인하지 않은 후보가 있을 때만 붙인다 (QA #47) */
 function ReviewBadges({ review }: { review: DocumentReview }) {
