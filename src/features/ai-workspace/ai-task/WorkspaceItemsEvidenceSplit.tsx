@@ -96,7 +96,7 @@ export function WorkspaceItemsEvidenceSplit({
                 const aiTone =
                   item.aiLabel === 'OUT_OF_SCOPE'
                     ? 'is-out'
-                    : item.aiLabel === 'IN_SCOPE'
+                    : item.aiLabel === 'IN_SCOPE' || item.aiLabel === 'APPROVED_CHANGE'
                       ? 'is-in'
                       : item.aiLabel === 'UNCLEAR'
                         ? 'is-unclear'
@@ -150,6 +150,7 @@ export function WorkspaceItemsEvidenceSplit({
                           <>
                             <span className={`wv-aitask-ws__scope-pill ${aiTone}`} title={scopeInfo.sub}>
                               {scopeInfo.main}
+                              {scopeInfo.tag && <small className="wv-aitask-ws__scope-tag">{scopeInfo.tag}</small>}
                             </span>
                             <span className={`wv-aitask-ws__judge-pill ${judgmentTone}`}>
                               {judgmentText}
@@ -208,7 +209,7 @@ export function WorkspaceItemsEvidenceSplit({
           <div className="wv-aitask-ws__evidence-pane">
             <div className="wv-aitask-ws__rationale-box">
               <span className="wv-aitask-ws__rationale-meta">
-                {selectedItem.displayNo} · AI 제안: {aiScopeText(selectedItem.aiLabel).main}
+                {selectedItem.displayNo} · AI 제안: {[aiScopeText(selectedItem.aiLabel).main, aiScopeText(selectedItem.aiLabel).tag].filter(Boolean).join(' · ')}
                 {selectedItem.evidenceLevel ? ` · 근거 수준 ${selectedItem.evidenceLevel}` : ''}
               </span>
               <p>{selectedItem.rationale || '아직 범위 검토 사유가 생성되지 않았습니다.'}</p>

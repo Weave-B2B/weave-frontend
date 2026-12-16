@@ -157,7 +157,7 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
       <button type="button" disabled={!canEdit || !rateOptions.length} onClick={() => setAdding(true)}><Plus size={16} />과업 행 추가</button>
     </div>
     <div className="wv-final-impact__table-scroll">
-      {excluded.length > 0 && <p className="wv-final-impact__excluded"><strong>기승인 변경</strong>
+      {excluded.length > 0 && <p className="wv-final-impact__excluded"><strong>범위 내 · 변경합의 (견적 제외)</strong>
         {excluded.map((item) => [items.find(value => value.requestItemId === item.requestItemId)?.content, item.approvedChangeRef, item.rationale].filter(Boolean).join(' · ')).join(' / ')}</p>}
       <table aria-label="항목별 견적" className="wv-final-impact__table">
         <thead><tr><th scope="col">세부 과업 (항목)</th><th scope="col">투입 직군·등급</th><th scope="col" className="is-ai-effort">예상 공수 <span className="wv-final-impact__ai-col-tag">AI 추론</span></th>
