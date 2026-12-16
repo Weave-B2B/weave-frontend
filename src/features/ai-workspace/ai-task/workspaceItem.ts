@@ -6,6 +6,8 @@ export interface MergedWorkspaceItem {
   text: string
   itemType: string
   intent: string | null
+  /** 이전 기준으로 분석된 항목(저장된 intent 없음). 재분석 권장 */
+  legacy: boolean
   requestItemId: string | null
   orchestrationItemId: string | null
   aiLabel: 'IN_SCOPE' | 'OUT_OF_SCOPE' | 'UNCLEAR' | 'APPROVED_CHANGE' | null

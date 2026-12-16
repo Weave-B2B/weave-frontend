@@ -31,3 +31,18 @@ test('pmJudgmentBlockReason names missing items and returns null when all judged
   assert.equal(gate.pmJudgmentBlockReason(items, {}), '담당자 판단이 필요한 항목이 1건 있습니다: 영문 상품 상세페이지 추가')
   assert.equal(gate.pmJudgmentBlockReason(items, { f1: judged('OUT_OF_SCOPE') }), null)
 })
+
+test('findPmJudgmentGaps uses item_type and intent together (#142)', () => {
+  const withIntent = (id, itemType, intent) => ({ ...item(id, itemType), intent })
+  const items = [
+    withIntent('f-confirm', 'function', 'confirmation'),
+    withIntent('f-change', 'function', 'change_request'),
+    withIntent('f-inform', 'function', 'inform'),
+    withIntent('f-quote', 'function', 'estimate_request'),
+    withIntent('d-confirm', 'deadline', 'confirmation'),
+    withIntent('dep-confirm', 'dependency', 'confirmation'),
+    withIntent('q-confirm', 'question', 'confirmation'),
+  ]
+  const { missing } = gate.findPmJudgmentGaps(items, {})
+  assert.deepEqual(missing.map((i) => i.requestItemId), ['f-confirm', 'f-change', 'q-confirm'])
+})

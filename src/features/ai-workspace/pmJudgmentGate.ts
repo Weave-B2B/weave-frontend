@@ -1,25 +1,21 @@
 import { useEffect, useState } from 'react'
 import { getJudgments, type JudgmentHistoryDto, type ReviewDto } from './api/workflow'
+import { isScopeTarget } from './itemScope'
 
 type Judgments = Record<string, JudgmentHistoryDto['judgments']>
 type ReviewItem = ReviewDto['items'][number]
 
-/** 범위 판단 대상이 아닌 항목 유형 (서버 AgreementService.validateProposalSource와 같은 규칙) */
-const NON_SCOPE_TYPES = new Set(['constraint', 'deadline', 'dependency'])
-
 /**
  * 최종 승인(= 협의안 생성) 전에 담당자 판단이 빠졌거나 '불명확'인 항목을 찾는다.
- * 서버 규칙: 일정·제약·의존 항목은 제외, 질문 항목은 판단이 기록된 경우에만 대상.
+ * 서버 규칙(AgreementService.validateProposalSource)과 같은 범위 판정 대상 규칙(itemScope)을 쓴다.
  * 최신 판단은 목록의 첫 번째 값이다(서버가 최신순으로 준다).
  */
 export function findPmJudgmentGaps(items: ReviewItem[], judgmentsByItem: Judgments) {
   const missing: ReviewItem[] = []
   const unclear: ReviewItem[] = []
   for (const item of items) {
-    const type = item.itemType?.toLowerCase() ?? ''
-    if (NON_SCOPE_TYPES.has(type)) continue
     const judgments = judgmentsByItem[item.requestItemId] ?? []
-    if (type === 'question' && judgments.length === 0) continue
+    if (!isScopeTarget(item.itemType, item.intent, judgments.length > 0)) continue
     const latest = judgments[0]
     if (!latest) missing.push(item)
     else if (latest.scopeStatus === 'UNCLEAR') unclear.push(item)

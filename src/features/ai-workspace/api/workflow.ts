@@ -7,7 +7,7 @@ export type SourceDto = { requestSourceId: string; originalText: string; summary
   attachments?: { fileObjectId: string; fileName: string; fileSize: number | null; contentType: string | null }[] }
 export type RequestDetailDto = RequestDto & { sources: SourceDto[]; aiTitle?: string | null; needsReanalysis?: boolean | null }
 export type ReviewQuestionDto = { questionAnswerId: string; requestItemId: string | null; question: string; answer: string | null; questionStatus: string; retired?: boolean }
-export type ReviewDto = { reviewVersionId: string; reviewStatus: string; itemRevision: number; reviewVersionNo?: number; questionRevision?: number; questions?: ReviewQuestionDto[]; items: { requestItemId: string; itemType: string; content: string; requestSourceId: string | null; sourceStart: number | null; sourceEnd: number | null; changeKind?: string | null }[] }
+export type ReviewDto = { reviewVersionId: string; reviewStatus: string; itemRevision: number; reviewVersionNo?: number; questionRevision?: number; questions?: ReviewQuestionDto[]; items: { requestItemId: string; itemType: string; content: string; requestSourceId: string | null; sourceStart: number | null; sourceEnd: number | null; changeKind?: string | null; intent?: string | null }[] }
 export type RequestItem = { id: string; content: string; kind: string }
 export type RequestModel = { id: string; number: string; projectId: string; title: string; status: string; received: string; requester: string; channel: string; originalText: string; items: RequestItem[]; reviewVersionId?: string }
 const date = (value: string | null) => value ? value.slice(0, 10).replace(/-/g, '.') : '미지정'

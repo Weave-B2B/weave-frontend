@@ -5,6 +5,7 @@ import { AiStatusBadge } from './aiTaskStatus'
 import { PM_SCOPE_LABELS, type PmScopeChoice } from './AiTaskOverlays'
 import type { ResolvedContractEvidence } from './contractEvidence'
 import { aiScopeText, type MergedWorkspaceItem } from './workspaceItem'
+import { isScopeTarget, itemKindLabel } from '../itemScope'
 
 export interface WorkspaceItemsEvidenceSplitProps {
   mergedItems: MergedWorkspaceItem[]
@@ -18,13 +19,6 @@ export interface WorkspaceItemsEvidenceSplitProps {
 }
 
 const SCOPE_CHOICES: PmScopeChoice[] = ['IN_SCOPE', 'OUT_OF_SCOPE', 'UNCLEAR']
-
-const NON_SCOPE_TYPE_LABELS: Record<string, string> = {
-  constraint: '조건·제약',
-  deadline: '일정·기한',
-  dependency: '외부 의존',
-  question: '문의·요청',
-}
 
 export function WorkspaceItemsEvidenceSplit({
   mergedItems,
@@ -72,6 +66,9 @@ export function WorkspaceItemsEvidenceSplit({
         <h2>요청 항목</h2>
         <p className="wv-aitask-ws__split-desc">고객이 요청한 항목입니다. 항목을 누르면 관련 계약 근거를 확인할 수 있습니다.</p>
         <span className="wv-aitask-ws__count">{mergedItems.length}</span>
+        {mergedItems.some((item) => item.legacy) && (
+          <p className="wv-aitask-ws__split-desc" role="status">이전 기준으로 분석된 항목이 있어 재분석을 권장합니다.</p>
+        )}
       </header>
 
       <div className={`wv-aitask-ws__split-card${selectedItem ? ' is-open' : ''}`}>
@@ -90,9 +87,8 @@ export function WorkspaceItemsEvidenceSplit({
                 const currentChoice = draftChoice ?? latestSaved?.scopeStatus ?? null
                 const saving = Boolean(item.requestItemId) && savingItemId === item.requestItemId
                 const normalizedType = (item.itemType || '').toLowerCase()
-                const nonScopeTypeLabel = NON_SCOPE_TYPE_LABELS[normalizedType] ?? null
-                const isNonScopeItem =
-                  nonScopeTypeLabel !== null && !(normalizedType === 'question' && Boolean(latestSaved))
+                const kindLabel = itemKindLabel(item.itemType, item.intent)
+                const isNonScopeItem = !isScopeTarget(normalizedType, item.intent, Boolean(latestSaved))
                 const aiTone =
                   item.aiLabel === 'OUT_OF_SCOPE'
                     ? 'is-out'
@@ -134,14 +130,12 @@ export function WorkspaceItemsEvidenceSplit({
                         <span className="wv-aitask-ws__item-text">{item.text}</span>
                       </div>
                       <div className="wv-aitask-ws__item-right">
+                        {kindLabel && <span className="wv-aitask-ws__scope-pill is-nonscope">{kindLabel}</span>}
                         {isNonScopeItem ? (
                           <>
-                            <span className="wv-aitask-ws__scope-pill is-nonscope">
-                              {nonScopeTypeLabel}
-                            </span>
                             <span
                               className="wv-aitask-ws__judge-pill is-nonscope"
-                              title="기능 항목이 아니어서 범위 판정 대상에서 제외됩니다"
+                              title="범위 판정 대상에서 제외됩니다"
                             >
                               판정 비대상
                             </span>
