@@ -17,9 +17,9 @@ import type { ResolvedContractEvidence } from './contractEvidence'
 export type PmScopeChoice = 'IN_SCOPE' | 'OUT_OF_SCOPE' | 'UNCLEAR'
 
 export const PM_SCOPE_LABELS: Record<PmScopeChoice, string> = {
-  IN_SCOPE: '기존 범위 내 가능',
-  OUT_OF_SCOPE: '범위 밖 가능성',
-  UNCLEAR: '보류 · 추가 확인 필요',
+  IN_SCOPE: '범위 내',
+  OUT_OF_SCOPE: '범위 밖',
+  UNCLEAR: '판단 보류',
 }
 
 const STRATEGY_OPTIONS = [

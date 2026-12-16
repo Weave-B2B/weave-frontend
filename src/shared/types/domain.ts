@@ -5,7 +5,7 @@ export type ProjectDoc = {
   /** 실제 연동(로그인 상태)일 때만 채워진다. id는 문서 버전 ID */
   documentId?: string; effective?: string | null; processing?: string; approved?: boolean
 }
-export type RequestItem = { title: string; scope: '범위 외' | '범위 내' | '판단 보류'; status: '검토 필요' | '내부 검토 중' | '고객 협의' }
+export type RequestItem = { title: string; scope: '범위 밖' | '범위 내' | '판단 보류'; status: '검토 필요' | '내부 검토 중' | '고객 협의' }
 export type ChangeRequest = {
   id: string; title: string; channel: string; owner: string; date: string; items: RequestItem[]; reviewCount: number
   /** 실제 연동일 때만: 요청 번호·진행 상태·AI가 뽑은 항목 수 (항목 내용은 AI 분석 화면에서 본다) */

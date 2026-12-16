@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react'
 import { errorMessage } from '../../shared/api/client'
 import * as workflow from './api/workflow'
 
-export const scopeLabels: Record<workflow.ScopeLabel, string> = { IN_SCOPE: '범위 안', OUT_OF_SCOPE: '범위 밖', UNCLEAR: '판단 보류', APPROVED_CHANGE: '변경 합의됨' }
-const pmScopes = [{ value: 'IN_SCOPE', label: '범위 안' }, { value: 'UNCLEAR', label: '판단 보류' }, { value: 'OUT_OF_SCOPE', label: '범위 밖' }] as const
+export const scopeLabels: Record<workflow.ScopeLabel, string> = { IN_SCOPE: '범위 내', OUT_OF_SCOPE: '범위 밖 가능성', UNCLEAR: '판단 보류', APPROVED_CHANGE: '범위 내 · 변경합의' }   // AI 판정
+const pmScopes = [{ value: 'IN_SCOPE', label: '범위 내' }, { value: 'UNCLEAR', label: '판단 보류' }, { value: 'OUT_OF_SCOPE', label: '범위 밖' }] as const   // PM 확정
 const evidenceLevels: Record<string, string> = { strong: '근거 충분', medium: '근거 보통', none: '근거 없음', interpretation_needed: '해석 필요' }
 
 export function ScopeTag({ label }: { label: workflow.ScopeLabel | null | undefined }) {
@@ -62,7 +62,7 @@ export function ScopeEvidenceCard({ projectId, itemNo, itemText, result, onSaved
     {notes.length > 0 && <><h3>확인이 필요한 점</h3><ul className="wv-live-notes">{notes.map((note) => <li key={note}>{note}</li>)}</ul></>}
 
     <h3>PM 판단</h3>
-    {current && <p className="wv-live-current">현재 확정: <b>{scopeLabels[current.scopeStatus]}</b>{current.judgmentReason && ` — ${current.judgmentReason}`}</p>}
+    {current && <p className="wv-live-current">현재 확정: <b>{pmScopes.find((o) => o.value === current.scopeStatus)?.label ?? scopeLabels[current.scopeStatus]}</b>{current.judgmentReason && ` — ${current.judgmentReason}`}</p>}
     <form className="wv-live-judge-form" onSubmit={(event) => { event.preventDefault(); if (scope) void submit() }}>
       <div className="wv-proposal-actions wv-live-scopes">{pmScopes.map((option) => <button key={option.value} type="button" aria-pressed={scope === option.value} className={scope === option.value ? 'wv-black on' : 'wv-outline'} disabled={busy} onClick={() => setScope(option.value)}>{option.label}</button>)}</div>
       <textarea aria-label="판단 사유" placeholder="판단 사유 (선택)" rows={2} value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} />
