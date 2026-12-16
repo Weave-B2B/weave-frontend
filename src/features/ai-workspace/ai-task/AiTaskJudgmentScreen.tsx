@@ -18,6 +18,7 @@ import {
   type ScopeAnalysisDto,
 } from '../api/workflow'
 import { AiOrchestrationView } from './AiOrchestrationView'
+import { canReadDiagnostics } from './RunDiagnosticsPanel'
 import { AiChatView, AiExecutionLogsView, AiRunListView } from './AiSubViews'
 import {
   AiActivityDrawer,
@@ -625,6 +626,8 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           projectDetail={projectDetail}
           snapshot={runnerSnapshot}
           canAnalyze={canAnalyze}
+          diagnosticsTarget={{ projectId, requestId: selectedRequestId }}
+          canViewDiagnostics={canReadDiagnostics(companyRole)}
           onBack={() => navigateSubview('workspace')}
           onOpenBaseline={() => {
             window.location.hash = `/baseline-docs?project=${encodeURIComponent(projectId)}`
@@ -659,6 +662,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           selectedRequestId={selectedRequestId}
           snapshot={runnerSnapshot}
           initialSelectError={selectErrorLogOnOpen}
+          canViewDiagnostics={canReadDiagnostics(companyRole)}
           onSelectRequest={(reqId) => handleSelectRequest(reqId, 'logs')}
           onNavigateSubview={(next) => navigateSubview(next)}
         />

@@ -181,6 +181,7 @@ export function AiExecutionLogsView({
   selectedRequestId,
   snapshot,
   initialSelectError,
+  canViewDiagnostics = false,
   onSelectRequest,
   onNavigateSubview,
 }: {
@@ -190,6 +191,7 @@ export function AiExecutionLogsView({
   selectedRequestId: string
   snapshot: OrchestrationRunnerSnapshot
   initialSelectError?: boolean
+  canViewDiagnostics?: boolean
   onSelectRequest: (requestId: string) => void
   onNavigateSubview: (subview: AiTaskSubview) => void
 }) {
@@ -262,9 +264,9 @@ export function AiExecutionLogsView({
           <button type="button" className="is-active">
             활동 기록
           </button>
-          <button type="button" disabled title="운영자 전용 기술 진단 탭은 정책 보류 대상입니다.">
-            기술 진단 · 운영자 전용(정책 보류)
-          </button>
+          {canViewDiagnostics && <button type="button" onClick={() => onNavigateSubview('orchestration')}>
+            개발자 진단 · 작업 상세에서 확인
+          </button>}
         </nav>
 
         <div className="wv-aitask-logs__filters">

@@ -1,4 +1,5 @@
 import { isPendingQuestion } from './questionAnswer'
+import { RunDiagnosticsPanel } from './RunDiagnosticsPanel'
 import { rateCardIssueText } from '../../billing/rateCardIssue'
 import type { BaselineDetail } from '../../documents/api/documents'
 import type { ProjectDetailData } from '../../projects/api/projects'
@@ -16,6 +17,8 @@ export interface AiOrchestrationViewProps {
   projectDetail: ProjectDetailData | null
   snapshot: OrchestrationRunnerSnapshot
   canAnalyze: boolean
+  diagnosticsTarget?: { projectId: string; requestId: string }
+  canViewDiagnostics?: boolean
   onBack: () => void
   onOpenBaseline: () => void
   onOpenRateCardSettings: () => void
@@ -186,6 +189,8 @@ export function AiOrchestrationView({
   projectDetail,
   snapshot,
   canAnalyze,
+  diagnosticsTarget,
+  canViewDiagnostics = false,
   onBack,
   onOpenBaseline,
   onOpenRateCardSettings,
@@ -346,6 +351,8 @@ export function AiOrchestrationView({
               </dl>
             </section>
           )}
+          {diagnosticsTarget && view && <RunDiagnosticsPanel {...diagnosticsTarget}
+            runId={view.runId} revision={view.stateRevision} allowed={canViewDiagnostics} />}
         </div>
 
         <aside className="wv-aitask-orch__side-col">

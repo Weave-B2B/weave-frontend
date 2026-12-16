@@ -1,0 +1,9 @@
+.wv-run-diagnostics { padding: 20px; min-width: 0; }
+.wv-run-diagnostics__body { margin-top: 16px; font-size: 13px; line-height: 1.6; }
+.wv-run-diagnostics__body > p { color: var(--text-secondary, #5d6472); }
+.wv-run-diagnostics__failure { border-top: 1px solid var(--border, #e5e7eb); margin-top: 20px; padding-top: 12px; }
+.wv-run-diagnostics dl { margin: 12px 0; }
+.wv-run-diagnostics dl > div { display: grid; grid-template-columns: minmax(100px, 140px) minmax(0, 1fr); gap: 12px; margin: 6px 0; }
+.wv-run-diagnostics dt { color: var(--text-secondary, #5d6472); }
+.wv-run-diagnostics dd { margin: 0; overflow-wrap: anywhere; }
+.wv-run-diagnostics pre { background: #f5f6f8; border-radius: 8px; padding: 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; }

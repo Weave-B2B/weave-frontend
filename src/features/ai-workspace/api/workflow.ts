@@ -271,6 +271,16 @@ export type OrchestrationView = {
 }
 const ORCHESTRATION_STEP_TIMEOUT_MS = 70_000
 const orchestrationPath = (id: string, requestId: string) => `${base(id)}/change-requests/${encodeURIComponent(requestId)}/orchestrations`
+export type RunDiagnostics = { runId: string | null; failures: {
+  resultId: string; stage: string; resultRevision: number; occurredAt: string; code: string;
+  diagnostic: null | { schemaVersion: number; diagnosticId: string; occurredAt: string;
+    provider: string; model: string; exceptionType: string; rootCauseType: string; message: string;
+    httpStatus: number | null; exceptionChain: string[];
+    validationErrors: { type: string; location: (string | number)[] }[];
+    frames: { file: string; function: string; line: number }[]; messagePolicy: string }
+}[] }
+export const getRunDiagnostics = (id: string, requestId: string, signal?: AbortSignal) =>
+  api<RunDiagnostics>(`${orchestrationPath(id, requestId)}/diagnostics`, { signal, cache: 'no-store' })
 export const getOrchestrationStatus = (id: string, requestId: string, signal?: AbortSignal) =>
   api<OrchestrationView>(`${orchestrationPath(id, requestId)}/status`, { signal })
 export const startOrchestration = (id: string, requestId: string) =>
