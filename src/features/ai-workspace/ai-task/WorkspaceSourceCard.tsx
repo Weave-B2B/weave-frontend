@@ -1,3 +1,4 @@
+import { MailMaskingBadge } from '../../requests/MailMaskingBadge'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import type { RequestDetailDto } from '../api/workflow'
@@ -69,6 +70,12 @@ export function WorkspaceSourceCard({
         </span>
         <div className="wv-aitask-ws__source-box">
           <strong>{displayTitle}</strong>
+          {(requestDetail?.intake || isMail(primarySource?.channel)) && (
+            <div className="wv-pd-row gap8" style={{ flexWrap: 'wrap' }}>
+              <MailMaskingBadge status={requestDetail?.intake?.maskingStatus} reason={requestDetail?.intake?.reason} />
+              <small>수집 시 메일 분류에만 해당합니다. 아래에는 원문이 표시됩니다.</small>
+            </div>
+          )}
           {sourceSummary && (
             <div className="wv-aitask-ws__source-summary">
               <span>AI 요약</span>

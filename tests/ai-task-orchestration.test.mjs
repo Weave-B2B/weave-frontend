@@ -1250,3 +1250,23 @@ test('starting analysis without a real run calls start, not reanalyze (#108)', (
   assert.equal(runnerMod.analysisCommand(null), 'start')
   assert.equal(runnerMod.analysisCommand(real), 'reanalyze')
 })
+
+test('메일 원문 카드에서 수집 분류 상태와 원문을 구분하고 보류 사유는 허용된 문구만 표시한다', async () => {
+  const { WorkspaceSourceCard } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/WorkspaceSourceCard.tsx')
+  const render = (channel, maskingStatus, reason) => renderToStaticMarkup(React.createElement(WorkspaceSourceCard, {
+    projectId: '', crTitle: '합성 요청', fullOriginalText: 'synthetic@example.test',
+    requestDetail: { sources: [{ channel }], intake: maskingStatus ? { maskingStatus, reason } : null },
+  }))
+  for (const [status, label] of [['MASKED', '마스킹 적용'], ['CHECKED', '치환 없음'], ['OFF', '마스킹 OFF'],
+    ['HELD', '전송 보류'], ['UNKNOWN', '확인 불가'], [null, '확인 불가']]) {
+    const html = render('GMAIL_AUTO', status, 'PRIVATE_MARKER')
+    assert.ok(html.includes(label))
+    assert.match(html, /synthetic@example.test/)
+    assert.doesNotMatch(html, /PRIVATE_MARKER/)
+  }
+  assert.match(render('EMAIL', 'HELD', 'NER_UNAVAILABLE'), /NER 연결/)
+  assert.match(render('GMAIL_AUTO', 'HELD', 'PROJECT_POLICY_REQUIRED'), /프로젝트 정책 확인/)
+  assert.match(render('EMAIL', 'HELD', 'DESTINATION_DENIED'), /모델 설정 확인/)
+  assert.match(render('EMAIL', 'INVALID'), /확인 불가/)
+  assert.doesNotMatch(render('MANUAL'), /AI 메일 분류/)
+})
