@@ -16,7 +16,7 @@ body:has(.wv-frame){margin:0}
 
 .wv-sb-brand{display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 24px}
 .wv-sb-brand-name{display:flex;align-items:center;gap:12px;min-width:0;font-size:16px;font-weight:600;line-height:22px}
-.wv-sb-brand img{display:block;width:24px;height:24px;object-fit:none}
+.wv-sb-brand img{display:block;width:24px;height:24px;object-fit:contain}
 .wv-sb-toggle{display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;height:24px;padding:0;border:0;border-radius:4px;background:none;cursor:pointer}
 .wv-sb-toggle:hover{background:var(--sb-fill)}
 
