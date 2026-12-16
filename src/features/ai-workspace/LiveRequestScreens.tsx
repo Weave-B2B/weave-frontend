@@ -6,14 +6,15 @@ import * as workflow from './api/workflow'
 import { channelLabel } from '../requests/api/changeRequests'
 import { ScopeEvidenceCard, ScopeTag } from './ScopeEvidenceCard'
 import { ImpactCard } from './ImpactCard'
+import { ITEM_TYPE_LABELS } from './itemScope'
 
 type EditItem = { id: string | null; content: string; kind: string; changeKind: string | null; sourceId: string | null; sourceStart: number | null; sourceEnd: number | null }
 type ReviewItem = { requestItemId: string; itemType: string; changeKind?: string | null; content: string; requestSourceId: string | null; sourceStart: number | null; sourceEnd: number | null }
 const toEdit = (item: ReviewItem): EditItem => ({ id: item.requestItemId, kind: item.itemType, changeKind: item.changeKind ?? null, content: item.content, sourceId: item.requestSourceId, sourceStart: item.sourceStart, sourceEnd: item.sourceEnd })
-const itemTypes: Record<string, string> = { function: '기능', constraint: '제약', deadline: '일정', dependency: '의존성', question: '질문' }
+const itemTypes = ITEM_TYPE_LABELS
 const changeKinds: Record<string, string> = { feature_add: '기능 추가', feature_change: '기능 변경', ui_content: '화면·콘텐츠', non_functional: '비기능' }
 const isFunction = (kind: string) => kind.trim().toLowerCase() === 'function'
-const itemTypeName = (kind: string, changeKind?: string | null) => (isFunction(kind) && changeKind && changeKinds[changeKind]) || itemTypes[kind.trim().toLowerCase()] || kind
+const itemTypeName = (kind: string, changeKind?: string | null) => (isFunction(kind) && changeKind && changeKinds[changeKind]) || itemTypes[kind.trim().toLowerCase()] || ''
 const scopeRunning = (status: string | null | undefined) => status != null && status !== 'COMPLETED' && status !== 'FAILED'
 const formatDate = (value: string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? value : date.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) }
 
@@ -263,9 +264,9 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack, o
                     : hasResults && result ? <button type="button" className="wv-live-row-title" aria-pressed={index === shownIndex} onClick={() => setSelectedId(item.id)}>{item.content}</button>
                       : <strong>{item.content || '새 항목'}</strong>}
                   {isEditing ? <span className="wv-live-row-selects">
-                    <select aria-label="유형" value={kind in itemTypes ? kind : item.kind} disabled={busy} onChange={(event) => update(index, { kind: event.target.value })}>{!(kind in itemTypes) && <option value={item.kind}>{item.kind}</option>}{Object.entries(itemTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+                    <select aria-label="유형" value={kind in itemTypes ? kind : item.kind} disabled={busy} onChange={(event) => update(index, { kind: event.target.value })}>{!(kind in itemTypes) && <option value={item.kind} hidden />}{Object.entries(itemTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
                     {isFunction(item.kind) && <select aria-label="세부 유형" value={item.changeKind || ''} disabled={busy} onChange={(event) => update(index, { changeKind: event.target.value || null })}><option value="">미분류</option>{Object.entries(changeKinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>}
-                  </span> : <span className="wv-live-tags"><small className="wv-live-tag">{itemTypeName(item.kind, item.changeKind)}</small>{hasResults && isFunction(item.kind) && <ScopeTag label={result?.label} />}</span>}
+                  </span> : <span className="wv-live-tags">{itemTypeName(item.kind, item.changeKind) && <small className="wv-live-tag">{itemTypeName(item.kind, item.changeKind)}</small>}{hasResults && isFunction(item.kind) && <ScopeTag label={result?.label} />}</span>}
                   <span className="wv-live-row-actions">
                     {!isEditing && <button type="button" className="wv-text" aria-expanded={isOpen} onClick={() => setOpened((list) => isOpen ? list.filter((value) => value !== index) : [...list, index])}>{isOpen ? '접기' : '원문 보기'}</button>}
                     {editable && !isEditing && <button type="button" className="wv-text" disabled={busy || editing !== null} onClick={() => startEdit(index)}>편집</button>}
