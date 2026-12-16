@@ -488,6 +488,10 @@ export function RequestDrawer({ request, client, onClose, onAnalyze, onAssistant
     setIntakeBusy(true); void action().finally(() => setIntakeBusy(false))
   }
   const showIntake = !!onDismiss && !!request.intakeClassified && !request.runStatus
+  const maskingLabel = {
+    MASKED: '마스킹 적용', CHECKED: '검사 완료 · 치환 없음', HELD: '전송 보류',
+    OFF: '마스킹 OFF', UNKNOWN: '처리 결과 확인 불가',
+  }[request.intakeMaskingStatus ?? 'UNKNOWN'] ?? '처리 결과 확인 불가'
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
     document.addEventListener('keydown', onKey)
@@ -506,6 +510,11 @@ export function RequestDrawer({ request, client, onClose, onAnalyze, onAssistant
       </div>
       <button type="button" className="wv-pd-button" onClick={onClose}>닫기</button>
     </div>
+    {(request.intakeClassified || request.intakeMaskingStatus) && <div className="wv-pd-row gap8">
+      <StatusBadge tone={request.intakeMaskingStatus === 'HELD' ? 'warn' : 'neutral'}>
+        AI 메일 분류 · {maskingLabel}
+      </StatusBadge>
+    </div>}
     {showIntake && <div className="wv-pd-row gap8">
       {request.intakeReview && <StatusBadge tone="warn">검토 필요</StatusBadge>}
       <button type="button" className="wv-pd-button danger" disabled={intakeBusy} onClick={intakeAction(onDismiss)}>제외</button>

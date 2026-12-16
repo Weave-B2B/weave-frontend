@@ -24,6 +24,7 @@ export type ChangeRequest = {
   reviewVersionId?: string | null
   /** 수집 메일 분류: 사람이 변경요청 여부를 판단해야 함 / 분류 결과가 있는 자동 수집 요청 / 분류 사유 */
   intakeReview?: boolean; intakeClassified?: boolean; intakeReason?: string | null
+  intakeMaskingStatus?: import('../../features/requests/api/changeRequests').MailMaskingStatus | null
   /** 로그인 전 데모: Figma 예시 데이터(requestDemoData) */
   demo?: import('./demo').RequestDemo
 }
