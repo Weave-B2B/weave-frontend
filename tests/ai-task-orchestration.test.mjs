@@ -1261,12 +1261,31 @@ test('메일 원문 카드에서 수집 분류 상태와 원문을 구분하고 
     ['HELD', '전송 보류'], ['UNKNOWN', '확인 불가'], [null, '확인 불가']]) {
     const html = render('GMAIL_AUTO', status, 'PRIVATE_MARKER')
     assert.ok(html.includes(label))
+    assert.ok(html.includes('data-status="' + (status ?? "UNKNOWN") + '"'))
     assert.match(html, /synthetic@example.test/)
     assert.doesNotMatch(html, /PRIVATE_MARKER/)
   }
   assert.match(render('EMAIL', 'HELD', 'NER_UNAVAILABLE'), /NER 연결/)
   assert.match(render('GMAIL_AUTO', 'HELD', 'PROJECT_POLICY_REQUIRED'), /프로젝트 정책 확인/)
   assert.match(render('EMAIL', 'HELD', 'DESTINATION_DENIED'), /모델 설정 확인/)
+  assert.match(render('EMAIL', 'HELD', 'FINANCIAL_REVIEW'), /재무 정보 검토/)
   assert.match(render('EMAIL', 'INVALID'), /확인 불가/)
   assert.doesNotMatch(render('MANUAL'), /AI 메일 분류/)
+})
+
+test('메일 상태 5종은 프로젝트 테마 없이 각각 다른 배경과 읽을 수 있는 글자색을 사용한다', async () => {
+  const { default: css } = await server.ssrLoadModule('/src/features/requests/mail-masking.css?raw')
+  const luminance = hex => hex.match(/../g).reduce((sum, pair, i) => {
+    const c = parseInt(pair, 16) / 255
+    return sum + [0.2126, 0.7152, 0.0722][i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+  }, 0)
+  const backgrounds = new Set()
+  for (const status of ['MASKED', 'CHECKED', 'HELD', 'OFF', 'UNKNOWN']) {
+    const rule = css.split('data-status="' + status + '"')[1].split('}')[0]
+    const bg = rule.match(/background:\s*#(\w{6})/)[1]
+    const fg = rule.match(/color:\s*#(\w{6})/)[1]
+    assert.ok((luminance(bg) + 0.05) / (luminance(fg) + 0.05) >= 4.5)
+    backgrounds.add(bg)
+  }
+  assert.equal(backgrounds.size, 5)
 })
