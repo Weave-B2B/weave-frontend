@@ -257,6 +257,7 @@
 .wv-user{display:inline-flex;align-items:center;gap:12px}.wv-avatar-ring{width:30px;height:30px;border-radius:50%;border:1px solid var(--line-strong)}.wv-red{color:var(--red)!important}
 .wv-permission-note{margin:14px 0 18px;padding:12px 14px;border:1px solid var(--line-strong);font-size:9px;color:var(--sub)}
 .wv-permission-table td{padding:7px 8px;color:var(--ink);font-size:11px}.wv-permission-table th{padding-bottom:10px}
+.wv-permission-section{margin-top:28px}.wv-permission-actions{margin-bottom:14px}.wv-permission-table .wv-switch{vertical-align:middle}.wv-permission-table .wv-switch:disabled{opacity:.5;cursor:default}
 
 /* 개발용 화면 목록 */
 .wv-index{position:fixed;left:16px;bottom:16px;z-index:200;font-size:12px}
