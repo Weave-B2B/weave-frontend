@@ -3,12 +3,96 @@ import type { EstimateLineResponse, EstimationBasis } from '../agreements/api/es
 import type { WorkActivitySnapshotDto } from './api/workflow'
 
 const legacyRule = /\s*\[(작업 유형별 임시 기준 · 적용 적합성 PM 확인 필요|테스트 공수 기준) [\w.+-]+:[\w.-]+\]\s*$/
+const uuidLike = /^[0-9a-f]{8}-[0-9a-f]{4}-/i
 
-function readLine(line: EstimateLineResponse) {
+export interface ParsedAssumptionDetail {
+  summary: string | null
+  rationale: string | null
+  breakdown: {
+    badges: string[]
+    totalLabel: string | null
+    items: { label: string; note?: string }[]
+  } | null
+}
+
+/** 과업 가정 문자열에서 규칙 꼬리표·산정 근거·공수 내역을 제외한 핵심 가정 문장만 추출한다. */
+export function extractAssumptionSummary(raw?: string | null): string | null {
+  const original = raw?.trim() ?? ''
+  if (!original) return null
+  const match = original.match(legacyRule)
+  const cleaned = match ? original.slice(0, match.index).trim() : original
+  if (!cleaned) return null
+  return parseAssumptionDetail(cleaned).summary
+}
+
+/** 과업 가정 문자열에서 전제 가정 · 산정 근거 · 공수 산출 내역을 분리한다. */
+export function parseAssumptionDetail(raw: string): ParsedAssumptionDetail {
+  const mark = '[공수 내역]'
+  const markIdx = raw.indexOf(mark)
+  const head = (markIdx >= 0 ? raw.slice(0, markIdx) : raw).trim()
+  const tail = markIdx >= 0 ? raw.slice(markIdx + mark.length).trim() : ''
+
+  let summary: string | null = head || null
+  let rationale: string | null = null
+  const rationaleMatch = head.match(/(?:\s*·\s*|\n)산정 근거:\s*/)
+  if (rationaleMatch && rationaleMatch.index != null) {
+    summary = head.slice(0, rationaleMatch.index).trim() || null
+    rationale = head.slice(rationaleMatch.index + rationaleMatch[0].length).trim() || null
+  } else if (head.startsWith('산정 근거:')) {
+    summary = null
+    rationale = head.slice('산정 근거:'.length).trim() || null
+  }
+
+  let breakdown: ParsedAssumptionDetail['breakdown'] = null
+  if (markIdx >= 0 && tail) {
+    const normalizedTail = tail.includes('\n') ? tail : tail.replace(/\s+-\s+/g, '\n- ')
+    const lines = normalizedTail.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+    const badges: string[] = []
+    let totalLabel: string | null = null
+    const items: { label: string; note?: string }[] = []
+
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i]
+      if (i === 0 && !line.startsWith('-')) {
+        for (const token of line.split(/\s*·\s*/).map((part) => part.trim()).filter(Boolean)) {
+          if (/^합계\s+/.test(token)) totalLabel = token
+          else badges.push(token)
+        }
+        continue
+      }
+      const body = line.replace(/^-\s*/, '').trim()
+      if (!body) continue
+      const [mainPart, ...noteParts] = body.split(/\s*·\s*가정:\s*/)
+      const label = mainPart.trim() || body
+      const note = noteParts.join(' · 가정: ').trim() || undefined
+      items.push({ label, note })
+    }
+    if (badges.length > 0 || totalLabel || items.length > 0) {
+      breakdown = { badges, totalLabel, items }
+    }
+  }
+
+  return { summary, rationale, breakdown }
+}
+
+function readLine(line: EstimateLineResponse, hoursPerMd: number) {
   const original = line.assumptions?.trim() ?? ''
   const match = original.match(legacyRule)
   const kind = line.effortRule?.kind ?? (match ? (match[1] === '테스트 공수 기준' ? 'matched_test' : 'general_test') : undefined)
-  return { id: line.estimateLineId, task: line.task, assumption: match ? original.slice(0, match.index).trim() : original, kind }
+  const assumption = match ? original.slice(0, match.index).trim() : original
+  const roleLabel = line.jobRoleCode && !uuidLike.test(line.jobRoleCode) ? line.jobRoleCode : null
+  const hours = Number.isFinite(line.estimatedMd) ? Math.round(line.estimatedMd * hoursPerMd * 100) / 100 : null
+  const effortLabel = hours != null ? `${hours}h` : null
+  return {
+    id: line.estimateLineId,
+    task: line.task,
+    assumption,
+    kind,
+    roleLabel,
+    effortLabel,
+    edited: Boolean(line.estimateEditReason),
+    parsed: assumption ? parseAssumptionDetail(assumption) : null,
+  }
 }
 
 function labelAppliedAt(value?: string | null) {
@@ -20,7 +104,7 @@ function labelAppliedAt(value?: string | null) {
   }).format(date)
 }
 
-export function EstimateBasisEvidence({ basis, lines, loading, requestNumber, reviewVersionNo, legacyRateVersionNo, workActivity }: {
+export function EstimateBasisEvidence({ basis, lines, loading, requestNumber, reviewVersionNo, legacyRateVersionNo, workActivity, hoursPerMd = 8 }: {
   basis?: EstimationBasis | null
   lines: EstimateLineResponse[] | null
   loading: boolean
@@ -28,9 +112,10 @@ export function EstimateBasisEvidence({ basis, lines, loading, requestNumber, re
   reviewVersionNo?: number
   legacyRateVersionNo?: number
   workActivity?: WorkActivitySnapshotDto | null
+  hoursPerMd?: number
 }) {
   const [copyStatus, setCopyStatus] = useState('')
-  const rows = (lines ?? []).map(readLine)
+  const rows = (lines ?? []).map((line) => readLine(line, hoursPerMd))
   if (!lines?.length) {
     const message = loading ? '산정 근거를 불러오는 중입니다.'
       : lines ? '저장된 산정 근거가 없습니다.' : '현재 산정 근거를 확인할 수 없습니다.'
@@ -57,8 +142,6 @@ export function EstimateBasisEvidence({ basis, lines, loading, requestNumber, re
 
   return <>
     <dl className="wv-final-impact__evidence">
-      <div><dt>유사 실적 참조</dt><dd>현재 견적에 연결된 검증된 실적 자료가 없습니다.</dd></div>
-      <div><dt>적용 템플릿</dt><dd>{temporary || matched ? '작업 유형별 공수 기준 적용 · 아래 세부 가정 참조' : '별도 템플릿 기록 없음'}</dd></div>
       {temporary > 0 && <div><dt>적용 공수 기준 · 작업 유형별 임시 기준</dt>
         <dd>{temporary}개 과업에 적용했습니다. 적용 적합성은 PM 확인이 필요합니다.</dd></div>}
       {matched > 0 && <div><dt>적용 공수 기준 · 테스트 사례 기준</dt>
@@ -103,10 +186,67 @@ export function EstimateBasisEvidence({ basis, lines, loading, requestNumber, re
     )}
     <p className="wv-final-impact__muted">AI 산정은 제안입니다. 담당자가 수정한 공수와 직군이 우선합니다.</p>
     {(details.length > 0 || shortRequest !== requestNumber) && <details className="wv-final-impact__evidence-detail">
-      <summary>{details.length ? `작업별 가정 보기 (${details.length})` : '전체 요청 번호 보기'}</summary>
-      {details.length > 0 && <dl className="wv-final-impact__evidence">
-        {details.map((row) => <div key={row.id}><dt>{row.task}</dt><dd>{row.assumption}</dd></div>)}
-      </dl>}
+      <summary className="wv-final-impact__assumption-toggle">{details.length ? `작업별 가정 보기 (${details.length})` : '전체 요청 번호 보기'}</summary>
+      {details.length > 0 && <ol className="wv-final-impact__assumption-list">
+        {details.map((row, index) => (
+          <li key={row.id} className="wv-final-impact__assumption-card">
+            <div className="wv-final-impact__assumption-head">
+              <div className="wv-final-impact__assumption-title-wrap">
+                <span className="wv-final-impact__assumption-index">{String(index + 1).padStart(2, '0')}</span>
+                <strong className="wv-final-impact__assumption-title">{row.task}</strong>
+              </div>
+              <div className="wv-final-impact__assumption-chips">
+                {row.roleLabel && <span className="wv-final-impact__assumption-chip is-role">{row.roleLabel}</span>}
+                {row.effortLabel && <span className="wv-final-impact__assumption-chip is-effort">{row.effortLabel}</span>}
+                {row.kind === 'general_test' && <span className="wv-final-impact__assumption-chip is-warn">임시 기준</span>}
+                {row.kind === 'matched_test' && <span className="wv-final-impact__assumption-chip is-info">테스트 기준</span>}
+                {row.edited && <span className="wv-final-impact__assumption-chip">PM 수정</span>}
+              </div>
+            </div>
+            {row.parsed && (row.parsed.summary || row.parsed.rationale) && (
+              <div className="wv-final-impact__assumption-rows">
+                {row.parsed.summary && (
+                  <div className="wv-final-impact__assumption-row">
+                    <span className="wv-final-impact__assumption-label">가정</span>
+                    <p>{row.parsed.summary}</p>
+                  </div>
+                )}
+                {row.parsed.rationale && (
+                  <div className="wv-final-impact__assumption-row">
+                    <span className="wv-final-impact__assumption-label is-rationale">근거</span>
+                    <p>{row.parsed.rationale}</p>
+                  </div>
+                )}
+              </div>
+            )}
+            {row.parsed?.breakdown && (
+              <div className="wv-final-impact__assumption-breakdown">
+                <div className="wv-final-impact__assumption-breakdown-head">
+                  <div className="wv-final-impact__assumption-breakdown-meta">
+                    <span className="wv-final-impact__assumption-breakdown-title">공수 산출 내역</span>
+                    {row.parsed.breakdown.badges.map((badge) => (
+                      <span key={badge} className="wv-final-impact__assumption-chip">{badge}</span>
+                    ))}
+                  </div>
+                  {row.parsed.breakdown.totalLabel && (
+                    <strong className="wv-final-impact__assumption-total">{row.parsed.breakdown.totalLabel}</strong>
+                  )}
+                </div>
+                {row.parsed.breakdown.items.length > 0 && (
+                  <ul className="wv-final-impact__assumption-breakdown-list">
+                    {row.parsed.breakdown.items.map((item, itemIdx) => (
+                      <li key={itemIdx}>
+                        <span className="wv-final-impact__assumption-breakdown-item">{item.label}</span>
+                        {item.note && <small className="wv-final-impact__assumption-breakdown-note">가정: {item.note}</small>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>}
       {requestNumber && shortRequest !== requestNumber && <div className="wv-final-impact__evidence-request">
         <code>{requestNumber}</code>
         <button type="button" onClick={async () => {

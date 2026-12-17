@@ -28,53 +28,144 @@ function monthEndIso(baseIso: string): string {
   return dt.toISOString().slice(0, 10)
 }
 
+type CommercialDraft = {
+  discountMode: 'ratio' | 'amount'
+  discountValue: string
+  surchargeValue: string
+  vatMode: 'EXCLUSIVE' | 'INCLUSIVE' | 'EXEMPT'
+}
+
 export function ImpactCommercialTerms({ data, snapshot, showCosts, canViewCosts, canEditPricing }: {
   data: FinalImpactData; snapshot: agreement.EstimateSummaryResponse | null; showCosts: boolean; canViewCosts: boolean; canEditPricing: boolean
 }) {
-  const [editing, setEditing] = useState(false)
-  const [surcharge, setSurcharge] = useState<string | null>(null)
+  const [draft, setDraft] = useState<CommercialDraft | null>(null)
+  const [error, setError] = useState('')
   const pricing = snapshot?.pricing, adjustments = pricing?.inputs?.request ? pricing.inputs.request.adjustments ?? { expenses_state: pricing.expenses_state || 'NOT_ENTERED' } : undefined
   const mode = adjustments?.vat_mode || (pricing?.vat_included ? 'INCLUSIVE' : numeric(pricing?.vat_ratio) === 0 ? 'EXEMPT' : 'EXCLUSIVE')
   const costLabel = canViewCosts ? '비공개' : '권한 없음'
-  const save = (patch: Partial<agreement.PricingAdjustments>) => {
-    if (!canEditPricing || !data.state.reviewId || !pricing?.input_hash || !adjustments) return
-    void data.act('상업 조건 저장', async () => {
-      await agreement.updateEstimatePricing(data.state.reviewId!, { expectedInputHash: pricing.input_hash!, adjustments: { ...adjustments, ...patch }, reason: 'PM 상업 조건 변경' })
-      return '상업 조건과 최신 서버 계산을 저장했습니다. 기존 문서는 다시 검토해 주세요.'
-    }).then(ok => { if (ok) setSurcharge(null) })
+  const currentDiscountMode: 'ratio' | 'amount' = adjustments?.discount?.amount == null ? 'ratio' : 'amount'
+  const currentDiscountValue = String(adjustments?.discount?.amount ?? (adjustments?.discount?.ratio ?? 0) * 100)
+  const currentSurchargeValue = String((adjustments?.surcharge_ratio ?? 0) * 100)
+  const editing = draft !== null && canEditPricing && !!adjustments
+
+  const startEdit = () => {
+    if (!canEditPricing || !adjustments || data.busy) return
+    setError('')
+    setDraft({
+      discountMode: currentDiscountMode,
+      discountValue: currentDiscountValue,
+      surchargeValue: currentSurchargeValue,
+      vatMode: mode,
+    })
   }
+  const cancelEdit = () => {
+    if (data.busy) return
+    setError('')
+    setDraft(null)
+  }
+  const submitEdit = () => {
+    if (!draft || !canEditPricing || !data.state.reviewId || !pricing?.input_hash || !adjustments) return
+    const discountNum = numeric(draft.discountValue)
+    if (discountNum === null || discountNum < 0 || (draft.discountMode === 'ratio' && discountNum > 100)) {
+      setError('유효한 계약 할인 값을 입력해 주세요.')
+      return
+    }
+    const surchargeNum = numeric(draft.surchargeValue)
+    if (surchargeNum === null || surchargeNum < 0 || surchargeNum > 100) {
+      setError('긴급 할증 비율은 0~100% 범위로 입력해 주세요.')
+      return
+    }
+    const nextDiscount = discountNum === 0
+      ? null
+      : (draft.discountMode === 'ratio' ? { ratio: discountNum / 100 } : { amount: discountNum })
+    const prevDiscount = adjustments.discount ?? null
+    const discountChanged = (nextDiscount?.ratio ?? null) !== (prevDiscount?.ratio ?? null)
+      || (nextDiscount?.amount ?? null) !== (prevDiscount?.amount ?? null)
+    const nextSurcharge = surchargeNum / 100
+    const surchargeChanged = nextSurcharge !== (adjustments.surcharge_ratio ?? 0)
+    const vatChanged = draft.vatMode !== mode
+    if (!discountChanged && !surchargeChanged && !vatChanged) {
+      setError('')
+      setDraft(null)
+      return
+    }
+    setError('')
+    void data.act('상업 조건 저장', async () => {
+      await agreement.updateEstimatePricing(data.state.reviewId!, {
+        expectedInputHash: pricing.input_hash!,
+        adjustments: {
+          ...adjustments,
+          discount: nextDiscount,
+          surcharge_ratio: nextSurcharge,
+          vat_mode: draft.vatMode,
+        },
+        reason: 'PM 상업 조건 변경',
+      })
+      return '상업 조건과 최신 서버 계산을 저장했습니다.'
+    }).then((ok) => { if (ok) setDraft(null) })
+  }
+
+  const vatLabel = mode === 'INCLUSIVE' ? '포함' : mode === 'EXEMPT' ? '면세' : '별도'
+  const discountLabel = adjustments?.discount?.amount != null
+    ? `정액 ${amount(adjustments.discount.amount, snapshot?.currency)}`
+    : adjustments?.discount?.ratio != null
+      ? `${adjustments.discount.ratio * 100}%`
+      : '0%'
+
   return <section className="wv-final-impact__panel">
-    <h2>상업 조건 및 최종 금액</h2>
+    <div className="wv-final-impact__section-head">
+      <h2>상업 조건 및 최종 금액</h2>
+      <div className="wv-final-impact__actions">
+        {editing ? (
+          <>
+            <button type="button" disabled={data.busy} onClick={cancelEdit}>취소</button>
+            <button type="button" className="is-primary" disabled={data.busy} onClick={submitEdit}>저장</button>
+          </>
+        ) : (
+          <button type="button" disabled={!canEditPricing || !adjustments || data.busy} onClick={startEdit}>수정</button>
+        )}
+      </div>
+    </div>
     <dl className="wv-final-impact__values">
       <div><dt>청구 대상 합계 (공급가액)</dt><dd>{amount(snapshot?.subtotal, snapshot?.currency)}</dd></div>
-      <div><dt><button className="is-plain" type="button" disabled={!canEditPricing || !adjustments} onClick={() => setEditing(true)}>계약 할인{adjustments?.discount?.ratio != null ? ` (${adjustments.discount.ratio * 100}%)` : ''}</button></dt><dd>{amount(snapshot?.discount == null ? null : -snapshot.discount, snapshot?.currency)}</dd></div>
-      <div><dt>긴급 할증 · 추가 조정</dt><dd className="wv-final-impact__inline"><label><input aria-label="긴급 할증 비율" type="number" min="0" max="100" step="1" disabled={!canEditPricing || !adjustments} value={surcharge ?? (adjustments?.surcharge_ratio ?? 0) * 100}
-        onChange={e => setSurcharge(e.target.value)} onBlur={() => { if (surcharge !== null && surcharge.trim() && Number(surcharge) >= 0 && Number(surcharge) <= 100) save({ surcharge_ratio: Number(surcharge) / 100 }) }} /> %</label><span>{amount(snapshot ? pricing?.surcharge_amount ?? 0 : null, snapshot?.currency)}</span></dd></div>
+      <div><dt>계약 할인{!editing && adjustments?.discount ? ` (${discountLabel})` : ''}</dt><dd>{editing ? (
+        <div className="wv-final-impact__inline">
+          <select aria-label="할인 방식" disabled={data.busy} value={draft.discountMode}
+            onChange={(e) => setDraft({ ...draft, discountMode: e.target.value as 'ratio' | 'amount', discountValue: '0' })}>
+            <option value="ratio">할인율 (%)</option>
+            <option value="amount">할인 금액</option>
+          </select>
+          <input aria-label="할인 값" type="number" min="0" max={draft.discountMode === 'ratio' ? '100' : undefined} step="any"
+            disabled={data.busy} value={draft.discountValue}
+            onChange={(e) => { setDraft({ ...draft, discountValue: e.target.value }); setError('') }} />
+        </div>
+      ) : amount(snapshot?.discount == null ? null : -snapshot.discount, snapshot?.currency)}</dd></div>
+      <div><dt>긴급 할증 · 추가 조정</dt><dd className="wv-final-impact__inline">{editing ? (
+        <>
+          <label><input aria-label="긴급 할증 비율" type="number" min="0" max="100" step="1" disabled={data.busy}
+            value={draft.surchargeValue}
+            onChange={(e) => { setDraft({ ...draft, surchargeValue: e.target.value }); setError('') }} /> %</label>
+          <span>{amount(snapshot ? pricing?.surcharge_amount ?? 0 : null, snapshot?.currency)}</span>
+        </>
+      ) : (
+        <span>{`${(adjustments?.surcharge_ratio ?? 0) * 100}% · ${amount(snapshot ? pricing?.surcharge_amount ?? 0 : null, snapshot?.currency)}`}</span>
+      )}</dd></div>
       {numeric(snapshot?.contingency) !== null && snapshot?.contingency !== 0 && <div><dt>계산 정책 예비비</dt><dd>{amount(snapshot?.contingency, snapshot?.currency)}</dd></div>}
       <div className="is-emphasis"><dt>최종 제안 금액 (VAT 별도)</dt><dd>{amount(snapshot?.supplyAmount, snapshot?.currency)}</dd></div>
-      <div><dt>부가세</dt><dd><fieldset className="wv-final-impact__vat" disabled={!canEditPricing || !adjustments}><legend className="wv-sr-only">부가세 처리</legend>
-        {([['EXCLUSIVE','별도'],['INCLUSIVE','포함'],['EXEMPT','면세']] as const).map(([value,label]) => <label key={value}><input type="radio" name="quote-vat" value={value} checked={mode === value} onChange={() => save({ vat_mode: value })} />{label}</label>)}
-      </fieldset></dd></div>
+      <div><dt>부가세</dt><dd>{editing ? (
+        <fieldset className="wv-final-impact__vat" disabled={data.busy}><legend className="wv-sr-only">부가세 처리</legend>
+          {([['EXCLUSIVE','별도'],['INCLUSIVE','포함'],['EXEMPT','면세']] as const).map(([value,label]) => (
+            <label key={value}><input type="radio" name="quote-vat" value={value} checked={draft.vatMode === value}
+              onChange={() => setDraft({ ...draft, vatMode: value })} />{label}</label>
+          ))}
+        </fieldset>
+      ) : vatLabel}</dd></div>
       <div><dt>최종 청구 총액 (VAT 포함)</dt><dd>{amount(snapshot?.grandTotal, snapshot?.currency)}</dd></div>
       <div><dt>건별 예상 이익 · 마진율</dt><dd>{showCosts ? `${amount(pricing?.profit, snapshot?.currency)} · ${percent(pricing?.profit_ratio)}` : costLabel}</dd></div>
-    </dl><p className="wv-final-impact__muted">고객 합의 전 내부 산정입니다. 정산에서는 고객 합의가 확인된 금액만 표시됩니다.</p>
-    {editing && adjustments && pricing?.input_hash && data.state.reviewId && <PricingDialog data={data} adjustments={adjustments} reviewId={data.state.reviewId} hash={pricing.input_hash} onClose={() => setEditing(false)} />}
+    </dl>
+    {error && <p role="alert" className="wv-final-impact-dialog__error">{error}</p>}
+    <p className="wv-final-impact__muted">고객 합의 전 내부 산정입니다. 정산에서는 고객 합의가 확인된 금액만 표시됩니다.</p>
   </section>
-}
-
-function PricingDialog({ data, adjustments, reviewId, hash, onClose }: { data: FinalImpactData; adjustments: agreement.PricingAdjustments; reviewId: string; hash: string; onClose: () => void }) {
-  const [mode,setMode] = useState(adjustments.discount?.amount == null ? 'ratio' : 'amount')
-  const [value,setValue] = useState(String(adjustments.discount?.amount ?? (adjustments.discount?.ratio ?? 0) * 100))
-  const [reason,setReason] = useState(''), [error,setError] = useState('')
-  return <Modal label="계약 할인 수정" className="wv-final-impact-dialog" onClose={() => { if (!data.busy) onClose() }}><h2>계약 할인 수정</h2>
-    <form onSubmit={event => { event.preventDefault(); const n=numeric(value); if (n===null || n<0 || (mode==='ratio' && n>100) || !reason.trim()) {setError('유효한 할인 값과 변경 사유를 입력해 주세요.');return}
-      void data.act('할인 저장',async()=>{await agreement.updateEstimatePricing(reviewId,{expectedInputHash:hash,reason:reason.trim(),adjustments:{...adjustments,discount:mode==='ratio'?{ratio:n/100}:{amount:n}}});return '할인 조건을 저장했습니다.'}).then(ok=>{if(ok)onClose()}) }}>
-      <label>할인 방식<select value={mode} onChange={e=>{setMode(e.target.value);setValue('')}}><option value="ratio">할인율 (%)</option><option value="amount">할인 금액</option></select></label>
-      <label>할인 값<input type="number" min="0" step="any" required value={value} onChange={e=>setValue(e.target.value)} /></label>
-      <label>변경 사유<input required value={reason} onChange={e=>setReason(e.target.value)} /></label>
-      {(error||data.actionError)&&<p role="alert">{error||data.actionError}</p>}
-      <div className="wv-final-impact-dialog__actions"><button type="button" disabled={data.busy} onClick={onClose}>취소</button><button disabled={data.busy}>변경 저장</button></div>
-    </form></Modal>
 }
 
 const autoSaveAction = '견적서 자동 저장'
@@ -461,11 +552,26 @@ export function ImpactQuestionDraft({ data, projectId, requestId, questions, can
       return '질문 초안을 내부 검토 버전에 저장했습니다.'
     }).then((saved) => { if (saved) { setDraft(''); setComposing(false) } })
   }
-  return <Modal label="AI Workspace · 확인 질문" className="wv-final-impact-dialog" onClose={() => { if (!data.busy) onClose() }}>
+  const supervisorQuestions = data.supervisor.data?.questions ?? []
+  const openSupervisorQuestions = supervisorQuestions.filter((q) => q.status === 'open')
+  const answeredSupervisorQuestions = supervisorQuestions.filter((q) => q.status !== 'open')
+  const saving = !!data.mutation
+  const hasAnyQuestions = supervisorQuestions.length > 0 || (questions?.length ?? 0) > 0
+  const handleSupervisorAnswered = (updated: OrchestrationView) => {
+    if (!composing && !(updated.questions ?? []).some((q) => q.status === 'open')) {
+      onClose()
+    }
+  }
+  return <Modal label="AI Workspace · 확인 질문" className="wv-final-impact-dialog" onClose={() => { if (!saving) onClose() }}>
     <h2>확인 질문</h2>
-    {(data.supervisor.data?.questions ?? []).filter(q => q.status === 'open').map(question => <SupervisorQuestionAnswer key={question.question_id} data={data} question={question} canEdit={canAnswer} />)}
-    {questions ? (questions.length > 0 ? <ul className="wv-final-impact-dialog__questions">{questions.map((question) => <li key={question.questionAnswerId}>
-      <strong>{question.question}</strong><p>{question.answer || '답변 없음'}</p></li>)}</ul> : <p>저장된 질문이 없습니다.</p>) : <p>검토 버전의 질문을 조회하지 못했습니다.</p>}
+    {openSupervisorQuestions.map(question => <SupervisorQuestionAnswer key={question.question_id} data={data} question={question} canEdit={canAnswer} onAnswered={handleSupervisorAnswered} />)}
+    {answeredSupervisorQuestions.length > 0 && <ul className="wv-final-impact-dialog__questions">{answeredSupervisorQuestions.map((question) => <li key={question.question_id}>
+      <strong>{question.text}</strong>
+      <p>{question.disposition === 'unknown' ? `모름(가정 진행)${question.answer ? ` · ${question.answer}` : ''}` : question.answer || '답변 완료'}</p>
+    </li>)}</ul>}
+    {questions && questions.length > 0 && <ul className="wv-final-impact-dialog__questions">{questions.map((question) => <li key={question.questionAnswerId}>
+      <strong>{question.question}</strong><p>{question.answer || '답변 없음'}</p></li>)}</ul>}
+    {!hasAnyQuestions && (questions ? <p>저장된 질문이 없습니다.</p> : <p>검토 버전의 질문을 조회하지 못했습니다.</p>)}
     {composing && <form onSubmit={save}><label>질문 내용<textarea rows={3} required value={draft} onChange={(event) => setDraft(event.target.value)} disabled={data.busy} /></label>
       <button disabled={!canSave || !draft.trim()}>내부 초안 저장</button></form>}
     {data.actionError && <p role="alert" className="wv-final-impact-dialog__error">{data.actionError}</p>}
@@ -473,7 +579,7 @@ export function ImpactQuestionDraft({ data, projectId, requestId, questions, can
     <p>PM이 질문 내용을 확인할 수 있습니다. 고객 발송은 지원되지 않습니다.</p>
     <div className="wv-final-impact-dialog__actions"><button type="button" disabled>질문 보내기</button>
       {!composing && <button type="button" disabled={!canSave} onClick={() => setComposing(true)}>초안 작성</button>}
-      <button type="button" disabled={data.busy} onClick={onClose}>닫기</button></div>
+      <button type="button" disabled={saving} onClick={onClose}>닫기</button></div>
   </Modal>
 }
 
@@ -540,7 +646,12 @@ export function SupervisorReview({ data, supervisor, disabled, autoOpen = false,
 }
 
 
-function SupervisorQuestionAnswer({ data, question, canEdit }: { data: FinalImpactData; question: NonNullable<OrchestrationView['questions']>[number]; canEdit: boolean }) {
+function SupervisorQuestionAnswer({ data, question, canEdit, onAnswered }: {
+  data: FinalImpactData
+  question: NonNullable<OrchestrationView['questions']>[number]
+  canEdit: boolean
+  onAnswered?: (updated: OrchestrationView) => void
+}) {
   const [choice, setChoice] = useState(''), [other, setOther] = useState('')
   const value = choice === 'other' ? other.trim() : choice
   // 선택지나 '기타 직접 입력'으로만 답한다. 답을 모르면 답하지 않고 두면 분석이 대기한다.
@@ -548,6 +659,7 @@ function SupervisorQuestionAnswer({ data, question, canEdit }: { data: FinalImpa
     const view = data.supervisor.data
     const finalVal = value
     if (!view || !finalVal || data.busy) return
+    let answeredView: OrchestrationView | null = null
     void data.act('확인 질문 답변', async () => {
       const updated = await answerOrchestration(data.projectId, data.requestId, {
         expectedStateRevision: view.stateRevision,
@@ -556,7 +668,11 @@ function SupervisorQuestionAnswer({ data, question, canEdit }: { data: FinalImpa
         answer: finalVal,
         disposition: 'provided',
       })
+      answeredView = updated
+      data.applySupervisor(updated)
       return updated.reason || (updated.status === 'held' || updated.status === 'error' ? '답변을 저장했습니다. 추가 검토가 필요합니다.' : '답변을 저장하고 총괄 실행을 이어갑니다.')
+    }).then((ok) => {
+      if (ok && answeredView) onAnswered?.(answeredView)
     })
   }
 

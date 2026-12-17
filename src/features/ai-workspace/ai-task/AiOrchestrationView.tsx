@@ -352,7 +352,9 @@ export function AiOrchestrationView({
             </section>
           )}
           {diagnosticsTarget && view && <RunDiagnosticsPanel {...diagnosticsTarget}
-            runId={view.runId} revision={view.stateRevision} allowed={canViewDiagnostics} />}
+            runId={view.runId} revision={view.stateRevision} allowed={canViewDiagnostics}
+            view={view} variant={variant} errorDetail={errorDetail} elapsedSec={snapshot.elapsedSec}
+            hasBaseline={Boolean(baseline && baseline.documents.length > 0)} />}
         </div>
 
         <aside className="wv-aitask-orch__side-col">
