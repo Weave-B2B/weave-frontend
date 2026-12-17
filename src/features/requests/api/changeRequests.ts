@@ -25,7 +25,10 @@ export type ChangeRequestListItem = {
   isNew?: boolean
   /** 수집 메일 의도 분류 결과 (#85). 분류하지 않은 요청(수동 등록 등)·구 백엔드면 null·없음 */
   intake?: ChangeRequestIntake | null
+  /** 현재 검토 버전의 산정 요약. 산정 전이면 null. totalCost는 프로젝트 PM·회사 관리자에게만 온다 (그 외 null) */
+  estimate?: EstimateBrief | null
 }
+export type EstimateBrief = { totalMd: number; totalHours: number; totalCost: number | null; currency: string | null; confirmed: boolean }
 /** intent: CHANGE_REQUEST · INQUIRY · ACKNOWLEDGEMENT · OTHER (분류 실패면 null) */
 export type MailMaskingStatus = 'MASKED' | 'CHECKED' | 'HELD' | 'OFF' | 'UNKNOWN'
 export type ChangeRequestIntake = { intent: string | null; confidence: number | null; reason: string | null; reviewRequired: boolean; maskingStatus?: MailMaskingStatus | null }

@@ -19,6 +19,7 @@ export const toRequest = (item: ChangeRequestListItem, sources?: ChangeRequestSo
     itemRows: item.items?.map((value) => ({ content: value.content, judgment: itemJudgmentLabel(value.pmStatus) })),
     reviewVersionId: item.reviewVersionId,
     intakeReview: item.intake?.reviewRequired ?? false, intakeClassified: !!item.intake, intakeReason: item.intake?.reason ?? null,
-    intakeMaskingStatus: item.intake?.maskingStatus,
+    intakeMaskingStatus: item.intake?.maskingStatus, intakeIntent: item.intake?.intent ?? null,
+    estimate: item.estimate ?? null,
   }
 }

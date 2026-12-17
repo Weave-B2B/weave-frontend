@@ -25,6 +25,10 @@ export type ChangeRequest = {
   /** 수집 메일 분류: 사람이 변경요청 여부를 판단해야 함 / 분류 결과가 있는 자동 수집 요청 / 분류 사유 */
   intakeReview?: boolean; intakeClassified?: boolean; intakeReason?: string | null
   intakeMaskingStatus?: import('../../features/requests/api/changeRequests').MailMaskingStatus | null
+  /** 수집 메일 의도 분류 (CHANGE_REQUEST·INQUIRY·ACKNOWLEDGEMENT·OTHER). 분류하지 않은 요청이면 null */
+  intakeIntent?: string | null
+  /** 현재 검토 버전의 산정 요약 (수신함 카드 공수·원가 한 줄) */
+  estimate?: import('../../features/requests/api/changeRequests').EstimateBrief | null
   /** 로그인 전 데모: Figma 예시 데이터(requestDemoData) */
   demo?: import('./demo').RequestDemo
 }

@@ -125,6 +125,7 @@ body:has(.wv-pd){margin:0}
 .wv-pd-card-context.open .wv-pd-card-title{white-space:normal}
 .wv-pd-icon20.fold{color:var(--pd-line);cursor:pointer}.wv-pd-card-context.open .fold svg{transform:rotate(180deg)}
 .wv-pd-card-title:hover{color:var(--pd-ink)}
+.wv-pd-card-estimate{align-self:stretch;margin:0;font-size:13px;font-weight:500;line-height:18px;color:var(--pd-muted)}
 .wv-pd-card-props{display:flex;flex-direction:column;gap:4px;padding:16px 24px 8px}
 .wv-pd-card-props div{display:flex;justify-content:space-between;gap:16px;font-size:13px;font-weight:500;line-height:18px}
 .wv-pd-card-props dt{display:flex;align-items:center;gap:8px;color:var(--pd-muted)}
