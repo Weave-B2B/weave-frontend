@@ -150,6 +150,8 @@ export function useFinalImpactEstimate(projectId: string, requestId: string) {
     else await workflow.startOrchestration(projectId, requestId)
     return recalculate ? 'Supervisor 재계산 응답을 받았습니다. 최신 산정 상태를 확인해 주세요.' : 'Supervisor 실행 응답을 받았습니다. 최신 분석 상태를 확인해 주세요.'
   })
+  /** 금액 확정 직후: 다시 산정하지 않고 멈춘 지점부터 이어간다. */
+  const continueAfterConfirm = () => workflow.continueOrchestration(projectId, requestId)
   const regenerateDocuments = (stateRevision: number) => act('Supervisor 문서 작성 단계', async () => {
     const updated = await workflow.stepOrchestration(projectId, requestId, stateRevision)
     return Object.values(updated.documents ?? {}).some((document) => document.body?.trim()) ? '현재 산정의 문서 초안을 조회했습니다.' : 'Supervisor 단계를 실행했습니다. 최신 처리 상태를 확인해 주세요.'
@@ -164,7 +166,7 @@ export function useFinalImpactEstimate(projectId: string, requestId: string) {
   })
 
   return { refreshVersion: refresh, state, project, supervisor, rateCard, rateCardId, proposal, scope, running, busy, mutation, actionError, actionNotice,
-    reload, act, runStandalone, runSupervisor, regenerateDocuments, convertConditionalToEstimate, saveLine, projectId, requestId }
+    reload, act, runStandalone, runSupervisor, regenerateDocuments, continueAfterConfirm, convertConditionalToEstimate, saveLine, projectId, requestId }
 }
 
 export type FinalImpactData = ReturnType<typeof useFinalImpactEstimate>

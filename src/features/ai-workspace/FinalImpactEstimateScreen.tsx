@@ -10,6 +10,7 @@ import { Modal } from '../../components/Modal'
 import type { EstimateLineResponse, EstimateSummaryResponse } from '../agreements/api/estimateAgreement'
 import type { EstimateRoleRate, RoleRateGrade } from '../projects/api/projects'
 import { findConditionalOutOfScopeItemIds, resolveEffectiveImpactResultStatus, type ReviewQuestionDto } from './api/workflow'
+import { amountConfirmed } from './amountConfirm'
 import { ImpactCommercialTerms, ImpactProposalDraft, ImpactQuestionDraft, ProjectFinancialView, SupervisorReview } from './FinalImpactEstimatePanels'
 import { isSupervisorRunning, useFinalImpactEstimate, type FinalImpactData } from './useFinalImpactEstimate'
 import { AppFrame } from '../../layouts/AppLayout'
@@ -468,7 +469,7 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
         {view === 'estimate' && <>
           <header className="wv-final-impact__header">
             <div><div className="wv-final-impact__heading"><h1>{request?.crNumber ? `${request.crNumber} · ${title}` : title}</h1>
-              {(unanswered.length > 0 || previous || pricing?.provisional) && <span className="wv-final-impact__badge is-warning">{previous ? '최신 상태 확인 필요' : pricing?.provisional ? '정책 확인 후 확정 필요' : '질문 확인 필요'}</span>}</div>
+              {(unanswered.length > 0 || previous || pricing?.provisional) && <span className="wv-final-impact__badge is-warning">{previous ? '최신 상태 확인 필요' : pricing?.provisional ? (amountConfirmed(pricing) ? '금액 확정됨' : '금액 확정 필요') : '질문 확인 필요'}</span>}</div>
               <p>{[request?.createdAt && `접수 ${request.createdAt.slice(0, 10)}`, review?.items && `항목 ${review.items.length}개`, reviewSource].filter(Boolean).join(' · ')}</p>
             </div>
             <div className="wv-final-impact__actions">

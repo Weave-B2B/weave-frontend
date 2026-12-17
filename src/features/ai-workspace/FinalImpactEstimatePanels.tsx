@@ -9,6 +9,7 @@ import { amount, numeric, percent } from './impactFormat'
 import type { FinalImpactData } from './useFinalImpactEstimate'
 import { registrationMissing, proposalIsStale } from './impactViewState'
 import { today } from '../../shared/lib/format'
+import { amountConfirmed, costMissing } from './amountConfirm'
 import { SpotlightOverlay, type SpotlightConfig } from './ai-task/SpotlightOverlay'
 import { formatAssumptionEvidenceLabel } from './ai-task/WorkspaceQuestionCard'
 export { ProjectFinancialView } from '../billing/ProjectFinancialView'
@@ -33,6 +34,7 @@ export function ImpactCommercialTerms({ data, snapshot, showCosts, canViewCosts,
 }) {
   const [editing, setEditing] = useState(false)
   const [surcharge, setSurcharge] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState(false)
   const pricing = snapshot?.pricing, adjustments = pricing?.inputs?.request ? pricing.inputs.request.adjustments ?? { expenses_state: pricing.expenses_state || 'NOT_ENTERED' } : undefined
   const mode = adjustments?.vat_mode || (pricing?.vat_included ? 'INCLUSIVE' : numeric(pricing?.vat_ratio) === 0 ? 'EXEMPT' : 'EXCLUSIVE')
   const costLabel = canViewCosts ? '비공개' : '권한 없음'
@@ -45,6 +47,7 @@ export function ImpactCommercialTerms({ data, snapshot, showCosts, canViewCosts,
   }
   return <section className="wv-final-impact__panel">
     <h2>상업 조건 및 최종 금액</h2>
+    {pricing?.provisional && <AmountConfirmStatus pricing={pricing} canConfirm={canEditPricing && !!adjustments && !!pricing.input_hash && !!data.state.reviewId} onConfirm={() => setConfirming(true)} />}
     <dl className="wv-final-impact__values">
       <div><dt>청구 대상 합계 (공급가액)</dt><dd>{amount(snapshot?.subtotal, snapshot?.currency)}</dd></div>
       <div><dt><button className="is-plain" type="button" disabled={!canEditPricing || !adjustments} onClick={() => setEditing(true)}>계약 할인{adjustments?.discount?.ratio != null ? ` (${adjustments.discount.ratio * 100}%)` : ''}</button></dt><dd>{amount(snapshot?.discount == null ? null : -snapshot.discount, snapshot?.currency)}</dd></div>
@@ -58,8 +61,72 @@ export function ImpactCommercialTerms({ data, snapshot, showCosts, canViewCosts,
       <div><dt>최종 청구 총액 (VAT 포함)</dt><dd>{amount(snapshot?.grandTotal, snapshot?.currency)}</dd></div>
       <div><dt>건별 예상 이익 · 마진율</dt><dd>{showCosts ? `${amount(pricing?.profit, snapshot?.currency)} · ${percent(pricing?.profit_ratio)}` : costLabel}</dd></div>
     </dl><p className="wv-final-impact__muted">고객 합의 전 내부 산정입니다. 정산에서는 고객 합의가 확인된 금액만 표시됩니다.</p>
+    {confirming && adjustments && pricing?.input_hash && data.state.reviewId && <AmountConfirmDialog data={data} adjustments={adjustments} reviewId={data.state.reviewId} hash={pricing.input_hash} policyStatus={pricing.policy_status} onClose={() => setConfirming(false)} />}
     {editing && adjustments && pricing?.input_hash && data.state.reviewId && <PricingDialog data={data} adjustments={adjustments} reviewId={data.state.reviewId} hash={pricing.input_hash} onClose={() => setEditing(false)} />}
   </section>
+}
+
+function AmountConfirmStatus({ pricing, canConfirm, onConfirm }: { pricing: agreement.EstimatePricing; canConfirm: boolean; onConfirm: () => void }) {
+  if (amountConfirmed(pricing)) {
+    const ack = pricing.policy_acknowledgement
+    return <div className="wv-final-impact__banner is-info" role="status"><strong>금액 확정됨</strong>
+      <p>{ack?.acknowledged_at ? `${new Date(ack.acknowledged_at).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })} 확정` : '확정'} · 금액이 바뀌면 다시 확정해야 합니다. 최종 검토로 넘어가지 않았다면 AI 재분석을 눌러 주세요.</p></div>
+  }
+  if (costMissing(pricing)) return <div className="wv-final-impact__banner is-warning" role="status"><strong>단가표 원가가 비어 있습니다</strong>
+    <p>원가를 등록한 뒤 다시 산정해야 금액을 확정할 수 있습니다.</p></div>
+  return <div className="wv-final-impact__banner is-warning" role="status"><strong>금액 확정이 필요합니다</strong>
+    <p>경비와 계산 정책을 확인해야 최종 검토로 넘어갈 수 있습니다.{canConfirm ? '' : ' 승인 권한자만 확정할 수 있습니다.'}</p>
+    {canConfirm && <button type="button" onClick={onConfirm}>금액 확정</button>}</div>
+}
+
+type ExpenseRow = { name: string; cost: string; billable: boolean }
+
+function AmountConfirmDialog({ data, adjustments, reviewId, hash, policyStatus, onClose }: { data: FinalImpactData; adjustments: agreement.PricingAdjustments; reviewId: string; hash: string; policyStatus?: string | null; onClose: () => void }) {
+  const entered = adjustments.expenses_state === 'ENTERED' && !!adjustments.expenses?.length
+  const [mode, setMode] = useState<'NONE' | 'ENTERED' | ''>(entered ? 'ENTERED' : adjustments.expenses_state === 'CONFIRMED_NONE' ? 'NONE' : '')
+  const [rows, setRows] = useState<ExpenseRow[]>(entered ? adjustments.expenses!.map(e => ({ name: e.name, cost: String(e.internal_cost ?? ''), billable: !!e.billable })) : [{ name: '', cost: '', billable: true }])
+  const [ack, setAck] = useState(false), [error, setError] = useState('')
+  const synthetic = !policyStatus || policyStatus !== 'CONFIRMED'
+  const setRow = (i: number, patch: Partial<ExpenseRow>) => setRows(rows.map((row, j) => j === i ? { ...row, ...patch } : row))
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (!mode) { setError('경비가 없는지, 있는지 선택해 주세요.'); return }
+    const expenses = mode === 'ENTERED' ? rows.map(r => ({ name: r.name.trim(), cost: numeric(r.cost), billable: r.billable })) : []
+    if (mode === 'ENTERED' && (!expenses.length || expenses.some(e => !e.name || e.cost === null || e.cost < 0))) { setError('경비 항목명과 0 이상의 금액을 입력해 주세요.'); return }
+    if (synthetic && !ack) { setError('합성 가정값으로 산정된 금액임을 확인해 주세요.'); return }
+    const next: agreement.PricingAdjustments = { ...adjustments, expenses_state: mode === 'NONE' ? 'CONFIRMED_NONE' : 'ENTERED',
+      expenses: mode === 'NONE' ? null : expenses.map(e => ({ name: e.name, internal_cost: e.cost!, billable: e.billable, billable_amount: e.billable ? e.cost! : 0 })) }
+    const changed = JSON.stringify([adjustments.expenses_state, adjustments.expenses ?? null]) !== JSON.stringify([next.expenses_state, next.expenses ?? null])
+    void data.act('금액 확정', async () => {
+      let current = hash
+      if (changed) {
+        const updated = await agreement.updateEstimatePricing(reviewId, { expectedInputHash: hash, adjustments: next, reason: 'PM 금액 확정 · 경비 확인' })
+        current = updated.pricing?.input_hash || ''
+        if (!current) throw new Error('경비를 저장했지만 최신 계산을 확인하지 못했습니다. 화면을 새로고침해 주세요.')
+      }
+      await agreement.confirmEstimatePricing(reviewId, { expectedInputHash: current, acknowledgeSyntheticPolicy: ack || !synthetic })
+      // 다시 산정하지 않고 멈춘 지점부터 이어가 최종 검토를 다시 요청한다(재산정하면 금액이 바뀌어 확정이 풀린다).
+      const resumed = await data.continueAfterConfirm().then(() => true, () => false)
+      return resumed ? '금액을 확정했습니다. 이어서 최종 검토 요청을 진행합니다.' : '금액을 확정했습니다. 작업이 이어지지 않으면 AI 재분석으로 최종 검토를 다시 요청해 주세요.'
+    }).then(ok => { if (ok) onClose() })
+  }
+  return <Modal label="금액 확정" className="wv-final-impact-dialog wv-amount-confirm" onClose={() => { if (!data.busy) onClose() }}><h2>금액 확정</h2>
+    <form onSubmit={submit}>
+      <p><strong>경비</strong></p><fieldset className="wv-amount-confirm__modes"><legend className="wv-sr-only">경비</legend>
+        <label className="wv-amount-confirm__choice"><input type="radio" name="expense-mode" checked={mode === 'NONE'} onChange={() => setMode('NONE')} />경비 없음</label>
+        <label className="wv-amount-confirm__choice"><input type="radio" name="expense-mode" checked={mode === 'ENTERED'} onChange={() => setMode('ENTERED')} />경비 입력</label>
+      </fieldset>
+      {mode === 'ENTERED' && <div>{rows.map((row, i) => <div key={i} className="wv-amount-confirm__expense">
+        <input aria-label={`경비 ${i + 1} 항목명`} placeholder="항목명 (예: 출장비)" value={row.name} onChange={e => setRow(i, { name: e.target.value })} />
+        <input aria-label={`경비 ${i + 1} 금액`} type="number" min="0" step="1" placeholder="금액" value={row.cost} onChange={e => setRow(i, { cost: e.target.value })} />
+        <label className="wv-amount-confirm__choice"><input type="checkbox" checked={row.billable} onChange={e => setRow(i, { billable: e.target.checked })} />고객 청구</label>
+        {rows.length > 1 && <button type="button" onClick={() => setRows(rows.filter((_, j) => j !== i))}>삭제</button>}
+      </div>)}<button type="button" className="is-plain" onClick={() => setRows([...rows, { name: '', cost: '', billable: true }])}>경비 추가</button></div>}
+      {synthetic && <label className="wv-amount-confirm__choice"><input type="checkbox" checked={ack} onChange={e => setAck(e.target.checked)} />합성 가정값(확정되지 않은 계산 정책)으로 산정된 금액임을 확인합니다</label>}
+      <p className="wv-final-impact__muted">확정한 사람과 시각이 기록됩니다. 이후 금액이 바뀌면 다시 확정해야 합니다.</p>
+      {(error || data.actionError) && <p role="alert">{error || data.actionError}</p>}
+      <div className="wv-final-impact-dialog__actions"><button type="button" disabled={data.busy} onClick={onClose}>취소</button><button disabled={data.busy}>확정</button></div>
+    </form></Modal>
 }
 
 function PricingDialog({ data, adjustments, reviewId, hash, onClose }: { data: FinalImpactData; adjustments: agreement.PricingAdjustments; reviewId: string; hash: string; onClose: () => void }) {
