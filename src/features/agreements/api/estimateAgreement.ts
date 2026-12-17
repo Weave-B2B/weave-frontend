@@ -86,6 +86,9 @@ export interface EstimatePricing {
   expenses_state?: string
   provisional?: boolean
   provisional_reasons?: string[]
+  policy_status?: string | null
+  /** PM 금액 확정 기록. input_hash가 현재 견적과 같을 때만 유효하다. */
+  policy_acknowledgement?: { input_hash?: string; policy_status?: string; acknowledged_by?: string; acknowledged_at?: string } | null
   inputs?: { project_id?: string | null; request?: { adjustments?: PricingAdjustments | null } }
 }
 
@@ -208,6 +211,12 @@ export const updateEstimatePricing = (reviewVersionId: string, payload: { expect
   api<EstimateSummaryResponse>(`/api/v1/estimates/reviews/${encodeURIComponent(reviewVersionId)}/pricing`, {
     ...jsonBody(payload),
     method: 'PATCH',
+  })
+
+export const confirmEstimatePricing = (reviewVersionId: string, payload: { expectedInputHash: string; acknowledgeSyntheticPolicy: boolean }) =>
+  api<EstimateSummaryResponse>(`/api/v1/estimates/reviews/${encodeURIComponent(reviewVersionId)}/pricing/confirm`, {
+    ...jsonBody(payload),
+    method: 'POST',
   })
 
 export const getInternalApproval = (proposalVersionId: string, signal?: AbortSignal) =>
