@@ -682,3 +682,9 @@
     color: inherit;
     text-decoration: none;
 }
+
+.wv-mail-policy-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.wv-integration button.wv-mail-policy-switch { border-radius: 24px; background: #475569; color: white; min-width: 78px; }
+.wv-integration button.wv-mail-policy-switch[aria-checked="true"] { background: #166534; }
+.wv-mail-policy-switch::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: white; }
+.wv-mail-policy-switch[aria-checked="true"]::before { order: 1; }

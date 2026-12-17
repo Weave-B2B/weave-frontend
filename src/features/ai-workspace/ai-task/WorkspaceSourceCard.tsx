@@ -1,3 +1,4 @@
+import { MailComparison } from '../../requests/MailComparison'
 import { MailMaskingBadge } from '../../requests/MailMaskingBadge'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
@@ -72,7 +73,8 @@ export function WorkspaceSourceCard({
           <strong>{displayTitle}</strong>
           {(requestDetail?.intake || isMail(primarySource?.channel)) && (
             <div className="wv-pd-row gap8" style={{ flexWrap: 'wrap' }}>
-              <MailMaskingBadge status={requestDetail?.intake?.maskingStatus} reason={requestDetail?.intake?.reason} />
+              <MailMaskingBadge status={primarySource?.mailMaskingStatus ?? requestDetail?.intake?.maskingStatus} reason={requestDetail?.intake?.reason} />
+              <MailComparison key={primarySource?.requestSourceId} source={primarySource} />
               <small>수집 시 메일 분류에만 해당합니다. 아래에는 원문이 표시됩니다.</small>
             </div>
           )}
@@ -91,6 +93,10 @@ export function WorkspaceSourceCard({
                 <strong>{isMail(reply.channel) ? '회신' : '추가 원문'}</strong>
                 <span>{reply.requester || '미지정'} · {(reply.receivedAt || '').slice(0, 10) || '미지정'}</span>
               </header>
+              {reply.mailMaskingStatus && <div className="wv-pd-row gap8">
+                <MailMaskingBadge status={reply.mailMaskingStatus} />
+                <MailComparison source={reply} />
+              </div>}
               {reply.summary && (
                 <div className="wv-aitask-ws__source-summary">
                   <span>AI 요약</span>

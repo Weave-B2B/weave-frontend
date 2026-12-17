@@ -63,3 +63,46 @@ test('OAuth callback reads query or hash parameters and removes invalid callback
   assert.deepEqual(mail.mailCallback('', '#/settings-integration?gmail=error&reason=access_denied'), { status: 'error', reason: 'access_denied' })
   assert.equal(mail.mailCallback('', '#/settings-integration?gmail=unknown'), null)
 })
+
+test('회사 메일 정책 변경은 조회 당시 회사와 버전을 함께 전송한다', async () => {
+  const path = '/api/v1/mail/gmail/company-ai-policy'
+  const original = { companyId: 'company-a', mode: 'PROJECT', revision: 0 }
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, path)
+    if (!init.method || init.method === 'GET') return respond(original)
+    assert.equal(init.method, 'PUT')
+    assert.deepEqual(JSON.parse(init.body), { ...original, mode: 'BLOCK' })
+    return respond({ ...original, mode: 'BLOCK', revision: 1 })
+  }
+  const policy = await mail.getMailPolicy(new AbortController().signal)
+  assert.equal((await mail.updateMailPolicy(policy, 'BLOCK')).revision, 1)
+})
+
+test('회사 메일 설정은 소속 회사의 관리자에게만 표시한다', async () => {
+  const React = await import('react')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const { IntegrationSettings } = await server.ssrLoadModule('/src/features/settings/IntegrationSettings.tsx')
+  const view = (memberRole, companyId) => renderToStaticMarkup(
+    React.createElement(IntegrationSettings, { companyId, memberRole }))
+  for (const role of ['OWNER', 'ADMIN', 'COMPANY_ADMIN']) assert.match(view(role, 'company'), /회사 메일 AI 정책/)
+  for (const role of ['MEMBER', 'PM']) assert.doesNotMatch(view(role, 'company'), /회사 메일 AI 정책/)
+  assert.doesNotMatch(view('ADMIN'), /회사 메일 AI 정책/)
+})
+
+test('메일 비교는 원문별 저장된 결과만 사용하고 예시는 구분한다', async () => {
+  const React = await import('react')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const { MailComparison, ComparisonContent } = await server.ssrLoadModule('/src/features/requests/MailComparison.tsx')
+  const render = props => renderToStaticMarkup(React.createElement(MailComparison, props))
+  const source = { originalText: '가상인', mailMaskedBody: '[PERSON]', mailMaskingStatus: 'MASKED' }
+  assert.match(render({ source }), /마스킹 전후 보기/)
+  assert.match(render({ demo: true }), /마스킹 예시 보기/)
+  assert.equal(render({ source: { ...source, mailMaskedBody: null } }), '')
+  assert.equal(render({ source: { ...source, mailMaskingStatus: 'HELD' } }), '')
+  const html = renderToStaticMarkup(React.createElement(ComparisonContent, {
+    original: '<script>가상인</script>', masked: '[PERSON] [AMOUNT_1]', demo: false,
+  }))
+  assert.match(html, /<mark>\[PERSON\]<\/mark>/)
+  assert.match(html, /<mark>\[AMOUNT_1\]<\/mark>/)
+  assert.doesNotMatch(html, /<script>/)
+})

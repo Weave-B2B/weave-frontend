@@ -3,7 +3,10 @@
 import { api, jsonBody } from '../../../shared/api/client'
 
 export type RequestDto = { changeRequestId: string; projectId: string; title: string; crNumber: string; progressStatus: string; createdAt: string; reviewVersionId: string | null }
-export type SourceDto = { requestSourceId: string; originalText: string; summary?: string | null; requester: string; channel: string; receivedAt: string
+export type SourceDto = {
+  mailMaskingStatus?: import('../../requests/api/changeRequests').MailMaskingStatus | null
+  mailMaskedBody?: string | null
+  requestSourceId: string; originalText: string; summary?: string | null; requester: string; channel: string; receivedAt: string
   attachments?: { fileObjectId: string; fileName: string; fileSize: number | null; contentType: string | null }[] }
 export type RequestDetailDto = RequestDto & { intake?: import('../../requests/api/changeRequests').ChangeRequestIntake | null; sources: SourceDto[]; aiTitle?: string | null; needsReanalysis?: boolean | null }
 export type ReviewQuestionDto = { questionAnswerId: string; requestItemId: string | null; question: string; answer: string | null; questionStatus: string; retired?: boolean }
