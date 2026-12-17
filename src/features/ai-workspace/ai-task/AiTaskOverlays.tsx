@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { errorMessage } from '../../../shared/api/client'
 import {
@@ -130,7 +130,10 @@ export function EvidencePreviewOverlay({
       }
       if (matchedVersion?.fileObjectId) {
         const signed = await getFileDownloadUrl(projectId, matchedVersion.fileObjectId, 'inline')
-        setFilePreview({ url: signed.downloadUrl, filename: signed.originalFilename || '' })
+        // PDF는 인용 쪽부터 연다 (#page는 서버로 전송되지 않아 서명 URL에 영향 없음)
+        const filename = signed.originalFilename || ''
+        const page = /\.pdf$/i.test(filename) && evidence.pageNumber != null && evidence.pageNumber > 0 ? `#page=${evidence.pageNumber}` : ''
+        setFilePreview({ url: signed.downloadUrl + page, filename })
         return
       }
       if (matchedVersion?.documentVersionId) {
@@ -155,13 +158,24 @@ export function EvidencePreviewOverlay({
     }
   }
 
-  const locationParts = [
-    evidence.baselineLabel,
-    `${evidence.documentLabel} (${evidence.documentTitle} ${evidence.versionLabel})`,
-    evidence.pageNumber != null ? `인용 위치 ${evidence.pageNumber}쪽` : null,
-    evidence.sectionLabel ? `조항 ${evidence.sectionLabel}` : null,
-    evidence.documentCode || '문서 코드 미지정',
-  ].filter(Boolean)
+  const locationRows: { label: string; value: ReactNode }[] = [
+    { label: '기준선', value: evidence.baselineLabel.replace(/^기준선\s*/, '') },
+    {
+      label: '문서',
+      value: (
+        <>
+          <strong>{evidence.documentLabel}</strong>
+          <span className="wv-aitask-overlay__loc-sub">{evidence.documentTitle} {evidence.versionLabel}</span>
+        </>
+      ),
+    },
+    ...(evidence.pageNumber != null ? [{ label: '인용 위치', value: `${evidence.pageNumber}쪽` }] : []),
+    ...(evidence.sectionLabel ? [{ label: '조항', value: evidence.sectionLabel }] : []),
+    {
+      label: '문서 코드',
+      value: evidence.documentCode ? <code className="wv-aitask-overlay__loc-code">{evidence.documentCode}</code> : '미지정',
+    },
+  ]
 
   if (previewProps) {
     return <PreviewModal preview={previewProps.preview} source={previewProps.source} onClose={() => setFilePreview(null)} />
@@ -185,7 +199,14 @@ export function EvidencePreviewOverlay({
 
       <blockquote className="wv-aitask-overlay__quote">{evidence.quote}</blockquote>
 
-      <p className="wv-aitask-overlay__meta-line">{locationParts.join(' / ')}</p>
+      <dl className="wv-aitask-overlay__loc">
+        {locationRows.map((row) => (
+          <div key={row.label} className="wv-aitask-overlay__loc-row">
+            <dt>{row.label}</dt>
+            <dd>{row.value}</dd>
+          </div>
+        ))}
+      </dl>
 
       {chunkPreview && (
         <div className="wv-aitask-overlay__chunk-box">

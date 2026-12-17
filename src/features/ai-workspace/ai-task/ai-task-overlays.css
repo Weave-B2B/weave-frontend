@@ -257,3 +257,62 @@
   gap: 8px;
 }
 
+
+/* 계약 근거 팝업 · 인용 위치 */
+.wv-aitask-overlay__loc {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 4px 14px;
+  border: 1px solid var(--ait-border-weak);
+  border-radius: 8px;
+  background: #fafafa;
+}
+
+.wv-aitask-overlay__loc-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 0;
+}
+
+.wv-aitask-overlay__loc-row + .wv-aitask-overlay__loc-row {
+  border-top: 1px solid var(--ait-border-weak);
+}
+
+.wv-aitask-overlay__loc dt {
+  font-size: 12px;
+  line-height: 18px;
+  color: #868b94;
+}
+
+.wv-aitask-overlay__loc dd {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 18px;
+  color: #2a3038;
+  overflow-wrap: anywhere;
+}
+
+.wv-aitask-overlay__loc dd strong {
+  font-weight: 600;
+}
+
+.wv-aitask-overlay__loc-sub {
+  font-size: 12px;
+  color: #55616d;
+}
+
+.wv-aitask-overlay__loc-code {
+  align-self: flex-start;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #eef0f3;
+  font-family: var(--wv-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  color: #2a3038;
+}
