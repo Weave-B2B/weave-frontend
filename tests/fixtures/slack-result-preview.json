@@ -1,0 +1,214 @@
+{
+  "case_id": "CL-REG-SL01",
+  "source_version": "v7",
+  "source_hash": "01933182a480c23041c6781a91751f405787670b6e8fd14b701a01f993156d27",
+  "source_file": "outputs/clarifier-phase2-20261216/paid-v7-regression/dev-replay/improved-luna/repeat-1/CL-REG-SL01.result.json",
+  "source_sha256": "c2ff9a035799b453faf5b4a8b2ea606cafa563168b3ea218db65ed4ecf963fbd",
+  "message": "관리자 연동에 슬랙도 추가 가능할까요? 슬랙의 메신저도 변경요청으로 가져올 수 있게 연결 하고 싶어요",
+  "models": {
+    "agent3": "luna",
+    "supervisor": "luna",
+    "search": "luna",
+    "writer": "luna",
+    "gate": "luna"
+  },
+  "upstream_model_calls": {
+    "agent1": 0,
+    "agent2": 0
+  },
+  "terminal": "waiting",
+  "impact_status": "NEEDS_INPUT",
+  "needs": [
+    {
+      "kind": "more_evidence",
+      "item_ids": [
+        "CL-REG-SL01-R1"
+      ],
+      "topic": "계약 조건·제외 범위 확인",
+      "reason": "",
+      "choices": [],
+      "assumption_if_unknown": null,
+      "target": "agent2",
+      "source": "server",
+      "question_id": null,
+      "blocking": true
+    }
+  ],
+  "coordination": {
+    "questions": [],
+    "assumptions": [
+      {
+        "gap_ids": [
+          "fixture-agent1-slack_import_mode"
+        ],
+        "slot": "gate:ASSUME:none:slack_import_mode",
+        "item_ids": [
+          "CL-REG-SL01-R1"
+        ],
+        "stage": "agent1",
+        "kind": "unasked",
+        "text": "사용자가 Slack에서 메시지를 직접 선택해 변경요청으로 가져오며, 채널 메시지의 자동 수집은 포함하지 않습니다.",
+        "evidence": [
+          {
+            "source_type": "request",
+            "system": "message",
+            "ref": "request:message_text",
+            "title": "관리자 연동에 슬랙도 추가 가능할까요? 슬랙의 메신저도 변경요청으로 가져올 수 있게 연결 하고 싶어요",
+            "url": null,
+            "fetched_at": null,
+            "snapshot_hash": null
+          }
+        ],
+        "policy": {
+          "version": "clarification-policy/1",
+          "block_level": "none",
+          "action": "ASSUME",
+          "answer_owner": "agent",
+          "information_need": "Slack 메시지는 어떻게 변경요청으로 가져오면 될까요?",
+          "affected_outputs": [
+            "scope",
+            "effort",
+            "pricing"
+          ],
+          "affected_stages": [
+            "agent1",
+            "agent2",
+            "agent3"
+          ],
+          "assumption_allowed": true,
+          "priority": 24
+        }
+      },
+      {
+        "gap_ids": [
+          "fixture-agent1-shared_admin_connection"
+        ],
+        "slot": "gate:ASSUME:none:shared_admin_connection",
+        "item_ids": [
+          "CL-REG-SL01-R1"
+        ],
+        "stage": "agent1",
+        "kind": "unasked",
+        "text": "관리자가 Slack 워크스페이스를 한 번 연결하고, 해당 워크스페이스에서 권한이 있는 팀 사용자가 기능을 이용하는 방식으로 가정합니다.",
+        "evidence": [
+          {
+            "source_type": "request",
+            "system": "message",
+            "ref": "request:message_text",
+            "title": "관리자 연동에 슬랙도 추가 가능할까요? 슬랙의 메신저도 변경요청으로 가져올 수 있게 연결 하고 싶어요",
+            "url": null,
+            "fetched_at": null,
+            "snapshot_hash": null
+          }
+        ],
+        "policy": {
+          "version": "clarification-policy/1",
+          "block_level": "none",
+          "action": "ASSUME",
+          "answer_owner": "technical_owner",
+          "information_need": "관리자 한 번 연동으로 팀 전체가 쓰는 방식인가요?",
+          "affected_outputs": [
+            "scope",
+            "effort",
+            "pricing",
+            "feasibility"
+          ],
+          "affected_stages": [
+            "agent1",
+            "agent2",
+            "agent3"
+          ],
+          "assumption_allowed": true,
+          "priority": 24
+        }
+      },
+      {
+        "gap_ids": [
+          "fixture-agent1-message_retention"
+        ],
+        "slot": "gate:ASSUME:none:message_retention",
+        "item_ids": [
+          "CL-REG-SL01-R1"
+        ],
+        "stage": "agent1",
+        "kind": "unasked",
+        "text": "사용자가 선택해 가져온 메시지 원문과 작성자 정보만 변경요청 기록에 저장하고, 기존 변경요청의 보관 기간 및 접근 제어를 적용합니다. Slack 메시지의 추가 수집·별도 장기 보관은 포함하지 않습니다.",
+        "evidence": [
+          {
+            "source_type": "request",
+            "system": "message",
+            "ref": "request:message_text",
+            "title": "관리자 연동에 슬랙도 추가 가능할까요? 슬랙의 메신저도 변경요청으로 가져올 수 있게 연결 하고 싶어요",
+            "url": null,
+            "fetched_at": null,
+            "snapshot_hash": null
+          }
+        ],
+        "policy": {
+          "version": "clarification-policy/1",
+          "block_level": "none",
+          "action": "ASSUME",
+          "answer_owner": "technical_owner",
+          "information_need": "가져온 메시지 원문과 작성자 정보를 저장해도 되나요?",
+          "affected_outputs": [
+            "scope",
+            "effort",
+            "pricing",
+            "feasibility"
+          ],
+          "affected_stages": [
+            "agent1",
+            "agent2",
+            "agent3"
+          ],
+          "assumption_allowed": true,
+          "priority": 24
+        }
+      },
+      {
+        "gap_ids": [
+          "fixture-agent2-contract_inclusion"
+        ],
+        "slot": "gate:RESOLVE:none:contract_inclusion",
+        "item_ids": [
+          "CL-REG-SL01-R1"
+        ],
+        "stage": "agent2",
+        "kind": "resolved",
+        "text": "| WV-F17 | Slack/Teams 신규 양방향 연동 | 신규 메신저에서 자동 수집·발송·승인 동기화는 별도 변경 대상 이다. Gmail 회신 범위와 구분. |",
+        "evidence": [
+          {
+            "source_type": "contract",
+            "system": "doc",
+            "ref": "cd625bc1-38f3-4671-a661-619fa8f1746c:B1-00084",
+            "title": "| WV-F17 | Slack/Teams 신규 양방향 연동 | 신규 메신저에서 자동 수집·발송·승인 동기화는 별도 변경 대상 이다. Gmail ",
+            "url": null,
+            "fetched_at": null,
+            "snapshot_hash": null
+          }
+        ],
+        "policy": {
+          "version": "clarification-policy/1",
+          "block_level": "none",
+          "action": "RESOLVE",
+          "answer_owner": "agent",
+          "information_need": "Slack 연동이 계약 범위에 포함되나요?",
+          "affected_outputs": [
+            "scope",
+            "pricing"
+          ],
+          "affected_stages": [
+            "agent2",
+            "agent3"
+          ],
+          "assumption_allowed": false,
+          "priority": 89
+        }
+      }
+    ],
+    "hold_reason": null,
+    "draft_ready": false
+  },
+  "paid_calls_new": 0,
+  "original_cost_krw": 8.029014
+}

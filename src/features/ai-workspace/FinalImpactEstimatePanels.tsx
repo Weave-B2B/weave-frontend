@@ -10,6 +10,7 @@ import type { FinalImpactData } from './useFinalImpactEstimate'
 import { registrationMissing, proposalIsStale } from './impactViewState'
 import { today } from '../../shared/lib/format'
 import { SpotlightOverlay, type SpotlightConfig } from './ai-task/SpotlightOverlay'
+import { formatAssumptionEvidenceLabel } from './ai-task/WorkspaceQuestionCard'
 export { ProjectFinancialView } from '../billing/ProjectFinancialView'
 
 const PROPOSAL_ROLES: Record<string, string> = { BE: '백엔드', FE: '프런트엔드', UX: 'UX', QA: 'QA', PM: 'PM' }
@@ -516,7 +517,7 @@ export function SupervisorReview({ data, supervisor, disabled, autoOpen = false,
                 {a.text}
                 {a.evidence && a.evidence.length > 0 && (
                   <span style={{ color: '#666', marginLeft: 6 }}>
-                    (근거: {a.evidence.map((e) => e.title || e.ref).join(', ')})
+                    (근거: {Array.from(new Set(a.evidence.map(formatAssumptionEvidenceLabel))).join(', ')})
                   </span>
                 )}
               </li>
@@ -568,29 +569,21 @@ function SupervisorQuestionAnswer({ data, question, canEdit }: { data: FinalImpa
           <span>ℹ️ 미확인 시 가정: <strong>{question.assumption_if_unknown}</strong></span>
         </div>
       )}
-      {[...(question.choices ?? []), ...(question.allow_other !== false ? ['other'] : [])].map((val) => {
-        const evList = question.choice_evidence?.[val] ?? []
-        return (
-          <label key={val} style={{ display: 'block', margin: '4px 0' }}>
-            <span>
-              <input
-                type="radio"
-                name={question.question_id}
-                value={val}
-                checked={choice === val}
-                disabled={!canEdit || data.busy}
-                onChange={() => setChoice(val)}
-              />{' '}
-              {val === 'other' ? '기타 직접 입력' : val}
-            </span>
-            {evList.length > 0 && (
-              <div style={{ fontSize: '11px', color: '#888', marginLeft: 20 }}>
-                근거: {evList.map((e) => `${e.source_type === 'contract' ? '계약문서' : e.source_type === 'activity' ? '진행자료' : '원문'} ${e.title || e.ref}`).join(' / ')}
-              </div>
-            )}
-          </label>
-        )
-      })}
+      {[...(question.choices ?? []), ...(question.allow_other !== false ? ['other'] : [])].map((val) => (
+        <label key={val} style={{ display: 'block', margin: '4px 0' }}>
+          <span>
+            <input
+              type="radio"
+              name={question.question_id}
+              value={val}
+              checked={choice === val}
+              disabled={!canEdit || data.busy}
+              onChange={() => setChoice(val)}
+            />{' '}
+            {val === 'other' ? '기타 직접 입력' : val}
+          </span>
+        </label>
+      ))}
       {choice === 'other' && (
         <label>
           답변

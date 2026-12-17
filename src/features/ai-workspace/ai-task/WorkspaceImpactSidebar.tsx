@@ -10,7 +10,7 @@ import { useResizableWidth } from './useResizableWidth'
 import { useStickToBottom } from './useStickToBottom'
 import { BotLine, useSidebarChat, WorkspaceSidebarChatComposer, WorkspaceSidebarChatMessages } from './WorkspaceSidebarChat'
 import type { ExecutionStepItem } from './orchestrationTypes'
-import { WorkspaceQuestionCard, QuestionAnswerHistory } from './WorkspaceQuestionCard'
+import { WorkspaceQuestionCard, QuestionAnswerHistory, ClarificationAssumptions } from './WorkspaceQuestionCard'
 
 export interface WorkspaceImpactSidebarProps {
   projectId: string
@@ -169,6 +169,7 @@ export function WorkspaceImpactSidebar({
               </ul>
             )}
             <QuestionAnswerHistory questions={view?.questions ?? []} />
+            <ClarificationAssumptions assumptions={view?.assumptions ?? []} />
           </section>
         )}
 

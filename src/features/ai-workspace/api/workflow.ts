@@ -79,6 +79,19 @@ export type AssumptionDto = {
   kind?: 'unasked' | 'resolved' | string
   text: string
   evidence?: EvidenceRefDto[]
+  policy?: ClarificationPolicyDto | null
+}
+
+export type ClarificationPolicyDto = {
+  version: 'clarification-policy/1'
+  action?: 'ASK' | 'RESOLVE' | 'INVESTIGATE' | 'ASSUME' | 'IGNORE' | 'DEFER'
+  block_level: 'none' | 'item' | 'final_review' | 'run'
+  answer_owner: 'pm' | 'client' | 'technical_owner' | 'agent' | 'tool'
+  information_need: string
+  affected_outputs: ('scope' | 'effort' | 'pricing' | 'schedule' | 'feasibility')[]
+  affected_stages: ('agent1' | 'agent2' | 'agent3')[]
+  assumption_allowed: boolean
+  priority: number
 }
 
 export type WorkActivitySnapshotDto = {
@@ -124,6 +137,8 @@ export type OrchestrationQuestionDto = {
   gap_ids?: string[]
   slot?: string | null
   reason?: string | null
+  target?: 'pm' | 'client'
+  policy?: ClarificationPolicyDto | null
 }
 
 export type OrchestrationItemDto = {

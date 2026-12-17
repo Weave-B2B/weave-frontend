@@ -5,7 +5,7 @@ import type { BaselineDetail } from '../../documents/api/documents'
 import type { ProjectDetailData } from '../../projects/api/projects'
 import { AiStatusBadge, type AiTaskSubview } from './aiTaskStatus'
 import { DynamicExecutionSteps } from './DynamicExecutionSteps'
-import { WorkspaceQuestionCard, QuestionAnswerHistory } from './WorkspaceQuestionCard'
+import { WorkspaceQuestionCard, QuestionAnswerHistory, ClarificationAssumptions } from './WorkspaceQuestionCard'
 import type { BadgeVariant, OrchestrationRunnerSnapshot, OrchestrationScreenVariant } from './orchestrationTypes'
 
 export interface AiOrchestrationViewProps {
@@ -535,6 +535,7 @@ export function AiOrchestrationView({
           )}
 
           <QuestionAnswerHistory questions={view?.questions ?? []} />
+          <ClarificationAssumptions assumptions={view?.assumptions ?? []} />
           {/* 우측 공통 Card · 작업 대상 */}
           <section className="wv-aitask__card" aria-label="작업 대상">
             <h2 className="wv-aitask__card-title">작업 대상</h2>

@@ -211,10 +211,24 @@ export function buildImpactDisplaySummary(params: {
       : completionDate
         ? `${completionDate} 예정`
         : '미산정'
+  const unassignedReasons = [...new Set((orchPlan?.unassigned ?? []).filter((reason) => reason.trim()).map((entry) => {
+    const reason = entry.replace(/^.*?\([^)]*\):\s*/, '').trim()
+    if (reason === '담당자 미지정') return '담당자 미지정'
+    if (reason.startsWith('엑셀에 없는 담당자:')) return '담당자 정보 불일치'
+    if (reason.startsWith('엑셀에 없는 기존 작업:')) return '기존 작업 정보 불일치'
+    if (reason.startsWith('엑셀에 없는 선행·후속 작업:')) return '선후행 작업 정보 불일치'
+    if (reason.startsWith('기존 작업 증가 행에는')) return '작업 배정 정보 충돌'
+    if (reason.startsWith('엑셀의 1 MD 기준 시간')) return 'MD 기준 시간 불일치'
+    return '일정 정보 확인 필요'
+  }))]
+  const unassignedSummary = unassignedReasons.length > 0
+    ? `${unassignedReasons.join('·')} 사유로 납기 영향을 산정할 수 없습니다.`
+    : undefined
   const scheduleSubText =
     completionDate && impactDays != null
       ? `예상 완료일 ${completionDate}`
-      : orchPlan?.unavailable_reason || '승인된 일정 자료 기준'
+      : (impactDays == null && !completionDate ? unassignedSummary : undefined) ||
+        orchPlan?.unavailable_reason || '승인된 일정 자료 기준'
 
   const currency = orchPricing?.currency || estimateSummary?.currency || 'KRW'
   const rawCost =

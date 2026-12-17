@@ -1,0 +1,386 @@
+{
+  "origin": "Final AI Docker Validator + saved real Writer responses -> isolated Backend HTTP/JPA -> FE DTO",
+  "questions": [
+    {
+      "slot": "import_mode",
+      "text": "메시지 가져오기 방식은 무엇인가요?",
+      "field": "import_mode",
+      "stage": "agent3",
+      "answer": null,
+      "policy": {
+        "action": "ASK",
+        "version": "clarification-policy/1",
+        "priority": 54,
+        "block_level": "final_review",
+        "answer_owner": "client",
+        "affected_stages": [
+          "agent3"
+        ],
+        "affected_outputs": [
+          "scope",
+          "pricing"
+        ],
+        "information_need": "메시지 가져오기 방식",
+        "assumption_allowed": false
+      },
+      "reason": "",
+      "status": "open",
+      "target": "client",
+      "choices": [
+        "메시지를 선택해 가져오기",
+        "채널 메시지를 자동 수집하기"
+      ],
+      "gap_ids": [
+        "choice-import_mode"
+      ],
+      "blocking": false,
+      "evidence": [],
+      "item_ids": [
+        "test-item"
+      ],
+      "basis_refs": [],
+      "allow_other": true,
+      "disposition": null,
+      "question_id": "import_mode",
+      "answer_history": null,
+      "choice_evidence": {},
+      "assumption_if_unknown": null
+    },
+    {
+      "slot": "approval_exists",
+      "text": "양측이 서명한 변경합의서가 있나요?",
+      "field": "approval_exists",
+      "stage": "agent3",
+      "answer": null,
+      "policy": {
+        "action": "ASK",
+        "version": "clarification-policy/1",
+        "priority": 84,
+        "block_level": "final_review",
+        "answer_owner": "pm",
+        "affected_stages": [
+          "agent3"
+        ],
+        "affected_outputs": [
+          "scope",
+          "pricing"
+        ],
+        "information_need": "양측이 서명한 변경합의서 존재 여부",
+        "assumption_allowed": false
+      },
+      "reason": "",
+      "status": "open",
+      "target": "pm",
+      "choices": [
+        "예",
+        "아니요"
+      ],
+      "gap_ids": [
+        "choice-approval_exists"
+      ],
+      "blocking": false,
+      "evidence": [],
+      "item_ids": [
+        "test-item"
+      ],
+      "basis_refs": [],
+      "allow_other": true,
+      "disposition": null,
+      "question_id": "approval_exists",
+      "answer_history": null,
+      "choice_evidence": {},
+      "assumption_if_unknown": null
+    },
+    {
+      "slot": "notice_text",
+      "text": "표시할 안내 문구는 무엇인가요?",
+      "field": "notice_text",
+      "stage": "agent3",
+      "answer": null,
+      "policy": {
+        "action": "ASK",
+        "version": "clarification-policy/1",
+        "priority": 54,
+        "block_level": "final_review",
+        "answer_owner": "client",
+        "affected_stages": [
+          "agent3"
+        ],
+        "affected_outputs": [
+          "scope",
+          "pricing"
+        ],
+        "information_need": "표시할 안내 문구는 무엇인가요?",
+        "assumption_allowed": false
+      },
+      "reason": "",
+      "status": "open",
+      "target": "client",
+      "choices": [],
+      "gap_ids": [
+        "choice-notice_text"
+      ],
+      "blocking": false,
+      "evidence": [],
+      "item_ids": [
+        "test-item"
+      ],
+      "basis_refs": [],
+      "allow_other": true,
+      "disposition": null,
+      "question_id": "notice_text",
+      "answer_history": null,
+      "choice_evidence": {},
+      "assumption_if_unknown": null
+    },
+    {
+      "slot": "rate_grade_be",
+      "text": "적용할 단가 등급은 무엇인가요?",
+      "field": "rate_grade_be",
+      "stage": "agent3",
+      "answer": null,
+      "policy": {
+        "action": "ASK",
+        "version": "clarification-policy/1",
+        "priority": 84,
+        "block_level": "final_review",
+        "answer_owner": "pm",
+        "affected_stages": [
+          "agent3"
+        ],
+        "affected_outputs": [
+          "scope",
+          "pricing"
+        ],
+        "information_need": "적용할 단가 등급",
+        "assumption_allowed": false
+      },
+      "reason": "",
+      "status": "open",
+      "target": "pm",
+      "choices": [
+        "중급",
+        "고급"
+      ],
+      "gap_ids": [
+        "choice-rate_grade_be"
+      ],
+      "blocking": false,
+      "evidence": [],
+      "item_ids": [
+        "test-item"
+      ],
+      "basis_refs": [],
+      "allow_other": true,
+      "disposition": null,
+      "question_id": "rate_grade_be",
+      "answer_history": null,
+      "choice_evidence": {
+        "고급": [
+          {
+            "ref": "test-rate",
+            "url": null,
+            "title": "합성 테스트 단가표: 중급 / 고급",
+            "system": "doc",
+            "fetched_at": null,
+            "source_type": "contract",
+            "snapshot_hash": null
+          }
+        ],
+        "중급": [
+          {
+            "ref": "test-rate",
+            "url": null,
+            "title": "합성 테스트 단가표: 중급 / 고급",
+            "system": "doc",
+            "fetched_at": null,
+            "source_type": "contract",
+            "snapshot_hash": null
+          }
+        ]
+      },
+      "assumption_if_unknown": null
+    },
+    {
+      "slot": "writer-smoke-policy",
+      "text": "메시지를 어떤 방식으로 가져오길 원하시나요?",
+      "field": "writer-smoke-policy",
+      "stage": "agent1",
+      "answer": null,
+      "policy": {
+        "action": "ASK",
+        "version": "clarification-policy/1",
+        "priority": 54,
+        "block_level": "final_review",
+        "answer_owner": "client",
+        "affected_stages": [
+          "agent1",
+          "agent2",
+          "agent3"
+        ],
+        "affected_outputs": [
+          "scope"
+        ],
+        "information_need": "메시지 가져오기 방식",
+        "assumption_allowed": false
+      },
+      "reason": "",
+      "status": "open",
+      "target": "client",
+      "choices": [
+        "메시지를 선택해 가져오기",
+        "채널 메시지를 자동 수집하기"
+      ],
+      "gap_ids": [
+        "WRITER-SMOKE-POLICY"
+      ],
+      "blocking": false,
+      "evidence": [],
+      "item_ids": [
+        "synthetic-item"
+      ],
+      "basis_refs": [],
+      "allow_other": true,
+      "disposition": null,
+      "question_id": "WRITER-SMOKE-POLICY",
+      "answer_history": null,
+      "choice_evidence": {},
+      "assumption_if_unknown": null
+    },
+    {
+      "slot": "writer-smoke-binary",
+      "text": "양측이 서명한 변경합의서가 있나요?",
+      "field": "writer-smoke-binary",
+      "stage": "agent1",
+      "answer": null,
+      "policy": {
+        "action": "ASK",
+        "version": "clarification-policy/1",
+        "priority": 54,
+        "block_level": "final_review",
+        "answer_owner": "client",
+        "affected_stages": [
+          "agent1",
+          "agent2",
+          "agent3"
+        ],
+        "affected_outputs": [
+          "scope"
+        ],
+        "information_need": "양측이 서명한 변경합의서가 있나요?",
+        "assumption_allowed": false
+      },
+      "reason": "",
+      "status": "open",
+      "target": "client",
+      "choices": [
+        "예",
+        "아니요"
+      ],
+      "gap_ids": [
+        "WRITER-SMOKE-BINARY"
+      ],
+      "blocking": false,
+      "evidence": [],
+      "item_ids": [
+        "synthetic-item"
+      ],
+      "basis_refs": [],
+      "allow_other": true,
+      "disposition": null,
+      "question_id": "WRITER-SMOKE-BINARY",
+      "answer_history": null,
+      "choice_evidence": {},
+      "assumption_if_unknown": null
+    },
+    {
+      "slot": "guest_payment_policy",
+      "text": "비회원도 결제할 수 있도록 허용할까요?",
+      "field": "guest_payment_policy",
+      "stage": "agent1",
+      "answer": null,
+      "policy": {
+        "action": "ASK",
+        "version": "clarification-policy/1",
+        "priority": 64,
+        "block_level": "item",
+        "answer_owner": "client",
+        "affected_stages": [
+          "agent1",
+          "agent2",
+          "agent3"
+        ],
+        "affected_outputs": [
+          "scope",
+          "effort",
+          "pricing"
+        ],
+        "information_need": "비회원 결제 허용 여부",
+        "assumption_allowed": false
+      },
+      "reason": "",
+      "status": "open",
+      "target": "client",
+      "choices": [
+        "예",
+        "아니요"
+      ],
+      "gap_ids": [
+        "fixture-agent1-guest_payment_policy"
+      ],
+      "blocking": true,
+      "evidence": [],
+      "item_ids": [
+        "CL-DEV-017-R1"
+      ],
+      "basis_refs": [],
+      "allow_other": true,
+      "disposition": null,
+      "question_id": "CL-DEV-017",
+      "answer_history": null,
+      "choice_evidence": {},
+      "assumption_if_unknown": null
+    },
+    {
+      "slot": "rate_grade_be",
+      "text": "적용할 공식 인력 등급은 무엇인가요?",
+      "field": "rate_grade_be",
+      "stage": "agent3",
+      "answer": null,
+      "policy": {
+        "action": "ASK",
+        "version": "clarification-policy/1",
+        "priority": 94,
+        "block_level": "final_review",
+        "answer_owner": "pm",
+        "affected_stages": [
+          "agent3"
+        ],
+        "affected_outputs": [
+          "pricing"
+        ],
+        "information_need": "적용할 공식 인력 등급",
+        "assumption_allowed": false
+      },
+      "reason": "",
+      "status": "open",
+      "target": "pm",
+      "choices": [],
+      "gap_ids": [
+        "fixture-agent3-rate_grade_be"
+      ],
+      "blocking": false,
+      "evidence": [],
+      "item_ids": [
+        "CL-DEV-014-R1"
+      ],
+      "basis_refs": [],
+      "allow_other": true,
+      "disposition": null,
+      "question_id": "CL-DEV-014",
+      "answer_history": null,
+      "choice_evidence": {},
+      "assumption_if_unknown": null
+    }
+  ]
+}

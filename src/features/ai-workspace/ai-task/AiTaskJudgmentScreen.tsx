@@ -435,7 +435,8 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
       const currentView = runnerSnapshot.view
       if (!currentView) return
       // 초안 모드의 확인 필요 사항(비차단)은 답만 저장하고, 'AI 재분석'을 누를 때 영향 산정에 반영된다
-      const draftQuestion = currentView.questions?.find((q) => q.question_id === questionId)?.blocking === false
+      const answeredQuestion = currentView.questions?.find((q) => q.question_id === questionId)
+      const draftQuestion = answeredQuestion?.blocking === false && !answeredQuestion.policy
       try {
         const updated = await answerQuestionSafely(projectId, selectedRequestId, currentView, questionId, answer, disposition)
         setToast({
