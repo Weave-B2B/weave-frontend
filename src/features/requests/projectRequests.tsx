@@ -104,6 +104,23 @@ export function useDemoKeys(enabled: boolean, handlers: Record<string, () => voi
 
 /** 삭제 확인. AI 분석이 진행 중인 요청이 있으면 중단하고 삭제할지 묻는다 (서버가 삭제하며 분석을 멈춘다) */
 const isAnalyzing = (request: ChangeRequest) => request.runStatus === 'QUEUED' || request.runStatus === 'RUNNING'
+
+/** 수집 메일 분류 → 카드 문구의 요청 종류. 분류하지 않은 요청(수동 등록 등)은 변경 요청 */
+const INTAKE_NOUN: Record<string, string> = { CHANGE_REQUEST: '변경 요청', INQUIRY: '문의', ACKNOWLEDGEMENT: '확인 회신', OTHER: '메일' }
+/** 받침 유무로 주격 조사(이/가)를 붙인다 */
+const withSubject = (word: string) => {
+  const code = word.charCodeAt(word.length - 1) - 0xac00
+  return word + (code >= 0 && code < 11172 && code % 28 ? '이' : '가')
+}
+const decimal = (value: number) => Number(value).toLocaleString('ko-KR', { maximumFractionDigits: 2 })
+/** 수신함 카드 공수·원가 한 줄. 산정 전·분석 중이면 null, 원가 권한이 없으면(totalCost null) 공수만. 확정 전에는 "예상" */
+export const estimateSentence = (request: ChangeRequest) => {
+  const estimate = request.estimate
+  if (!estimate || isAnalyzing(request)) return null
+  const cost = estimate.totalCost != null ? `과 원가 ${Math.round(estimate.totalCost).toLocaleString('ko-KR')}원` : ''
+  const noun = INTAKE_NOUN[request.intakeIntent || ''] || '변경 요청'
+  return `공수 ${decimal(estimate.totalHours)}h (${decimal(estimate.totalMd)} MD)${cost} 변동이 ${estimate.confirmed ? '있는' : '예상되는'} ${withSubject(noun)} 도착했습니다.`
+}
 export const confirmDelete = (targets: ChangeRequest[]) => {
   const analyzing = targets.filter(isAnalyzing).length
   if (analyzing) return window.confirm(targets.length > 1
@@ -120,6 +137,7 @@ export function InboxCard({ request, active, checked, onCheck, onOpen, onDelete,
 }) {
   const [open, setOpen] = useState(false)
   const rows = itemLabels(request.itemRows)
+  const estimate = estimateSentence(request)
   // 카드 어디를 눌러도 연다. 체크박스·버튼은 각자 동작
   const openCard = (event: React.MouseEvent) => { if (!(event.target as HTMLElement).closest('button, input, a, label')) onOpen() }
   return <article className={`wv-pd-card${active ? ' active' : ''}`} onClick={openCard}>
@@ -138,6 +156,7 @@ export function InboxCard({ request, active, checked, onCheck, onOpen, onDelete,
     </div>
     <div className={`wv-pd-card-context${open ? ' open' : ''}`}>
       <button type="button" className="wv-pd-card-title" onClick={onOpen}>{request.title}</button>
+      {estimate && <p className="wv-pd-card-estimate">{estimate}</p>}
       <button type="button" className="wv-pd-icon20 fold" aria-label={open ? '제목 접기' : '제목 펼치기'} aria-expanded={open} onClick={() => setOpen((value) => !value)}><ChevronDown size={14} strokeWidth={1.5} /></button>
     </div>
     <dl className="wv-pd-card-props">
