@@ -1,3 +1,4 @@
+import { CompanyMailPolicy } from './CompanyMailPolicy'
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronRight, ExternalLink, RefreshCw, Unplug, X } from 'lucide-react'
 import { errorMessage } from '../../shared/api/client'
@@ -68,7 +69,7 @@ function ServiceLogo({ name }: { name: ServiceLogoName }) {
 }
 
 export function IntegrationSettings({ companyId, memberRole }: { companyId?: string; memberRole?: string }) {
-  const canShareJira = ['OWNER', 'ADMIN', 'COMPANY_ADMIN'].includes(memberRole?.toUpperCase() ?? '')
+  const canAdminCompany = ['OWNER', 'ADMIN', 'COMPANY_ADMIN'].includes(memberRole?.toUpperCase() ?? '')
   const [sharedJiraMappings, setSharedJiraMappings] = useState<JiraMapping[]>([])
   const [connection, setConnection] = useState<MailConnection | null>(null)
   const [rules, setRules] = useState<SenderRule[]>([])
@@ -372,6 +373,7 @@ export function IntegrationSettings({ companyId, memberRole }: { companyId?: str
     {loading && <p role="status">연결 정보를 불러오는 중…</p>}
     {error && <div className="wv-int-message error" role="alert">{error}<button type="button" aria-label="오류 닫기" onClick={() => setError('')}><X size={16} /></button></div>}
     {notice && <p className="wv-int-message" role="status">{notice}</p>}
+    {companyId && canAdminCompany && <CompanyMailPolicy key={companyId + ':' + refresh} companyId={companyId} />}
     <section className="wv-int-service" aria-label="Gmail 연동">
       <div className="wv-int-service-head"><span className="wv-int-icon wv-int-logo-shell"><ServiceLogo name="gmail" /></span><div><h3>Gmail</h3><p>이메일 수집과 고객 회신·견적서 메일 임시저장 및 발송에 사용합니다.</p></div><span className={`wv-int-status ${mailStatusTone}`} role="status">{loading ? '확인 중' : syncing ? <><RefreshCw size={12} className="wv-int-status-spinner" /> 동기화 중</> : mailStatus === 'ERROR' ? '연결 오류' : mailStatus === 'EXPIRED' ? '재인증 필요' : mailSyncDelayed ? '동기화 지연' : active ? <><Check size={13} /> 연결됨</> : connected ? '일시 중지' : '연결 안 됨'}</span></div>
       <div className="wv-int-service-body"><div><strong>{connected ? connection?.emailAddress : 'Gmail 계정 연결'}</strong><p>{active ? '등록된 발신자의 메일만 지정한 프로젝트로 수집합니다.' : '한 번의 Google 동의에서 메일 읽기, 임시저장 및 발송 권한을 요청합니다.'}</p>
@@ -473,7 +475,7 @@ export function IntegrationSettings({ companyId, memberRole }: { companyId?: str
                             </button>
                             {mapping && (
                               <>
-                                {canShareJira && (
+                                {canAdminCompany && (
                                   <button type="button" disabled={!available || (!mapping.sharedWithProject && !!sharedMapping && sharedMapping.mappingId !== mapping.mappingId)}
                                     onClick={() => void run(async () => {
                                       await setJiraMappingShared(project.projectId, !mapping.sharedWithProject)

@@ -124,3 +124,9 @@ export function classifyGmailActionError(error: unknown): GmailActionErrorInfo {
   }
   return { message: errorMessage(error), needsAuth: false, authKind: null, uncertain: true, retryable: true }
 }
+
+export type MailPolicy = { companyId: string; mode: 'PROJECT' | 'ALLOW' | 'BLOCK'; revision: number }
+const policyUrl = root + '/company-ai-policy'
+export const getMailPolicy = (signal: AbortSignal) => api<MailPolicy>(policyUrl, { signal })
+export const updateMailPolicy = ({ companyId, revision }: MailPolicy, mode: 'ALLOW' | 'BLOCK') =>
+  api<MailPolicy>(policyUrl, { ...jsonBody({ companyId, revision, mode }), method: 'PUT' })
