@@ -13,6 +13,8 @@ import { AccountPasswordSettings, usePasswordSettings } from '../auth/components
 import { RateCardSettings } from '../billing/RateCardSettings'
 import { AccountLogoutButton } from '../auth/components/AccountLogoutButton'
 import { IntegrationSettings } from './IntegrationSettings'
+import { getRoleActions, getRolePermissions, updateRolePermissions, type RoleSetting } from './api/rolePermissions'
+import { projectRoleName } from '../projects/api/projectMembers'
 
 const tabs: [Screen, string][] = [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정'], ['settings-integration', '외부 연동'], ['settings-rate-cards', '단가·산정'], ['settings-security', '보안']]
 
@@ -34,7 +36,7 @@ export function Settings({ workspace, userName, email, company, project, onHome,
           {screen === 'settings-profile' && <><ProfileTab userName={userName} email={email} onPasswordChanged={() => { onPasswordChanged?.(); go('login') }} />{email && <AccountDepartureSettings mode="account" onMembershipChanged={profile => onMembershipChanged?.(profile)} onWithdrawn={() => { onPasswordChanged?.(); go('login') }} />}</>}
           {screen === 'settings-company' && <><CompanyTab workspace={workspace} />{email && company && <AccountDepartureSettings mode="company" companyId={company.companyId} onMembershipChanged={profile => onMembershipChanged?.(profile)} onWithdrawn={() => onPasswordChanged?.()} />}</>}
           {screen === 'settings-team' && <TeamTab userName={userName} company={company} />}
-          {screen === 'settings-permission' && <PermissionTab />}
+          {screen === 'settings-permission' && <PermissionTab company={company} />}
           {screen === 'settings-integration' && <IntegrationSettings companyId={company?.companyId} memberRole={company?.memberRole} />}
           {screen === 'settings-security' && <p className="wv-empty">Figma에 아직 설계되지 않은 탭이에요.</p>}
         </section>
@@ -140,12 +142,80 @@ function InviteDialog({ companyId, onClose, onInvited }: { companyId: string; on
   </Modal>
 }
 
-function PermissionTab() {
+const COMPANY_ROLES = ['OWNER', 'ADMIN', 'PM', 'APPROVER', 'MEMBER']
+
+/** 모듈별 작업 권한 (백엔드 RolePermissionService 작업 코드) */
+const ACTION_GROUPS: [string, [string, string][]][] = [
+  ['팀 관리', [['COMPANY_MEMBER_READ', '구성원 조회'], ['COMPANY_MEMBER_INVITE', '구성원 초대'], ['COMPANY_MEMBER_UPDATE', '구성원 수정'], ['AUDIT_READ', '감사 기록 조회'], ['ROLE_PERMISSION_READ', '권한 조회']]],
+  ['프로젝트', [['PROJECT_READ', '프로젝트 조회'], ['PROJECT_MEMBER_READ', '프로젝트 멤버 조회'], ['PROJECT_MEMBER_ADD', '프로젝트 멤버 추가'], ['PROJECT_MEMBER_REMOVE', '프로젝트 멤버 제외']]],
+  ['변경 요청', [['CHANGE_REQUEST_READ', '변경 요청 조회'], ['CHANGE_REQUEST_CREATE', '변경 요청 등록'], ['AI_ANALYSIS_READ', 'AI 분석 조회'], ['AI_ANALYSIS_RETRY', 'AI 분석 재시도']]],
+  ['승인', [['APPROVAL_READ', '승인 조회'], ['APPROVAL_DECIDE', '승인 결정']]],
+]
+
+function PermissionTab({ company }: { company?: { companyId: string; memberRole: string } | null }) {
+  const [actionsOf, setActionsOf] = useState<string | null>(null)
   return <>
-    <h2>세트</h2>
+    <h2>회사 권한</h2>
     <p className="wv-permission-note">권한 설정을 통해 다양한 유형의 사용자가 보고 수행할 수 있는 작업을 정의할 수 있습니다. 각 사용자는 반드시 하나의 권한 세트에 배정되어야 합니다.</p>
     <table className="wv-table wv-permission-table"><thead><tr><th>권한명</th><th /><th /></tr></thead>
-      <tbody>{['전체', '프로젝트 매니저', '영업', '실무자', '고객사', '읽기 전용', '편집 가능'].map((name) => <tr key={name}><td>{name}</td><td><button type="button" className="wv-link-muted">모듈 및 작업 권한 설정</button></td><td><button type="button" className="wv-link-muted">캘린더 및 작업 권한 설정</button></td></tr>)}</tbody>
+      <tbody>{COMPANY_ROLES.map((role) => <tr key={role}><td>{roleNames[role]}</td><td><button type="button" className="wv-link-muted" onClick={() => setActionsOf(role)}>모듈 및 작업 권한 설정</button></td><td><button type="button" className="wv-link-muted">캘린더 및 작업 권한 설정</button></td></tr>)}</tbody>
     </table>
+    {company && <CostReadPermission companyId={company.companyId} canEdit={canManage(company.memberRole)} />}
+    {actionsOf && <RoleActionsModal role={actionsOf} onClose={() => setActionsOf(null)} />}
+  </>
+}
+
+/** 역할의 모듈별 작업 권한 (조회 전용 초안: 변경 저장은 후속) */
+function RoleActionsModal({ role, onClose }: { role: string; onClose: () => void }) {
+  const [granted, setGranted] = useState<Set<string> | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    getRoleActions(role, controller.signal).then(result => setGranted(new Set(result.permissions)))
+      .catch(cause => { if (!controller.signal.aborted) setError(errorMessage(cause)) })
+    return () => controller.abort()
+  }, [role])
+  const known = new Set(ACTION_GROUPS.flatMap(([, actions]) => actions.map(([code]) => code)))
+  const others = granted ? [...granted].filter(code => !known.has(code)).map((code): [string, string] => [code, code]) : []
+  const groups = others.length ? [...ACTION_GROUPS, ['기타', others] as [string, [string, string][]]] : ACTION_GROUPS
+  return <Modal label={`${roleNames[role] ?? role} 모듈 및 작업 권한`} onClose={onClose} className="wv-doc-modal">
+    <h2>{roleNames[role] ?? role} · 모듈 및 작업 권한</h2>
+    {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
+    {granted && groups.map(([module, actions]) => <table key={module} className="wv-table wv-permission-table wv-permission-actions">
+      <thead><tr><th>{module}</th><th /></tr></thead>
+      <tbody>{actions.map(([code, label]) => { const on = granted.has(code); return <tr key={code}><td>{label}</td><td><button type="button" role="switch" aria-checked={on} aria-label={label} className={`wv-switch${on ? ' on' : ''}`} disabled><i /></button></td></tr> })}</tbody>
+    </table>)}
+    <div className="wv-modal-actions"><button type="button" className="wv-secondary" onClick={onClose}>닫기</button></div>
+  </Modal>
+}
+
+/** 요청 수신함 원가 열람 권한: 회사 관리자는 항상 허용, 프로젝트 역할별로 켜고 끈다 (수신함 카드 원가 등) */
+function CostReadPermission({ companyId, canEdit }: { companyId: string; canEdit: boolean }) {
+  const [roles, setRoles] = useState<RoleSetting[] | null>(null)
+  const [saving, setSaving] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    getRolePermissions(companyId, 'cost-read', controller.signal).then(result => setRoles(result.roles))
+      .catch(cause => { if (!controller.signal.aborted) setError(errorMessage(cause)) })
+    return () => controller.abort()
+  }, [companyId])
+  const toggle = async (target: RoleSetting) => {
+    setSaving(target.role); setError('')
+    try { setRoles((await updateRolePermissions(companyId, 'cost-read', [{ role: target.role, allowed: !target.allowed }])).roles) }
+    catch (cause) { setError(errorMessage(cause)) }
+    finally { setSaving(null) }
+  }
+  const row = (key: string, label: string, on: boolean, disabled: boolean, onClick?: () => void) =>
+    <tr key={key}><td>{label}</td><td><button type="button" role="switch" aria-checked={on} aria-label={`${label} 요청 수신함 원가 열람`} className={`wv-switch${on ? ' on' : ''}`} disabled={disabled} onClick={onClick}><i /></button></td></tr>
+  return <>
+    <h2 className="wv-permission-section">프로젝트 권한</h2>
+    {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
+    {roles && <table className="wv-table wv-permission-table"><thead><tr><th>역할</th><th>요청 수신함 원가 열람</th></tr></thead>
+      <tbody>
+        {row('ADMIN', '회사 관리자', true, true)}
+        {roles.map(role => row(role.role, projectRoleName(role.role), role.allowed, !canEdit || saving !== null, () => { void toggle(role) }))}
+      </tbody>
+    </table>}
   </>
 }
