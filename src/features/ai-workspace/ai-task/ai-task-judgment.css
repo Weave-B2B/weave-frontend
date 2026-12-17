@@ -396,3 +396,64 @@ body:has(.wv-aitask) {
   font-size: 13px;
 }
 
+/* ── 분석 가정 및 미확정 항목 카드 ── */
+.wv-aitask__assumptions-card .wv-aitask__card-head {
+  margin-bottom: 14px;
+}
+
+.wv-aitask__assumptions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wv-aitask__assumption-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: var(--ait-bg-subtle);
+  border: 1px solid var(--ait-border-weak);
+}
+
+.wv-aitask__assumption-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.wv-aitask__assumption-owner {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ait-fg-weak);
+}
+
+.wv-aitask__assumption-text {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ait-fg-strong);
+  word-break: keep-all;
+}
+
+.wv-aitask__assumption-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wv-aitask__assumption-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--ait-bg-surface);
+  border: 1px solid var(--ait-border-weak);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ait-fg-weak);
+}
+
