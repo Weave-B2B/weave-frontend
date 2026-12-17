@@ -29,7 +29,7 @@ export type ChangeRequestListItem = {
   estimate?: EstimateBrief | null
 }
 export type EstimateBrief = { totalMd: number; totalHours: number; totalCost: number | null; currency: string | null; confirmed: boolean }
-/** intent: CHANGE_REQUEST · INQUIRY · ACKNOWLEDGEMENT · OTHER (분류 실패면 null) */
+/** intent: CHANGE_REQUEST · INQUIRY · SCHEDULE · ACKNOWLEDGEMENT · OTHER (분류 실패면 null) */
 export type MailMaskingStatus = 'MASKED' | 'CHECKED' | 'HELD' | 'OFF' | 'UNKNOWN'
 export type ChangeRequestIntake = { intent: string | null; confidence: number | null; reason: string | null; reviewRequired: boolean; maskingStatus?: MailMaskingStatus | null }
 export type ChangeRequestSource = { requestSourceId: string; originalText: string; requester: string | null; channel: string; receivedAt: string }

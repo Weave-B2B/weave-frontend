@@ -43,6 +43,7 @@ const INTENT_LABELS: Record<string, string> = {
   estimate_request: '견적 요청',
   estimate_only: '견적 우선 요청',
   inform: '전달사항',
+  schedule: '일정 조율',
 }
 
 /** 항목 구분·의도 표시 문구. 이전 기준 값(item_type question, intent constraint)과 모르는 값은 표시하지 않는다 */

@@ -106,7 +106,7 @@ export function useDemoKeys(enabled: boolean, handlers: Record<string, () => voi
 const isAnalyzing = (request: ChangeRequest) => request.runStatus === 'QUEUED' || request.runStatus === 'RUNNING'
 
 /** 수집 메일 분류 → 카드 문구의 요청 종류. 분류하지 않은 요청(수동 등록 등)은 변경 요청 */
-const INTAKE_NOUN: Record<string, string> = { CHANGE_REQUEST: '변경 요청', INQUIRY: '문의', ACKNOWLEDGEMENT: '확인 회신', OTHER: '메일' }
+const INTAKE_NOUN: Record<string, string> = { CHANGE_REQUEST: '변경 요청', INQUIRY: '문의', SCHEDULE: '일정 조율', ACKNOWLEDGEMENT: '확인 회신', OTHER: '메일' }
 /** 받침 유무로 주격 조사(이/가)를 붙인다 */
 const withSubject = (word: string) => {
   const code = word.charCodeAt(word.length - 1) - 0xac00
