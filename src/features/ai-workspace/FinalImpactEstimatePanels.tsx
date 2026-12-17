@@ -70,7 +70,7 @@ function AmountConfirmStatus({ pricing, canConfirm, onConfirm }: { pricing: agre
   if (amountConfirmed(pricing)) {
     const ack = pricing.policy_acknowledgement
     return <div className="wv-final-impact__banner is-info" role="status"><strong>금액 확정됨</strong>
-      <p>{ack?.acknowledged_at ? `${new Date(ack.acknowledged_at).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })} 확정` : '확정'} · 금액이 바뀌면 다시 확정해야 합니다. 최종 검토로 넘어가지 않았다면 AI 재분석을 눌러 주세요.</p></div>
+      <p>{ack?.acknowledged_at ? `${new Date(ack.acknowledged_at).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })} 확정` : '확정'} · 금액이 바뀌면 다시 확정해야 합니다. AI 재분석은 공수를 다시 산정해 확정이 풀릴 수 있습니다.</p></div>
   }
   if (costMissing(pricing)) return <div className="wv-final-impact__banner is-warning" role="status"><strong>단가표 원가가 비어 있습니다</strong>
     <p>원가를 등록한 뒤 다시 산정해야 금액을 확정할 수 있습니다.</p></div>
@@ -107,7 +107,7 @@ function AmountConfirmDialog({ data, adjustments, reviewId, hash, policyStatus, 
       await agreement.confirmEstimatePricing(reviewId, { expectedInputHash: current, acknowledgeSyntheticPolicy: ack || !synthetic })
       // 다시 산정하지 않고 멈춘 지점부터 이어가 최종 검토를 다시 요청한다(재산정하면 금액이 바뀌어 확정이 풀린다).
       const resumed = await data.continueAfterConfirm().then(() => true, () => false)
-      return resumed ? '금액을 확정했습니다. 이어서 최종 검토 요청을 진행합니다.' : '금액을 확정했습니다. 작업이 이어지지 않으면 AI 재분석으로 최종 검토를 다시 요청해 주세요.'
+      return resumed ? '금액을 확정했습니다. 이어서 최종 검토 요청을 진행합니다.' : '금액을 확정했지만 작업을 이어가지 못했습니다. AI 재분석은 금액을 다시 산정하므로, 잠시 후 새로고침해 상태를 확인해 주세요.'
     }).then(ok => { if (ok) onClose() })
   }
   return <Modal label="금액 확정" className="wv-final-impact-dialog wv-amount-confirm" onClose={() => { if (!data.busy) onClose() }}><h2>금액 확정</h2>
