@@ -1,0 +1,21 @@
+.wv-protect { margin:10px 0; border:1px solid #d9e4ee; border-radius:12px; padding:12px 14px; background:white; color:#203349; font-size:14px; line-height:1.55; text-align:left; white-space:normal; min-width:0 }
+.wv-protect summary,.wv-protect-line,.wv-protect-count,.wv-protect-switch{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wv-protect summary{cursor:pointer;color:#18577a;font-weight:650;font-size:14px}
+.wv-protect summary:after{content:'＋';margin-left:auto}
+.wv-protect[open] summary:after{content:'−'}
+.wv-protect-row{border-top:1px solid #e2e9ef;margin-top:10px;padding:10px 0 4px}
+.wv-protect-line{justify-content:space-between;font-size:14px}
+.wv-protect .wv-protect-badge{background:#eef2f7;color:#415165;border-radius:6px;padding:4px 8px;font-size:12px;font-weight:650}
+.wv-protect-badge[data-state=MASKED]{background:#daf7ec;color:#075c48}
+.wv-protect-badge[data-state=CLEAR]{background:#e5f2ff;color:#154b90}
+.wv-protect-badge[data-state=HELD]{background:#fff2d0;color:#795006}
+.wv-protect-count{margin:10px 0;color:#365271;font-size:13px}
+.wv-protect small{display:block;margin:6px 0;color:#52677d;font-size:12px;line-height:1.6}
+.wv-protect .wv-protect-switch{border:0;background:transparent;color:#195785;cursor:pointer;padding:5px;font-size:13px}
+.wv-protect-switch i{display:block;width:30px;height:18px;background:#687989;border-radius:10px}
+.wv-protect-switch i:before{display:block;content:'';width:14px;height:14px;border-radius:50%;background:white;margin:2px}
+.wv-protect-switch[aria-checked=true] i{background:#1472d4}
+.wv-protect-switch[aria-checked=true] i:before{transform:translateX(12px)}
+.wv-protect-text{background:#f5f9fc;white-space:pre-wrap;overflow-wrap:anywhere;max-height:230px;overflow:auto;padding:12px;border-radius:8px;font-size:14px;line-height:1.7}
+.wv-protect-text mark{background:#d4efeb;color:#09574c;padding:1px 3px;border-radius:4px}
+.wv-protect select{max-width:100%;margin:6px 0;color:#234565;background:#fff;border:1px solid #cfdae5;border-radius:6px;padding:5px}
