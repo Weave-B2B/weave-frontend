@@ -149,9 +149,34 @@ test('blocker extraction and copyable diagnostic report summarize waiting/NEEDS_
     runId: sampleView.runId,
     view: sampleView,
     hasBaseline: true,
-    diagnostics: { runId: sampleView.runId, failures: [] },
+    diagnostics: {
+      runId: sampleView.runId,
+      holdReason: '확인 필요 사항에 답하거나 판단을 수정한 뒤 AI 재분석을 눌러 주세요.',
+      a3Needs: [
+        {
+          kind: 'more_evidence',
+          topic: '기존 권한 검증 범위 재확인',
+          source: 'agent3',
+          target: 'agent2',
+          blocking: true,
+          itemIds: ['item-1'],
+        },
+        {
+          kind: 'not_required',
+          topic: '비차단 참고 항목',
+          source: 'server',
+          blocking: false,
+          itemIds: ['item-1'],
+        },
+      ],
+      failures: [],
+    },
   })
   assert.match(report, /\[Weave 개발자 진단 리포트\]/)
+  assert.match(report, /coordination\.hold_reason 원문: 확인 필요 사항에 답하거나 판단을 수정한 뒤 AI 재분석을 눌러 주세요\./)
+  assert.match(report, /\[Agent 3 차단 needs \(a3\.needs · blocking=True\): 1건\]/)
+  assert.match(report, /\[kind=more_evidence · source=agent3 · target=agent2\] 기존 권한 검증 범위 재확인 \(대상: 1 엑셀 다운로드 기능 추가\)/)
+  assert.doesNotMatch(report, /비차단 참고 항목/)
   assert.match(report, /공수 미산정\(not_estimable\) 그룹: 1건/)
   assert.match(report, /보류·차단 가정\(assumptions\): 1건/)
   assert.match(report, /범위 판단 보류·근거 미검증 항목: 1건/)

@@ -232,18 +232,41 @@ const SCOPE_LABEL_NAMES: Record<string, string> = {
   approved_change: '기승인 변경 (approved_change)',
 }
 
+const NEED_KIND_LABELS: Record<string, string> = {
+  more_evidence: '추가 근거 확인 (more_evidence)',
+  client_input: '고객·담당자 입력 필요 (client_input)',
+  missing_standard: '산정 기준 누락 (missing_standard)',
+  not_required: '확인 불필요 (not_required)',
+}
+
+function buildItemMap(view?: OrchestrationView | null) {
+  const itemMap = new Map<string, string>()
+  for (const item of view?.items ?? []) {
+    const label = `${item.display_no ? `${item.display_no} ` : ''}${item.text}`.trim()
+    if (label) itemMap.set(item.item_id, label)
+  }
+  return itemMap
+}
+
 function itemLabel(itemMap: Map<string, string>, id: string) {
   const text = itemMap.get(id)
   if (!text) return id
   return text.length > 72 ? `${text.slice(0, 72)}…` : text
 }
 
+export function extractBlockingA3Needs(view?: OrchestrationView | null, diagnostics?: RunDiagnostics | null) {
+  const itemMap = buildItemMap(view)
+  return (diagnostics?.a3Needs ?? [])
+    .filter((n) => n.blocking)
+    .map((n) => ({
+      ...n,
+      kindLabel: NEED_KIND_LABELS[n.kind] ?? n.kind,
+      itemLabels: (n.itemIds ?? []).map((id) => itemLabel(itemMap, id)),
+    }))
+}
+
 export function extractRunBlockers(view: OrchestrationView) {
-  const itemMap = new Map<string, string>()
-  for (const item of view.items ?? []) {
-    const label = `${item.display_no ? `${item.display_no} ` : ''}${item.text}`.trim()
-    if (label) itemMap.set(item.item_id, label)
-  }
+  const itemMap = buildItemMap(view)
 
   const openQuestions = (view.questions ?? []).filter((q) => q.status === 'open')
   const unknownQuestions = (view.questions ?? []).filter(
@@ -317,12 +340,17 @@ export function formatDiagnosticsReport(params: {
   lines.push(`- 변경 요청 ID: ${requestId}`)
   lines.push(`- 실행 ID: ${runId}`)
 
+  const blockingNeeds = extractBlockingA3Needs(view, diagnostics)
+
   if (view) {
     const summary = summarizeStopCause(view, variant, errorDetail, elapsedSec, hasBaseline)
     const blockers = extractRunBlockers(view)
     lines.push(`- 상태 · 리비전: ${view.status} (리비전 #${view.stateRevision})`)
     lines.push(`- 정지/상태 요약: [${summary.badge}] ${summary.headline}`)
     lines.push(`- 상세 사유: ${summary.detail}`)
+    if (diagnostics != null) {
+      lines.push(`- coordination.hold_reason 원문: ${diagnostics.holdReason || '없음'}`)
+    }
     lines.push(`- 다음 액션(action): ${view.action ? (ACTION_LABELS[view.action] ?? view.action) : '없음'}`)
     lines.push(`- 실패·차단 코드: ${view.failureCode || errorDetail?.code || '없음'}${errorDetail?.status ? ` (HTTP ${errorDetail.status})` : ''}`)
     lines.push(`- 산정 결과 상태: ${view.estimateSummary?.resultStatus ? (RESULT_STATUS_LABELS[view.estimateSummary.resultStatus] ?? view.estimateSummary.resultStatus) : '생성 전'}`)
@@ -402,6 +430,22 @@ export function formatDiagnosticsReport(params: {
       lines.push(`[가격 잠정(provisional) 사유: ${blockers.provisionalReasons.length}건]`)
       for (const r of blockers.provisionalReasons) lines.push(`- ${r}`)
     }
+  } else if (diagnostics?.holdReason) {
+    lines.push(`- coordination.hold_reason 원문: ${diagnostics.holdReason}`)
+  }
+
+  if (blockingNeeds.length > 0) {
+    lines.push('')
+    lines.push(`[Agent 3 차단 needs (a3.needs · blocking=True): ${blockingNeeds.length}건]`)
+    for (const n of blockingNeeds) {
+      const meta = [
+        `kind=${n.kind || '알 수 없음'}`,
+        `source=${n.source || '알 수 없음'}`,
+        n.target ? `target=${n.target}` : null,
+        n.questionId ? `qid=${n.questionId}` : null,
+      ].filter(Boolean).join(' · ')
+      lines.push(`- [${meta}] ${n.topic}${n.itemLabels.length ? ` (대상: ${n.itemLabels.join(', ')})` : ''}`)
+    }
   }
 
   const failures = diagnostics?.failures ?? []
@@ -461,6 +505,7 @@ function Diagnostics({ projectId, requestId, runId, view, variant, errorDetail, 
 
   const summary = view ? summarizeStopCause(view, variant, errorDetail, elapsedSec, hasBaseline) : null
   const blockers = view ? extractRunBlockers(view) : null
+  const blockingNeeds = extractBlockingA3Needs(view, data)
   const planUnavailableReason = view?.estimateSummary?.plan_detail?.unavailable_reason
   const reportText = formatDiagnosticsReport({
     projectId,
@@ -535,6 +580,9 @@ function Diagnostics({ projectId, requestId, runId, view, variant, errorDetail, 
             <div><dt>실패·차단 코드</dt><dd><code>{view.failureCode || errorDetail?.code || '없음'}</code></dd></div>
             <div><dt>산정 결과 상태</dt><dd>{view.estimateSummary?.resultStatus ? (RESULT_STATUS_LABELS[view.estimateSummary.resultStatus] ?? view.estimateSummary.resultStatus) : '생성 전'}</dd></div>
             <div><dt>기준선 문서</dt><dd>{hasBaseline === false ? '미연결 (계약 기준선 없음)' : hasBaseline === true ? '연결됨' : '확인 정보 없음'}</dd></div>
+            {data !== null && (
+              <div className="is-wide"><dt>coordination.hold_reason 원문</dt><dd>{data.holdReason ? <code>{data.holdReason}</code> : '없음'}</dd></div>
+            )}
             {planUnavailableReason && <div className="is-wide"><dt>일정 미계산 사유</dt><dd>{planUnavailableReason}</dd></div>}
           </dl>
 
@@ -561,6 +609,27 @@ function Diagnostics({ projectId, requestId, runId, view, variant, errorDetail, 
               })}
             </ul>
           </div>
+
+          {blockingNeeds.length > 0 && (
+            <div className="wv-run-diagnostics__blockers">
+              <h4>Agent 3 차단 needs (a3.needs · blocking=True, {blockingNeeds.length}건)</h4>
+              <ul>
+                {blockingNeeds.map((n, idx) => (
+                  <li key={idx} className="is-warning">
+                    <div className="wv-run-diagnostics__blocker-meta">
+                      <span className="wv-run-diagnostics__pill is-warning">{n.kindLabel}</span>
+                      <span className="wv-run-diagnostics__pill is-neutral">source: {n.source || '알 수 없음'}</span>
+                      {n.target && <span className="wv-run-diagnostics__pill is-info">target: {n.target}</span>}
+                      <span className="wv-run-diagnostics__pill is-error">blocking=True</span>
+                      {n.questionId && <code>qid: {n.questionId}</code>}
+                    </div>
+                    <p>{n.topic}</p>
+                    {n.itemLabels.length > 0 && <small>대상 항목: {n.itemLabels.join(', ')}</small>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {blockers.notEstimableGroups.length > 0 && (
             <div className="wv-run-diagnostics__blockers">

@@ -289,7 +289,21 @@ export type OrchestrationView = {
 }
 const ORCHESTRATION_STEP_TIMEOUT_MS = 70_000
 const orchestrationPath = (id: string, requestId: string) => `${base(id)}/change-requests/${encodeURIComponent(requestId)}/orchestrations`
-export type RunDiagnostics = { runId: string | null; failures: {
+export type RunDiagnosticNeed = {
+  kind: string
+  topic: string
+  source: string
+  blocking: boolean
+  target?: string | null
+  questionId?: string | null
+  itemIds?: string[]
+}
+
+export type RunDiagnostics = {
+  runId: string | null
+  holdReason?: string | null
+  a3Needs?: RunDiagnosticNeed[]
+  failures: {
   resultId: string; stage: string; resultRevision: number; occurredAt: string; code: string;
   diagnostic: null | { schemaVersion: number; diagnosticId: string; occurredAt: string;
     provider: string; model: string; exceptionType: string; rootCauseType: string; message: string;
