@@ -25,6 +25,7 @@ import {
 import { WorkspaceQueueSidebar } from './WorkspaceQueueSidebar'
 import { WorkspaceAnalysisBanner } from './WorkspaceAnalysisBanner'
 import { WorkspaceSourceCard } from './WorkspaceSourceCard'
+import { WorkspaceTodoCard } from './WorkspaceTodoCard'
 import { WorkspaceItemsEvidenceSplit } from './WorkspaceItemsEvidenceSplit'
 import { WorkspaceJudgmentHistory } from './WorkspaceJudgmentHistory'
 import { WorkspaceImpactSidebar } from './WorkspaceImpactSidebar'
@@ -54,6 +55,7 @@ export interface AiWorkspaceViewProps {
   onStartOrOpenOrchestration: (autoStart: boolean) => void
   onNavigateSubview: (subview: AiTaskSubview, options?: { selectErrorLog?: boolean }) => void
   onOpenImpactEstimate?: () => void
+  onOpenReplyMail?: () => void
   onOpenEvidenceOverlay: (evidence: ResolvedContractEvidence) => void
   onInspectContextCitation?: (selection: ContextCitationSelection) => void
   onFocusPendingJudgment?: () => void
@@ -89,6 +91,7 @@ export function AiWorkspaceView({
   onStartOrOpenOrchestration,
   onNavigateSubview,
   onOpenImpactEstimate,
+  onOpenReplyMail,
   onOpenEvidenceOverlay,
   onInspectContextCitation,
   onFocusPendingJudgment,
@@ -204,6 +207,8 @@ export function AiWorkspaceView({
             fullOriginalText={fullOriginalText}
             expandOriginalSignal={expandOriginalSignal}
           />
+
+          <WorkspaceTodoCard view={view} onOpenReplyMail={onOpenReplyMail} />
 
           <WorkspaceItemsEvidenceSplit
             mergedItems={mergedItems}
