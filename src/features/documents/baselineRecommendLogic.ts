@@ -15,6 +15,7 @@ export type DraftAi = {
   missing?: string[]
   effectiveReason?: string | null
   aiAvailable?: boolean
+  masking?: import('../protection/Protection').Report
   notes: Record<string, AiNote>
   /** AI가 추천한 그대로 (↺ 되돌리기 기준) */
   recommended: BaseDoc[]
@@ -49,7 +50,7 @@ export function applyRecommendation(rec: BaselineRecommendation, today: string):
     items,
     effective: rec.suggestedEffectiveDate || today,
     ai: {
-      state: 'done', summary: rec.summary, missing: rec.missing, effectiveReason: rec.effectiveDateReason, aiAvailable: rec.aiAvailable, notes, recommended: items,
+      state: 'done', summary: rec.summary, missing: rec.missing, effectiveReason: rec.effectiveDateReason, aiAvailable: rec.aiAvailable, masking: rec.masking, notes, recommended: items,
       candidates: rec.candidates.map((r) => ({ ...rowToDoc(r), reason: r.reason, check: r.needsCheck ? r.checkReason || '확인이 필요해요.' : null, seen: seenOf(r),
         group: r.candidateGroup || (r.needsCheck ? 'CHECK' : 'REFERENCE'), project: r.coverProject?.trim() || null, label: r.subtypeLabel })), manual: [],
       known: [...rec.included, ...rec.excluded, ...rec.candidates].map((r) => r.documentId),

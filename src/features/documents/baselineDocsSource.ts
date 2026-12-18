@@ -107,7 +107,7 @@ export function liveSource(projectId: string): Source {
       request: (ids, force) => requestDocumentReview(projectId, ids, null, force),
       get: (id) => getDocumentReview(projectId, id),
       handle: (id, findingId, status) => handleReviewFinding(projectId, id, findingId, status, null),
-      chunks: async (documentId, versionId) => new Map((await listVersionChunks(projectId, documentId, versionId)).map((c) => [c.documentChunkId, { page: c.pageNumber, text: c.chunkText }])),
+      chunks: async (documentId, versionId) => new Map((await listVersionChunks(projectId, documentId, versionId)).map((c) => [c.documentChunkId, { page: c.pageNumber, text: c.chunkText, heading: c.heading, masking: c.masking }])),
       list: () => listDocumentReviews(projectId),
       judgments: async (versionId) => (await listVersionAiJudgments(projectId, versionId)).judgments,
     },

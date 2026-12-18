@@ -1,3 +1,4 @@
+import { DocumentProtection } from '../protection/Protection'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { FileText, Trash2, LayoutGrid, List, Search } from 'lucide-react'
 import type { TrashDocument } from './api/documents'
@@ -326,7 +327,8 @@ export function DetailView({ doc, data, source, canJudge, onDelete, onStop, onBa
           <table className="wv-bd__table is-flat is-versions"><thead><tr><th className="wv-bd__check" aria-label="비교 선택" /><th>버전</th><th>파일 · 등록·변경 메모</th><th>포함된 기준선</th><th aria-label="동작" /></tr></thead>
             <tbody>{!versions ? <tr><td colSpan={5} className="wv-bd__none">불러오는 중…</td></tr> : versions.map((v) => <tr key={v.id} className={picked.includes(v.id) ? 'is-picked' : undefined}>
               <td className="wv-bd__check"><input type="checkbox" aria-label={`V${v.no} 비교 선택`} checked={picked.includes(v.id)} onChange={() => toggle(v.id)} disabled={versions.length < 2 || (!picked.includes(v.id) && picked.length >= MAX_DIFF_VERSIONS)} title={!picked.includes(v.id) && picked.length >= MAX_DIFF_VERSIONS ? `한 번에 최대 ${MAX_DIFF_VERSIONS}개 버전까지 비교할 수 있어요. 다른 버전을 먼저 빼 주세요.` : undefined} /></td>
-              <td>V{v.no}</td><td><span className="wv-bd__file-name" title={v.filename}>{v.filename}</span><small className="wv-bd__sub">{dot(v.createdAt)}{v.by ? ` · ${v.by}` : ''}{v.note ? ` · ${v.note}` : ''}{v.effective ? ` · ${dot(v.effective)} 적용` : ''}</small></td>
+              <td>V{v.no}</td><td><span className="wv-bd__file-name" title={v.filename}>{v.filename}</span><small className="wv-bd__sub">{dot(v.createdAt)}{v.by ? ` · ${v.by}` : ''}{v.note ? ` · ${v.note}` : ''}{v.effective ? ` · ${dot(v.effective)} 적용` : ''}</small>
+                {v.processing === 'READY' && <DocumentProtection key={doc.documentId+v.id} source={source} doc={doc.documentId} version={v.id}/>}</td>
               <td>{baselineLabel(v.baselineNos, data, '포함된 기준선 없음')}</td>
               <td className="wv-bd__actions"><button type="button" onClick={() => onPreview(doc, v)}>미리보기</button>
                 {v.processing === 'FAILED' && (() => { const f = failure[v.id], can = f && f !== 'error' && f.retryable === true

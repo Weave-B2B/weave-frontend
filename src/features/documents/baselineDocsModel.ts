@@ -160,7 +160,7 @@ export type Source = {
     get: (reviewId: string) => Promise<DocumentReview>
     handle: (reviewId: string, findingId: string, status: FindingHandling) => Promise<ReviewFinding>
     /** 청크 ID → 쪽·원문 (항목 키의 원문 표시) */
-    chunks: (documentId: string, documentVersionId: string) => Promise<Map<string, { page: number | null; text: string }>>
+    chunks: (documentId: string, documentVersionId: string) => Promise<Map<string, { page: number | null; text: string; heading?: string; masking?: Partial<import('../protection/Protection').Example> & { status?: string } }>>
     /** 최근 검토 기록 */
     list: () => Promise<DocumentReviewSummary[]>
     /** 이 문서 버전을 근거로 쓴 기존 AI 판정 */
