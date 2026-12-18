@@ -210,6 +210,226 @@ export function summarizeStopCause(
   }
 }
 
+const BLOCK_LEVEL_LABELS: Record<string, string> = {
+  run: '전체 실행 차단 (run)',
+  final_review: '최종 검토 차단 (final_review)',
+  item: '해당 항목 보류 (item)',
+  none: '비차단 참고 (none)',
+}
+
+const OWNER_LABELS: Record<string, string> = {
+  pm: 'PM 확인',
+  client: '고객 확인 필요',
+  technical_owner: '기술 담당자 확인',
+  agent: 'AI 보완',
+  tool: '시스템/도구',
+}
+
+const SCOPE_LABEL_NAMES: Record<string, string> = {
+  unclear: '판단 보류 (unclear)',
+  in_scope: '범위 내 (in_scope)',
+  out_of_scope: '범위 외 (out_of_scope)',
+  approved_change: '기승인 변경 (approved_change)',
+}
+
+function itemLabel(itemMap: Map<string, string>, id: string) {
+  const text = itemMap.get(id)
+  if (!text) return id
+  return text.length > 72 ? `${text.slice(0, 72)}…` : text
+}
+
+export function extractRunBlockers(view: OrchestrationView) {
+  const itemMap = new Map<string, string>()
+  for (const item of view.items ?? []) {
+    const label = `${item.display_no ? `${item.display_no} ` : ''}${item.text}`.trim()
+    if (label) itemMap.set(item.item_id, label)
+  }
+
+  const openQuestions = (view.questions ?? []).filter((q) => q.status === 'open')
+  const unknownQuestions = (view.questions ?? []).filter(
+    (q) => q.status !== 'open' && q.disposition === 'unknown',
+  )
+  const notEstimableGroups = (view.estimateSummary?.estimates ?? [])
+    .filter((est) => est.status === 'not_estimable')
+    .map((est) => ({
+      itemIds: est.item_ids,
+      itemLabels: est.item_ids.map((id) => itemLabel(itemMap, id)),
+      lineCount: est.lines?.length ?? 0,
+    }))
+
+  const blockingAssumptions = (view.assumptions ?? [])
+    .filter((a) => a.kind === 'unasked' || (a.policy?.block_level && a.policy.block_level !== 'none'))
+    .map((a) => ({
+      stage: a.stage ? stageLabel(a.stage) : '총괄 확인',
+      kindLabel: a.kind === 'unasked' ? '미질문·보류' : '가정 진행',
+      blockLevel: a.policy?.block_level ?? 'none',
+      blockLabel: a.policy?.block_level ? (BLOCK_LEVEL_LABELS[a.policy.block_level] ?? a.policy.block_level) : null,
+      ownerLabel: a.policy?.answer_owner ? (OWNER_LABELS[a.policy.answer_owner] ?? a.policy.answer_owner) : null,
+      slot: a.slot ?? null,
+      itemLabels: (a.item_ids ?? []).map((id) => itemLabel(itemMap, id)),
+      text: a.text,
+    }))
+
+  const scopeIssues = (view.latestScopeAnalysis?.assessments ?? [])
+    .filter((a) => a.label === 'unclear' || (a.evidence?.some((e) => !e.verified) ?? false))
+    .map((a) => {
+      const unverifiedCount = (a.evidence ?? []).filter((e) => !e.verified).length
+      return {
+        itemId: a.item_id,
+        itemTitle: itemLabel(itemMap, a.item_id),
+        label: SCOPE_LABEL_NAMES[a.label] ?? a.label,
+        isUnclear: a.label === 'unclear',
+        unverifiedCount,
+        missingInfo: a.missing_info ?? [],
+        uncertainties: a.uncertainties ?? [],
+        rationale: a.rationale,
+      }
+    })
+
+  const unassignedTasks = view.estimateSummary?.plan_detail?.unassigned ?? []
+  const provisionalReasons = view.estimateSummary?.pricing?.provisional_reasons ?? []
+
+  return {
+    openQuestions,
+    unknownQuestions,
+    notEstimableGroups,
+    blockingAssumptions,
+    scopeIssues,
+    unassignedTasks,
+    provisionalReasons,
+  }
+}
+
+export function formatDiagnosticsReport(params: {
+  projectId: string
+  requestId: string
+  runId: string
+  view?: OrchestrationView | null
+  variant?: OrchestrationScreenVariant
+  errorDetail?: OrchestrationErrorDetail | null
+  elapsedSec?: number
+  hasBaseline?: boolean
+  diagnostics?: RunDiagnostics | null
+}): string {
+  const { projectId, requestId, runId, view, variant, errorDetail, elapsedSec, hasBaseline, diagnostics } = params
+  const lines: string[] = ['[Weave 개발자 진단 리포트]']
+  lines.push(`- 프로젝트 ID: ${projectId}`)
+  lines.push(`- 변경 요청 ID: ${requestId}`)
+  lines.push(`- 실행 ID: ${runId}`)
+
+  if (view) {
+    const summary = summarizeStopCause(view, variant, errorDetail, elapsedSec, hasBaseline)
+    const blockers = extractRunBlockers(view)
+    lines.push(`- 상태 · 리비전: ${view.status} (리비전 #${view.stateRevision})`)
+    lines.push(`- 정지/상태 요약: [${summary.badge}] ${summary.headline}`)
+    lines.push(`- 상세 사유: ${summary.detail}`)
+    lines.push(`- 다음 액션(action): ${view.action ? (ACTION_LABELS[view.action] ?? view.action) : '없음'}`)
+    lines.push(`- 실패·차단 코드: ${view.failureCode || errorDetail?.code || '없음'}${errorDetail?.status ? ` (HTTP ${errorDetail.status})` : ''}`)
+    lines.push(`- 산정 결과 상태: ${view.estimateSummary?.resultStatus ? (RESULT_STATUS_LABELS[view.estimateSummary.resultStatus] ?? view.estimateSummary.resultStatus) : '생성 전'}`)
+    lines.push(`- 기준선 문서: ${hasBaseline === false ? '미연결' : hasBaseline === true ? '연결됨' : '확인 정보 없음'}`)
+    if (view.estimateSummary?.plan_detail?.unavailable_reason) {
+      lines.push(`- 일정 미계산 사유: ${view.estimateSummary.plan_detail.unavailable_reason}`)
+    }
+
+    lines.push('')
+    lines.push('[단계별 에이전트 상태]')
+    for (const key of ['agent1', 'agent2', 'agent3'] as const) {
+      const agent = view.agentStates?.[key]
+      const raw = (agent?.status || 'NOT_STARTED').toUpperCase()
+      const info = AGENT_STATUS_INFO[raw] ?? { label: raw }
+      const extra = [
+        agent?.stale ? 'stale' : null,
+        agent?.currentResultId ? `${agent.currentResultId}${agent.resultRevision != null ? ` v${agent.resultRevision}` : ''}` : null,
+      ].filter(Boolean).join(', ')
+      lines.push(`- ${STAGE_LABELS[key]} (${key}): ${info.label} · ${raw}${extra ? ` (${extra})` : ''}`)
+    }
+
+    if (blockers.notEstimableGroups.length > 0) {
+      lines.push('')
+      lines.push(`[공수 미산정(not_estimable) 그룹: ${blockers.notEstimableGroups.length}건]`)
+      blockers.notEstimableGroups.forEach((g, idx) => {
+        lines.push(`- #${idx + 1}: ${g.itemLabels.join(' / ') || '(항목 없음)'}`)
+      })
+    }
+
+    if (blockers.openQuestions.length > 0) {
+      lines.push('')
+      lines.push(`[대기 중인 확인 질문: ${blockers.openQuestions.length}건]`)
+      for (const q of blockers.openQuestions) {
+        lines.push(`- [${q.stage ? stageLabel(q.stage) : '총괄'}${q.field ? ` · field=${q.field}` : ''} · id=${q.question_id}] ${q.text}${q.reason ? ` (보류 사유: ${q.reason})` : ''}`)
+      }
+    }
+
+    if (blockers.unknownQuestions.length > 0) {
+      lines.push('')
+      lines.push(`[모름·확인 보류 답변 질문: ${blockers.unknownQuestions.length}건]`)
+      for (const q of blockers.unknownQuestions) {
+        lines.push(`- [${q.question_id}] ${q.text} → 답변: ${q.answer || '모름'}`)
+      }
+    }
+
+    if (blockers.blockingAssumptions.length > 0) {
+      lines.push('')
+      lines.push(`[보류·차단 가정(assumptions): ${blockers.blockingAssumptions.length}건]`)
+      for (const a of blockers.blockingAssumptions) {
+        const meta = [a.stage, a.kindLabel, a.blockLabel, a.ownerLabel, a.slot].filter(Boolean).join(' · ')
+        lines.push(`- [${meta}] ${a.text}${a.itemLabels.length ? ` (대상: ${a.itemLabels.join(', ')})` : ''}`)
+      }
+    }
+
+    if (blockers.scopeIssues.length > 0) {
+      lines.push('')
+      lines.push(`[범위 판단 보류·근거 미검증 항목: ${blockers.scopeIssues.length}건]`)
+      for (const s of blockers.scopeIssues) {
+        const notes = [
+          s.label,
+          s.unverifiedCount > 0 ? `미검증 근거 ${s.unverifiedCount}건` : null,
+          s.missingInfo.length > 0 ? `부족 정보: ${s.missingInfo.join(', ')}` : null,
+          s.uncertainties.length > 0 ? `불확실: ${s.uncertainties.join(', ')}` : null,
+        ].filter(Boolean).join(' · ')
+        lines.push(`- ${s.itemTitle} [${notes}]${s.rationale ? ` — ${s.rationale}` : ''}`)
+      }
+    }
+
+    if (blockers.unassignedTasks.length > 0) {
+      lines.push('')
+      lines.push(`[일정 미배정·불일치 과업: ${blockers.unassignedTasks.length}건]`)
+      for (const t of blockers.unassignedTasks) lines.push(`- ${t}`)
+    }
+
+    if (blockers.provisionalReasons.length > 0) {
+      lines.push('')
+      lines.push(`[가격 잠정(provisional) 사유: ${blockers.provisionalReasons.length}건]`)
+      for (const r of blockers.provisionalReasons) lines.push(`- ${r}`)
+    }
+  }
+
+  const failures = diagnostics?.failures ?? []
+  lines.push('')
+  lines.push(`[최근 실패 기록: ${failures.length}건]`)
+  if (failures.length === 0) {
+    lines.push('- 저장된 실패 기록 없음')
+  } else {
+    for (const f of failures) {
+      lines.push(`- ${stageLabel(f.stage)} · ${f.code} (${formatKstTimestamp(f.occurredAt)}, result=${f.resultId} v${f.resultRevision})`)
+      if (f.diagnostic) {
+        lines.push(`  · 모델: ${f.diagnostic.provider} / ${f.diagnostic.model}${f.diagnostic.httpStatus ? ` · HTTP ${f.diagnostic.httpStatus}` : ''}`)
+        lines.push(`  · 예외: ${f.diagnostic.exceptionType} / ${f.diagnostic.rootCauseType}`)
+        lines.push(`  · 메시지: ${f.diagnostic.message}`)
+        if (f.diagnostic.exceptionChain?.length) lines.push(`  · 예외 연결: ${f.diagnostic.exceptionChain.join(' → ')}`)
+        if (f.diagnostic.validationErrors?.length) {
+          lines.push(`  · 검증 오류: ${f.diagnostic.validationErrors.map((v) => `${v.location?.join('.') || '위치 없음'}:${v.type}`).join(', ')}`)
+        }
+        if (f.diagnostic.frames?.length) {
+          lines.push(`  · 스택(상위): ${f.diagnostic.frames.slice(0, 5).map((fr) => `${fr.file}:${fr.line} (${fr.function})`).join(' | ')}`)
+        }
+      }
+    }
+  }
+
+  return lines.join('\n')
+}
+
 /** No sensitive data in the shared runner, sessionStorage or ordinary status response. */
 export function RunDiagnosticsPanel(props: Props) {
   return props.allowed ? <Diagnostics key={`${props.projectId}:${props.requestId}:${props.runId}:${props.revision}`} {...props} /> : null
@@ -221,6 +441,7 @@ function Diagnostics({ projectId, requestId, runId, view, variant, errorDetail, 
   const [data, setData] = useState<RunDiagnostics | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'fallback'>('idle')
   useEffect(() => {
     if (!open) return
     const controller = new AbortController()
@@ -239,30 +460,65 @@ function Diagnostics({ projectId, requestId, runId, view, variant, errorDetail, 
   }, [open, projectId, requestId, runId, reload])
 
   const summary = view ? summarizeStopCause(view, variant, errorDetail, elapsedSec, hasBaseline) : null
-  const openQuestions = (view?.questions ?? []).filter((q) => q.status === 'open')
+  const blockers = view ? extractRunBlockers(view) : null
   const planUnavailableReason = view?.estimateSummary?.plan_detail?.unavailable_reason
+  const reportText = formatDiagnosticsReport({
+    projectId,
+    requestId,
+    runId,
+    view,
+    variant,
+    errorDetail,
+    elapsedSec,
+    hasBaseline,
+    diagnostics: data,
+  })
+
+  const copyReport = async () => {
+    try {
+      await navigator.clipboard.writeText(reportText)
+      setCopyState('copied')
+      setTimeout(() => setCopyState((cur) => (cur === 'copied' ? 'idle' : cur)), 2500)
+    } catch {
+      setCopyState('fallback')
+    }
+  }
 
   return <section className="wv-aitask__card wv-run-diagnostics" aria-label="개발자 진단">
     <div className="wv-run-diagnostics__header">
       <div className="wv-run-diagnostics__header-left">
         <button className="wv-aitask__btn is-secondary" type="button" aria-expanded={open}
-          onClick={() => { setOpen(!open); setData(null); setError('') }}>
+          onClick={() => { setOpen(!open); setData(null); setError(''); setCopyState('idle') }}>
           개발자 진단 {open ? '접기' : '펼치기'} · 관리자 전용
         </button>
         {summary && <span className={`wv-run-diagnostics__pill is-${summary.tone}`}>{summary.badge}</span>}
       </div>
       {open && (
-        <button type="button" className="wv-aitask__btn is-secondary" disabled={loading} onClick={() => setReload(reload + 1)}>
-          {loading ? '조회 중…' : '진단 새로고침'}
-        </button>
+        <div className="wv-run-diagnostics__header-actions">
+          <button type="button" className="wv-aitask__btn is-secondary" onClick={() => { void copyReport() }}>
+            {copyState === 'copied' ? '복사 완료 ✓' : '진단 복사'}
+          </button>
+          <button type="button" className="wv-aitask__btn is-secondary" disabled={loading} onClick={() => setReload(reload + 1)}>
+            {loading ? '조회 중…' : '진단 새로고침'}
+          </button>
+        </div>
       )}
     </div>
     {open && <div className="wv-run-diagnostics__body">
       <p className="wv-run-diagnostics__notice">
         API 키·인증 토큰·요청 및 응답 원문을 제외한 오류·정지 상태 진단 정보입니다. 최근 실패 기록을 최대 20개 표시합니다.
       </p>
+      {copyState === 'fallback' && (
+        <div className="wv-run-diagnostics__copy-fallback">
+          <div className="wv-run-diagnostics__copy-fallback-head">
+            <strong>클립보드 자동 복사가 제한되어 아래 진단 텍스트를 직접 선택해 복사해 주세요.</strong>
+            <button type="button" className="wv-aitask__btn is-secondary" onClick={() => setCopyState('idle')}>닫기</button>
+          </div>
+          <textarea readOnly rows={8} value={reportText} onFocus={(e) => e.currentTarget.select()} />
+        </div>
+      )}
 
-      {summary && view && (
+      {summary && view && blockers && (
         <article className={`wv-run-diagnostics__summary is-${summary.tone}`} aria-label="현재 실행 정지 원인">
           <header className="wv-run-diagnostics__summary-head">
             <h3>현재 실행 상태 및 정지 원인</h3>
@@ -306,11 +562,111 @@ function Diagnostics({ projectId, requestId, runId, view, variant, errorDetail, 
             </ul>
           </div>
 
-          {openQuestions.length > 0 && (
-            <div className="wv-run-diagnostics__questions">
-              <h4>대기 중인 확인 질문 ({openQuestions.length}건)</h4>
+          {blockers.notEstimableGroups.length > 0 && (
+            <div className="wv-run-diagnostics__blockers">
+              <h4>공수 미산정(not_estimable) 항목 ({blockers.notEstimableGroups.length}건)</h4>
               <ul>
-                {openQuestions.map((q) => (
+                {blockers.notEstimableGroups.map((group, idx) => (
+                  <li key={idx} className="is-error">
+                    <div className="wv-run-diagnostics__blocker-meta">
+                      <span className="wv-run-diagnostics__pill is-error">공수 산정 불가 · not_estimable</span>
+                      <small>라인 {group.lineCount}건</small>
+                    </div>
+                    <p>{group.itemLabels.join(' / ') || '연결된 요청 항목 없음'}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {blockers.blockingAssumptions.length > 0 && (
+            <div className="wv-run-diagnostics__blockers">
+              <h4>보류·미확인 가정 ({blockers.blockingAssumptions.length}건)</h4>
+              <ul>
+                {blockers.blockingAssumptions.map((a, idx) => (
+                  <li key={idx} className="is-warning">
+                    <div className="wv-run-diagnostics__blocker-meta">
+                      <span className="wv-run-diagnostics__pill is-warning">{a.kindLabel}</span>
+                      <span className="wv-run-diagnostics__pill is-neutral">{a.stage}</span>
+                      {a.blockLabel && <span className="wv-run-diagnostics__pill is-error">{a.blockLabel}</span>}
+                      {a.ownerLabel && <span className="wv-run-diagnostics__pill is-info">{a.ownerLabel}</span>}
+                      {a.slot && <code>{a.slot}</code>}
+                    </div>
+                    <p>{a.text}</p>
+                    {a.itemLabels.length > 0 && <small>대상 항목: {a.itemLabels.join(', ')}</small>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {blockers.scopeIssues.length > 0 && (
+            <div className="wv-run-diagnostics__blockers">
+              <h4>범위 판단 보류·근거 미검증 항목 ({blockers.scopeIssues.length}건)</h4>
+              <ul>
+                {blockers.scopeIssues.map((s) => (
+                  <li key={s.itemId} className={s.isUnclear ? 'is-warning' : 'is-info'}>
+                    <div className="wv-run-diagnostics__blocker-meta">
+                      <span className={`wv-run-diagnostics__pill ${s.isUnclear ? 'is-warning' : 'is-info'}`}>{s.label}</span>
+                      {s.unverifiedCount > 0 && <span className="wv-run-diagnostics__pill is-warning">미검증 근거 {s.unverifiedCount}건</span>}
+                    </div>
+                    <p>{s.itemTitle}</p>
+                    {s.missingInfo.length > 0 && <small>부족 정보: {s.missingInfo.join(', ')}</small>}
+                    {s.uncertainties.length > 0 && <small>불확실 요소: {s.uncertainties.join(', ')}</small>}
+                    {s.rationale && <small>판단 사유: {s.rationale}</small>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {blockers.unknownQuestions.length > 0 && (
+            <div className="wv-run-diagnostics__blockers">
+              <h4>&apos;모름 · 확인 보류&apos;로 남아 있는 질문 ({blockers.unknownQuestions.length}건)</h4>
+              <ul>
+                {blockers.unknownQuestions.map((q) => (
+                  <li key={q.question_id} className="is-warning">
+                    <div className="wv-run-diagnostics__blocker-meta">
+                      <span className="wv-run-diagnostics__pill is-warning">모름 · 확인 보류 (unknown)</span>
+                      <code>id: {q.question_id}</code>
+                    </div>
+                    <p>{q.text}</p>
+                    <small>보완 답변이 입력될 때까지 최종 확정이 보류될 수 있습니다.{q.reason ? ` (${q.reason})` : ''}</small>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {(blockers.unassignedTasks.length > 0 || blockers.provisionalReasons.length > 0) && (
+            <div className="wv-run-diagnostics__blockers">
+              <h4>일정·단가 잠정 상세 사유</h4>
+              <ul>
+                {blockers.unassignedTasks.map((task, idx) => (
+                  <li key={`u-${idx}`} className="is-neutral">
+                    <div className="wv-run-diagnostics__blocker-meta">
+                      <span className="wv-run-diagnostics__pill is-neutral">일정 미배정·불일치</span>
+                    </div>
+                    <p>{task}</p>
+                  </li>
+                ))}
+                {blockers.provisionalReasons.map((reason, idx) => (
+                  <li key={`p-${idx}`} className="is-warning">
+                    <div className="wv-run-diagnostics__blocker-meta">
+                      <span className="wv-run-diagnostics__pill is-warning">잠정 산정 사유</span>
+                    </div>
+                    <p>{reason}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {blockers.openQuestions.length > 0 && (
+            <div className="wv-run-diagnostics__questions">
+              <h4>대기 중인 확인 질문 ({blockers.openQuestions.length}건)</h4>
+              <ul>
+                {blockers.openQuestions.map((q) => (
                   <li key={q.question_id}>
                     <div className="wv-run-diagnostics__question-meta">
                       <span className="wv-run-diagnostics__pill is-warning">{q.stage ? stageLabel(q.stage) : '총괄 확인'}</span>
