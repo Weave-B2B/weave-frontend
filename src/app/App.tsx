@@ -250,20 +250,23 @@ export default function App() {
   const [newRequestCount, setNewRequestCount] = useState(0)
   // 프로젝트 목록 화면의 프로젝트 이름 옆 빨간 숫자 (같은 응답에 함께 온다)
   const [newRequestByProject, setNewRequestByProject] = useState<Record<string, number>>({})
+  /** 프로젝트별 신규 중 문의·일정 수 (#147) */
+  const [newInquiryByProject, setNewInquiryByProject] = useState<Record<string, number>>({})
   const newRequestSeq = useRef(0)
   const newRequestControllerRef = useRef<AbortController | null>(null)
   const refreshNewRequests = useCallback(() => {
     newRequestControllerRef.current?.abort()
-    if (!companyId) { setNewRequestCount(0); setNewRequestByProject({}); return }
+    if (!companyId) { setNewRequestCount(0); setNewRequestByProject({}); setNewInquiryByProject({}); return }
     const requestedCompanyId = companyId
     const seq = ++newRequestSeq.current
     const controller = new AbortController()
     newRequestControllerRef.current = controller
     getNewChangeRequestCounts(controller.signal)
-      .then(({ count, byProject }) => {
+      .then(({ count, byProject, inquiryByProject }) => {
         if (controller.signal.aborted || companyIdRef.current !== requestedCompanyId || newRequestSeq.current !== seq) return
         setNewRequestCount(count)
         setNewRequestByProject(byProject)
+        setNewInquiryByProject(inquiryByProject)
       })
       .catch(() => undefined)
   }, [companyId])
@@ -559,7 +562,7 @@ export default function App() {
     {screen === 'onboarding-invitation' && <OnboardingInvitationScreen load={loadInvitations} onJoin={joinInvitation} />}
     {screen === 'home' && (user
       /* 로그인: Figma "프로젝트" 목록 — 요약 4개·조건 패널·6열 표. 모든 값은 서버 결과를 쓴다 */
-      ? <ProjectListScreen key={companyId || 'anon'} onRequests={() => go('requests')} managers={managers} newRequestCounts={newRequestByProject}
+      ? <ProjectListScreen key={companyId || 'anon'} onRequests={() => go('requests')} managers={managers} newRequestCounts={newRequestByProject} newInquiryCounts={newInquiryByProject}
           onFavoriteChange={(id, favorite) => setProjects((current) => current.map((item) => item.id === id ? { ...item, favorite } : item))}
           onOpen={openProject}
           onCreate={(values, pm) => user ? createProjectForFlow(values, pm) : Promise.resolve(null)}
@@ -576,7 +579,7 @@ export default function App() {
       isProjectPm={company?.projects?.find((item) => item.projectId === project.id)?.projectRole === 'PM'} live={liveProjects.some((item) => item.id === project.id)} initialTab={parsePrimaryTab(readQuery().get('tab'))} onChange={(next) => setProjects((current) => current.map((item) => item.id === next.id ? next : item))} onAnalyze={(target) => openAnalysis(target)} onAssistant={(target) => { setRequest(target); setDrawer('items') }} onHome={() => go('home')}
       onInbox={() => go('requests')} openFirstReview={openFirstReview} onRequestOpened={() => setOpenFirstReview(false)}
       onDocs={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(project.id)}` }} />}
-    {screen === 'requests' && <WorkspaceRequests key={companyId || 'anon'} projects={projects} live={!!companyId} newRequestCounts={newRequestByProject} onHome={() => go('home')}
+    {screen === 'requests' && <WorkspaceRequests key={companyId || 'anon'} projects={projects} live={!!companyId} newRequestCounts={newRequestByProject} newInquiryCounts={newInquiryByProject} onHome={() => go('home')}
       onOpen={openFromWorkspace}
       onProject={(id) => { setProjectId(id); setOpenFirstReview(false); setProjectVisit((value) => value + 1); setScreen('project'); window.location.hash = `${projectUrl(id)}&tab=requests`; window.scrollTo(0, 0) }} />}
     {screen === 'ai-analysis' && (!user ? <AiAnalysis key={`${activeRequest.id}-${aiStep}`} project={project} request={activeRequest} userName={userName.slice(1)} initialStep={aiStep} onChangeBaseline={() => go('project')} />

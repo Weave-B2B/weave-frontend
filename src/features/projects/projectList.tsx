@@ -11,6 +11,7 @@ import type { ProjectCreationResult } from './ProjectCreationFlow'
 import { StatusBadge, type BadgeTone } from '../../components/Badge'
 import { ProjectTimeline } from './ProjectTimeline'
 import { Modal } from '../../components/Modal'
+import { REQUEST_KIND_LABELS, splitNewCount } from '../requests/requestKind'
 
 const statusTone: Record<string, BadgeTone> = { PREPARING: 'neutral', IN_PROGRESS: 'ai', COMPLETED: 'success', CANCELLED: 'danger' }
 const statusText: Record<string, string> = { PREPARING: '준비 중', IN_PROGRESS: '진행 중', COMPLETED: '완료', CANCELLED: '취소' }
@@ -19,7 +20,7 @@ const tabs: [ProjectListTab, string][] = [['ALL', '전체'], ['IN_PROGRESS', '�
 type Filters = { scope: ProjectScope; tab: ProjectListTab; customer: string; contractType: ProjectContractType | ''; sort: ProjectListSort; keyword: string; page: number }
 const initialFilters: Filters = { scope: 'ALL', tab: 'ALL', customer: '', contractType: '', sort: 'RECENTLY_VIEWED', keyword: '', page: 0 }
 
-export function ProjectListScreen({ onOpen, onCreate, onRequests, onOpenWorkspace, onFavoriteChange, managers, newRequestCounts = {} }: {
+export function ProjectListScreen({ onOpen, onCreate, onRequests, onOpenWorkspace, onFavoriteChange, managers, newRequestCounts = {}, newInquiryCounts = {} }: {
   onOpen: (projectId: string) => void
   /** 즐겨찾기 저장 성공 (사이드바 반영용) */
   onFavoriteChange?: (projectId: string, favorite: boolean) => void
@@ -29,6 +30,8 @@ export function ProjectListScreen({ onOpen, onCreate, onRequests, onOpenWorkspac
   managers?: { id: string; name: string }[]
   /** 프로젝트 ID별 신규 변경 요청 수 (이름 옆 빨간 숫자) */
   newRequestCounts?: Record<string, number>
+  /** 프로젝트별 신규 중 문의·일정 수 (#147) */
+  newInquiryCounts?: Record<string, number>
 }) {
   const [creating, setCreating] = useState(false), [activity, setActivity] = useState(false)
   const [filters, setFilters] = useState<Filters>(initialFilters)
@@ -110,7 +113,7 @@ export function ProjectListScreen({ onOpen, onCreate, onRequests, onOpenWorkspac
       {actionError && <p className="wv-pl-state" role="alert">{actionError}</p>}
       {error ? <p className="wv-pl-state" role="alert">프로젝트 목록을 불러오지 못했습니다. {error}<button type="button" className="wv-pl-link" onClick={() => setRetry(value => value + 1)}>다시 시도</button></p> :
         <div className="wv-pl-scroll" aria-busy={loading}><table className="wv-pl-table"><thead><tr><th>프로젝트</th><th>상태</th><th>기간·마감</th><th>미해결 변경 요청</th><th>현재 기준선</th><th>확인 사항</th><th>최근 갱신</th><th><span className="wv-sr-only">즐겨찾기·메뉴</span></th></tr></thead>
-          <tbody>{!loading && rows.map(item => <ProjectRow key={item.projectId} item={item} newCount={newRequestCounts[item.projectId] ?? 0} onOpen={onOpen} onFavorite={() => void toggleFavorite(item)} saving={saving.has(item.projectId)} />)}</tbody></table></div>}
+          <tbody>{!loading && rows.map(item => <ProjectRow key={item.projectId} item={item} newCount={newRequestCounts[item.projectId] ?? 0} newInquiryCount={newInquiryCounts[item.projectId] ?? 0} onOpen={onOpen} onFavorite={() => void toggleFavorite(item)} saving={saving.has(item.projectId)} />)}</tbody></table></div>}
       {!error && (loading || !rows.length) && <p className="wv-pl-state">{loading ? '프로젝트를 불러오는 중입니다.' : '조건에 맞는 프로젝트가 없습니다.'}</p>}
       {result && !loading && result.totalPages > 1 && <nav className="wv-pl-pager" aria-label="페이지"><button type="button" className="wv-pl-button" disabled={filters.page === 0} onClick={() => setFilters(value => ({ ...value, page: value.page - 1 }))}><ChevronLeft size={16} />이전</button><span>{filters.page + 1}/{result.totalPages} · 전체 {result.totalElements}개</span><button type="button" className="wv-pl-button" disabled={filters.page + 1 >= result.totalPages} onClick={() => setFilters(value => ({ ...value, page: value.page + 1 }))}>다음<ChevronRight size={16} /></button></nav>}
     </section></main>{activity && <AiActivityPanel onClose={() => setActivity(false)} />}
@@ -128,9 +131,15 @@ export function ProjectListScreen({ onOpen, onCreate, onRequests, onOpenWorkspac
 function SummaryCard({ title, value, detail, action, onClick }: { title: string; value: string; detail: string; action: string; onClick: () => void }) {
   return <article className="wv-pl-metric"><p>{title}</p><strong>{value}</strong><span>{detail}</span><button type="button" className="wv-pl-link" onClick={onClick}>{action}<ChevronRight size={14} /></button></article>
 }
-function ProjectRow({ item, newCount, onOpen, onFavorite, saving }: { item: ProjectListItem; newCount: number; onOpen: (id: string) => void; onFavorite: () => void; saving: boolean }) {
+/** 신규 요청 수: 변경 요청과 문의·일정을 따로 (#147) */
+function NewBadges({ total, inquiry }: { total: number; inquiry: number }) {
+  const { change, inquiry: other } = splitNewCount(total, inquiry)
+  const badge = (count: number, label: string, tone: string) => count > 0 && <span className={`wv-pl-new-count${tone}`} title={`신규 ${label} ${count}건`} aria-label={`신규 ${label} ${count}건`}>{count > 99 ? '99+' : count}</span>
+  return <>{badge(change, REQUEST_KIND_LABELS.CHANGE, '')}{badge(other, REQUEST_KIND_LABELS.INQUIRY, ' inquiry')}</>
+}
+function ProjectRow({ item, newCount, newInquiryCount, onOpen, onFavorite, saving }: { item: ProjectListItem; newCount: number; newInquiryCount: number; onOpen: (id: string) => void; onFavorite: () => void; saving: boolean }) {
   return <tr tabIndex={0} onClick={() => onOpen(item.projectId)} onKeyDown={event => { if (event.target === event.currentTarget && event.key === 'Enter') onOpen(item.projectId) }}>
-    <td className="wv-pl-name"><strong>{item.projectName}{newCount > 0 && <span className="wv-pl-new-count" title={`신규 변경 요청 ${newCount}건`} aria-label={`신규 변경 요청 ${newCount}건`}>{newCount > 99 ? '99+' : newCount}</span>}</strong><small>{item.customerName} · {item.contractType ? contractText[item.contractType] : '계약 유형 미확인'}</small></td>
+    <td className="wv-pl-name"><strong>{item.projectName}<NewBadges total={newCount} inquiry={newInquiryCount} /></strong><small>{item.customerName} · {item.contractType ? contractText[item.contractType] : '계약 유형 미확인'}</small></td>
     <td><StatusBadge tone={statusTone[item.projectStatus]}>{statusText[item.projectStatus]}</StatusBadge></td>
     <td><ProjectTimeline start={item.startDate} end={item.endDate} /></td>
     <td>{item.openChangeRequestCount === undefined ? '확인할 수 없음' : `미해결 ${item.openChangeRequestCount}건`}</td>

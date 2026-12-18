@@ -94,7 +94,8 @@ export type ProjectOverviewDetail = {
   /** 누적 변경 영향 (추가 공수·추가 비용·일정 영향) */
   cumulativeImpact: { additionalMd: number | null; additionalAmount: number | null; scheduleImpactDays: number | null } | null
   /** 요청 현황 — 상태별 건수는 B·E 연결 전에는 null */
-  requestStatus: { needsReview: number | null; internalReview: number | null; customerNegotiation: number | null; openCount: number; totalCount: number } | null
+  requestStatus: { needsReview: number | null; internalReview: number | null; customerNegotiation: number | null; openCount: number; totalCount: number
+    /** openCount를 변경 요청·문의·일정으로 나눈 수 (#147). 구 서버면 없다 */ openChangeCount?: number | null; openInquiryCount?: number | null } | null
   summary: { changeRequestCount: number; agreedAmount: number | null; billedAmount: number | null; pendingBillingAmount: number | null } | null
 }
 export type RateCardSummary = { rateCardVersionId: string; rateCardVersionNo: number; rateEffectiveDate: string; rateCurrency: string; roleCount: number; isCurrent: boolean; createdAt: string }

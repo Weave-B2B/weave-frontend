@@ -12,20 +12,24 @@ import { isOpenRequest } from './statusLabel'
 import { demoCollectedMessage as sample } from '../../demo/requestDemoData'
 import { deleteChangeRequest, listWorkspaceRequests } from './api/changeRequests'
 import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from './requestFavorites'
+import { REQUEST_KIND_LABELS, countKinds, matchesKind, splitNewCount, type RequestKindFilter } from './requestKind'
 
 type Row = { request: ChangeRequest; projectId: string }
 const SCOPE = '전체 담당 프로젝트'
 
-export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject, newRequestCounts = {} }: {
+export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject, newRequestCounts = {}, newInquiryCounts = {} }: {
   projects: Project[]; live: boolean
   /** 프로젝트 ID별 신규 변경 요청 수 (머리말 안내 문장) */
   newRequestCounts?: Record<string, number>
+  /** 프로젝트 ID별 신규 중 문의·일정 수 (#147) */
+  newInquiryCounts?: Record<string, number>
   onHome: () => void; onOpen: (projectId: string, requestId: string) => void
   /** 프로젝트 범위 칩: 그 프로젝트의 수신함으로 */ onProject: (projectId: string) => void
 }) {
   const [keyword, setKeyword] = useState('')
   const [query, setQuery] = useState('')
   const [newest, setNewest] = useState(true)
+  const [kind, setKind] = useState<RequestKindFilter>('ALL')
   const [rows, setRows] = useState<Row[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [reload, setReload] = useState(0)
@@ -68,7 +72,10 @@ export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject, n
     project.requests.filter((request) => !removed.includes(`${project.id}:${request.id}`)).length])), [projects, removed])
   const overrides = useFavoriteOverrides()
   /** 즐겨찾기를 앞으로, 각 그룹 안은 수신순 정렬을 따른다 */
-  const shown = useMemo(() => favoritesFirst(live ? rows || [] : demo, (row) => isFavorite(overrides, row.projectId, row.request)), [live, rows, demo, overrides])
+  const loaded = live ? rows || [] : demo
+  const kindCounts = useMemo(() => countKinds(loaded.map((row) => row.request.requestKind)), [loaded])
+  const shown = useMemo(() => favoritesFirst(loaded.filter((row) => matchesKind(row.request.requestKind, kind)),
+    (row) => isFavorite(overrides, row.projectId, row.request)), [loaded, kind, overrides])
   const scopeCounts = live ? counts : demoCounts
   const chips = projects.filter((project) => scopeCounts[project.id])
 
@@ -100,8 +107,11 @@ export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject, n
       <ProjectLnb plain path={['변경 요청', SCOPE]} />
       <header className="wv-ws-head">
         <h1>변경 요청</h1>
-        {projects.filter((project) => (newRequestCounts[project.id] ?? 0) > 0).map((project) =>
-          <p key={project.id}>{project.name}에 {newRequestCounts[project.id]}개의 신규 요청이 들어왔어요.</p>)}
+        {projects.filter((project) => (newRequestCounts[project.id] ?? 0) > 0).map((project) => {
+          const { change, inquiry } = splitNewCount(newRequestCounts[project.id], newInquiryCounts[project.id] ?? 0)
+          const parts = [change && `${REQUEST_KIND_LABELS.CHANGE} ${change}개`, inquiry && `${REQUEST_KIND_LABELS.INQUIRY} ${inquiry}개`].filter(Boolean)
+          return <p key={project.id}>{project.name}에 신규 {parts.join(', ')}가 들어왔어요.</p>
+        })}
       </header>
       <section className="wv-pd-content">
         {!live && <CollectedMessages onOpen={() => setMessage(true)} />}
@@ -111,6 +121,10 @@ export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject, n
           <span className="wv-ws-chip on" aria-current="true">{SCOPE}</span>
           {chips.map((project) => <button type="button" key={project.id} className="wv-ws-chip" onClick={() => onProject(project.id)}>{project.name} · {scopeCounts[project.id]}</button>)}
           <span className="wv-rv-spacer" />
+          <span className="wv-pd-view" role="group" aria-label="요청 종류">
+            {(['ALL', 'CHANGE', 'INQUIRY'] as const).map((value) => <button type="button" key={value} className="wv-pd-button" aria-pressed={kind === value} onClick={() => setKind(value)}>
+              {value === 'ALL' ? '전체' : `${REQUEST_KIND_LABELS[value]} ${kindCounts[value]}`}</button>)}
+          </span>
           <label className="wv-ws-search"><Search size={14} strokeWidth={1.5} aria-hidden="true" />
             <input type="search" placeholder="요청 ID·제목·원문 검색" value={keyword} onChange={(event) => setKeyword(event.target.value)} /></label>
           <button type="button" className="wv-pd-button" onClick={() => setNewest((value) => !value)}>{newest ? '최근 수신순' : '오래된 수신순'}</button>

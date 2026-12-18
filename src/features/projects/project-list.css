@@ -9,3 +9,4 @@
 
 /* 프로젝트 이름 옆 신규 변경 요청 수: 사이드바 '변경 요청' 숫자와 같은 빨간 동그라미 */
 .wv-pl-new-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;margin-left:6px;border-radius:10px;background:var(--wv-crit);color:#fff;font-size:12px;font-weight:600;line-height:1;vertical-align:1px}
+.wv-pl-new-count.inquiry{background:var(--wv-fg-weak)}

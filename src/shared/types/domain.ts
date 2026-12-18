@@ -6,6 +6,8 @@ export type ProjectDoc = {
   documentId?: string; effective?: string | null; processing?: string; approved?: boolean
 }
 export type RequestItem = { title: string; scope: '범위 밖' | '범위 내' | '판단 보류'; status: '검토 필요' | '내부 검토 중' | '고객 협의' }
+export type RequestKind = 'CHANGE' | 'INQUIRY'
+
 export type ChangeRequest = {
   id: string; title: string; channel: string; owner: string; date: string; items: RequestItem[]; reviewCount: number
   /** 실제 연동일 때만: 요청 번호·진행 상태·AI가 뽑은 항목 수 (항목 내용은 AI 분석 화면에서 본다) */
@@ -27,6 +29,8 @@ export type ChangeRequest = {
   intakeMaskingStatus?: import('../../features/requests/api/changeRequests').MailMaskingStatus | null
   /** 수집 메일 의도 분류 (CHANGE_REQUEST·INQUIRY·SCHEDULE·ACKNOWLEDGEMENT·OTHER). 분류하지 않은 요청이면 null */
   intakeIntent?: string | null
+  /** 요청 종류 (#147): CHANGE 변경요청 · INQUIRY 문의·일정. 구 서버·데모면 없다 */
+  requestKind?: RequestKind | null
   /** 현재 검토 버전의 산정 요약 (수신함 카드 공수·원가 한 줄) */
   estimate?: import('../../features/requests/api/changeRequests').EstimateBrief | null
   /** 로그인 전 데모: Figma 예시 데이터(requestDemoData) */
