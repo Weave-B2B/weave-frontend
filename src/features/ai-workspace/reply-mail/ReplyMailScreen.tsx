@@ -29,6 +29,7 @@ import {
   validateReplyForm,
   type ReplyFormErrors,
 } from './replyMailModel'
+import { TODO_OWNER_LABELS, remainingTodos } from '../ai-task/runTodos'
 
 export interface ReplyMailScreenProps {
   projectId: string
@@ -195,6 +196,8 @@ export function ReplyMailScreen({
       replyHistory.some((h) => Boolean(h.gmailThreadId)),
     [requestDetail?.sources, replyHistory],
   )
+  // 끝나지 않은 할 일은 이번 답장에서 모두 뺀다 (#208, 할 일 카드에서 확인받고 들어온다). 서버는 빼지 않은 할 일이 있으면 발송을 막는다
+  const openTodos = useMemo(() => remainingTodos(orchestration?.todos), [orchestration?.todos])
   const sendDisabledReason = !authState.ready
     ? 'Gmail 발송·임시저장 권한 연결 후 사용할 수 있습니다.'
     : loadingContext
@@ -202,6 +205,7 @@ export function ReplyMailScreen({
       : attachmentError
         ? `첨부 확인 실패: ${attachmentError}`
         : attachment?.blockedReason || (attachment?.required && !attachment?.quotation ? '변경견적서 내부 확인(승인)을 완료해야 메일을 발송할 수 있습니다.' : '')
+
   useEffect(() => {
     idempotencyKeyRef.current = createIdempotencyKey()
     setDraftResult(null)
@@ -325,6 +329,7 @@ export function ReplyMailScreen({
         body,
         quotation: attachment?.quotation ?? undefined,
         idempotencyKey: idempotencyKeyRef.current,
+        skippedTodoIds: openTodos.map((todo) => todo.todo_id),
       })
       setSendResult(result)
       setSendPhase('sent')
@@ -622,6 +627,22 @@ export function ReplyMailScreen({
                 </div>
 
                 {/* Gmail 스타일 메일 하단 첨부 파일 영역 */}
+                {openTodos.length > 0 && (
+                  <div
+                    className="wv-reply-mail__field wv-reply-mail__attachment-box"
+                    aria-label="이번 답장에서 제외되는 할 일"
+                    style={{ border: '1px solid var(--wv-border, #e5e7eb)', borderRadius: 10, padding: '12px 14px', background: '#f8fafc', gap: 8 }}
+                  >
+                    <strong style={{ fontSize: 13 }}>이번 답장에서 제외되는 할 일 {openTodos.length}건</strong>
+                    {openTodos.map((todo) => (
+                      <div key={todo.todo_id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+                        <span style={{ flex: 1 }}>{todo.title}</span>
+                        <span style={{ color: '#868b94' }}>{TODO_OWNER_LABELS[todo.owner] ?? todo.owner}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {(attachment?.required || attachmentError) && (
                   <div
                     ref={attachmentBoxRef}

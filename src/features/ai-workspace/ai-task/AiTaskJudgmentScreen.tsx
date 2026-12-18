@@ -93,6 +93,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
     onBack,
     onSelectRequest,
     onOpenImpactEstimate,
+    onOpenReplyMail,
   } = props
 
   const [subview, setSubview] = useState<AiTaskSubview>(initialSubview)
@@ -604,6 +605,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           onOpenImpactEstimate={
             onOpenImpactEstimate ? () => onOpenImpactEstimate(projectId, selectedRequestId) : undefined
           }
+          onOpenReplyMail={onOpenReplyMail ? () => onOpenReplyMail(projectId, selectedRequestId, 'email') : undefined}
           onOpenEvidenceOverlay={(ev) => setEvidenceOverlay(ev)}
           onInspectContextCitation={handleInspectContextCitation}
           onFocusPendingJudgment={handleFocusPendingJudgment}

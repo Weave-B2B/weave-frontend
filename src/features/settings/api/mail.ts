@@ -85,7 +85,7 @@ export const createChangeRequestGmailDraft = (
 export const sendChangeRequestGmailReply = (
   projectId: string,
   changeRequestId: string,
-  payload: { to: string; subject: string; body: string; idempotencyKey: string; quotation?: QuotationAttachmentRef },
+  payload: { to: string; subject: string; body: string; idempotencyKey: string; quotation?: QuotationAttachmentRef; skippedTodoIds?: string[] },
 ) => api<ChangeRequestGmailSendResponse>(`${crMailPath(projectId, changeRequestId)}/gmail-send`, jsonBody(payload))
 
 export const listChangeRequestGmailReplies = (
@@ -115,6 +115,9 @@ export function classifyGmailActionError(error: unknown): GmailActionErrorInfo {
     }
     if (error.code === 'MAIL_SEND_IN_PROGRESS') {
       return { message: '이미 메일을 발송 중입니다. 잠시 후 발송 이력을 확인해 주세요.', needsAuth: false, authKind: null, uncertain: true, retryable: true }
+    }
+    if (error.code === 'MAIL_TODOS_PENDING') {
+      return { message: errorMessage(error), needsAuth: false, authKind: null, uncertain: false, retryable: false }
     }
     if (error.code === 'MAIL_INVALID_RECIPIENT') {
       return { message: '수신자 이메일 주소가 올바르지 않습니다. 주소를 확인해 주세요.', needsAuth: false, authKind: null, uncertain: false, retryable: false }

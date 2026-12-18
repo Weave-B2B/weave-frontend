@@ -59,6 +59,7 @@ const ERROR_CODE_HINTS: Record<string, string> = {
   ROLE_RATE_NOT_FOUND: '단가표에 해당 직군 단가가 누락되어 산정이 중단되었습니다.',
   IMPACT_WORKBOOK_CHANGED: '영향 산정 워크북이 변경되어 재산정이 필요합니다.',
   SCHEMA_VALIDATION_FAILED: 'AI 응답 구조 검증에 실패했습니다.',
+  MODEL_QUOTA_EXCEEDED: 'AI 모델 사용 한도(크레딧)가 소진되었습니다. 한도를 늘린 뒤 다시 시도해 주세요.',
 }
 
 function stageLabel(stage: string) {

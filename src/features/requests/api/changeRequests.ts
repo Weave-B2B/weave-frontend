@@ -6,6 +6,8 @@ export type ChangeRequestListItem = {
   changeRequestId: string; projectId: string; crNumber: string; title: string; priority: string; progressStatus: string
   /** Agent1이 만든 목록용 제목 (공백 포함 20자). 분석 전이면 null, 목록 응답에만 있다 */
   aiTitle?: string | null
+  /** 요청 종류 (#147): CHANGE 변경요청 · INQUIRY 문의·일정. 목록 응답에만 있고 구 서버면 없다 */
+  requestKind?: 'CHANGE' | 'INQUIRY' | null
   needsReanalysis: boolean | null; createdAt: string; reviewVersionId: string | null
   scopeSummary: {
     totalItems: number; pm: { unclear: number; unjudged: number } | null; analysisStatus: string | null
@@ -29,7 +31,7 @@ export type ChangeRequestListItem = {
   estimate?: EstimateBrief | null
 }
 export type EstimateBrief = { totalMd: number; totalHours: number; totalCost: number | null; currency: string | null; confirmed: boolean }
-/** intent: CHANGE_REQUEST · INQUIRY · ACKNOWLEDGEMENT · OTHER (분류 실패면 null) */
+/** intent: CHANGE_REQUEST · INQUIRY · SCHEDULE · ACKNOWLEDGEMENT · OTHER (분류 실패면 null) */
 export type MailMaskingStatus = 'MASKED' | 'CHECKED' | 'HELD' | 'OFF' | 'UNKNOWN'
 export type ChangeRequestIntake = { intent: string | null; confidence: number | null; reason: string | null; reviewRequired: boolean; maskingStatus?: MailMaskingStatus | null }
 export type ChangeRequestSource = { requestSourceId: string; originalText: string; requester: string | null; channel: string; receivedAt: string }
@@ -61,10 +63,11 @@ export const markChangeRequestViewed = (projectId: string, changeRequestId: stri
   api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}/view`, { method: 'PUT' })
 /** 사이드바 "변경 요청" 신규 수 (참여 중인 프로젝트 전체) */
 export const getNewChangeRequestCount = (signal?: AbortSignal) => api<{ count: number }>('/api/v1/change-requests/new-count', { signal }).then((value) => value.count)
-/** 전체 신규 수와 프로젝트별 신규 수 (신규 없는 프로젝트는 빠진다. 구 서버면 byProject가 비어 있다) */
+/** 전체 신규 수와 프로젝트별 신규 수 (신규 없는 프로젝트는 빠진다. 구 서버면 byProject가 비어 있다).
+ * inquiryByProject: byProject 중 문의·일정 수 (#147, 구 서버면 비어 있다) */
 export const getNewChangeRequestCounts = (signal?: AbortSignal) =>
-  api<{ count: number; byProject?: Record<string, number> }>('/api/v1/change-requests/new-count', { signal })
-    .then((value) => ({ count: value.count, byProject: value.byProject ?? {} }))
+  api<{ count: number; byProject?: Record<string, number>; inquiryByProject?: Record<string, number> }>('/api/v1/change-requests/new-count', { signal })
+    .then((value) => ({ count: value.count, byProject: value.byProject ?? {}, inquiryByProject: value.inquiryByProject ?? {} }))
 
 export const deleteChangeRequest = (projectId: string, changeRequestId: string) =>
   api<void>(`${base(projectId)}/${encodeURIComponent(changeRequestId)}`, { method: 'DELETE' })

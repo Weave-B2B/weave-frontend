@@ -20,6 +20,6 @@ export const toRequest = (item: ChangeRequestListItem, sources?: ChangeRequestSo
     reviewVersionId: item.reviewVersionId,
     intakeReview: item.intake?.reviewRequired ?? false, intakeClassified: !!item.intake, intakeReason: item.intake?.reason ?? null,
     intakeMaskingStatus: item.intake?.maskingStatus, intakeIntent: item.intake?.intent ?? null,
-    estimate: item.estimate ?? null,
+    estimate: item.estimate ?? null, requestKind: item.requestKind ?? null,
   }
 }

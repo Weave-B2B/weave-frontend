@@ -178,3 +178,29 @@ test('classifyGmailActionError maps compose scope, revoked token, and uncertain 
   assert.equal(serverErr.uncertain, true)
   assert.equal(serverErr.retryable, true)
 })
+
+test('run todos: remaining excludes done and PM-skipped todos, reply draft needs email or scope_reply body', async () => {
+  const todos = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/runTodos.ts')
+  const list = [
+    { todo_id: 'pm_reply:C-1', kind: 'pm_reply', title: 'R1 일정 회신', item_ids: ['C-1'], owner: 'pm', status: 'pending' },
+    { todo_id: 'assess_scope:C-2', kind: 'assess_scope', title: 'R2 범위 판정', item_ids: ['C-2'], owner: 'ai', status: 'done' },
+    { todo_id: 'draft_reply', kind: 'draft_reply', title: '답장 초안 작성', item_ids: [], owner: 'ai', status: 'blocked' },
+    { todo_id: 'estimate:C-3', kind: 'estimate', title: 'R3 견적 산정', item_ids: ['C-3'], owner: 'ai', status: 'rechecking' },
+  ]
+  assert.deepEqual(todos.remainingTodos(list).map((t) => t.todo_id), ['pm_reply:C-1', 'draft_reply', 'estimate:C-3'])
+  assert.equal(todos.TODO_STATUS_LABELS.rechecking, '재확인')
+  assert.deepEqual(todos.remainingTodos(list, new Set(['pm_reply:C-1', 'draft_reply', 'estimate:C-3'])), [])
+  assert.deepEqual(todos.remainingTodos(undefined), [])
+  assert.equal(todos.hasReplyDraft({ documents: { email: { body: '본문' } } }), true)
+  assert.equal(todos.hasReplyDraft({ documents: { agreement: { body: '합의서' } } }), false)
+})
+
+test('send reply forwards skipped todo ids and pending-todo rejection is not retryable', async () => {
+  let sent
+  globalThis.fetch = async (_url, init) => { sent = JSON.parse(init.body); return respond({ messageId: 'm', threadId: 't', fromEmail: 'a@b.c', to: 'c@d.e', sentAt: '', alreadySent: false }) }
+  await mail.sendChangeRequestGmailReply('p', 'r', { to: 'c@d.e', subject: 's', body: 'b', idempotencyKey: 'k', skippedTodoIds: ['pm_reply:C-1'] })
+  assert.deepEqual(sent.skippedTodoIds, ['pm_reply:C-1'])
+  const info = mail.classifyGmailActionError(new ApiError(409, 'MAIL_TODOS_PENDING', '답장 전에 끝나지 않은 할 일이 있습니다: R1 일정 회신'))
+  assert.equal(info.retryable, false)
+  assert.equal(info.uncertain, false)
+})

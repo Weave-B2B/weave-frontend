@@ -6,6 +6,7 @@ import { ChevronDown, Ellipsis, EllipsisVertical, LayoutGrid, List, Star, Trash2
 import type { ChangeRequest } from '../../shared/types/domain'
 import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from './requestFavorites'
 import { StatusBadge, type BadgeTone } from '../../components/Badge'
+import { REQUEST_KIND_LABELS, matchesKind, type RequestKindFilter } from './requestKind'
 
 /** 메일 발신자 `"이름" <주소>` → 이름. 이름이 없거나 형식이 다르면 그대로 */
 export const senderName = (value: string) => value.match(/^\s*"?([^"<]*?)"?\s*<[^>]*>\s*$/)?.[1].trim() || value
@@ -106,7 +107,7 @@ export function useDemoKeys(enabled: boolean, handlers: Record<string, () => voi
 const isAnalyzing = (request: ChangeRequest) => request.runStatus === 'QUEUED' || request.runStatus === 'RUNNING'
 
 /** 수집 메일 분류 → 카드 문구의 요청 종류. 분류하지 않은 요청(수동 등록 등)은 변경 요청 */
-const INTAKE_NOUN: Record<string, string> = { CHANGE_REQUEST: '변경 요청', INQUIRY: '문의', ACKNOWLEDGEMENT: '확인 회신', OTHER: '메일' }
+const INTAKE_NOUN: Record<string, string> = { CHANGE_REQUEST: '변경 요청', INQUIRY: '문의', SCHEDULE: '일정 조율', ACKNOWLEDGEMENT: '확인 회신', OTHER: '메일' }
 /** 받침 유무로 주격 조사(이/가)를 붙인다 */
 const withSubject = (word: string) => {
   const code = word.charCodeAt(word.length - 1) - 0xac00
@@ -208,7 +209,8 @@ export function RequestInbox({ projectId, requests, loading, failed, onRetry, on
 }
 
 /* ───────── 요청 목록 ───────── */
-type Filter = { query: string; onlyUnlinked: boolean }
+type Filter = { query: string; onlyUnlinked: boolean; kind: RequestKindFilter }
+const NO_FILTER: Filter = { query: '', onlyUnlinked: false, kind: 'ALL' }
 /** 검색·필터 패널: 요청 ID·제목·요청자 검색, 근거 미연결 빠른 필터, 전체 요청(초기화) */
 function FilterPanel({ filter, onChange, onClose }: { filter: Filter; onChange: (filter: Filter) => void; onClose: () => void }) {
   const panel = useRef<HTMLDivElement>(null)
@@ -221,7 +223,9 @@ function FilterPanel({ filter, onChange, onClose }: { filter: Filter; onChange: 
   return <div ref={panel} className="wv-pd-filter" role="dialog" aria-label="검색·필터">
     <input className="wv-pd-input" type="search" placeholder="요청 ID·제목·요청자" value={filter.query} autoFocus onChange={(event) => onChange({ ...filter, query: event.target.value })} />
     <button type="button" className="wv-pd-button" aria-pressed={filter.onlyUnlinked} onClick={() => { onChange({ ...filter, onlyUnlinked: !filter.onlyUnlinked }); onClose() }}>근거 미연결</button>
-    <button type="button" className="wv-pd-button" onClick={() => { onChange({ query: '', onlyUnlinked: false }); onClose() }}>전체 요청</button>
+    {(['CHANGE', 'INQUIRY'] as const).map((kind) => <button type="button" key={kind} className="wv-pd-button" aria-pressed={filter.kind === kind}
+      onClick={() => { onChange({ ...filter, kind: filter.kind === kind ? 'ALL' : kind }); onClose() }}>{REQUEST_KIND_LABELS[kind]}</button>)}
+    <button type="button" className="wv-pd-button" onClick={() => { onChange(NO_FILTER); onClose() }}>전체 요청</button>
   </div>
 }
 
@@ -288,22 +292,22 @@ export function RequestTable({ requests, loading, failed, onRetry, statusLabel, 
   const [ascending, setAscending] = useState(true)
   const [view, setView] = useState<'list' | 'card'>('list')
   const [filterOpen, setFilterOpen] = useState(false)
-  const [filter, setFilter] = useState<Filter>({ query: '', onlyUnlinked: false })
+  const [filter, setFilter] = useState<Filter>(NO_FILTER)
   const [override, setOverride] = useState<ViewState | null>(null)
   const [checked, setChecked] = useState<string[]>([])
   useDemoKeys(demo, {
     E: () => setOverride(STATE_TEXT.error), Z: () => setOverride(STATE_TEXT.emptyList),
-    N: () => setOverride({ ...STATE_TEXT.noFilterResults, description: '검색어나 필터 조건을 바꿔 보세요.' }), R: () => { setOverride(null); setFilter({ query: '', onlyUnlinked: false }) },
+    N: () => setOverride({ ...STATE_TEXT.noFilterResults, description: '검색어나 필터 조건을 바꿔 보세요.' }), R: () => { setOverride(null); setFilter(NO_FILTER) },
   })
   const rows = useMemo(() => {
     const keyword = filter.query.trim().toLowerCase()
     const sorted = requests
-      .filter((request) => (!filter.onlyUnlinked || unlinked(request)) && (!keyword || [request.title, request.number, request.owner].some((value) => value?.toLowerCase().includes(keyword))))
+      .filter((request) => (!filter.onlyUnlinked || unlinked(request)) && matchesKind(request.requestKind, filter.kind) && (!keyword || [request.title, request.number, request.owner].some((value) => value?.toLowerCase().includes(keyword))))
       .sort(byNumber)
     return ascending ? sorted : sorted.reverse()
   }, [requests, ascending, filter])
-  const filtered = !!filter.query.trim() || filter.onlyUnlinked
-  const filterLabel = filter.query.trim() ? `검색: ${filter.query.trim()}` : filter.onlyUnlinked ? '근거 미연결' : '검색·필터'
+  const filtered = !!filter.query.trim() || filter.onlyUnlinked || filter.kind !== 'ALL'
+  const filterLabel = filter.query.trim() ? `검색: ${filter.query.trim()}` : filter.onlyUnlinked ? '근거 미연결' : filter.kind !== 'ALL' ? REQUEST_KIND_LABELS[filter.kind] : '검색·필터'
   const state: ViewState | null = override || (loading ? STATE_TEXT.loading : failed ? STATE_TEXT.error
     : !requests.length ? STATE_TEXT.emptyList : !rows.length ? STATE_TEXT.noFilterResults : null)
   const allChecked = rows.length > 0 && rows.every((row) => checked.includes(row.id))
@@ -362,7 +366,7 @@ export function RequestTable({ requests, loading, failed, onRetry, statusLabel, 
     </div> : !state && <div className="wv-pd-list-cards">
       {rows.map((request) => <ListCard key={request.id} request={request} client={client} statusLabel={statusLabel} active={activeId === request.id} onOpen={() => onOpen(request)} />)}
     </div>}
-    {state && <ContentState state={state} onRetry={override ? () => setOverride(null) : failed ? onRetry : () => setFilter({ query: '', onlyUnlinked: false })} />}
+    {state && <ContentState state={state} onRetry={override ? () => setOverride(null) : failed ? onRetry : () => setFilter(NO_FILTER)} />}
   </>
 }
 

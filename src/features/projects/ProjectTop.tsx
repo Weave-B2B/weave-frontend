@@ -21,6 +21,13 @@ export function useProjectOverviewDetail(projectId: string, live: boolean, given
   return own ? loaded : given
 }
 
+/** 열린 요청 수. 서버가 나눠 주면 변경 요청과 문의·일정을 따로 (#147) */
+function openRequestText(status: ProjectOverviewDetail['requestStatus'] | undefined, fallback: number | undefined) {
+  if (status?.openChangeCount != null) return status.openInquiryCount ? `${status.openChangeCount}건 · 문의·일정 ${status.openInquiryCount}건` : `${status.openChangeCount}건`
+  if (status?.openCount !== undefined) return `${status.openCount}건`
+  return fallback === undefined ? '-' : `${fallback}건`
+}
+
 export function ProjectTop<S extends string>({ project, live, detail, tab, onTab, onHome, requestCount, attentionRequestCount, sub, subTabs = [], onSub }: {
   project: Project; live: boolean
   /** 프로젝트 상세가 이미 불러온 값. 없으면 이 부품이 불러온다 */ detail?: ProjectOverviewDetail | null
@@ -35,7 +42,7 @@ export function ProjectTop<S extends string>({ project, live, detail, tab, onTab
   const due = projectSchedule(start, end).remaining
   const baseline = header ? header.currentBaseline?.baselineVersionNo ?? null : project.stats?.currentBaselineVersionNo
   const metrics = [
-    { label: '열린 변경 요청', value: live ? (header?.requestStatus?.openCount !== undefined ? `${header.requestStatus.openCount}건` : project.stats?.openRequestCount === undefined ? '-' : `${project.stats.openRequestCount}건`) : `${requestCount ?? project.requests.length}건`, icon: Inbox },
+    { label: '열린 변경 요청', value: live ? openRequestText(header?.requestStatus, project.stats?.openRequestCount) : `${requestCount ?? project.requests.length}건`, icon: Inbox },
     { label: '지금 처리할 일', value: attentionRequestCount == null ? '-' : `요청 ${attentionRequestCount}건`, icon: CircleAlert },
     { label: '현재 기준선', value: live ? (baseline === undefined ? '-' : baseline === null ? '없음' : `V${baseline}`) : project.baselineNo ? `V${project.baselineNo}` : '없음', icon: Files },
     { label: '마감까지', value: due === null ? '-' : due < 0 ? `${-due}일 지남` : `${due}일`, icon: Calendar },
