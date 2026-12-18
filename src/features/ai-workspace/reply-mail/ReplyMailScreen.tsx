@@ -82,11 +82,11 @@ export function ReplyMailScreen({
   const [sendPhase, setSendPhase] = useState<SendPhase>('idle')
   const authBannerRef = useRef<HTMLDivElement | null>(null)
   const attachmentBoxRef = useRef<HTMLDivElement | null>(null)
-  const [highlightTarget, setHighlightTarget] = useState<'auth' | 'attachment' | 'todos' | null>(null)
+  const [highlightTarget, setHighlightTarget] = useState<'auth' | 'attachment' | null>(null)
 
-  const triggerBlockedHighlight = useCallback((kind: 'auth' | 'attachment' | 'todos') => {
+  const triggerBlockedHighlight = useCallback((kind: 'auth' | 'attachment') => {
     setHighlightTarget(kind)
-    const target = kind === 'attachment' ? attachmentBoxRef.current : kind === 'todos' ? todoBoxRef.current : authBannerRef.current
+    const target = kind === 'attachment' ? attachmentBoxRef.current : authBannerRef.current
     target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     window.setTimeout(() => {
       setHighlightTarget((prev) => (prev === kind ? null : prev))
@@ -95,9 +95,6 @@ export function ReplyMailScreen({
   const [sendResult, setSendResult] = useState<ChangeRequestGmailSendResponse | null>(null)
   const [sendError, setSendError] = useState<{ message: string; needsAuth: boolean; authKind: 'connect' | 'compose' | 'reconnect' | null; uncertain: boolean } | null>(null)
   const [replyHistory, setReplyHistory] = useState<ChangeRequestGmailReplyItem[]>([])
-  // PM이 이번 답장에서 빼기로 한 할 일 (#208). 서버는 나머지 할 일이 남아 있으면 발송을 막는다
-  const [skippedTodoIds, setSkippedTodoIds] = useState<ReadonlySet<string>>(new Set())
-  const todoBoxRef = useRef<HTMLDivElement | null>(null)
 
   const loadAll = useCallback(async (signal?: AbortSignal) => {
     setLoadingContext(true)
@@ -199,8 +196,8 @@ export function ReplyMailScreen({
       replyHistory.some((h) => Boolean(h.gmailThreadId)),
     [requestDetail?.sources, replyHistory],
   )
+  // 끝나지 않은 할 일은 이번 답장에서 모두 뺀다 (#208, 할 일 카드에서 확인받고 들어온다). 서버는 빼지 않은 할 일이 있으면 발송을 막는다
   const openTodos = useMemo(() => remainingTodos(orchestration?.todos), [orchestration?.todos])
-  const todosBlocked = remainingTodos(orchestration?.todos, skippedTodoIds).length > 0
   const sendDisabledReason = !authState.ready
     ? 'Gmail 발송·임시저장 권한 연결 후 사용할 수 있습니다.'
     : loadingContext
@@ -208,7 +205,7 @@ export function ReplyMailScreen({
       : attachmentError
         ? `첨부 확인 실패: ${attachmentError}`
         : attachment?.blockedReason || (attachment?.required && !attachment?.quotation ? '변경견적서 내부 확인(승인)을 완료해야 메일을 발송할 수 있습니다.' : '')
-          || (todosBlocked ? '답장 전에 끝나지 않은 할 일이 있습니다.' : '')
+
   useEffect(() => {
     idempotencyKeyRef.current = createIdempotencyKey()
     setDraftResult(null)
@@ -316,17 +313,13 @@ export function ReplyMailScreen({
       triggerBlockedHighlight('auth')
       return
     }
-    if (todosBlocked) {
-      triggerBlockedHighlight('todos')
-      return
-    }
     if (!validateBeforeAction()) return
     setSendError(null)
     setSendPhase('confirming')
   }
 
   const handleConfirmSend = async () => {
-    if (!validateBeforeAction() || attachmentBlocked || todosBlocked || !authState.ready || sendPhase === 'sending') return
+    if (!validateBeforeAction() || attachmentBlocked || !authState.ready || sendPhase === 'sending') return
     setSendPhase('sending')
     setSendError(null)
     try {
@@ -336,7 +329,7 @@ export function ReplyMailScreen({
         body,
         quotation: attachment?.quotation ?? undefined,
         idempotencyKey: idempotencyKeyRef.current,
-        skippedTodoIds: openTodos.filter((todo) => skippedTodoIds.has(todo.todo_id)).map((todo) => todo.todo_id),
+        skippedTodoIds: openTodos.map((todo) => todo.todo_id),
       })
       setSendResult(result)
       setSendPhase('sent')
@@ -636,28 +629,16 @@ export function ReplyMailScreen({
                 {/* Gmail 스타일 메일 하단 첨부 파일 영역 */}
                 {openTodos.length > 0 && (
                   <div
-                    ref={todoBoxRef}
-                    className={`wv-reply-mail__field wv-reply-mail__attachment-box${highlightTarget === 'todos' ? ' is-highlighted' : ''}`}
-                    aria-label="끝나지 않은 할 일"
+                    className="wv-reply-mail__field wv-reply-mail__attachment-box"
+                    aria-label="이번 답장에서 제외되는 할 일"
                     style={{ border: '1px solid var(--wv-border, #e5e7eb)', borderRadius: 10, padding: '12px 14px', background: '#f8fafc', gap: 8 }}
                   >
-                    <strong style={{ fontSize: 13 }}>끝나지 않은 할 일 {openTodos.length}건</strong>
+                    <strong style={{ fontSize: 13 }}>이번 답장에서 제외되는 할 일 {openTodos.length}건</strong>
                     {openTodos.map((todo) => (
-                      <label key={todo.todo_id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
-                        <input
-                          type="checkbox"
-                          checked={skippedTodoIds.has(todo.todo_id)}
-                          onChange={(e) => {
-                            const next = new Set(skippedTodoIds)
-                            if (e.target.checked) next.add(todo.todo_id)
-                            else next.delete(todo.todo_id)
-                            setSkippedTodoIds(next)
-                            resetSendKeyOnEdit()
-                          }}
-                        />
+                      <div key={todo.todo_id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
                         <span style={{ flex: 1 }}>{todo.title}</span>
-                        <span style={{ color: '#868b94' }}>{TODO_OWNER_LABELS[todo.owner] ?? todo.owner} · 이번 답장에서 제외</span>
-                      </label>
+                        <span style={{ color: '#868b94' }}>{TODO_OWNER_LABELS[todo.owner] ?? todo.owner}</span>
+                      </div>
                     ))}
                   </div>
                 )}
@@ -847,8 +828,8 @@ export function ReplyMailScreen({
 
                   <button
                     type="submit"
-                    className={`wv-reply-mail__btn is-primary${attachmentBlocked || todosBlocked || !authState.ready ? ' is-blocked' : ''}`}
-                    aria-disabled={attachmentBlocked || todosBlocked || !authState.ready}
+                    className={`wv-reply-mail__btn is-primary${attachmentBlocked || !authState.ready ? ' is-blocked' : ''}`}
+                    aria-disabled={attachmentBlocked || !authState.ready}
                     disabled={sendPhase === 'sending' || draftSaving}
                     title={sendDisabledReason || '수신자와 내용을 최종 확인한 뒤 발송합니다'}
                   >
