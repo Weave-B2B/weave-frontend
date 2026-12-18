@@ -622,7 +622,6 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           crNumber={crNumber}
           crTitle={crTitle}
           projectName={projectName}
-          memberName={memberName}
           baseline={baseline}
           projectDetail={projectDetail}
           snapshot={runnerSnapshot}
@@ -649,7 +648,6 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
       {subview === 'runs' && (
         <AiRunListView
           projectName={projectName}
-          memberName={memberName}
           rows={runSummaryRows}
           onOpenRequestSubview={(reqId, targetView) => handleSelectRequest(reqId, targetView)}
         />

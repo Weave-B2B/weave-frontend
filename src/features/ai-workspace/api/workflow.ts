@@ -255,6 +255,9 @@ export type OrchestrationPricingDto = {
 
 export type OrchestrationView = {
   runId: string; status: string; action: string | null; reason: string | null; stateRevision: number
+  runCreatedAt?: string | null
+  runRequestedBy?: string | null
+  runRequesterName?: string | null
   failureCode?: string | null
   questions?: OrchestrationQuestionDto[]
   agentStates: Record<string, { status: string; currentResultId: string | null; resultRevision: number | null; stale: boolean }>

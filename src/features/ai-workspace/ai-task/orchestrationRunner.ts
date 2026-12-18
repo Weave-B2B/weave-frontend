@@ -110,7 +110,6 @@ export function createOrchestrationRunner(
       errorDetail: cached?.errorDetail ?? null,
     }),
     attemptCount: cached?.attemptCount ?? 1,
-    startedAt: cached?.startedAt ?? null,
     endedAt: cached?.endedAt ?? null,
     elapsedSec: 0,
     delayDismissed: false,
@@ -127,7 +126,6 @@ export function createOrchestrationRunner(
       steps: snapshot.steps,
       logs: snapshot.logs,
       attemptCount: snapshot.attemptCount,
-      startedAt: snapshot.startedAt,
       endedAt: snapshot.endedAt,
       cancelledByUser: snapshot.cancelledByUser,
       errorDetail: snapshot.errorDetail,
@@ -356,7 +354,6 @@ export function createOrchestrationRunner(
         view,
         steps: mergedSteps,
         errorDetail: buildErrorDetailFromView(view, mergedSteps, 'AI 작업 실행'),
-        startedAt: snapshot.startedAt || timeLabel,
         endedAt:
           ['waiting_final_review', 'completed', 'error'].includes(view.status) || immediateWaitingInput
             ? snapshot.endedAt || timeLabel
@@ -440,7 +437,6 @@ export function createOrchestrationRunner(
           delayDismissed: false,
           elapsedSec: 0,
           attemptCount: 1,
-          startedAt: timeLabel,
           endedAt: null,
           steps: [initialStep],
         })
@@ -666,7 +662,6 @@ export function createOrchestrationRunner(
       view: fallbackView,
       steps: hydrated,
       errorDetail: null,
-      startedAt: snapshot.startedAt || timeLabel,
       endedAt: ['waiting_final_review', 'completed', 'error'].includes(fallbackView.status)
         ? snapshot.endedAt || timeLabel
         : null,

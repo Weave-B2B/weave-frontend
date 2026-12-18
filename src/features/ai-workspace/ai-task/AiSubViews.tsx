@@ -10,16 +10,15 @@ import type { ResolvedContractEvidence } from './contractEvidence'
 import type { ContextCitationSelection } from './ChatEvidenceCard'
 import { CHAT_SUGGESTIONS, ChatMessageList } from './ChatMessageList'
 import { useRequestChat } from './useRequestChat'
+import { formatSeoulTimestamp } from '../../../shared/lib/format'
 
 /** 2184:23990 — AI 작업 / 실행 목록 / 기본 */
 export function AiRunListView({
   projectName,
-  memberName,
   rows,
   onOpenRequestSubview,
 }: {
   projectName: string
-  memberName: string
   rows: ProjectRunSummaryRow[]
   onOpenRequestSubview: (requestId: string, subview: AiTaskSubview) => void
 }) {
@@ -146,13 +145,13 @@ export function AiRunListView({
                       <AiStatusBadge label={info.badgeLabel} variant={info.badgeVariant} />
                     </td>
                     <td>{lastStep ? `${lastStep.title} · ${lastStep.summary}` : info.stepSummary}</td>
-                    <td>{row.request.createdAt ? row.request.createdAt.slice(5, 16).replace('T', ' ') : '—'}</td>
+                    <td>{formatSeoulTimestamp(row.view?.runCreatedAt, true)}</td>
                     <td>
                       {row.view && ['waiting_final_review', 'completed', 'error'].includes(row.view.status)
                         ? `리비전 #${row.view.stateRevision}`
                         : '—'}
                     </td>
-                    <td>{row.view ? memberName : '—'}</td>
+                    <td>{row.view?.runRequesterName || '—'}</td>
                     <td>
                       <button
                         type="button"
