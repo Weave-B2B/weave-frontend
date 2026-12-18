@@ -185,9 +185,11 @@ test('run todos: remaining excludes done and PM-skipped todos, reply draft needs
     { todo_id: 'pm_reply:C-1', kind: 'pm_reply', title: 'R1 일정 회신', item_ids: ['C-1'], owner: 'pm', status: 'pending' },
     { todo_id: 'assess_scope:C-2', kind: 'assess_scope', title: 'R2 범위 판정', item_ids: ['C-2'], owner: 'ai', status: 'done' },
     { todo_id: 'draft_reply', kind: 'draft_reply', title: '답장 초안 작성', item_ids: [], owner: 'ai', status: 'blocked' },
+    { todo_id: 'estimate:C-3', kind: 'estimate', title: 'R3 견적 산정', item_ids: ['C-3'], owner: 'ai', status: 'rechecking' },
   ]
-  assert.deepEqual(todos.remainingTodos(list).map((t) => t.todo_id), ['pm_reply:C-1', 'draft_reply'])
-  assert.deepEqual(todos.remainingTodos(list, new Set(['pm_reply:C-1', 'draft_reply'])), [])
+  assert.deepEqual(todos.remainingTodos(list).map((t) => t.todo_id), ['pm_reply:C-1', 'draft_reply', 'estimate:C-3'])
+  assert.equal(todos.TODO_STATUS_LABELS.rechecking, '재확인')
+  assert.deepEqual(todos.remainingTodos(list, new Set(['pm_reply:C-1', 'draft_reply', 'estimate:C-3'])), [])
   assert.deepEqual(todos.remainingTodos(undefined), [])
   assert.equal(todos.hasReplyDraft({ documents: { email: { body: '본문' } } }), true)
   assert.equal(todos.hasReplyDraft({ documents: { agreement: { body: '합의서' } } }), false)

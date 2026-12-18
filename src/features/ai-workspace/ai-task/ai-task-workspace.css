@@ -763,6 +763,7 @@
 
 .wv-aitask-ws__todo-list li.is-pending .wv-aitask-ws__todo-status { color: var(--ait-brand-contrast); }
 .wv-aitask-ws__todo-list li.is-blocked .wv-aitask-ws__todo-status { color: #d92d20; }
+.wv-aitask-ws__todo-list li.is-rechecking .wv-aitask-ws__todo-status { color: #b54708; }
 .wv-aitask-ws__todo-list li.is-done .wv-aitask-ws__todo-title { text-decoration: line-through; }
 
 .wv-aitask-ws__todo-title {

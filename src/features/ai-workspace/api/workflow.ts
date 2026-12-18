@@ -260,7 +260,8 @@ export type RunTodoDto = {
   title: string
   item_ids: string[]
   owner: 'ai' | 'pm' | 'client'
-  status: 'done' | 'pending' | 'blocked'
+  /** rechecking: 이전 결과로는 끝났지만 답변 등으로 다시 확인 중 (끝나지 않은 할 일로 센다) */
+  status: 'done' | 'pending' | 'blocked' | 'rechecking'
 }
 
 export type OrchestrationView = {
