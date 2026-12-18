@@ -14,7 +14,7 @@ const confidenceLabel: Record<string, string> = { high: '확신 높음', medium:
 const handlingLabel: Record<FindingHandling, string> = { UNREVIEWED: '확인 전', CONFIRMED: '확인함', NO_ISSUE: '문제 없음', FOLLOW_UP: '후속 필요' }
 const reviewErrors: Record<string, string> = {
   RETRIEVAL_UNAVAILABLE: '문서 원문을 읽지 못했어요. 잠시 후 다시 시도해 주세요.', OUTPUT_INVALID: 'AI 결과 형식이 맞지 않아 저장하지 못했어요.',
-  DISPATCH_FAILED: 'AI 서버에 요청을 보내지 못했어요.', INVALID_INPUT: '검토 대상이 올바르지 않아요.', MODEL_TIMEOUT: 'AI 응답 시간이 초과됐어요.',
+  DISPATCH_FAILED: 'AI 서버에 요청을 보내지 못했어요.', INVALID_INPUT: '검토 대상이 올바르지 않아요.', MODEL_TIMEOUT: 'AI 응답 시간이 초과됐어요.', MODEL_QUOTA_EXCEEDED: 'AI 모델 사용 한도(크레딧)가 소진됐어요.',
 }
 
 /** 검토 요청 → 끝날 때까지 3초마다 조회 */
