@@ -106,3 +106,21 @@ test('메일 비교는 원문별 저장된 결과만 사용하고 예시는 구�
   assert.match(html, /<mark>\[AMOUNT_1\]<\/mark>/)
   assert.doesNotMatch(html, /<script>/)
 })
+
+test('본문과 회신은 마스킹된 사본이 있을 때만 원문 모드로 스위치를 표시한다', async () => {
+  const React = await import('react')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const { WorkspaceSourceCard } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/WorkspaceSourceCard.tsx')
+  const source = { requestSourceId: 'a', channel: 'GMAIL_AUTO', originalText: '가상인', mailMaskingStatus: 'MASKED', mailMaskedBody: '[PERSON]' }
+  const render = sources => renderToStaticMarkup(React.createElement(WorkspaceSourceCard, {
+    requestDetail: { sources }, fullOriginalText: source.originalText, crTitle: '메일',
+  }))
+  const html = render([source, { ...source, requestSourceId: 'b' }])
+  assert.equal(html.match(/role="switch" aria-checked="false"/g)?.length, 2)
+  assert.match(html, /가상인/)
+  assert.doesNotMatch(html, /\[PERSON\]/)
+  for (const mailMaskingStatus of ['HELD', 'CHECKED', 'OFF', 'UNKNOWN']) {
+    assert.doesNotMatch(render([{ ...source, mailMaskingStatus }]), /role="switch"/)
+  }
+  assert.doesNotMatch(render([{ ...source, mailMaskedBody: '  ' }]), /role="switch"/)
+})

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { listChangeRequests } from '../requests/api/changeRequests'
 import { pmJudgmentBlockReason, useItemJudgments } from './pmJudgmentGate'
 import { ProjectMarginMetric } from '../billing/ProjectMarginMetric'
-import { EstimateBasisEvidence } from './EstimateBasisEvidence'
+import { EstimateBasisEvidence, extractAssumptionSummary } from './EstimateBasisEvidence'
 import { Plus, ChevronRight, Clock3, Bell, Search, Share2, Link2, Star, MoreHorizontal, Users, Info } from 'lucide-react'
 import { addEstimateLine, updateEstimateLine } from '../agreements/api/estimateAgreement'
 import { Modal } from '../../components/Modal'
@@ -97,33 +97,15 @@ function parseEffortBreakdown(assumptions: string | null | undefined): ParsedEff
   return { totalLabel, items, overlapNote }
 }
 
-function LineEffort({ line, disabled, hoursPerMd, save }: { line: EstimateLineResponse; disabled: boolean; hoursPerMd: number; save: (value: number) => Promise<boolean> }) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const [error, setError] = useState('')
-  const submit = () => {
-    setError('')
-    if (draft === null) return
-    const next = draft.trim() ? Number(draft) : NaN
-    if (!Number.isFinite(next) || next < 0 || (next / hoursPerMd) * 4 % 1 !== 0) {
-      setError(`0 이상, ${hoursPerMd / 4}시간 단위로 입력해 주세요.`); return
-    }
-    if (next === line.estimatedMd * hoursPerMd) { setDraft(null); return }
-    // Only a confirmed server value replaces the editable draft.
-    void save(next / hoursPerMd).then((saved) => { if (saved) setDraft(null) })
-  }
-  return <div className="wv-final-impact__effort">
-    <label><input type="number" step={hoursPerMd / 4} min="0" aria-label={`${line.task} 공수`} aria-invalid={!!error}
-      disabled={disabled} value={draft ?? line.estimatedMd * hoursPerMd} onChange={(event) => { setDraft(event.target.value); setError('') }}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() }
-        if (event.key === 'Escape') { setDraft(null); setError('') }
-      }} onBlur={submit} /> <span>h</span></label>
-    {error && <small role="alert">{error}</small>}
-  </div>
+type LineDraft = {
+  roleRateId: string
+  jobRoleId: string
+  hoursText: string
+  billable: boolean
 }
 
 function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { data: FinalImpactData; showCosts: boolean; canViewCosts: boolean; canEdit: boolean; snapshot: EstimateSummaryResponse | null }) {
-  const { state, rateCard, saveLine } = data
+  const { state, rateCard } = data
   const lines = state.lines ?? []
   const items = state.request?.review?.items ?? []
   const currency = snapshot?.currency ?? 'KRW'
@@ -135,7 +117,9 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
   const hasMissingRate = rateCard.data?.rateCardVersionId === data.rateCardId && lines.some(line => !rateOptions.some(rate => matchesAppliedRate(line, rate)))
   const columnCount = 8
   const [adding, setAdding] = useState(false)
-  const [hoveredTask, setHoveredTask] = useState<{ text: string; top: number; left: number } | null>(null)
+  const [drafts, setDrafts] = useState<Record<string, LineDraft> | null>(null)
+  const [lineErrors, setLineErrors] = useState<Record<string, string>>({})
+  const [hoveredTask, setHoveredTask] = useState<{ text: string | null; assumption: string | null; top: number; left: number } | null>(null)
   const [hoveredEffort, setHoveredEffort] = useState<{
     title: string
     totalLabel: string | null
@@ -147,14 +131,127 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
   } | null>(null)
   const hoursPerMd = numeric(snapshot?.pricing?.hours_per_md) || rateCard.data?.hoursPerMd || 8
   const costLabel = showCosts ? null : canViewCosts ? '비공개' : '권한 없음'
-  const bill = (line: EstimateLineResponse, billable: boolean) => void data.act('처리 방식 저장', async () => {
-    await updateEstimateLine(line.estimateLineId, { task: line.task, jobRoleId: line.jobRoleId, roleRateId: line.roleRateId ?? undefined, estimatedMd: line.estimatedMd,
-      assumptions: line.assumptions, estimateEditReason: 'PM 청구 처리 방식 수정', billable })
-    return '처리 방식을 저장하고 서버에서 금액을 다시 계산했습니다.'
-  })
+  const editableLines = lines.filter((line) => canEdit && line.estimateStatus !== 'CONFIRMED')
+  const editing = drafts !== null && editableLines.length > 0
+
+  const startEdit = () => {
+    if (!editableLines.length || data.busy) return
+    const next: Record<string, LineDraft> = {}
+    for (const line of editableLines) {
+      const currentRate = line.roleRateId ? rateOptions.find((rate) => matchesAppliedRate(line, rate)) : undefined
+      next[line.estimateLineId] = {
+        roleRateId: currentRate?.roleRateId ?? (line.roleRateId ?? ''),
+        jobRoleId: currentRate?.jobRoleId ?? line.jobRoleId,
+        hoursText: String(line.estimatedMd * hoursPerMd),
+        billable: line.billable !== false,
+      }
+    }
+    setLineErrors({})
+    setDrafts(next)
+  }
+
+  const cancelEdit = () => {
+    if (data.busy) return
+    setLineErrors({})
+    setDrafts(null)
+  }
+
+  const updateDraft = (lineId: string, patch: Partial<LineDraft>) => {
+    setDrafts((prev) => (prev && prev[lineId] ? { ...prev, [lineId]: { ...prev[lineId], ...patch } } : prev))
+    setLineErrors((prev) => {
+      if (!prev[lineId]) return prev
+      const next = { ...prev }
+      delete next[lineId]
+      return next
+    })
+  }
+
+  const submitEdits = () => {
+    if (!drafts || data.busy) return
+    const errors: Record<string, string> = {}
+    const changes: Array<{
+      line: EstimateLineResponse
+      jobRoleId: string
+      roleRateId?: string
+      estimatedMd: number
+      billable: boolean
+      reason: string
+    }> = []
+
+    for (const line of editableLines) {
+      const draft = drafts[line.estimateLineId]
+      if (!draft) continue
+      const nextHours = draft.hoursText.trim() ? Number(draft.hoursText) : NaN
+      if (!Number.isFinite(nextHours) || nextHours < 0 || (nextHours / hoursPerMd) * 4 % 1 !== 0) {
+        errors[line.estimateLineId] = `0 이상, ${hoursPerMd / 4}시간 단위로 입력해 주세요.`
+        continue
+      }
+      const nextMd = nextHours / hoursPerMd
+      const currentRate = line.roleRateId ? rateOptions.find((rate) => matchesAppliedRate(line, rate)) : undefined
+      const roleChanged = Boolean(draft.roleRateId && draft.roleRateId !== (currentRate?.roleRateId ?? line.roleRateId ?? ''))
+      const mdChanged = nextMd !== line.estimatedMd
+      const billableChanged = draft.billable !== (line.billable !== false)
+      if (!roleChanged && !mdChanged && !billableChanged) continue
+
+      const reasons: string[] = []
+      if (roleChanged) reasons.push('투입 직군·등급')
+      if (mdChanged) reasons.push('공수')
+      if (billableChanged) reasons.push('청구 처리 방식')
+      changes.push({
+        line,
+        jobRoleId: draft.jobRoleId,
+        roleRateId: draft.roleRateId || (line.roleRateId ?? undefined),
+        estimatedMd: nextMd,
+        billable: draft.billable,
+        reason: `PM ${reasons.join('·')} 일괄 수정`,
+      })
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setLineErrors(errors)
+      return
+    }
+    if (changes.length === 0) {
+      setDrafts(null)
+      return
+    }
+
+    void data.act('견적 변경 저장', async () => {
+      for (const change of changes) {
+        await updateEstimateLine(change.line.estimateLineId, {
+          task: change.line.task,
+          jobRoleId: change.jobRoleId,
+          roleRateId: change.roleRateId,
+          estimatedMd: change.estimatedMd,
+          assumptions: change.line.assumptions,
+          estimateEditReason: change.reason,
+          billable: change.billable,
+        })
+      }
+      return '수정한 공수·직군·처리 방식을 저장하고 금액·일정·문안을 갱신했습니다.'
+    }).then((ok) => {
+      if (ok) {
+        setLineErrors({})
+        setDrafts(null)
+      }
+    })
+  }
+
   return <section className="wv-final-impact__table-section" aria-labelledby="wv-final-impact-estimates">
-    <div className="wv-final-impact__section-head"><div><h2 id="wv-final-impact-estimates">항목별 · 직군별 공수 및 단가</h2><p>직군·공수·처리 방식을 직접 수정할 수 있습니다. 수정한 값은 AI 산정보다 우선합니다.</p></div>
-      <button type="button" disabled={!canEdit || !rateOptions.length} onClick={() => setAdding(true)}><Plus size={16} />과업 행 추가</button>
+    <div className="wv-final-impact__section-head"><div><h2 id="wv-final-impact-estimates">항목별 · 직군별 공수 및 단가</h2><p>수정 버튼을 눌러 직군·공수·처리 방식을 바꾼 뒤 저장하면 금액·일정·문안이 함께 갱신됩니다.</p></div>
+      <div className="wv-final-impact__actions">
+        {editing ? (
+          <>
+            <button type="button" disabled={data.busy} onClick={cancelEdit}>취소</button>
+            <button type="button" className="is-primary" disabled={data.busy} onClick={submitEdits}>저장</button>
+          </>
+        ) : (
+          <>
+            <button type="button" disabled={!editableLines.length || data.busy} onClick={startEdit}>수정</button>
+            <button type="button" disabled={!canEdit || !rateOptions.length} onClick={() => setAdding(true)}><Plus size={16} />과업 행 추가</button>
+          </>
+        )}
+      </div>
     </div>
     <div className="wv-final-impact__table-scroll">
       {excluded.length > 0 && <p className="wv-final-impact__excluded"><strong>범위 내 · 변경합의 (견적 제외)</strong>
@@ -169,17 +266,21 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
           const fallbackLabel = `${roleName} · ${line.roleRateId ? '등급 미확인' : gradeLabels.UNSPECIFIED}`
           const missingRate = rateCard.data?.rateCardVersionId === data.rateCardId && !rateOptions.some(rate => matchesAppliedRate(line, rate))
           const editable = canEdit && line.estimateStatus !== 'CONFIRMED'
+          const draft = editing && editable ? drafts?.[line.estimateLineId] : undefined
+          const lineError = lineErrors[line.estimateLineId] ?? ''
           const linkedItems = items.filter((item) => (line.itemIds?.length ? line.itemIds : [line.requestItemId]).includes(item.requestItemId))
           const linkedSummary = linkedItems
             .map((item) => item.content.split(/\s+[—–]\s+/)[0].trim())
             .filter(Boolean)
             .join(' · ')
-          const showTooltip = (el: HTMLElement) => {
-            if (!linkedSummary) return
-            const rect = el.getBoundingClientRect()
-            setHoveredTask({ text: linkedSummary, top: rect.top, left: rect.left })
-          }
           const breakdown = parseEffortBreakdown(line.assumptions)
+          const assumptionSummary = extractAssumptionSummary(line.assumptions)
+          const hasTaskTooltip = Boolean(linkedSummary || assumptionSummary)
+          const showTooltip = (el: HTMLElement) => {
+            if (!hasTaskTooltip) return
+            const rect = el.getBoundingClientRect()
+            setHoveredTask({ text: linkedSummary || null, assumption: assumptionSummary, top: rect.top, left: rect.left })
+          }
           const appliedHoursLabel = `${line.estimatedMd * hoursPerMd}h`
           const showEffortTooltip = (el: HTMLElement) => {
             if (!breakdown) return
@@ -197,9 +298,8 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
           return <tr key={line.estimateLineId} className={missingRate ? 'has-rate-error' : undefined}>
             <th scope="row">
               <span
-                className={`wv-final-impact__task-name${linkedSummary ? ' has-linked' : ''}`}
-                tabIndex={linkedSummary ? 0 : undefined}
-                title={linkedSummary || undefined}
+                className={`wv-final-impact__task-name${hasTaskTooltip ? ' has-linked' : ''}`}
+                tabIndex={hasTaskTooltip ? 0 : undefined}
                 onMouseEnter={(e) => showTooltip(e.currentTarget)}
                 onMouseLeave={() => setHoveredTask(null)}
                 onFocus={(e) => showTooltip(e.currentTarget)}
@@ -208,25 +308,38 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
                 {line.task}
               </span>
             </th>
-            <td>{rateOptions.length ? <select aria-label={`${line.task} 투입 직군·등급`} value={currentRate?.roleRateId ?? ''} disabled={!editable}
-              onChange={(event) => { const rate = rateOptions.find(option => option.roleRateId === event.target.value); if (rate) void saveLine(line.estimateLineId, line.estimatedMd, rate) }}>
+            <td>{draft && rateOptions.length ? <select aria-label={`${line.task} 투입 직군·등급`} value={draft.roleRateId} disabled={data.busy}
+              onChange={(event) => {
+                const rate = rateOptions.find((option) => option.roleRateId === event.target.value)
+                if (rate) updateDraft(line.estimateLineId, { roleRateId: rate.roleRateId, jobRoleId: rate.jobRoleId })
+              }}>
               {!currentRate && <option value="" disabled>{fallbackLabel}</option>}
               {rateOptions.map(rate => <option key={rate.roleRateId} value={rate.roleRateId}>{rateLabel(rate)}</option>)}</select>
-              : fallbackLabel}</td>
+              : currentRate ? rateLabel(currentRate) : fallbackLabel}</td>
             <td
               className={`is-ai-effort${breakdown ? ' has-breakdown' : ''}`}
               onMouseEnter={(e) => showEffortTooltip(e.currentTarget)}
               onMouseLeave={() => setHoveredEffort(null)}
             >
               <div className="wv-final-impact__effort-cell">
-                <LineEffort key={`${line.estimateLineId}:${line.estimatedMd}`} line={line} disabled={!editable} hoursPerMd={hoursPerMd} save={(md) => saveLine(line.estimateLineId, md)} />
+                {draft ? (
+                  <div className="wv-final-impact__effort">
+                    <label><input type="number" step={hoursPerMd / 4} min="0" aria-label={`${line.task} 공수`} aria-invalid={!!lineError}
+                      disabled={data.busy} value={draft.hoursText}
+                      onChange={(event) => updateDraft(line.estimateLineId, { hoursText: event.target.value })} /> <span>h</span></label>
+                    {lineError && <small role="alert">{lineError}</small>}
+                  </div>
+                ) : (
+                  <span>{appliedHoursLabel}</span>
+                )}
                 {breakdown && <Info size={14} className="wv-final-impact__effort-info" aria-label="세부 과업별 공수 내역 보기" />}
               </div>
             </td>
             <td>{costLabel || amount(line.internalRateSnapshot / hoursPerMd, currency)}</td><td>{costLabel || amount(line.internalAmount, currency)}</td>
             <td>{missingRate ? <span className="wv-final-impact__missing-rate">단가 없음</span> : amount(line.sellingRateSnapshot / hoursPerMd, currency)}</td><td><strong>{line.billable === false ? '청구 제외' : missingRate ? '—' : amount(line.sellingAmount, currency)}</strong></td>
-            <td><select aria-label={`${line.task} 처리 방식`} value={line.billable === false ? 'FREE' : 'BILLABLE'} disabled={!editable}
-              onChange={(event) => bill(line, event.target.value === 'BILLABLE')}><option value="BILLABLE">유상 청구</option><option value="FREE">비청구</option></select></td>
+            <td>{draft ? <select aria-label={`${line.task} 처리 방식`} value={draft.billable ? 'BILLABLE' : 'FREE'} disabled={data.busy}
+              onChange={(event) => updateDraft(line.estimateLineId, { billable: event.target.value === 'BILLABLE' })}><option value="BILLABLE">유상 청구</option><option value="FREE">비청구</option></select>
+              : (line.billable === false ? '비청구' : '유상 청구')}</td>
           </tr>
         })}</tbody>
         {lines.length === 0 && <tbody><tr><td colSpan={columnCount} className="wv-final-impact__empty">
@@ -280,8 +393,18 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
           left: `${Math.max(12, hoveredTask.left)}px`,
         }}
       >
-        <small>연결된 요청 항목</small>
-        <strong>{hoveredTask.text}</strong>
+        {hoveredTask.text && (
+          <div className="wv-final-impact__task-tooltip-section">
+            <small>연결된 요청 항목</small>
+            <strong>{hoveredTask.text}</strong>
+          </div>
+        )}
+        {hoveredTask.assumption && (
+          <div className="wv-final-impact__task-tooltip-section is-assumption">
+            <small>가정</small>
+            <p>{hoveredTask.assumption}</p>
+          </div>
+        )}
       </div>
     )}
     {hoveredEffort && (
@@ -484,13 +607,13 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
           {needRate && <div className="wv-final-impact__banner is-warning" role="status"><strong>{project.data?.rateCardIssue ? '단가표를 적용할 수 없습니다' : '단가표에 없는 직군이 있거나 유효한 단가표가 없습니다'}</strong><p>{project.data?.rateCardIssue ? rateCardIssueText(project.data.rateCardIssue) : '누락된 직군의 단가를 등록한 뒤 재계산해 주세요. 미등록 단가를 임의의 금액으로 대체하지 않습니다.'}</p><button type="button" onClick={props.onBack}>단가표 확인</button></div>}
           {needInput && !needRate && <div className="wv-final-impact__banner is-warning" role="status"><strong>Agent 3 산정에 필요한 정보가 있습니다</strong><p>요청 항목과 범위 판단, 단가표를 확인해 주세요.</p><button type="button" onClick={() => setQuestionsOpen(true)}>질문 보기</button></div>}
           {(data.running || supervisorRunning || data.mutation) && <div className="wv-final-impact__banner is-info" role="status"><strong>{data.mutation || '영향 산정 중…'}</strong>
-            {hasLines && <p>이전 산정 값을 표시합니다.</p>}</div>}
+            {(data.running || supervisorRunning) && hasLines && <p>이전 산정 값을 표시합니다.</p>}</div>}
           {(state.impact?.analysisStatus === 'FAILED' || supervisorFailed) && <div className="wv-final-impact__banner is-error" role="alert"><strong>{failureTitle}</strong>
             {(supervisorFailed ? supervisor.data?.reason : state.impact?.errorCode) && <p>{supervisorFailed ? supervisor.data?.reason : state.impact?.errorCode}</p>}
             <button type="button" disabled={!canEstimate || (!supervisorFailed && state.impact?.retryable === false)} onClick={() => { void recalculate() }}>다시 시도</button>
           </div>}
-          {(state.actionError || data.actionError) && <div className="wv-final-impact__banner is-error" role="alert">{state.actionError || data.actionError}</div>}
-          {(state.notice || data.actionNotice) && <div className="wv-final-impact__banner is-info" role="status">{data.actionNotice || state.notice}</div>}
+          {!questionsOpen && (state.actionError || data.actionError) && <div className="wv-final-impact__banner is-error" role="alert">{state.actionError || data.actionError}</div>}
+          {!questionsOpen && (state.notice || data.actionNotice) && <div className="wv-final-impact__banner is-info" role="status">{data.actionNotice || state.notice}</div>}
           {serverStale && <div className="wv-final-impact__banner is-warning" role="status">검토 데이터가 변경되었습니다. 요청 분석을 최신 상태로 갱신해 주세요.</div>}
           {state.impact?.estimateApplicationStatus?.startsWith('PRESERVED_') && <p role="status">새 AI 산정 후보를 보관했습니다. 아래 견적은 기존 PM 수정 또는 확정 결과입니다.</p>}
           <ConditionalEstimateNotice
@@ -519,7 +642,8 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
               <EstimateBasisEvidence key={state.reviewId ?? 'loading'} basis={snapshot?.estimationBasis} lines={state.lines} loading={state.loading}
                 requestNumber={request?.crNumber} reviewVersionNo={review?.reviewVersionNo}
                 legacyRateVersionNo={rateCard.data?.rateCardVersionId === data.rateCardId ? rateCard.data?.rateCardVersionNo : undefined}
-                workActivity={currentSupervisor?.estimateSummary?.work_activity} />
+                workActivity={currentSupervisor?.estimateSummary?.work_activity}
+                hoursPerMd={numeric(pricing?.hours_per_md) ?? 8} />
               {rateCard.error && <p role="alert">단가표 조회 실패 · {rateCard.error}</p>}
               {supervisor.error && <p role="alert">Supervisor 상태 조회 실패 · {supervisor.error} <button type="button" disabled={data.busy} onClick={data.reload}>다시 조회</button></p>}
               {supervisorStale && <p role="status">Supervisor의 이전 산정 결과는 현재 요청과 일치하지 않습니다.</p>}

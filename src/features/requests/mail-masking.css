@@ -17,7 +17,22 @@ button.wv-compare-open:hover { background:#dfedff; }
 .wv-compare-columns section:last-child { background:#f2fbf8; border-color:#bce7dd; }
 .wv-compare-columns h3 { font-size:16px; margin:0 0 14px; }
 .wv-compare-columns pre { white-space:pre-wrap; overflow-wrap:anywhere; font:15px/1.8 var(--wv-font-sans,sans-serif); margin:0; }
-.wv-compare-columns mark { background:#b9f0da; color:#075640; padding:2px 4px; border-radius:4px; font-weight:600; }
+.wv-aitask-ws__source-box p mark, .wv-compare-columns mark { background:#b9f0da; color:#075640; padding:2px 4px; border-radius:4px; font-weight:600; }
 .wv-mail-compare p,.wv-mail-compare small { font-size:13px; color:#536477; line-height:1.6; }
 .wv-mail-compare p { margin:18px 0 2px; }
 @media (max-width:720px) { .wv-compare-columns { grid-template-columns: minmax(0,1fr); } }
+
+button.wv-mail-view-switch {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px;
+  background: transparent; color: #34495e; font-size: 13px; font-weight: 600;
+  border: 0; border-radius: 6px; cursor: pointer;
+}
+.wv-mail-view-switch > span {
+  display: flex; width: 34px; height: 20px; padding: 3px;
+  box-sizing: border-box; border-radius: 10px; background: #68798b;
+}
+.wv-mail-view-switch > span::before {
+  content: ''; width: 14px; height: 14px; border-radius: 50%; background: white;
+}
+.wv-mail-view-switch[aria-checked=true] > span { background: #08785d; justify-content: flex-end; }
+.wv-mail-view-switch:focus-visible { outline: 2px solid #176ac2; }

@@ -162,9 +162,14 @@ export function useFinalImpactEstimate(projectId: string, requestId: string) {
     }
     return '확인 질문 항목에 대한 별도 유상 공수·비용 산정을 시작했습니다. 최신 산정 상태를 확인해 주세요.'
   })
+  const applySupervisor = useCallback((updated: workflow.OrchestrationView) => {
+    if (!active.current) return
+    setSupervisor({ data: updated, loading: false, error: '' })
+    setSupervisorReload((n) => n + 1)
+  }, [])
 
   return { refreshVersion: refresh, state, project, supervisor, rateCard, rateCardId, proposal, scope, running, busy, mutation, actionError, actionNotice,
-    reload, act, runStandalone, runSupervisor, regenerateDocuments, convertConditionalToEstimate, saveLine, projectId, requestId }
+    reload, act, applySupervisor, runStandalone, runSupervisor, regenerateDocuments, convertConditionalToEstimate, saveLine, projectId, requestId }
 }
 
 export type FinalImpactData = ReturnType<typeof useFinalImpactEstimate>
