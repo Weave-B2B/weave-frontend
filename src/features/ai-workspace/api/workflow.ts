@@ -271,7 +271,7 @@ export type OrchestrationView = {
   runRequesterName?: string | null
   failureCode?: string | null
   questions?: OrchestrationQuestionDto[]
-  agentStates: Record<string, { status: string; currentResultId: string | null; resultRevision: number | null; stale: boolean }>
+  agentStates: Record<string, { masking?: import('../../protection/Protection').Report; status: string; currentResultId: string | null; resultRevision: number | null; stale: boolean }>
   documents?: Record<string, { body?: string | null; subject?: string | null; status?: string; result_id?: string; model?: string }>
   items?: OrchestrationItemDto[]
   latestScopeAnalysis?: OrchestrationScopeAnalysisDto

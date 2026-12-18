@@ -1,3 +1,4 @@
+import { AnalysisProtection } from '../../protection/Protection'
 import { isPendingQuestion } from './questionAnswer'
 import { RunDiagnosticsPanel } from './RunDiagnosticsPanel'
 import { rateCardIssueText } from '../../billing/rateCardIssue'
@@ -300,6 +301,7 @@ export function AiOrchestrationView({
       {/* 4. 하단 2단 본문 */}
       <div className="wv-aitask-orch__grid">
         <div className="wv-aitask-orch__main-col">
+          <AnalysisProtection view={view} />
           <DynamicExecutionSteps
             steps={visibleSteps}
             headerTitle="실행 단계"

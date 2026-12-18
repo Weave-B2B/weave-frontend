@@ -1,3 +1,4 @@
+import { Result as ProtectionResult } from '../protection/Protection'
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { AlertTriangle, CheckCircle2, FileText, Loader2, MinusCircle, Pencil, Plus, X, XCircle } from 'lucide-react'
 import { MAX_FILE_BYTES, MAX_WORKBOOK_BYTES } from './api/documents'
@@ -136,6 +137,7 @@ function ResultCard({ r, onEdit, onConfirm }: { r: AutoResult; onEdit: () => voi
     {r.stage === 'done' && r.review && <p className="wv-bd__hint is-warning">{j?.status === 'FAILED' ? (j.message ?? 'AI 판단에 실패했어요. 종류와 버전을 직접 확인해 주세요.')
       : `AI가 ${j && !j.linkConfident ? (j.subtypeConfident ? '새 문서/새 버전 연결을' : '종류와 새 문서/새 버전 연결을') : '종류를'} 확신하지 못했어요. 맞는지 확인해 주세요.`}
       <button type="button" onClick={onConfirm}>맞아요</button></p>}
+    {j?.masking && <ProtectionResult title="문서 등록 판단" report={j.masking} texts={[r.name]}/>}
     {j?.reason && r.stage !== 'failed' && <small className="wv-bd__auto-reason is-oneline" title={j.reason}>AI 판단: {j.reason}{j.scanned ? ' (스캔 문서를 읽어서 판단)' : ''}</small>}
     {r.message && <small className={r.stage === 'failed' ? 'wv-bd__field-error' : 'wv-bd__auto-reason'}>{r.message}</small>}
   </div>

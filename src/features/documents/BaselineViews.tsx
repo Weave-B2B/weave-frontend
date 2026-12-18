@@ -1,3 +1,4 @@
+import { Result as ProtectionResult } from '../protection/Protection'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronsUpDown, Trash2 } from 'lucide-react'
 import type { JudgmentRole } from './api/documents'
@@ -272,6 +273,7 @@ export function DraftView({ draft, setDraft, current, source, panelOpen, canJudg
           setSaving(true); try { await onSave() } finally { saveLock.current = false; setSaving(false); setConfirmSave(false) } }}>{saving ? '저장 중…' : '저장하고 적용'}</button></div>
     </Modal>}
     <div className={`wv-bd__rec${ai?.state === 'failed' ? ' is-failed' : ''}`} role="status">
+      {ai?.state === 'done' && ai.masking && <ProtectionResult title="기준선 추천" report={ai.masking} texts={[]}/>}
       {loading ? <p>AI가 문서함을 읽고 추천을 만들고 있어요… 지금 기준선을 먼저 보여 드려요.</p>
         : ai?.state === 'failed' ? <p>AI 추천을 받지 못했어요. {ai.error || ''} 지금 기준선에서 직접 고칠 수 있어요.</p>
         : ai?.state === 'done' ? <p><b>AI 추천</b> {ai.summary || '지금 기준선을 바탕으로 추천했어요.'}{ai.aiAvailable === false && <span className="wv-bd__muted"> · AI 판단 없이 규칙으로만 만들었어요.</span>}</p>

@@ -80,7 +80,7 @@ export type RecommendRow = {
 export type CandidateGroup = 'CHECK' | 'NOT_AGREED' | 'REFERENCE' | 'OTHER_PROJECT' | 'WAITING'
 export type BaselineRecommendation = {
   baseBaselineId: string | null; baseBaselineNo: number | null; included: RecommendRow[]; excluded: RecommendRow[]; candidates: RecommendRow[]
-  missing: string[]; summary: string | null; suggestedEffectiveDate: string | null; effectiveDateReason: string | null; unchanged: boolean; aiAvailable: boolean
+  missing: string[]; summary: string | null; suggestedEffectiveDate: string | null; effectiveDateReason: string | null; unchanged: boolean; aiAvailable: boolean; masking?: import('../../protection/Protection').Report
 }
 /** documentIds가 있으면 그 문서만 AI가 읽는다 */
 export const recommendBaseline = (projectId: string, documentIds?: string[]) =>
@@ -129,7 +129,7 @@ export const listVersionAiJudgments = (projectId: string, documentVersionId: str
   api<{ judgments: DocumentJudgmentRef[] }>(`/api/v1/projects/${encodeURIComponent(projectId)}/document-versions/${encodeURIComponent(documentVersionId)}/ai-judgments`)
 /** 항목 키에서 원문을 찾을 때 쓴다 (청크 ID → 쪽·원문) */
 export const listVersionChunks = (projectId: string, documentId: string, documentVersionId: string) =>
-  allPages<{ documentChunkId: string; chunkText: string; pageNumber: number | null }>(
+  allPages<{ documentChunkId: string; heading?: string; masking?: Partial<import('../../protection/Protection').Example> & { status?: string }; chunkText: string; pageNumber: number | null }>(
     `/api/v1/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(documentVersionId)}/chunks`)
 /** "문서버전ID@v번호#청크ID" → 부분 */
 export const parseItemKey = (key: string) => { const m = /^([^@]+)@v(\d+)#(.+)$/.exec(key); return m ? { versionId: m[1], versionNo: Number(m[2]), chunkId: m[3] } : null }
@@ -157,6 +157,7 @@ export const retryProcessing = (projectId: string, documentId: string, versionId
 /* ───────── 문서 자동 등록 (docs/document-auto-register.md) ───────── */
 const docs = (projectId: string) => `/api/v1/projects/${encodeURIComponent(projectId)}/documents`
 export type RegistrationJudgment = {
+  masking?: import('../../protection/Protection').Report
   fileObjectId: string; status: 'JUDGED' | 'FAILED'
   documentSubtype: DocumentSubtype; documentType: DocumentType; subtypeGroup: string; subtypeLabel: string; subtypeConfident: boolean
   documentTitle: string; docNumber: string | null; versionLabel: string | null; documentEffectiveDate: string | null

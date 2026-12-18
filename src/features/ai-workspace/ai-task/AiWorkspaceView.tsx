@@ -1,3 +1,4 @@
+import { AnalysisProtection } from '../../protection/Protection'
 import { useContext, useMemo } from 'react'
 import type { ChangeRequestListItem } from '../../requests/api/changeRequests'
 import type { BaselineDetail, DocumentSummary } from '../../documents/api/documents'
@@ -198,6 +199,7 @@ export function AiWorkspaceView({
             onNavigateSubview={onNavigateSubview}
           />
 
+          <AnalysisProtection view={view} original={fullOriginalText} />
           <WorkspaceSourceCard
             projectId={projectId}
             customerName={customerName}
