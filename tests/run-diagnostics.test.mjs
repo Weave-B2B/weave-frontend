@@ -95,3 +95,66 @@ test('stop cause summary explains yellow holds, question waits, errors and step 
   }))
   assert.match(stepsHtml, /1단계 · 요청 분석 \(Agent 1\)/)
 })
+
+test('blocker extraction and copyable diagnostic report summarize waiting/NEEDS_INPUT details cleanly', () => {
+  const sampleView = {
+    runId: 'cc7e3581-5d37-4d55-8421-aff83b6555fb',
+    status: 'waiting',
+    action: null,
+    reason: '확인 필요 사항에 답하거나 판단을 수정한 뒤 AI 재분석을 눌러 주세요.',
+    stateRevision: 51,
+    agentStates: {
+      agent1: { status: 'COMPLETED', currentResultId: '21c3999059c3', resultRevision: 1, stale: false },
+      agent2: { status: 'COMPLETED', currentResultId: '3169a23c0bd5', resultRevision: 1, stale: false },
+      agent3: { status: 'COMPLETED', currentResultId: '8f0bdf1821f5', resultRevision: 2, stale: false },
+    },
+    items: [{ item_id: 'item-1', display_no: '1', text: '엑셀 다운로드 기능 추가' }],
+    latestScopeAnalysis: {
+      assessments: [{
+        item_id: 'item-1', label: 'unclear', rationale: '다운로드 권한 조건 확인 필요',
+        evidence: [{ doc_id: 'd1', doc_version: 'v1', section_id: 's1', quote: '권한', verified: false }],
+        missing_info: ['다운로드 가능 역할'], uncertainties: [],
+      }],
+    },
+    assumptions: [{
+      stage: 'agent3', kind: 'unasked', slot: 'role_grade', item_ids: ['item-1'],
+      text: '등급 미확인으로 최종 검토 전 확인 필요',
+      policy: {
+        version: 'clarification-policy/1', action: 'DEFER', block_level: 'final_review',
+        answer_owner: 'pm', information_need: '투입 등급', affected_outputs: ['effort'],
+        affected_stages: ['agent3'], assumption_allowed: false, priority: 1,
+      },
+    }],
+    estimateSummary: {
+      resultStatus: 'NEEDS_INPUT',
+      estimates: [{ item_ids: ['item-1'], status: 'not_estimable', lines: [] }],
+      plan_detail: {
+        unavailable_reason: '인력 미배정 또는 엑셀과 맞지 않는 작업이 있어 완료일·일정 영향을 계산하지 않음',
+        unassigned: ['기능 개발(BE): 담당자 미지정'],
+      },
+      pricing: { provisional_reasons: ['미등록 직군 등급'] },
+    },
+  }
+
+  const blockers = panel.extractRunBlockers(sampleView)
+  assert.equal(blockers.notEstimableGroups.length, 1)
+  assert.equal(blockers.blockingAssumptions.length, 1)
+  assert.equal(blockers.scopeIssues.length, 1)
+  assert.deepEqual(blockers.unassignedTasks, ['기능 개발(BE): 담당자 미지정'])
+  assert.deepEqual(blockers.provisionalReasons, ['미등록 직군 등급'])
+
+  const report = panel.formatDiagnosticsReport({
+    projectId: 'proj-1',
+    requestId: 'req-1',
+    runId: sampleView.runId,
+    view: sampleView,
+    hasBaseline: true,
+    diagnostics: { runId: sampleView.runId, failures: [] },
+  })
+  assert.match(report, /\[Weave 개발자 진단 리포트\]/)
+  assert.match(report, /공수 미산정\(not_estimable\) 그룹: 1건/)
+  assert.match(report, /보류·차단 가정\(assumptions\): 1건/)
+  assert.match(report, /범위 판단 보류·근거 미검증 항목: 1건/)
+  assert.match(report, /기능 개발\(BE\): 담당자 미지정/)
+  assert.match(report, /미등록 직군 등급/)
+})
