@@ -218,4 +218,94 @@ test('conditional NOT_REQUIRED switch API, eligibility helpers, and CTA renderin
  assert.match(noticeShown,/별도 유상 건으로 공수·비용 산정 실행/)
  const noticeNoEligibility=renderToStaticMarkup(React.createElement(ConditionalEstimateNotice,{visible:true,showSwitch:false,disabled:false,onConvert(){}}))
  assert.doesNotMatch(noticeNoEligibility,/별도 유상 건으로 공수·비용 산정 실행/)
+
+ const {ImpactQuestionDraft}=await server.ssrLoadModule('/src/features/ai-workspace/FinalImpactEstimatePanels.tsx')
+ const answeredDialog=renderToStaticMarkup(React.createElement(ImpactQuestionDraft,{
+  projectId:'project',
+  requestId:'request',
+  questions:[],
+  canEdit:false,
+  canAnswer:false,
+  onClose(){},
+  data:{
+   busy:true,
+   mutation:null,
+   actionError:'',
+   actionNotice:'답변을 저장하고 총괄 실행을 이어갑니다.',
+   state:{request:{review:{questions:[],itemRevision:1,questionRevision:1}}},
+   supervisor:{data:{questions:[{question_id:'q1',text:'다운로드 권한 대상',status:'answered',answer:'PM만 가능',disposition:'provided'}]},loading:false,error:''},
+   act:async()=>true,
+   applySupervisor(){},
+  },
+ }))
+ assert.match(answeredDialog,/다운로드 권한 대상/)
+ assert.match(answeredDialog,/PM만 가능/)
+ assert.doesNotMatch(answeredDialog,/저장된 질문이 없습니다\./)
+ assert.match(answeredDialog,/<button type="button">닫기<\/button>/)
+
+ const emptyDialog=renderToStaticMarkup(React.createElement(ImpactQuestionDraft,{
+  projectId:'project',
+  requestId:'request',
+  questions:[],
+  canEdit:true,
+  canAnswer:true,
+  onClose(){},
+  data:{
+   busy:false,
+   mutation:null,
+   actionError:'',
+   actionNotice:'',
+   state:{request:{review:{questions:[],itemRevision:1,questionRevision:1}}},
+   supervisor:{data:{questions:[]},loading:false,error:''},
+   act:async()=>true,
+   applySupervisor(){},
+  },
+ }))
+ assert.match(emptyDialog,/저장된 질문이 없습니다\./)
+
+ const {EstimateBasisEvidence,extractAssumptionSummary,parseAssumptionDetail}=await server.ssrLoadModule('/src/features/ai-workspace/EstimateBasisEvidence.tsx')
+ assert.equal(extractAssumptionSummary('분석 결과 화면 한 곳에 표시합니다. · 산정 근거: 로그 범위 정리\n[공수 내역] 합계 2h\n- 합의 2h [테스트 공수 기준 r1:v1]'),'분석 결과 화면 한 곳에 표시합니다.')
+ const parsed=parseAssumptionDetail('분석 결과 화면 한 곳에 표시합니다. · 산정 근거: 로그 범위와 완료 기준을 정리합니다.\n[공수 내역] AI 초안 · PM 검토 필요 · 합계 2h\n- 표시 범위 합의 2h(1.5~3h) · 검토 1~2회 · 가정: 검토 2회까지 가정합니다.')
+ assert.equal(parsed.summary,'분석 결과 화면 한 곳에 표시합니다.')
+ assert.equal(parsed.rationale,'로그 범위와 완료 기준을 정리합니다.')
+ assert.deepEqual(parsed.breakdown?.badges,['AI 초안','PM 검토 필요'])
+ assert.equal(parsed.breakdown?.totalLabel,'합계 2h')
+ assert.deepEqual(parsed.breakdown?.items,[{label:'표시 범위 합의 2h(1.5~3h) · 검토 1~2회',note:'검토 2회까지 가정합니다.'}])
+
+ const basisHtml=renderToStaticMarkup(React.createElement(EstimateBasisEvidence,{
+  loading:false,
+  hoursPerMd:8,
+  lines:[{
+   estimateLineId:'line-1',
+   requestItemId:'item-1',
+   jobRoleId:'role-pm',
+   jobRoleCode:'PM',
+   task:'실행 로그 표시 범위와 인수 기준 정리',
+   estimatedMd:0.25,
+   internalRateSnapshot:0,
+   sellingRateSnapshot:0,
+   internalAmount:0,
+   sellingAmount:0,
+   assumptions:'분석 결과 화면 한 곳에 표시합니다. · 산정 근거: 로그 범위와 완료 기준을 정리합니다.\n[공수 내역] AI 초안 · PM 검토 필요 · 합계 2h\n- 표시 범위 합의 2h(1.5~3h) · 검토 1~2회 · 가정: 검토 2회까지 가정합니다.',
+   sharedWorkKey:null,
+   estimateStatus:'DRAFT',
+   estimateEditReason:null,
+   createdAt:'2026-12-17T00:00:00Z',
+   createdBy:'user-1',
+   confirmedAt:null,
+   confirmedBy:null,
+   itemIds:['item-1'],
+  }],
+ }))
+ assert.match(basisHtml,/작업별 가정 보기 \(1\)/)
+ assert.match(basisHtml,/wv-final-impact__assumption-card/)
+ assert.match(basisHtml,/>PM</)
+ assert.match(basisHtml,/>2h</)
+ assert.match(basisHtml,/>가정<\/span><p>분석 결과 화면 한 곳에 표시합니다\.<\/p>/)
+ assert.match(basisHtml,/>근거<\/span><p>로그 범위와 완료 기준을 정리합니다\.<\/p>/)
+ assert.match(basisHtml,/>합계 2h</)
+ assert.match(basisHtml,/표시 범위 합의 2h\(1\.5~3h\) · 검토 1~2회/)
+ assert.match(basisHtml,/가정: 검토 2회까지 가정합니다\./)
+ assert.doesNotMatch(basisHtml,/유사 실적 참조/)
+ assert.doesNotMatch(basisHtml,/적용 템플릿/)
 })
