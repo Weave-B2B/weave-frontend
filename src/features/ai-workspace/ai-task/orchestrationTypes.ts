@@ -61,7 +61,6 @@ export interface OrchestrationRunnerSnapshot {
   steps: ExecutionStepItem[]
   variant: OrchestrationScreenVariant
   attemptCount: number
-  startedAt: string | null
   endedAt: string | null
   elapsedSec: number
   delayDismissed: boolean

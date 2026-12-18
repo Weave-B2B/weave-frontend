@@ -12,6 +12,12 @@
   gap: 10px;
   flex-wrap: wrap;
 }
+.wv-run-diagnostics__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 .wv-run-diagnostics__body {
   margin-top: 16px;
   padding-top: 16px;
@@ -95,19 +101,69 @@
 }
 
 .wv-run-diagnostics__agents h4,
-.wv-run-diagnostics__questions h4 {
+.wv-run-diagnostics__questions h4,
+.wv-run-diagnostics__blockers h4 {
   margin: 0 0 8px;
   font-size: 13px;
   font-weight: 700;
   color: #334155;
 }
 .wv-run-diagnostics__agents ul,
-.wv-run-diagnostics__questions ul {
+.wv-run-diagnostics__questions ul,
+.wv-run-diagnostics__blockers ul {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
   gap: 8px;
+}
+.wv-run-diagnostics__blockers li {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  display: grid;
+  gap: 5px;
+}
+.wv-run-diagnostics__blockers li.is-warning { background: #fffbeb; border-color: #fde68a; }
+.wv-run-diagnostics__blockers li.is-error { background: #fef2f2; border-color: #fecaca; }
+.wv-run-diagnostics__blockers li.is-info { background: #eff6ff; border-color: #bfdbfe; }
+.wv-run-diagnostics__blocker-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wv-run-diagnostics__blocker-meta small { color: #64748b; font-size: 12px; }
+.wv-run-diagnostics__blockers p { margin: 0; color: #1e293b; font-weight: 550; line-height: 1.5; }
+.wv-run-diagnostics__blockers small { color: #475569; font-size: 12.5px; line-height: 1.45; }
+
+.wv-run-diagnostics__copy-fallback {
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  display: grid;
+  gap: 8px;
+}
+.wv-run-diagnostics__copy-fallback-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.wv-run-diagnostics__copy-fallback textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+  background: #fff;
+  color: #0f172a;
 }
 .wv-run-diagnostics__agents li {
   display: flex;
