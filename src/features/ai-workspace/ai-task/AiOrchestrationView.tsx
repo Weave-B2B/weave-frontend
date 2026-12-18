@@ -7,12 +7,12 @@ import { AiStatusBadge, type AiTaskSubview } from './aiTaskStatus'
 import { DynamicExecutionSteps } from './DynamicExecutionSteps'
 import { WorkspaceQuestionCard, QuestionAnswerHistory, ClarificationAssumptions } from './WorkspaceQuestionCard'
 import type { BadgeVariant, OrchestrationRunnerSnapshot, OrchestrationScreenVariant } from './orchestrationTypes'
+import { formatSeoulTimestamp } from '../../../shared/lib/format'
 
 export interface AiOrchestrationViewProps {
   crNumber: string
   crTitle: string
   projectName: string
-  memberName: string
   baseline: BaselineDetail | null
   projectDetail: ProjectDetailData | null
   snapshot: OrchestrationRunnerSnapshot
@@ -184,7 +184,6 @@ export function AiOrchestrationView({
   crNumber,
   crTitle,
   projectName,
-  memberName,
   baseline,
   projectDetail,
   snapshot,
@@ -290,7 +289,7 @@ export function AiOrchestrationView({
         </div>
         <div>
           <span>시작 · 요청자</span>
-          <strong>{snapshot.startedAt ? `${snapshot.startedAt} · ${memberName}` : `— · ${memberName}`}</strong>
+          <strong>{formatSeoulTimestamp(snapshot.view?.runCreatedAt, true)} · {snapshot.view?.runRequesterName || '—'}</strong>
         </div>
         <div>
           <span>종료</span>

@@ -11,7 +11,6 @@ export interface SessionRunRecord {
   steps: ExecutionStepItem[]
   logs: ExecutionLogEvent[]
   attemptCount: number
-  startedAt: string | null
   endedAt: string | null
   cancelledByUser: boolean
   errorDetail: OrchestrationErrorDetail | null

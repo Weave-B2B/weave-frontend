@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, Filter, Star } from 'lucide-react'
 import type { ChangeRequestListItem } from '../../requests/api/changeRequests'
 import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from '../../requests/requestFavorites'
+import { formatSeoulTimestamp } from '../../../shared/lib/format'
 
 export interface WorkspaceQueueSidebarProps {
   projectId: string
@@ -21,13 +22,12 @@ export function WorkspaceQueueSidebar({
   const favoriteOverrides = useFavoriteOverrides()
 
   const filteredRequests = useMemo(() => {
-    const base = filterNeedsReview
+    const filtered = filterNeedsReview
       ? requests.filter((r) => r.needsReanalysis || (r.scopeSummary?.pm?.unjudged ?? 0) > 0 || !r.scopeSummary)
-      : [...requests]
-    const sorted = base.sort((a, b) => {
-      if (sortBy === 'number') return a.crNumber.localeCompare(b.crNumber, 'ko')
-      return (b.createdAt || '').localeCompare(a.createdAt || '')
-    })
+      : requests
+    const sorted = sortBy === 'number'
+      ? [...filtered].sort((a, b) => a.crNumber.localeCompare(b.crNumber, 'ko'))
+      : filtered
     // 즐겨찾기는 수신함과 같은 값으로 맨 위에 올린다 (그룹 안에서는 정렬 유지)
     return favoritesFirst(sorted, (r) => isFavorite(favoriteOverrides, projectId, { id: r.changeRequestId, favorite: r.favorite }))
   }, [requests, filterNeedsReview, sortBy, favoriteOverrides, projectId])
@@ -122,7 +122,7 @@ export function WorkspaceQueueSidebar({
                   <div className="wv-aitask-ws__req-row2">
                     <span className="wv-aitask-ws__req-code">{req.crNumber}</span>
                     <span className="wv-aitask-ws__req-meta">
-                      <span className="wv-aitask-ws__req-date">{(req.createdAt || '').slice(5, 10).replace('-', '.')}</span>
+                      <span className="wv-aitask-ws__req-date">{formatSeoulTimestamp(req.createdAt)}</span>
                       <span
                         className={`wv-aitask-ws__req-dot ${progress}`}
                         title={progressLabel}
