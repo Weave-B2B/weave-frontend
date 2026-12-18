@@ -253,6 +253,16 @@ export type OrchestrationPricingDto = {
   inputs?: Record<string, unknown>
 }
 
+/** 오케스트레이션 할 일 (#208). AI가 Run 상태로 계산해 조회 응답에 넣는다 */
+export type RunTodoDto = {
+  todo_id: string
+  kind: string
+  title: string
+  item_ids: string[]
+  owner: 'ai' | 'pm' | 'client'
+  status: 'done' | 'pending' | 'blocked'
+}
+
 export type OrchestrationView = {
   runId: string; status: string; action: string | null; reason: string | null; stateRevision: number
   failureCode?: string | null
@@ -262,6 +272,8 @@ export type OrchestrationView = {
   items?: OrchestrationItemDto[]
   latestScopeAnalysis?: OrchestrationScopeAnalysisDto
   assumptions?: AssumptionDto[]
+  /** 오케스트레이션 할 일 (#208) */
+  todos?: RunTodoDto[]
   estimateSummary: {
     estimates?: OrchestrationEstimateGroupDto[]
     pricing?: OrchestrationPricingDto
