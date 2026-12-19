@@ -27,7 +27,7 @@ for (const question of fixture.questions) {
       assert.doesNotMatch(html, /type="radio"/)
     }
     assert.doesNotMatch(html, /근거:/)
-    assert.ok(html.includes(question.policy.block_level === 'item' ? '항목별 필수 확인' : '최종 확정 전 필수 확인'))
+    assert.doesNotMatch(html, /항목별 필수 확인|최종 확정 전 필수 확인|확인 주체/)
     assert.match(html, /모름 · 확인 보류/)
   })
 }

@@ -9,7 +9,14 @@ import { addEstimateLine, updateEstimateLine } from '../agreements/api/estimateA
 import { Modal } from '../../components/Modal'
 import type { EstimateLineResponse, EstimateSummaryResponse } from '../agreements/api/estimateAgreement'
 import type { EstimateRoleRate, RoleRateGrade } from '../projects/api/projects'
-import { findConditionalOutOfScopeItemIds, resolveEffectiveImpactResultStatus, type ReviewQuestionDto } from './api/workflow'
+import {
+  findConditionalOutOfScopeItemIds,
+  notRequiredEstimateMessage,
+  resolveEffectiveImpactResultStatus,
+  resolveNotRequiredEstimateReason,
+  type NotRequiredEstimateReason,
+  type ReviewQuestionDto,
+} from './api/workflow'
 import { ImpactCommercialTerms, ImpactProposalDraft, ImpactQuestionDraft, ProjectFinancialView, SupervisorReview } from './FinalImpactEstimatePanels'
 import { isSupervisorRunning, useFinalImpactEstimate, type FinalImpactData } from './useFinalImpactEstimate'
 import { AppFrame } from '../../layouts/AppLayout'
@@ -458,17 +465,20 @@ export function ConditionalEstimateNotice({
   visible,
   showSwitch,
   disabled,
+  reason,
   onConvert,
 }: {
   visible: boolean
   showSwitch: boolean
   disabled: boolean
+  reason?: NotRequiredEstimateReason
   onConvert: () => void
 }) {
   if (!visible) return null
+  const effectiveReason = reason ?? (showSwitch ? 'conditional_out_of_scope' : 'other')
   return (
     <div className="wv-final-impact__banner is-info" role="status">
-      <p>현재 분석 결과에 추가 산정 대상이 없습니다.</p>
+      <p>{notRequiredEstimateMessage(effectiveReason, { actionAvailable: showSwitch })}</p>
       {showSwitch && (
         <button
           type="button"
@@ -555,6 +565,14 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
     && !supervisorStale
     && effectiveResultStatus === 'NOT_REQUIRED'
     && conditionalItemIds.length > 0
+  const notRequiredReason = useMemo(
+    () => resolveNotRequiredEstimateReason(supervisor.data, {
+      hasConditionalSwitch: showConditionalSwitch,
+      reviewItems: review?.items,
+      scopeItems: data.scope.data?.items,
+    }),
+    [supervisor.data, showConditionalSwitch, review?.items, data.scope.data?.items],
+  )
   const reviewSource = review?.reviewVersionNo ? `검토 v${review.reviewVersionNo}` : ''
   const existingProposal = proposal.data?.reviewId === state.reviewId && !!proposal.data.proposal
   const denied = state.accessDenied || project.errorStatus === 401 || project.errorStatus === 403
@@ -620,6 +638,7 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
             visible={effectiveResultStatus === 'NOT_REQUIRED' && !supervisorRunning && !data.running}
             showSwitch={showConditionalSwitch}
             disabled={!canEstimate}
+            reason={notRequiredReason}
             onConvert={() => { void data.convertConditionalToEstimate(conditionalItemIds) }}
           />
           <dl className="wv-final-impact__metrics">

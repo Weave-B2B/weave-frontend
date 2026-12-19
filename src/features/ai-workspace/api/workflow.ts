@@ -264,12 +264,50 @@ export type RunTodoDto = {
   status: 'done' | 'pending' | 'blocked' | 'rechecking'
 }
 
+export type ProgressIconType =
+  | 'search'
+  | 'document'
+  | 'compare'
+  | 'jira'
+  | 'github'
+  | 'analysis'
+  | 'calculator'
+  | 'pen'
+
+export type ProgressEventDto = {
+  seq: number
+  eventId: string
+  runId: string
+  stageId: string
+  agentId: string
+  agentExecutionId?: string | null
+  attempt?: number
+  toolCallId?: string | null
+  eventType: string
+  iconType: ProgressIconType | string
+  toolName?: string | null
+  status: 'running' | 'completed' | 'failed' | 'retrying' | string
+  message: string
+  argsSummary?: Record<string, unknown> | null
+  resultSummary?: Record<string, unknown> | null
+  durationMs?: number | null
+  occurredAt: string
+}
+
+export type RunProgressResponse = {
+  runId: string | null
+  lastSeq: number
+  events: ProgressEventDto[]
+
+}
+
 export type OrchestrationView = {
   runId: string; status: string; action: string | null; reason: string | null; stateRevision: number
   runCreatedAt?: string | null
   runRequestedBy?: string | null
   runRequesterName?: string | null
   failureCode?: string | null
+  latestProgressByStage?: Record<string, ProgressEventDto>
   questions?: OrchestrationQuestionDto[]
   agentStates: Record<string, { masking?: import('../../protection/Protection').Report; status: string; currentResultId: string | null; resultRevision: number | null; stale: boolean }>
   documents?: Record<string, { body?: string | null; subject?: string | null; status?: string; result_id?: string; model?: string }>
@@ -331,6 +369,11 @@ export const getRunDiagnostics = (id: string, requestId: string, signal?: AbortS
   api<RunDiagnostics>(`${orchestrationPath(id, requestId)}/diagnostics`, { signal, cache: 'no-store' })
 export const getOrchestrationStatus = (id: string, requestId: string, signal?: AbortSignal) =>
   api<OrchestrationView>(`${orchestrationPath(id, requestId)}/status`, { signal })
+export const getOrchestrationProgress = (id: string, requestId: string, afterSeq = 0, signal?: AbortSignal) =>
+  api<RunProgressResponse>(`${orchestrationPath(id, requestId)}/progress?afterSeq=${Math.max(0, Math.floor(afterSeq))}`, {
+    signal,
+    cache: 'no-store',
+  })
 export const startOrchestration = (id: string, requestId: string) =>
   api<OrchestrationView>(`${orchestrationPath(id, requestId)}/start`, jsonBody({ autoExecute: true }))
 export const startOrchestrationStepMode = (id: string, requestId: string, rateCardId?: string | null, signal?: AbortSignal) =>
@@ -399,6 +442,112 @@ export function findConditionalOutOfScopeItemIds(view: OrchestrationView | null 
     }
   }
   return Array.from(matched)
+}
+
+export type NotRequiredEstimateReason =
+  | 'conditional_out_of_scope'
+  | 'unverified_confirmation'
+  | 'in_scope'
+  | 'approved_change'
+  | 'non_change'
+  | 'other'
+
+export const NOT_REQUIRED_ESTIMATE_MESSAGES: Record<NotRequiredEstimateReason, string> = {
+  conditional_out_of_scope:
+    '계약 범위 밖 항목이지만 ‘확인 요청’으로 접수되어 자동 산정하지 않았습니다. 유상 견적이 필요하면 아래에서 산정을 실행해 주세요.',
+  unverified_confirmation:
+    '확인 요청으로 분류되어 자동 산정되지 않았습니다. 범위 판단과 계약 근거를 먼저 확인해 주세요.',
+  in_scope:
+    '기존 계약 범위에 포함된 요청으로 추가 공수·비용이 발생하지 않습니다.',
+  approved_change:
+    '이미 승인된 변경 합의에 포함된 항목으로 추가 산정 대상이 없습니다.',
+  non_change:
+    '기능 추가·변경 요청이 아닌 일반 문의로 영향 산정이 필요하지 않습니다.',
+  other:
+    '추가 개발이나 유상 변경 요청으로 분류된 항목이 없어 영향 산정을 진행하지 않았습니다.',
+}
+
+const NON_SCOPE_ITEM_TYPES = new Set(['constraint', 'deadline', 'dependency'])
+const NON_CHANGE_INTENTS = new Set(['inform', 'status_check', 'defect', 'issue_report', 'estimate_only', 'constraint'])
+
+export function notRequiredEstimateMessage(
+  reason: NotRequiredEstimateReason,
+  options?: { actionAvailable?: boolean },
+): string {
+  if (reason === 'conditional_out_of_scope' && options?.actionAvailable === false) {
+    return '계약 범위 밖 항목이지만 ‘확인 요청’으로 접수되어 자동 산정하지 않았습니다.'
+  }
+  return NOT_REQUIRED_ESTIMATE_MESSAGES[reason]
+}
+
+export function resolveNotRequiredEstimateReason(
+  orchestration: OrchestrationView | null | undefined,
+  options?: {
+    hasConditionalSwitch?: boolean
+    reviewItems?: Array<{ requestItemId: string; itemType?: string | null; intent?: string | null }>
+    scopeItems?: Array<{ requestItemId: string; label: ScopeLabel | null }>
+  },
+): NotRequiredEstimateReason {
+  const conditionalItemIds = findConditionalOutOfScopeItemIds(orchestration)
+  if (options?.hasConditionalSwitch === true || (options?.hasConditionalSwitch !== false && conditionalItemIds.length > 0)) {
+    return 'conditional_out_of_scope'
+  }
+
+  const normalizedItems = (orchestration?.items?.length
+    ? orchestration.items.map((item) => ({
+        id: item.item_id,
+        type: (item.item_type ?? '').toLowerCase(),
+        intent: (item.intent ?? '').toLowerCase(),
+      }))
+    : (options?.reviewItems ?? []).map((item) => ({
+        id: item.requestItemId,
+        type: (item.itemType ?? '').toLowerCase(),
+        intent: (item.intent ?? '').toLowerCase(),
+      })))
+
+  const activeItems = normalizedItems.filter((item) => !NON_SCOPE_ITEM_TYPES.has(item.type) && item.intent !== 'constraint')
+  if (activeItems.length === 0) return 'other'
+
+  const labelById = new Map<string, string>()
+  for (const assessment of orchestration?.latestScopeAnalysis?.assessments ?? []) {
+    if (assessment.item_id && assessment.label) {
+      labelById.set(assessment.item_id, assessment.label.toLowerCase())
+    }
+  }
+  if (labelById.size === 0) {
+    for (const scopeItem of options?.scopeItems ?? []) {
+      if (scopeItem.requestItemId && scopeItem.label) {
+        labelById.set(scopeItem.requestItemId, scopeItem.label.toLowerCase())
+      }
+    }
+  }
+
+  const confirmationItems = activeItems.filter((item) => item.intent === 'confirmation')
+  if (confirmationItems.some((item) => {
+    const label = labelById.get(item.id)
+    return !label || label === 'out_of_scope' || label === 'unclear'
+  })) {
+    return 'unverified_confirmation'
+  }
+
+  if (activeItems.every((item) => item.intent !== '' && NON_CHANGE_INTENTS.has(item.intent))) {
+    return 'non_change'
+  }
+
+  const labels = activeItems
+    .map((item) => labelById.get(item.id))
+    .filter((label): label is string => Boolean(label))
+
+  if (labels.length > 0) {
+    if (labels.every((label) => label === 'approved_change')) {
+      return 'approved_change'
+    }
+    if (labels.every((label) => label === 'in_scope' || label === 'approved_change')) {
+      return 'in_scope'
+    }
+  }
+
+  return 'other'
 }
 
 export function resolveEffectiveImpactResultStatus(

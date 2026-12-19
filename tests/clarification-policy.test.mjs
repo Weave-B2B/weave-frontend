@@ -12,18 +12,18 @@ const policy = { version: 'clarification-policy/1', action: 'ASK', block_level: 
 const question = { question_id: 'stable-id', text: '공식 투입 등급은 무엇인가요?', status: 'open', blocking: false, policy }
 const render = (q) => renderToStaticMarkup(React.createElement(WorkspaceQuestionCard, { question: q, canAnswer: true, onAnswer: async () => {} }))
 
-test('final-only confirmation stays required while preliminary analysis can continue', () => {
+test('final-only question hides policy and owner guidance but remains answerable', () => {
   const html = render(question)
-  assert.match(html, /최종 확정 전 필수 확인/)
-  assert.match(html, /예비 분석은 계속/)
-  assert.match(html, /PM 확인/)
-  assert.doesNotMatch(html, /권장 확인/)
+  assert.doesNotMatch(html, /최종 확정 전 필수 확인|권장 확인|확인 주체/)
+  assert.match(html, /답변 저장/)
+  const pending = render({ ...question, status: 'resolved', answer: '모름', disposition: 'unknown' })
+  assert.match(pending, /예비 분석은 계속/)
 })
 
-test('customer decision shows the owner and assumptions without cluttering choices with inline evidence', () => {
+test('customer decision hides the owner and retains assumptions without inline evidence', () => {
   const html = render({ ...question, choices: ['중급'], target: 'client', policy: { ...policy, answer_owner: 'client' },
     choice_evidence: { 중급: [{ source_type: 'contract', ref: 'r1', title: '승인된 단가표' }] }, assumption_if_unknown: '확정 전 잠정 산정' })
-  assert.match(html, /고객 확인 · PM이 답변 전달/)
+  assert.doesNotMatch(html, /확인 주체|고객 확인 · PM이 답변 전달/)
   assert.doesNotMatch(html, /근거:|승인된 단가표/)
   assert.match(html, /참고 가정 · 필수 확인을 대신하지 않음/)
   assert.match(html, /나중에 답변/)
@@ -52,7 +52,7 @@ test('technical checks are shown as unresolved work rather than PM estimation qu
   assert.doesNotMatch(html, /textarea|답변하고 계속/)
 })
 
-test('legacy questions retain their existing fallback labels', () => {
-  assert.match(render({ ...question, policy: undefined, blocking: false }), /권장 확인/)
-  assert.match(render({ ...question, policy: undefined, blocking: true }), /필수 확인/)
+test('legacy questions keep the appropriate answer actions without policy labels', () => {
+  assert.match(render({ ...question, policy: undefined, blocking: false }), /답변 저장/)
+  assert.match(render({ ...question, policy: undefined, blocking: true }), /답변하고 계속/)
 })

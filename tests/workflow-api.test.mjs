@@ -200,6 +200,15 @@ test('conditional NOT_REQUIRED switch API, eligibility helpers, and CTA renderin
   orchestration,onConvertConditional(){},
  }))
  assert.match(cardShown,/별도 유상 건으로 공수·비용 산정 실행/)
+ assert.match(cardShown,/계약 범위 밖 항목이지만 ‘확인 요청’으로 접수되어 자동 산정하지 않았습니다\. 유상 견적이 필요하면 아래에서 산정을 실행해 주세요\./)
+
+ const cardReadOnly=renderToStaticMarkup(React.createElement(ImpactCard,{
+  status:null,estimate:null,stale:false,running:false,canRun:false,onRun(){},itemNumbers:new Map(),
+  orchestration,
+ }))
+ assert.doesNotMatch(cardReadOnly,/별도 유상 건으로 공수·비용 산정 실행/)
+ assert.match(cardReadOnly,/계약 범위 밖 항목이지만 ‘확인 요청’으로 접수되어 자동 산정하지 않았습니다\./)
+ assert.doesNotMatch(cardReadOnly,/아래에서 산정을 실행해 주세요/)
 
  const switchedOrchestration={
   ...orchestration,
@@ -216,8 +225,41 @@ test('conditional NOT_REQUIRED switch API, eligibility helpers, and CTA renderin
 
  const noticeShown=renderToStaticMarkup(React.createElement(ConditionalEstimateNotice,{visible:true,showSwitch:true,disabled:false,onConvert(){}}))
  assert.match(noticeShown,/별도 유상 건으로 공수·비용 산정 실행/)
+ assert.match(noticeShown,/계약 범위 밖 항목이지만 ‘확인 요청’으로 접수되어 자동 산정하지 않았습니다\. 유상 견적이 필요하면 아래에서 산정을 실행해 주세요\./)
  const noticeNoEligibility=renderToStaticMarkup(React.createElement(ConditionalEstimateNotice,{visible:true,showSwitch:false,disabled:false,onConvert(){}}))
  assert.doesNotMatch(noticeNoEligibility,/별도 유상 건으로 공수·비용 산정 실행/)
+ assert.match(noticeNoEligibility,/추가 개발이나 유상 변경 요청으로 분류된 항목이 없어 영향 산정을 진행하지 않았습니다\./)
+
+ assert.equal(workflow.resolveNotRequiredEstimateReason(orchestration),'conditional_out_of_scope')
+ assert.equal(workflow.resolveNotRequiredEstimateReason({
+  ...orchestration,
+  items:[{item_id:'CR-1-2',intent:'confirmation',text:'근거 미검증 확인 항목'}],
+  latestScopeAnalysis:{assessments:[{item_id:'CR-1-2',label:'out_of_scope',rationale:'미검증',evidence:[{doc_id:'d1',doc_version:'v1',section_id:'s1',quote:'미검증',verified:false}]}]},
+ }),'unverified_confirmation')
+ assert.equal(workflow.resolveNotRequiredEstimateReason({
+  ...orchestration,
+  items:[{item_id:'CR-1-3',intent:'confirmation',text:'범위 내 확인 항목'}],
+  latestScopeAnalysis:{assessments:[{item_id:'CR-1-3',label:'in_scope',rationale:'포함',evidence:[{doc_id:'d1',doc_version:'v1',section_id:'s1',quote:'포함',verified:true}]}]},
+ }),'in_scope')
+ assert.equal(workflow.resolveNotRequiredEstimateReason({
+  ...orchestration,
+  items:[{item_id:'CR-1-4',intent:'change_request',text:'기승인 항목'}],
+  latestScopeAnalysis:{assessments:[{item_id:'CR-1-4',label:'approved_change',rationale:'기승인'}]},
+ }),'approved_change')
+ assert.equal(workflow.resolveNotRequiredEstimateReason({
+  ...orchestration,
+  items:[{item_id:'CR-1-5',intent:'inform',text:'단순 안내'}],
+  latestScopeAnalysis:{assessments:[]},
+ }),'non_change')
+
+ const inScopeNotice=renderToStaticMarkup(React.createElement(ConditionalEstimateNotice,{visible:true,showSwitch:false,disabled:false,reason:'in_scope',onConvert(){}}))
+ assert.match(inScopeNotice,/기존 계약 범위에 포함된 요청으로 추가 공수·비용이 발생하지 않습니다\./)
+ const approvedNotice=renderToStaticMarkup(React.createElement(ConditionalEstimateNotice,{visible:true,showSwitch:false,disabled:false,reason:'approved_change',onConvert(){}}))
+ assert.match(approvedNotice,/이미 승인된 변경 합의에 포함된 항목으로 추가 산정 대상이 없습니다\./)
+ const nonChangeNotice=renderToStaticMarkup(React.createElement(ConditionalEstimateNotice,{visible:true,showSwitch:false,disabled:false,reason:'non_change',onConvert(){}}))
+ assert.match(nonChangeNotice,/기능 추가·변경 요청이 아닌 일반 문의로 영향 산정이 필요하지 않습니다\./)
+ const unverifiedNotice=renderToStaticMarkup(React.createElement(ConditionalEstimateNotice,{visible:true,showSwitch:false,disabled:false,reason:'unverified_confirmation',onConvert(){}}))
+ assert.match(unverifiedNotice,/확인 요청으로 분류되어 자동 산정되지 않았습니다\. 범위 판단과 계약 근거를 먼저 확인해 주세요\./)
 
  const {ImpactQuestionDraft}=await server.ssrLoadModule('/src/features/ai-workspace/FinalImpactEstimatePanels.tsx')
  const answeredDialog=renderToStaticMarkup(React.createElement(ImpactQuestionDraft,{
