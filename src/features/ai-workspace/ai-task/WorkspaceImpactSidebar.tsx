@@ -282,7 +282,6 @@ export function WorkspaceImpactSidebar({
                 onOpenEvidenceOverlay={onOpenEvidenceOverlay}
                 onInspectContextCitation={onInspectContextCitation}
               />
-              <WorkspaceSidebarChatComposer chat={chat} locked={analyzing} />
             </div>
 
             <div className={`wv-aitask__slide-pane${!isDetailOpen ? ' is-inactive' : ''}`} aria-hidden={!isDetailOpen}>
@@ -301,6 +300,8 @@ export function WorkspaceImpactSidebar({
             </div>
           </div>
         </div>
+        {/* 입력창은 사이드바 바닥에 고정 (대화 목록과 함께 스크롤되지 않는다) */}
+        {!isDetailOpen && <WorkspaceSidebarChatComposer chat={chat} locked={analyzing} />}
       </aside>
     </>
   )

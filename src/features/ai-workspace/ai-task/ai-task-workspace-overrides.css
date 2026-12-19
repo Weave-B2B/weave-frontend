@@ -471,6 +471,10 @@
 .wv-aitask-ws__right {
   flex: 0 0 clamp(288px, 24cqw, 352px);
   min-width: 0;
+  /* 챗봇 입력창을 바닥에 두기 위한 세로 배치 (좁은 화면 규칙에서 height: auto로 되돌린다) */
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
   position: sticky;
   top: 0;
   align-self: flex-start;
@@ -571,6 +575,7 @@
   .wv-aitask-ws__right {
     flex: 1 1 100%;
     position: static;
+    height: auto;
     max-height: none;
     overflow: visible;
     /* Keep controls outside the sticky 264px queue while scrolling. */
@@ -1116,3 +1121,8 @@
     background-clip: padding-box;
   }
 }
+
+
+/* 우측 바: 챗봇 입력창은 바닥에 고정. 스크롤은 그대로 사이드바가 맡고, 내용이 짧아도 입력창은 바닥에 둔다 */
+.wv-aitask-ws__right > .wv-aitask__slide-viewport { flex: 1 0 auto; }
+.wv-aitask-ws__right > .wv-aitask-ws__right-composer { flex: none; }

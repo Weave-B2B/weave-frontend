@@ -1,5 +1,5 @@
 import { rateCardIssueText, rateCardNeedsAttention } from '../billing/rateCardIssue'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { listChangeRequests } from '../requests/api/changeRequests'
 import { pmJudgmentBlockReason, useItemJudgments } from './pmJudgmentGate'
 import { ProjectMarginMetric } from '../billing/ProjectMarginMetric'
@@ -136,6 +136,15 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
     top: number
     left: number
   } | null>(null)
+  // 툴팁은 내용 길이만큼 넓어지므로 실제 너비로 화면 안에 들어오게 가로 위치를 맞춘다
+  const effortTipRef = useRef<HTMLDivElement | null>(null)
+  const [effortTipLeft, setEffortTipLeft] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const tip = effortTipRef.current
+    if (!hoveredEffort || !tip) return setEffortTipLeft(null)
+    const half = tip.offsetWidth / 2
+    setEffortTipLeft(Math.max(16 + half, Math.min(window.innerWidth - 16 - half, hoveredEffort.left)))
+  }, [hoveredEffort])
   const hoursPerMd = numeric(snapshot?.pricing?.hours_per_md) || rateCard.data?.hoursPerMd || 8
   const costLabel = showCosts ? null : canViewCosts ? '비공개' : '권한 없음'
   const editableLines = lines.filter((line) => canEdit && line.estimateStatus !== 'CONFIRMED')
@@ -416,11 +425,13 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
     )}
     {hoveredEffort && (
       <div
-        className="wv-final-impact__effort-tooltip"
+        ref={effortTipRef}
+        className={`wv-final-impact__effort-tooltip${hoveredEffort.title === '합계 공수 구성 (과업별)' ? ' is-fit' : ''}`}
         role="tooltip"
         style={{
           top: `${Math.max(12, hoveredEffort.top - 10)}px`,
-          left: `${Math.max(236, Math.min(typeof window !== 'undefined' ? window.innerWidth - 236 : 1000, hoveredEffort.left))}px`,
+          left: `${effortTipLeft ?? hoveredEffort.left}px`,
+          visibility: effortTipLeft == null ? 'hidden' : undefined,
         }}
       >
         <div className="wv-final-impact__effort-tooltip-head">
@@ -648,7 +659,7 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
           <EstimatesTable data={data} showCosts={visibleCosts} canEdit={canEdit} snapshot={snapshot} canViewCosts={canViewCosts} />
           <div className="wv-final-impact__detail-grid">
             <section className="wv-final-impact__panel"><div className="wv-final-impact__section-head">
-              <div className="wv-final-impact__actions"><h2>Agent 3 산정 근거</h2>
+              <div className="wv-final-impact__actions"><h2>산정 근거</h2>
                 {(hasLines || state.impact?.analysisStatus === 'FAILED' || supervisorFailed) && <span className="wv-final-impact__badge is-basis">
                   {supervisorFailed ? (failedStage === 'agent3' ? '산정 실패' : hasLines ? '이전 견적' : '분석 실패') : state.impact?.analysisStatus === 'FAILED' ? '산정 실패' : previous ? '이전 견적' : state.lines?.every((line) => line.estimateStatus === 'CONFIRMED') ? '확정 견적'
                     : state.lines?.some((line) => line.estimateEditReason) ? 'PM 수정 반영' : 'AI 제안 · 잠정'}

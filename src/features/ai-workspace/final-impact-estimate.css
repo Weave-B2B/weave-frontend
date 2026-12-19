@@ -219,6 +219,12 @@ body:has(.wv-final-impact) { margin: 0; }
   gap: 10px;
   text-align: left;
 }
+.wv-final-impact__effort-tooltip.is-fit {
+  /* 합계 공수 구성: 내용 길이에 맞춰 넓어지고(최소 440px), 화면 여백 16px 안에서 멈춘다 */
+  width: max-content;
+  min-width: min(440px, calc(100vw - 32px));
+  box-sizing: border-box;
+}
 .wv-final-impact__effort-tooltip-head {
   display: flex;
   align-items: center;
@@ -610,4 +616,21 @@ body:has(.wv-final-impact) { margin: 0; }
   color: #334155;
   font-size: 14px;
   line-height: 1.6;
+}
+/* 합계 공수 구성: 세부 과업 열과 예상 공수 열로 나누고, 공수(4h·6h…)는 열 안에서 왼쪽 정렬 */
+.wv-final-impact__effort-tooltip.is-fit .wv-final-impact__effort-tooltip-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 24px;
+  row-gap: 10px;
+}
+.wv-final-impact__effort-tooltip.is-fit .wv-final-impact__effort-tooltip-list li,
+.wv-final-impact__effort-tooltip.is-fit .wv-final-impact__effort-tooltip-row {
+  display: contents;
+}
+.wv-final-impact__effort-tooltip.is-fit .wv-final-impact__effort-tooltip-hours {
+  justify-self: start;
+}
+.wv-final-impact__effort-tooltip.is-fit .wv-final-impact__effort-tooltip-list p {
+  grid-column: 1 / -1;
 }
