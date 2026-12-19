@@ -42,7 +42,6 @@ export function WorkspaceQuestionCard({
 
   const choices = question.choices ?? []
   const policy = question.policy
-  const mandatory = policy ? policy.block_level !== 'none' : question.blocking !== false
   const finalOnly = policy?.block_level === 'final_review'
 
   return (
@@ -50,28 +49,14 @@ export function WorkspaceQuestionCard({
       className="wv-aitask-ws__question-card"
       role="group"
       aria-label={`질문: ${question.text}`}
-      style={{
-        padding: '12px',
-        border: '1px solid var(--wv-color-border-default, #e5e7eb)',
-        borderRadius: 8,
-        background: 'var(--wv-color-bg-card, #fff)',
-      }}
     >
-      <p style={{ margin: '0 0 4px', fontSize: '13px', lineHeight: 1.4 }}>
-        <strong>Q. {question.text}</strong>
-      </p>
-      <p className="wv-aitask__muted-caption">
-        {finalOnly ? '최종 확정 전 필수 확인 · 가능한 항목의 예비 분석은 계속합니다.'
-          : !mandatory ? '권장 확인 · 답변 저장 후 AI 재분석에 반영됩니다.'
-          : policy?.block_level === 'item' ? '항목별 필수 확인 · 이 항목은 미확정으로 두고 독립 항목은 분석합니다.'
-          : '필수 확인 · 답변을 반영한 분석이 완료되어야 최종 검토할 수 있습니다.'}
-      </p>
-      {(policy?.answer_owner || question.target) && <p className="wv-aitask__muted-caption">확인 주체: {ownerLabel[policy?.answer_owner ?? question.target ?? 'pm']}</p>}
-      {question.reason && (
-        <p style={{ margin: '0 0 6px', fontSize: '12px', color: 'var(--wv-color-text-secondary, #666)' }}>
-          사유: {question.reason}
-        </p>
-      )}
+      <div className="wv-question__heading">
+        <span className="wv-question__eyebrow">확인이 필요한 질문</span>
+        <p className="wv-question__title">Q. {question.text}</p>
+      </div>
+      {question.reason && <div className="wv-question__context">
+        <p><span className="wv-question__label">확인 이유</span>{question.reason}</p>
+      </div>}
       {question.assumption_if_unknown && (
         <div
           style={{
@@ -87,22 +72,22 @@ export function WorkspaceQuestionCard({
         </div>
       )}
 
-      {supplement && <div>
-        <p role="status">미확인 · 답변 보완 필요</p>
-        <p>이전 답변: {question.answer || '모름'}</p>
-        <p>{policy?.assumption_allowed ? '가정을 표시하고 분석을 계속합니다. 나중에 답변을 보완하면 영향을 받는 분석만 다시 진행합니다.'
+      {supplement && <div className="wv-question__pending">
+        <p className="wv-question__pending-status" role="status"><span aria-hidden="true">●</span> 미확인 · 답변 보완 필요</p>
+        <p className="wv-question__previous">이전 답변: {question.answer || '모름'}</p>
+        <p className="wv-question__pending-description">{policy?.assumption_allowed ? '가정을 표시하고 분석을 계속합니다. 나중에 답변을 보완하면 영향을 받는 분석만 다시 진행합니다.'
           : finalOnly ? '예비 분석은 계속하며 금액·계약 등 필요한 부분의 최종 확정은 보류합니다.'
           : '확인한 내용을 보완하면 해당 질문에 필요한 분석을 이어갑니다.'}</p>
         {!editing && <button type="button" className="wv-aitask__btn is-primary" disabled={disabled} onClick={() => setEditing(true)}>답변 보완</button>}
       </div>}
       {(!supplement || editing) && <>
       {choices.length > 0 && (
-        <fieldset style={{ border: 'none', padding: 0, margin: '8px 0' }}>
-          <legend style={{ fontSize: '12px', color: 'var(--wv-color-text-secondary, #666)', marginBottom: 4 }}>
+        <fieldset className="wv-question__choices">
+          <legend>
             답변 선택
           </legend>
           {choices.map((c) => (
-            <label key={c} style={{ display: 'block', margin: '6px 0', cursor: disabled ? 'default' : 'pointer' }}>
+            <label key={c} className="wv-question__choice">
               <div style={{ display: 'flex', alignItems: 'center' }}>
                 <input
                   type="radio"
@@ -117,7 +102,7 @@ export function WorkspaceQuestionCard({
             </label>
           ))}
           {question.allow_other !== false && (
-            <label style={{ display: 'block', margin: '6px 0', cursor: disabled ? 'default' : 'pointer' }}>
+            <label className="wv-question__choice">
               <div style={{ display: 'flex', alignItems: 'center' }}>
                 <input
                   type="radio"
@@ -135,26 +120,19 @@ export function WorkspaceQuestionCard({
       )}
 
       {(isOther || choices.length === 0) && (
-        <div style={{ margin: '6px 0' }}>
+        <div className="wv-question__input">
           <textarea
+            aria-label="확인한 내용"
             rows={2}
             placeholder="확인한 내용을 입력해 주세요."
             value={other}
             disabled={disabled}
             onChange={(e) => setOther(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '6px',
-              fontSize: '12px',
-              borderRadius: 4,
-              border: '1px solid var(--wv-color-border-default, #ccc)',
-              boxSizing: 'border-box',
-            }}
           />
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
+      <div className="wv-question__actions">
         <button
           type="button"
           className="wv-aitask__btn is-primary"
@@ -170,7 +148,7 @@ export function WorkspaceQuestionCard({
 
       </div>
       </>}
-      {submitError && <p role="alert">{submitError}</p>}
+      {submitError && <p className="wv-question__error" role="alert">{submitError}</p>}
     </div>
   )
 }

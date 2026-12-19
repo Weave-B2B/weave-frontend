@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useResizableWidth } from './useResizableWidth'
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, Filter, Star } from 'lucide-react'
 import type { ChangeRequestListItem } from '../../requests/api/changeRequests'
 import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from '../../requests/requestFavorites'
@@ -17,6 +18,8 @@ export function WorkspaceQueueSidebar({
   selectedRequestId,
   onSelectRequest,
 }: WorkspaceQueueSidebarProps) {
+  const asideRef = useRef<HTMLElement | null>(null)
+  const { width, handleProps } = useResizableWidth(asideRef, 'left')
   const [sortBy, setSortBy] = useState<'latest' | 'number'>('latest')
   const [filterNeedsReview, setFilterNeedsReview] = useState(false)
   const favoriteOverrides = useFavoriteOverrides()
@@ -35,7 +38,9 @@ export function WorkspaceQueueSidebar({
   const activeIdx = filteredRequests.findIndex((r) => r.changeRequestId === selectedRequestId)
 
   return (
-    <aside className="wv-aitask-ws__queue" aria-label="변경 요청 대기열">
+    <>
+    <aside ref={asideRef} className="wv-aitask-ws__queue" aria-label="변경 요청 대기열"
+      style={width != null ? ({ '--aitws-left-w': `${width}px` } as CSSProperties) : undefined}>
       <div className="wv-aitask-ws__queue-head">
         <div className="wv-aitask-ws__queue-nav">
           <strong>요청 목록</strong>
@@ -148,5 +153,7 @@ export function WorkspaceQueueSidebar({
         </ul>
       )}
     </aside>
+    <div className="wv-aitask-ws__left-resizer" {...handleProps} />
+    </>
   )
 }

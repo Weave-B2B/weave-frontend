@@ -3,7 +3,7 @@ import { useEffect, useRef, type RefObject } from 'react'
 const NEAR_BOTTOM_PX = 80
 
 /**
- * 스크롤 영역에 내용이 늘어나면 맨 아래로 따라 내려간다 (채팅처럼).
+ * 채팅 내용이 늘어나면 맨 아래로 따라 내려간다. 실행 로그 갱신은 스크롤을 움직이지 않는다.
  * 사용자가 위로 올려 읽고 있으면 따라가지 않고, 맨 아래 근처로 돌아오면 다시 따라간다.
  * forceKey가 바뀌면(예: 질문 전송) 위치와 상관없이 다시 따라가기 시작한다.
  */
@@ -22,9 +22,16 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, forceKey?: 
       else if (top < lastTop) stick.current = false
       lastTop = top
     }
-    const onMutate = () => {
+    const onMutate = (mutations: MutationRecord[]) => {
+      const chatChanged = mutations.some((mutation) => {
+        const target = mutation.target instanceof Element ? mutation.target : mutation.target.parentElement
+        if (target?.closest('.wv-aitask-ws__right-chat')) return true
+        return Array.from(mutation.addedNodes).some((node) =>
+          node instanceof Element && (node.matches('.wv-aitask-ws__right-chat') || Boolean(node.querySelector('.wv-aitask-ws__right-chat'))),
+        )
+      })
       const h = el.scrollHeight
-      if (h > lastHeight && stick.current) el.scrollTo({ top: h, behavior: 'smooth' })
+      if (chatChanged && h > lastHeight && stick.current) el.scrollTo({ top: h, behavior: 'smooth' })
       lastHeight = h
     }
     el.addEventListener('scroll', onScroll, { passive: true })

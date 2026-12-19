@@ -1,4 +1,4 @@
-import type { OrchestrationView } from '../api/workflow'
+import type { OrchestrationView, ProgressEventDto, RunProgressResponse } from '../api/workflow'
 
 export type BadgeVariant = 'info' | 'success' | 'warning' | 'error' | 'neutral'
 export type ExecutionStepTone = 'running' | 'completed' | 'delayed' | 'warning' | 'error' | 'cancelled'
@@ -11,6 +11,10 @@ export interface ExecutionStepItem {
   badgeLabel: string
   badgeVariant: BadgeVariant
   updatedAt: string
+  progressStageId?: string
+  progressExecutionId?: string
+  liveIconType?: string
+  liveMessage?: string
 }
 
 export type OrchestrationScreenVariant =
@@ -67,10 +71,12 @@ export interface OrchestrationRunnerSnapshot {
   cancelledByUser: boolean
   errorDetail: OrchestrationErrorDetail | null
   logs: ExecutionLogEvent[]
+  progressEvents?: ProgressEventDto[]
 }
 
 export interface OrchestrationApiAdapter {
   getStatus: (projectId: string, requestId: string, signal?: AbortSignal) => Promise<OrchestrationView>
+  getProgress?: (projectId: string, requestId: string, afterSeq?: number, signal?: AbortSignal) => Promise<RunProgressResponse>
   startStepMode: (projectId: string, requestId: string, rateCardId?: string | null, signal?: AbortSignal) => Promise<OrchestrationView>
   recalculateStepMode: (projectId: string, requestId: string, reason?: string, rateCardId?: string | null, signal?: AbortSignal, expectedStateRevision?: number) => Promise<OrchestrationView>
   step: (projectId: string, requestId: string, expectedStateRevision: number, signal?: AbortSignal) => Promise<OrchestrationView>

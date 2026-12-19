@@ -142,8 +142,322 @@
 }
 
 .wv-aitask__step-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 13px;
   line-height: 18px;
   color: var(--ait-fg-neutral);
+}
+
+.wv-aitask__step-row.is-clickable {
+  padding: 0;
+}
+
+.wv-aitask__step-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.wv-aitask__step-btn:hover {
+  background: var(--ait-bg-subtle);
+}
+
+.wv-aitask__step-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.wv-aitask__step-chevron {
+  color: var(--ait-fg-placeholder);
+  transition: transform 150ms ease, color 150ms ease;
+}
+
+.wv-aitask__step-btn:hover .wv-aitask__step-chevron {
+  color: var(--ait-fg-neutral);
+  transform: translateX(2px);
+}
+
+.wv-aitask__step-live {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.wv-aitask__work-icon {
+  flex-shrink: 0;
+  color: var(--ait-brand-contrast);
+}
+
+.wv-aitask__step-live-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: wv-aitask-fade-in 140ms ease;
+}
+
+@keyframes wv-aitask-fade-in {
+  from {
+    opacity: 0.35;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ── Drill-down + Slide Transition ── */
+.wv-aitask__slide-viewport {
+  overflow: hidden;
+  width: 100%;
+}
+
+.wv-aitask__slide-track {
+  display: flex;
+  align-items: flex-start;
+  width: 200%;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wv-aitask__slide-track.is-detail {
+  transform: translateX(-50%);
+}
+
+.wv-aitask__slide-pane {
+  width: 50%;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.wv-aitask__slide-pane.is-inactive {
+  max-height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* ── StageExecutionDetailView ── */
+.wv-aitask__detail-view {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 20px 24px;
+}
+
+.wv-aitask__detail-view.is-card {
+  background: var(--ait-bg-surface);
+  border: 1px solid var(--ait-border-neutral);
+  border-radius: 10px;
+}
+
+.wv-aitask__detail-topbar {
+  display: flex;
+  align-items: center;
+}
+
+.wv-aitask__detail-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ait-brand-contrast);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.wv-aitask__detail-back:hover {
+  background: var(--ait-info-weak);
+}
+
+.wv-aitask__detail-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--ait-border-weak);
+}
+
+.wv-aitask__detail-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wv-aitask__detail-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ait-fg-strong);
+}
+
+.wv-aitask__detail-subtitle {
+  font-size: 12px;
+  color: var(--ait-fg-weak);
+}
+
+.wv-aitask__detail-attempts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.wv-aitask__detail-attempt-tab {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ait-border-neutral);
+  background: var(--ait-bg-surface);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ait-fg-neutral);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.wv-aitask__detail-attempt-tab.is-active {
+  background: var(--ait-info-weak);
+  border-color: var(--ait-brand);
+  color: var(--ait-brand-contrast);
+}
+
+.wv-aitask__detail-empty {
+  padding: 18px 0;
+  font-size: 13px;
+  color: var(--ait-fg-weak);
+}
+
+.wv-aitask__detail-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wv-aitask__detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--ait-border-weak);
+  background: var(--ait-bg-subtle);
+}
+
+.wv-aitask__detail-item.is-running {
+  background: var(--ait-info-weak);
+  border-color: #cde5fe;
+}
+
+.wv-aitask__detail-item.is-failed {
+  background: var(--ait-crit-weak);
+  border-color: var(--ait-crit);
+}
+
+.wv-aitask__detail-time-col {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wv-aitask__detail-time {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ait-fg-placeholder);
+}
+
+.wv-aitask__detail-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.wv-aitask__detail-glyph.is-done {
+  color: var(--ait-pos);
+}
+
+.wv-aitask__detail-glyph.is-fail {
+  color: var(--ait-crit);
+}
+
+.wv-aitask__detail-glyph.is-retry {
+  color: var(--ait-warn-contrast);
+}
+
+.wv-aitask__detail-content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wv-aitask__detail-msg-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ait-fg-strong);
+}
+
+.wv-aitask__detail-msg {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wv-aitask__detail-dur {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ait-fg-placeholder);
+}
+
+.wv-aitask__detail-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-left: 20px;
+}
+
+.wv-aitask__detail-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--ait-bg-surface);
+  border: 1px solid var(--ait-border-weak);
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--ait-fg-neutral);
+}
+
+.wv-aitask__detail-meta-pill strong {
+  font-weight: 600;
+  color: var(--ait-fg-weak);
 }
 

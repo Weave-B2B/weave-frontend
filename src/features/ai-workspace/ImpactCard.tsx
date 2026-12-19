@@ -4,7 +4,6 @@ import * as workflow from './api/workflow'
 const roleNames: Record<string, string> = { PM: '기획·PM', UX: '디자인', FE: '프론트엔드', BE: '백엔드', QA: 'QA' }
 const resultText: Record<string, string> = {
   IMPACT_DRAFT_READY: '계약 범위 밖 요청에 대한 추가 작업 및 비용입니다.',
-  NOT_REQUIRED: '계약 범위 밖 요청이 없어 추가 비용이 발생하지 않습니다.',
   NEEDS_INPUT: '산정에 필요한 정보가 부족합니다.',
 }
 const won = (value: number | null | undefined) => value == null ? '-' : `₩${Math.round(Number(value)).toLocaleString('ko-KR')}`
@@ -27,9 +26,18 @@ export function ImpactCard({ status, estimate, stale, running, canRun, onRun, on
     && conditionalItemIds.length > 0
     && lines.length === 0
     && !!onConvertConditional
+  const notRequiredSummary = effectiveResultStatus === 'NOT_REQUIRED'
+    ? workflow.notRequiredEstimateMessage(
+        workflow.resolveNotRequiredEstimateReason(orchestration, {
+          hasConditionalSwitch: conditionalItemIds.length > 0 && lines.length === 0,
+        }),
+        { actionAvailable: showConditionalSwitch },
+      )
+    : null
   const summary = running ? '영향 산정을 진행하고 있습니다.'
     : state === 'FAILED' ? `영향 산정에 실패했습니다.${status?.retryable ? ' 다시 시도해 주십시오.' : ''}`
-      : (state === 'COMPLETED' || effectiveResultStatus) ? resultText[effectiveResultStatus || ''] || '계약 범위 밖 요청에 대한 추가 작업 및 비용입니다.'
+      : (state === 'COMPLETED' || effectiveResultStatus)
+        ? notRequiredSummary || resultText[effectiveResultStatus || ''] || '계약 범위 밖 요청에 대한 추가 작업 및 비용입니다.'
         : '계약 범위 밖 요청에 대한 추가 작업 및 비용을 산정합니다.'
 
   return <section className="wv-ai-card wv-live-impact">

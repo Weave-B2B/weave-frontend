@@ -1,4 +1,7 @@
+import { ChevronRight } from 'lucide-react'
 import type { BadgeVariant, ExecutionStepItem, ExecutionStepTone } from './orchestrationTypes'
+import { WorkTypeIcon } from './WorkTypeIcon'
+import { formatProgressMessage } from './progressDisplay'
 
 export interface DynamicExecutionStepsProps {
   steps: ExecutionStepItem[]
@@ -7,6 +10,8 @@ export interface DynamicExecutionStepsProps {
   emptyMessage?: string
   /** 제목·안내 줄을 숨긴다 (작업 화면 사이드바) */
   hideHeader?: boolean
+  /** 단계 클릭 시 상세 실행 로그 화면으로 전환 */
+  onSelectStep?: (step: ExecutionStepItem) => void
 }
 
 function StepGlyph({ tone }: { tone: ExecutionStepTone }) {
@@ -74,6 +79,7 @@ export function DynamicExecutionSteps({
   headerNote = '확인된 실행 단계만 순서대로 표시합니다',
   emptyMessage = '아직 시작된 실행 단계가 없습니다. AI 분석을 시작하면 진행 단계가 순서대로 표시됩니다.',
   hideHeader = false,
+  onSelectStep,
 }: DynamicExecutionStepsProps) {
   return (
     <section className="wv-aitask__card wv-aitask__steps-card" aria-label={headerTitle}>
@@ -91,25 +97,55 @@ export function DynamicExecutionSteps({
       ) : (
         <ul className="wv-aitask__steps-list">
           {steps.map((step) => {
-            const category = !hideHeader ? stepCategoryLabel(step.key) : null
-            return (
-              <li
-                key={step.key}
-                className={`wv-aitask__step-row tone-${step.tone}`}
-                data-step-key={step.key}
-                data-step-tone={step.tone}
-              >
+            const category = !hideHeader ? stepCategoryLabel(step.progressStageId ?? step.key) : null
+            const liveActive = Boolean(step.liveMessage)
+            const clickable = Boolean(onSelectStep) && step.key !== 'accepted'
+            const rowInner = (
+              <>
                 <StepGlyph tone={step.tone} />
                 <div className="wv-aitask__step-body">
                   <div className="wv-aitask__step-title-row">
                     <strong className="wv-aitask__step-title">{step.title}</strong>
                     {category && <span className="wv-aitask__step-tag">{category}</span>}
                   </div>
-                  <p className="wv-aitask__step-summary">{step.summary}</p>
+                  <p className="wv-aitask__step-summary" title={formatProgressMessage(step.liveMessage || step.summary)}>
+                    {liveActive ? (
+                      <span className="wv-aitask__step-live">
+                        <WorkTypeIcon type={step.liveIconType} size={13} />
+                        <span key={step.liveMessage} className="wv-aitask__step-live-text">
+                          {formatProgressMessage(step.liveMessage ?? '')}
+                        </span>
+                      </span>
+                    ) : (
+                      formatProgressMessage(step.summary)
+                    )}
+                  </p>
                 </div>
                 <div className="wv-aitask__step-meta">
                   <StepBadge label={step.badgeLabel} variant={step.badgeVariant} />
+                  {clickable && <ChevronRight size={15} className="wv-aitask__step-chevron" aria-hidden="true" />}
                 </div>
+              </>
+            )
+            return (
+              <li
+                key={step.key}
+                className={`wv-aitask__step-row tone-${step.tone}${clickable ? ' is-clickable' : ''}`}
+                data-step-key={step.key}
+                data-step-tone={step.tone}
+              >
+                {clickable ? (
+                  <button
+                    type="button"
+                    className="wv-aitask__step-btn"
+                    onClick={() => onSelectStep?.(step)}
+                    aria-label={`${step.title} 상세 실행 로그 보기`}
+                  >
+                    {rowInner}
+                  </button>
+                ) : (
+                  rowInner
+                )}
               </li>
             )
           })}

@@ -1,4 +1,5 @@
 import { AnalysisProtection } from '../../protection/Protection'
+import { useEffect, useRef, useState } from 'react'
 import { isPendingQuestion } from './questionAnswer'
 import { RunDiagnosticsPanel } from './RunDiagnosticsPanel'
 import { rateCardIssueText } from '../../billing/rateCardIssue'
@@ -6,8 +7,10 @@ import type { BaselineDetail } from '../../documents/api/documents'
 import type { ProjectDetailData } from '../../projects/api/projects'
 import { AiStatusBadge, type AiTaskSubview } from './aiTaskStatus'
 import { DynamicExecutionSteps } from './DynamicExecutionSteps'
+import { StageExecutionDetailView } from './StageExecutionDetailView'
+import { stepsFromProgressEvents } from './progressDisplay'
 import { WorkspaceQuestionCard, QuestionAnswerHistory, ClarificationAssumptions } from './WorkspaceQuestionCard'
-import type { BadgeVariant, OrchestrationRunnerSnapshot, OrchestrationScreenVariant } from './orchestrationTypes'
+import type { BadgeVariant, ExecutionStepItem, OrchestrationRunnerSnapshot, OrchestrationScreenVariant } from './orchestrationTypes'
 import { formatSeoulTimestamp } from '../../../shared/lib/format'
 
 export interface AiOrchestrationViewProps {
@@ -209,15 +212,30 @@ export function AiOrchestrationView({
     (errorDetail?.code === 'IMPACT_WORKBOOK_CHANGED' || view?.failureCode === 'IMPACT_WORKBOOK_CHANGED')
   const setupRequired = baselineRequired || rateCardRequired
   const card = getStatusCardConfig(variant, snapshot, baseline)
+  const progressSteps = stepsFromProgressEvents(steps, snapshot.progressEvents ?? [], view?.runId)
   const visibleSteps = setupRequired
-    ? steps.map((step) => step.tone === 'error' ? {
+    ? progressSteps.map((step) => step.tone === 'error' ? {
         ...step, tone: 'warning' as const, badgeLabel: '설정 필요', badgeVariant: 'warning' as const,
         summary: rateCardRequired ? '설정에서 유효한 단가표를 등록해 주세요.' : '활성 기준선을 먼저 확정해 주세요.',
       } : step)
-    : steps
+    : progressSteps
 
   const runShortId = view ? view.runId.slice(0, 8) : '신규 작업'
   const runTypeLabel = snapshot.attemptCount > 1 ? `재분석 · ${snapshot.attemptCount}회차` : view ? '요청 분석' : '실행 전'
+  const [selectedStepKey, setSelectedStepKey] = useState<string | null>(null)
+  const lastSelectedStepRef = useRef<ExecutionStepItem | null>(null)
+  useEffect(() => {
+    setSelectedStepKey(null)
+    lastSelectedStepRef.current = null
+  }, [snapshot.requestId])
+  const selectedStep = selectedStepKey
+    ? visibleSteps.find((s) => s.key === selectedStepKey) ?? lastSelectedStepRef.current
+    : null
+  if (selectedStep) {
+    lastSelectedStepRef.current = selectedStep
+  }
+  const detailStep = selectedStep ?? lastSelectedStepRef.current
+  const isDetailOpen = Boolean(selectedStepKey && detailStep)
   const baselineText = baseline
     ? `기준선 v${baseline.baselineVersionNo}.0 · 문서 ${baseline.documents.length}건`
     : '활성 기준선 없음'
@@ -302,15 +320,41 @@ export function AiOrchestrationView({
       <div className="wv-aitask-orch__grid">
         <div className="wv-aitask-orch__main-col">
           <AnalysisProtection view={view} />
-          <DynamicExecutionSteps
-            steps={visibleSteps}
-            headerTitle="실행 단계"
-            headerNote={
-              view
-                ? `Supervisor 상태 리비전 #${view.stateRevision} · 확인된 실행 이벤트만 표시`
-                : 'AI 분석을 시작하면 진행 단계가 순서대로 추가됩니다'
-            }
-          />
+          <div className="wv-aitask__slide-viewport">
+            <div className={`wv-aitask__slide-track${isDetailOpen ? ' is-detail' : ''}`}>
+              <div className={`wv-aitask__slide-pane${isDetailOpen ? ' is-inactive' : ''}`} aria-hidden={isDetailOpen}>
+                <DynamicExecutionSteps
+                  steps={visibleSteps}
+                  headerTitle="실행 단계"
+                  headerNote={
+                    view
+                      ? `Supervisor 상태 리비전 #${view.stateRevision} · 확인된 실행 이벤트만 표시`
+                      : 'AI 분석을 시작하면 진행 단계가 순서대로 추가됩니다'
+                  }
+                  onSelectStep={(step) => {
+                    lastSelectedStepRef.current = step
+                    setSelectedStepKey(step.key)
+                  }}
+                />
+              </div>
+              <div className={`wv-aitask__slide-pane${!isDetailOpen ? ' is-inactive' : ''}`} aria-hidden={!isDetailOpen}>
+                {detailStep && (
+                  <StageExecutionDetailView
+                    projectId={diagnosticsTarget?.projectId ?? snapshot.projectId}
+                    requestId={diagnosticsTarget?.requestId ?? snapshot.requestId}
+                    runId={view?.runId}
+                    stateRevision={view?.stateRevision}
+                    isRunActive={snapshot.busy || view?.status === 'running' || view?.status === 'ready'}
+                    step={detailStep}
+                    initialEvents={snapshot.progressEvents}
+                    className="is-card"
+                    onBack={() => setSelectedStepKey(null)}
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+
 
           {/* 2184:23094 전용 좌측 하단 '오류 상세' 카드 */}
           {variant === 'failed' && (

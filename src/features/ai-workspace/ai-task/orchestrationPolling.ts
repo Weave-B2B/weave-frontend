@@ -1,4 +1,4 @@
-import type { OrchestrationView } from '../api/workflow'
+import type { OrchestrationView, ProgressEventDto } from '../api/workflow'
 import type { OrchestrationApiAdapter, OrchestrationRunnerSnapshot } from './orchestrationTypes'
 import {
   formatTimeStamp,
@@ -22,6 +22,8 @@ export interface OrchestrationPollerDeps {
   getSignal: () => AbortSignal | undefined
   emit: (patch: Partial<OrchestrationRunnerSnapshot>) => void
   onStepResponse: (view: OrchestrationView, source: StepTransitionSource) => void
+  onProgressEvents?: (runId: string, events: ProgressEventDto[], lastSeq: number) => void
+  getLastProgressSeq?: (runId: string) => number
   recoverContinuation: (view: OrchestrationView, runEpoch: number) => Promise<OrchestrationView | null>
   onAutoStartDetected: () => void
 }
@@ -29,6 +31,33 @@ export interface OrchestrationPollerDeps {
 export function createOrchestrationPoller(deps: OrchestrationPollerDeps) {
   let pollTimer: ReturnType<typeof setInterval> | null = null
   let stepStartedAtMs: number | null = null
+  let progressPollInFlight = false
+
+  const pollProgressDelta = (runId: string | null | undefined, runEpoch: number) => {
+    if (!runId || !deps.adapter.getProgress || !deps.onProgressEvents || progressPollInFlight) return
+    progressPollInFlight = true
+    const afterSeq = deps.getLastProgressSeq?.(runId) ?? 0
+    void deps.adapter
+      .getProgress(deps.projectId, deps.requestId, afterSeq, deps.getSignal())
+      .then((res) => {
+        if (deps.isStaleEpoch(runEpoch) || res?.runId !== runId || !res.events?.length) return
+        deps.onProgressEvents?.(runId, res.events, res.lastSeq)
+      })
+      .catch(() => {
+        /* 상세 진행 이벤트 폴링 실패는 본 상태 폴링을 막지 않는다 */
+      })
+      .finally(() => {
+        progressPollInFlight = false
+      })
+  }
+
+  // 서버 상태가 완료된 직후에도 워커의 버퍼 이벤트가 늦게 저장될 수 있다.
+  const catchFinalProgress = (runId: string, runEpoch: number) => {
+    pollProgressDelta(runId, runEpoch)
+    setTimeout(() => {
+      if (!deps.isStaleEpoch(runEpoch)) pollProgressDelta(runId, runEpoch)
+    }, 1500)
+  }
 
   const stopPolling = () => {
     if (pollTimer !== null) {
@@ -68,6 +97,7 @@ export function createOrchestrationPoller(deps: OrchestrationPollerDeps) {
         .then((polled) => {
           if (deps.isStaleEpoch(runEpoch)) return
           applyPolledStatus(polled)
+          pollProgressDelta(polled.runId, runEpoch)
         })
         .catch(() => {
           /* 아직 Run 레코드가 커밋되기 전(404)이거나 일시적 폴링 오류는 무시하고 본 요청을 계속 기다린다 */
@@ -103,6 +133,7 @@ export function createOrchestrationPoller(deps: OrchestrationPollerDeps) {
           // Optional draft confirmations must not stop watching server execution.
           const awaitingInputFallback = settledPipeline && hasOpenQuestions(latest)
           if (awaitingInputFallback) {
+            catchFinalProgress(latest.runId, runEpoch)
             stopPolling()
             const timeLabel = formatTimeStamp(deps.nowFn())
             const steps = reconcileStepsWithView(snap.steps, latest, timeLabel, true)
@@ -110,6 +141,7 @@ export function createOrchestrationPoller(deps: OrchestrationPollerDeps) {
             return
           }
           applyPolledStatus(latest)
+          pollProgressDelta(latest.runId, runEpoch)
           if (latest.status === 'ready' && !latest.reason && !hasOpenQuestions(latest) && !snap.cancelledByUser) {
             const continued = await deps.recoverContinuation(latest, runEpoch)
             if (deps.isStaleEpoch(runEpoch)) return
@@ -120,6 +152,7 @@ export function createOrchestrationPoller(deps: OrchestrationPollerDeps) {
             return
           }
           if (latest.status !== 'running') {
+            catchFinalProgress(latest.runId, runEpoch)
             stopPolling()
             deps.onStepResponse(latest, 'step')
             return

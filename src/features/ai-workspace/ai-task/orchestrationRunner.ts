@@ -2,6 +2,7 @@ import { ApiError } from '../../../shared/api/client'
 import { isSyntheticRunView } from './syntheticView'
 import { createContinuationRecovery } from './orchestrationRecovery'
 import {
+  getOrchestrationProgress,
   getOrchestrationStatus,
   recalculateOrchestrationStepMode,
   resumeOrchestration,
@@ -11,6 +12,7 @@ import {
   startOrchestrationStepMode,
   stepOrchestration,
   type OrchestrationView,
+  type ProgressEventDto,
 } from '../api/workflow'
 import {
   clearOrchestrationSessionCache,
@@ -18,6 +20,7 @@ import {
   setOrchestrationSessionCache,
 } from './orchestrationCache'
 import { createOrchestrationPoller } from './orchestrationPolling'
+import { createProgressDisplayController } from './progressDisplay'
 import {
   deriveScreenVariant,
   formatTimeStamp,
@@ -55,6 +58,7 @@ export const analysisCommand = (view: Pick<OrchestrationView, 'runId'> | null): 
 
 const defaultAdapter: OrchestrationApiAdapter = {
   getStatus: getOrchestrationStatus,
+  getProgress: getOrchestrationProgress,
   startStepMode: startOrchestrationStepMode,
   recalculateStepMode: recalculateOrchestrationStepMode,
   step: stepOrchestration,
@@ -88,6 +92,9 @@ export function createOrchestrationRunner(
   let activeController: AbortController | null = null
   const listeners = new Set<() => void>()
   const operationIds = new Map<string, string>()
+  let progressRunId: string | null = cached?.view?.runId ?? null
+  let progressLastSeq = 0
+  const seenProgressIds = new Set<string>()
 
   let snapshot: OrchestrationRunnerSnapshot = {
     projectId,
@@ -116,6 +123,7 @@ export function createOrchestrationRunner(
     cancelledByUser: cached?.cancelledByUser ?? false,
     errorDetail: cached?.errorDetail ?? null,
     logs: cached?.logs ? [...cached.logs] : [],
+    progressEvents: [],
   }
 
   const syncCache = () => {
@@ -132,6 +140,18 @@ export function createOrchestrationRunner(
     })
   }
 
+  const progressController = createProgressDisplayController({
+    now: () => nowFn().getTime(),
+    onChange: () => {
+      if (disposed) return
+      const updatedSteps = progressController.applyToSteps(snapshot.steps)
+      if (updatedSteps === snapshot.steps) return
+      snapshot = { ...snapshot, steps: updatedSteps }
+      syncCache()
+      listeners.forEach((listener) => listener())
+    },
+  })
+
   const emit = (patch: Partial<OrchestrationRunnerSnapshot>) => {
     if (disposed) return
     if (reanalyzing) {
@@ -144,6 +164,10 @@ export function createOrchestrationRunner(
       }
     }
     const next = { ...snapshot, ...patch }
+    if (patch.view !== undefined || patch.steps !== undefined) {
+      progressController.ingest(next.view, next.steps)
+      next.steps = progressController.applyToSteps(next.steps)
+    }
     next.variant = deriveScreenVariant({
       notStarted: next.notStarted,
       busy: next.busy,
@@ -223,6 +247,29 @@ export function createOrchestrationRunner(
       && view.runId === snapshot.view?.runId && view.stateRevision >= (snapshot.view?.stateRevision ?? -1),
   })
 
+  const appendProgressEvents = (runId: string, events: ProgressEventDto[], lastSeq: number) => {
+    if (disposed) return
+    if (progressRunId !== runId) {
+      progressRunId = runId
+      progressLastSeq = 0
+      seenProgressIds.clear()
+      snapshot = { ...snapshot, progressEvents: [] }
+    }
+    const fresh = events.filter((ev) => !seenProgressIds.has(ev.eventId))
+    if (fresh.length === 0) {
+      progressLastSeq = Math.max(progressLastSeq, lastSeq)
+      return
+    }
+    fresh.forEach((ev) => seenProgressIds.add(ev.eventId))
+    progressLastSeq = Math.max(progressLastSeq, lastSeq, fresh[fresh.length - 1].seq)
+    const merged = [...(snapshot.progressEvents ?? []), ...fresh].sort((a, b) => a.seq - b.seq)
+    progressController.ingestEvents(snapshot.view, fresh, snapshot.steps)
+    const updatedSteps = progressController.applyToSteps(snapshot.steps)
+    snapshot = { ...snapshot, progressEvents: merged, steps: updatedSteps }
+    syncCache()
+    listeners.forEach((listener) => listener())
+  }
+
   const poller = createOrchestrationPoller({
     projectId,
     requestId,
@@ -237,6 +284,8 @@ export function createOrchestrationRunner(
     getSignal: () => activeController?.signal,
     emit,
     onStepResponse: applyStepResponse,
+    onProgressEvents: appendProgressEvents,
+    getLastProgressSeq: (runId) => (progressRunId === runId ? progressLastSeq : 0),
     recoverContinuation,
     onAutoStartDetected: () => {
       void loadInitialStatus()
@@ -360,6 +409,19 @@ export function createOrchestrationRunner(
             : null,
       })
 
+      if (adapter.getProgress && view.runId) {
+        const getProgress = adapter.getProgress
+        void (async () => {
+          let afterSeq = 0
+          while (!isStaleEpoch(loadEpoch)) {
+            const res = await getProgress(projectId, requestId, afterSeq, signal)
+            if (isStaleEpoch(loadEpoch) || res.runId !== view.runId || !res.events?.length || res.lastSeq <= afterSeq) return
+            appendProgressEvents(view.runId, res.events, res.lastSeq)
+            afterSeq = res.lastSeq
+            if (res.events.length < 500) return
+          }
+        })().catch(() => {})
+      }
       if (view.status === 'ready' && !view.reason && !hasOpenQuestions(view) && !snapshot.cancelledByUser) {
         const continued = await recoverContinuation(view, loadEpoch)
         if (isStaleEpoch(loadEpoch)) return null
@@ -645,6 +707,7 @@ export function createOrchestrationRunner(
   const dispose = () => {
     disposed = true
     epoch++
+    progressController.dispose()
     poller.stopPolling()
     activeController?.abort()
     listeners.clear()

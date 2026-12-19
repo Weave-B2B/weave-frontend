@@ -263,6 +263,7 @@ export function AiWorkspaceView({
         view={view}
         runnerBusy={runnerSnapshot.busy}
         steps={runnerSnapshot.steps}
+        progressEvents={runnerSnapshot.progressEvents}
         openOrchQuestions={openOrchQuestions}
         displayQuestions={displayQuestions}
         canAnalyze={canAnalyze}
