@@ -26,7 +26,8 @@ import {
 import { WorkspaceQueueSidebar } from './WorkspaceQueueSidebar'
 import { WorkspaceAnalysisBanner } from './WorkspaceAnalysisBanner'
 import { WorkspaceSourceCard } from './WorkspaceSourceCard'
-import { WorkspaceTodoCard } from './WorkspaceTodoCard'
+import { hasReplyDraft } from './runTodos'
+import { kindOf } from '../../requests/requestKind'
 import { WorkspaceItemsEvidenceSplit } from './WorkspaceItemsEvidenceSplit'
 import { WorkspaceJudgmentHistory } from './WorkspaceJudgmentHistory'
 import { WorkspaceImpactSidebar } from './WorkspaceImpactSidebar'
@@ -124,6 +125,7 @@ export function AiWorkspaceView({
 
   const activeCrItem = requests.find((r) => r.changeRequestId === selectedRequestId)
   const crNumber = requestDetail?.crNumber || activeCrItem?.crNumber || 'CR'
+  const isChangeRequest = kindOf(activeCrItem?.requestKind) === 'CHANGE'
   const crTitle = activeCrItem?.aiTitle || requestDetail?.aiTitle || requestDetail?.title || activeCrItem?.title || '변경 요청'
   const primarySource = requestDetail?.sources?.[0]
   // 가독성: 문장 끝(. ! ? 뒤 공백)마다 줄바꿈. 저장된 요약은 그대로 둔다
@@ -182,11 +184,18 @@ export function AiWorkspaceView({
                       ? 'AI 재분석 시작'
                       : 'AI 분석 시작'}
               </button>
-              {onOpenImpactEstimate && (
-                <button type="button" className="wv-aitask__btn is-primary" onClick={onOpenImpactEstimate}>
-                  영향 산정 및 견적
-                </button>
-              )}
+              {/* 변경 요청은 영향 산정 및 견적, 그 외(문의·일정)는 고객 회신 메일 작성 */}
+              {isChangeRequest
+                ? onOpenImpactEstimate && (
+                  <button type="button" className="wv-aitask__btn is-primary" onClick={onOpenImpactEstimate}>
+                    영향 산정 및 견적
+                  </button>
+                )
+                : onOpenReplyMail && (
+                  <button type="button" className="wv-aitask__btn is-primary" disabled={!hasReplyDraft(view)} onClick={onOpenReplyMail}>
+                    고객 회신 메일 작성
+                  </button>
+                )}
             </div>
           </div>
 
@@ -207,8 +216,6 @@ export function AiWorkspaceView({
             fullOriginalText={fullOriginalText}
             expandOriginalSignal={expandOriginalSignal}
           />
-
-          <WorkspaceTodoCard view={view} onOpenReplyMail={onOpenReplyMail} />
 
           <WorkspaceItemsEvidenceSplit
             mergedItems={mergedItems}
