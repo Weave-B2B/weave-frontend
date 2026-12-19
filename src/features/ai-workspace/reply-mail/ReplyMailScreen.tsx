@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Check, Copy, ExternalLink, FileText, Mail, RefreshCw, Send } from 'lucide-react'
 import { ProposalPdfPanel } from '../../agreements/ProposalPdfPanel'
 import { AppFrame } from '../../../layouts/AppLayout'
+import { AppGnb } from '../../../layouts/ProjectLayout'
 import { errorMessage } from '../../../shared/api/client'
 import { getProjectDetail, type ProjectDetailData } from '../../projects/api/projects'
 import {
@@ -360,6 +361,7 @@ export function ReplyMailScreen({
     >
       <div className="wv-reply-mail">
         <div className="wv-reply-mail__body">
+          <AppGnb onBack={() => onBackToAnalysis(projectId, requestId)} projectId={projectId} requestId={requestId} />
           <div className="wv-reply-mail__project-bar">
             <span>
               {project?.projectName || '프로젝트'} · {project?.customerName || '고객사 미지정'}

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { ApiError, errorMessage } from '../../shared/api/client'
 import { inviteMember, listMembers, type CompanyMember } from '../auth/api/auth'
 import { Field } from '../../components/Field'
+import { AppFrame } from '../../layouts/AppLayout'
 import { Modal } from '../../components/Modal'
 import { useNav, type Screen } from '../../shared/navigation'
 import { useCompanyEmailVerification } from './CompanyEmailVerification'
@@ -21,8 +22,7 @@ const tabs: [Screen, string][] = [['settings-profile', '개인 설정'], ['setti
 /** company: 로그인한 사용자의 현재 회사. 없으면(로그인 전 화면 목록) 데모 데이터를 보여 준다 */
 export function Settings({ workspace, userName, email, company, project, onHome, onPasswordChanged, onLogout, onMembershipChanged }: { project?: { id: string; name: string }; workspace: string; userName: string; email?: string; provider?: 'google' | 'email'; company?: { companyId: string; memberRole: string } | null; onHome: () => void; onPasswordChanged?: () => void; onLogout?: () => Promise<void>; onMembershipChanged?: (profile: MyProfile) => void }) {
   const { screen, go } = useNav()
-  return <main className="wv-page wv-settings">
-    <button type="button" className="wv-back" onClick={onHome}>← 프로젝트 홈</button>
+  return <AppFrame sidebar={{ active: '설정' }}><main className="wv-page wv-settings">
     <div className="cv-settings-heading"><h1 className="wv-settings-title">설정</h1>{email && onLogout && <AccountLogoutButton onLogout={onLogout} />}</div>
     <div className="wv-settings-grid">
       <aside className="wv-settings-side">
@@ -42,7 +42,7 @@ export function Settings({ workspace, userName, email, company, project, onHome,
         </section>
       </div>
     </div>
-  </main>
+  </main></AppFrame>
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {

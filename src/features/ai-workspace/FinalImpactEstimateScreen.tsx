@@ -4,7 +4,7 @@ import { listChangeRequests } from '../requests/api/changeRequests'
 import { pmJudgmentBlockReason, useItemJudgments } from './pmJudgmentGate'
 import { ProjectMarginMetric } from '../billing/ProjectMarginMetric'
 import { EstimateBasisEvidence, extractAssumptionSummary } from './EstimateBasisEvidence'
-import { Plus, ChevronRight, Clock3, Bell, Search, Share2, Link2, Star, MoreHorizontal, Users, Info } from 'lucide-react'
+import { Plus, Share2, Link2, Star, MoreHorizontal, Users, Info } from 'lucide-react'
 import { addEstimateLine, updateEstimateLine } from '../agreements/api/estimateAgreement'
 import { Modal } from '../../components/Modal'
 import type { EstimateLineResponse, EstimateSummaryResponse } from '../agreements/api/estimateAgreement'
@@ -20,6 +20,7 @@ import {
 import { ImpactCommercialTerms, ImpactProposalDraft, ImpactQuestionDraft, ProjectFinancialView, SupervisorReview } from './FinalImpactEstimatePanels'
 import { isSupervisorRunning, useFinalImpactEstimate, type FinalImpactData } from './useFinalImpactEstimate'
 import { AppFrame } from '../../layouts/AppLayout'
+import { AppGnb } from '../../layouts/ProjectLayout'
 import backIcon from '../../shared/assets/icons/navigate-back.svg'
 import { amount, numeric } from './impactFormat'
 import { ImpactMetric } from './ImpactMetric'
@@ -42,7 +43,6 @@ export type FinalImpactEstimateProps = {
   /** 고객 회신 메일 화면으로 (Gmail 임시저장 패널의 전송하기) */
   onOpenReplyMail?: () => void
   onDocuments: () => void
-  onRequestAnalysis: () => void
 }
 
 type View = 'estimate' | 'proposal' | 'budget' | 'settlement'
@@ -585,11 +585,8 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
   return <AppFrame sidebar={{ active: view === 'proposal' ? '제안 합의' : view === 'settlement' ? '청구' : '변경 요청', favorite: project.data?.projectName ?? '현재 프로젝트', onFavorite: props.onBack, onRequests: props.onRequestWorkspace,
     onAgreement: () => setView('proposal'), onInvoice: () => setView('settlement') }}><div className="wv-final-impact">
     <div className="wv-final-impact__body">
-      <div className="wv-final-impact__toolbar"><div className="wv-final-impact__actions"><button type="button" aria-label="변경 요청 목록으로" onClick={props.onBack}><img src={backIcon} alt="" /></button>
-        <button type="button" aria-label="앞으로" onClick={() => history.forward()}><ChevronRight size={18} /></button></div><div className="wv-final-impact__actions"><button type="button" className="wv-final-impact__ai" aria-label="AI Workspace 질문 보기" onClick={() => setQuestionsOpen(true)}>AI</button><button type="button" onClick={() => setQuestionsOpen(true)}><Plus size={14} />빠른 생성</button>
-        <button type="button" aria-label="실행 이력" onClick={props.onRequestAnalysis}><Clock3 size={17} /></button>
-        <button type="button" aria-label="확인 질문 알림" onClick={() => setQuestionsOpen(true)}><Bell size={17} /></button>
-        <button type="button" aria-label="변경 요청 검색" onClick={props.onBack}><Search size={17} /></button></div></div>
+      {/* 상단 바: 전 화면 공통 GNB ([AI] = 이 요청의 AI 대화, [검색] = 이 요청의 실행 기록) */}
+      <AppGnb onBack={props.onBack} projectId={props.projectId} requestId={props.requestId} />
       <div className="wv-final-impact__project-bar"><span><span className="wv-final-impact__project-avatar" aria-hidden="true">W</span>{project.data?.projectName ?? '프로젝트'}{project.data?.customerName && ` · ${project.data.customerName}`}</span>
         <div className="wv-final-impact__actions"><Users size={18} /><button type="button" className="is-plain" onClick={() => { void navigator.clipboard.writeText(location.href) }}><Share2 size={16} />공유</button>
         <button type="button" aria-label="링크 복사" onClick={() => { void navigator.clipboard.writeText(location.href) }}><Link2 size={16} /></button>

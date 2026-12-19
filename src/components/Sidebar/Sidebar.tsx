@@ -40,7 +40,7 @@ function setCollapsed(next: boolean) {
 }
 export const useSidebarCollapsed = () => useSyncExternalStore(subscribe, () => collapsedValue, () => collapsedValue)
 
-export type SidebarMenu = '프로젝트' | '변경 요청' | '제안 기회' | '제안 합의' | '청구'
+export type SidebarMenu = '프로젝트' | '변경 요청' | '제안 기회' | '제안 합의' | '청구' | '설정'
 export type AppSidebarProps = {
   /** 선택된 메뉴 */ active?: SidebarMenu
   /** 즐겨찾기에 보일 프로젝트 이름과 이동 */ favorite?: string; onFavorite?: () => void
@@ -105,7 +105,7 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
     </nav>
     <div className="wv-sb-group utility">
       <Item icon={CircleHelp} label="도움말" onClick={account.onSettings} />
-      <Item icon={settingsIcon} label="설정" onClick={account.onSettings} />
+      <Item icon={settingsIcon} label="설정" active={active === '설정'} onClick={account.onSettings} />
     </div>
     <div className="wv-sb-workspace-wrap" ref={switcherRef}>
       {canSwitch ? <>
