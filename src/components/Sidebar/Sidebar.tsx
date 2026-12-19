@@ -57,6 +57,7 @@ export type AppSidebarProps = {
   /** 선택된 메뉴 */ active?: SidebarMenu
   /** 즐겨찾기에 보일 프로젝트 이름과 이동 */ favorite?: string; onFavorite?: () => void
   /** 화면별로 열 수 있는 메뉴 (없으면 비활성) */ onAgreement?: () => void; onInvoice?: () => void; onRequests?: () => void
+  /** '프로젝트' 메뉴 동작을 화면이 바꿀 때 (예: 프로젝트 홈 안에서 연 생성 화면을 닫기). 없으면 공통 동작(프로젝트 홈) */ onProjects?: () => void
 }
 
 function Item({ icon, label, active, onClick, count = 0 }: { icon: string | LucideIcon; label: string; active?: boolean; onClick?: () => void; count?: number }) {
@@ -70,7 +71,7 @@ function Item({ icon, label, active, onClick, count = 0 }: { icon: string | Luci
   </button>
 }
 
-export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoice, onRequests }: AppSidebarProps) {
+export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoice, onRequests, onProjects }: AppSidebarProps) {
   const account = useContext(SidebarContext)
   const collapsed = useSidebarCollapsed()
   const favoritesFolded = useFavoritesFolded()
@@ -133,7 +134,7 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
     </div>
     <nav className="wv-sb-nav">
       <div className="wv-sb-group"><p>계약</p>
-        <Item icon={folderIcon} label="프로젝트" active={active === '프로젝트'} onClick={account.onProjects} />
+        <Item icon={folderIcon} label="프로젝트" active={active === '프로젝트'} onClick={onProjects ?? account.onProjects} />
         <Item icon={requestIcon} label="변경 요청" active={active === '변경 요청'} onClick={onRequests ?? account.onRequests} count={account.newRequestCount} />
         <Item icon={opportunityIcon} label="제안 기회" active={active === '제안 기회'} />
         <Item icon={agreementIcon} label="제안 합의" active={active === '제안 합의'} onClick={onAgreement} />

@@ -562,7 +562,7 @@ export default function App() {
     {screen === 'onboarding-invitation' && <OnboardingInvitationScreen load={loadInvitations} onJoin={joinInvitation} />}
     {screen === 'home' && (user
       /* 로그인: Figma "프로젝트" 목록 — 요약 4개·조건 패널·6열 표. 모든 값은 서버 결과를 쓴다 */
-      ? <ProjectListScreen key={companyId || 'anon'} onRequests={() => go('requests')} managers={managers} newRequestCounts={newRequestByProject} newInquiryCounts={newInquiryByProject}
+      ? <ProjectListScreen key={companyId || 'anon'} managers={managers} newRequestCounts={newRequestByProject} newInquiryCounts={newInquiryByProject}
           onFavoriteChange={(id, favorite) => setProjects((current) => current.map((item) => item.id === id ? { ...item, favorite } : item))}
           onOpen={openProject}
           onCreate={(values, pm) => user ? createProjectForFlow(values, pm) : Promise.resolve(null)}
@@ -580,8 +580,7 @@ export default function App() {
       onInbox={() => go('requests')} openFirstReview={openFirstReview} onRequestOpened={() => setOpenFirstReview(false)}
       onDocs={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(project.id)}` }} />}
     {screen === 'requests' && <WorkspaceRequests key={companyId || 'anon'} projects={projects} live={!!companyId} newRequestCounts={newRequestByProject} newInquiryCounts={newInquiryByProject} onHome={() => go('home')}
-      onOpen={openFromWorkspace}
-      onProject={(id) => { setProjectId(id); setOpenFirstReview(false); setProjectVisit((value) => value + 1); setScreen('project'); window.location.hash = `${projectUrl(id)}&tab=requests`; window.scrollTo(0, 0) }} />}
+      onOpen={openFromWorkspace} />}
     {screen === 'ai-analysis' && (!user ? <AiAnalysis key={`${activeRequest.id}-${aiStep}`} project={project} request={activeRequest} userName={userName.slice(1)} initialStep={aiStep} onChangeBaseline={() => go('project')} />
       : !target ? <main className="wv-page"><p className="wv-empty">분석할 변경 요청을 고르지 않았어요. 프로젝트 상세의 요청 목록에서 'AI 분석 화면에서 보기'를 눌러 주세요.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
       : !projectsReady ? <main className="wv-page"><p className="wv-empty">프로젝트를 불러오는 중…</p></main>

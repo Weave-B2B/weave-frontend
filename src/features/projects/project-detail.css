@@ -230,6 +230,8 @@ p.wv-rv-muted{font-size:14px;line-height:20px}
 .wv-ws-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-bottom:24px}
 .wv-ws-chip{display:inline-flex;align-items:center;height:24px;padding:0 8px;border:0;border-radius:4px;background:var(--pd-fill);font-size:12px;line-height:16px;color:var(--pd-sub);cursor:pointer}
 .wv-ws-chip.on{background:#eff7ff;font-weight:500;color:var(--pd-accent)}
+.wv-ws-filter{gap:4px;white-space:nowrap}
+.wv-ws-filter-menu{width:max-content;min-width:0}.wv-ws-filter-menu button{white-space:nowrap}
 .wv-ws-search{display:inline-flex;align-items:center;gap:8px;width:320px;height:40px;padding:0 12px;border:1px solid var(--pd-border);border-radius:4px;background:#fff;color:var(--pd-sub);box-sizing:border-box}
 .wv-ws-search input{flex:1;min-width:0;border:0;outline:0;font:inherit;font-size:13px;color:var(--pd-ink)}
 .wv-ws-messages{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:32px 0 24px}

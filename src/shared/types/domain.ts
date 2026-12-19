@@ -20,6 +20,8 @@ export type ChangeRequest = {
   favorite?: boolean
   /** 로그인 사용자에게 신규 (아직 열지 않은 새 요청). 수신함 카드에 NEW로 표시 */
   isNew?: boolean
+  /** 기준 문서가 바뀌어 재분석이 필요한지 (실제 연동일 때만) */
+  needsReanalysis?: boolean | null
   /** 요청 항목 내용과 판단 문구 (수신함 카드 R-1~ 행, 항목 순서). 비면 항목 분석 전 */
   itemRows?: { content: string; judgment: string }[]
   /** 현재 검토 버전 (분해 요청용) */
