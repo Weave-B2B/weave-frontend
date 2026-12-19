@@ -29,7 +29,6 @@ import { WorkspaceSourceCard } from './WorkspaceSourceCard'
 import { hasReplyDraft } from './runTodos'
 import { kindOf } from '../../requests/requestKind'
 import { WorkspaceItemsEvidenceSplit } from './WorkspaceItemsEvidenceSplit'
-import { WorkspaceJudgmentHistory } from './WorkspaceJudgmentHistory'
 import { WorkspaceImpactSidebar } from './WorkspaceImpactSidebar'
 import { pmJudgmentBlockReason } from '../pmJudgmentGate'
 import { WorkspaceImpactResult } from './WorkspaceImpactResult'
@@ -52,7 +51,6 @@ export interface AiWorkspaceViewProps {
   companyRole: string
   projectRole: string | null
   expandOriginalSignal: number
-  openHistorySignal: number
   onSelectRequest: (requestId: string) => void
   onStartOrOpenOrchestration: (autoStart: boolean) => void
   onNavigateSubview: (subview: AiTaskSubview, options?: { selectErrorLog?: boolean }) => void
@@ -87,7 +85,6 @@ export function AiWorkspaceView({
   companyRole,
   projectRole,
   expandOriginalSignal,
-  openHistorySignal,
   onSelectRequest,
   onStartOrOpenOrchestration,
   onNavigateSubview,
@@ -126,6 +123,7 @@ export function AiWorkspaceView({
   const activeCrItem = requests.find((r) => r.changeRequestId === selectedRequestId)
   const crNumber = requestDetail?.crNumber || activeCrItem?.crNumber || 'CR'
   const isChangeRequest = kindOf(activeCrItem?.requestKind) === 'CHANGE'
+  const hasRun = Boolean(view && !isSyntheticRunView(view))
   const crTitle = activeCrItem?.aiTitle || requestDetail?.aiTitle || requestDetail?.title || activeCrItem?.title || '변경 요청'
   const primarySource = requestDetail?.sources?.[0]
   // 가독성: 문장 끝(. ! ? 뒤 공백)마다 줄바꿈. 저장된 요약은 그대로 둔다
@@ -217,6 +215,8 @@ export function AiWorkspaceView({
             expandOriginalSignal={expandOriginalSignal}
           />
 
+          {/* 요청 항목·영향 분석 결과는 AI 분석을 실행한 뒤에만 보인다 */}
+          {hasRun && (<>
           <WorkspaceItemsEvidenceSplit
             mergedItems={mergedItems}
             baseline={baseline}
@@ -228,18 +228,16 @@ export function AiWorkspaceView({
             onSelectJudgment={onConfirmItemJudgment}
           />
 
+          {/* 문의·일정 요청은 영향 산정이 없어 영향 분석 결과를 두지 않는다 */}
+          {isChangeRequest && (
           <WorkspaceImpactResult
             view={view}
             overallScopeStatus={overallScopeStatus}
             impact={impact}
             onOpenImpactEstimate={onOpenImpactEstimate}
           />
-
-          <WorkspaceJudgmentHistory
-            mergedItems={mergedItems}
-            judgmentsByItem={judgmentsByItem}
-            openHistorySignal={openHistorySignal}
-          />
+          )}
+          </>)}
 
         </main>
       </div>

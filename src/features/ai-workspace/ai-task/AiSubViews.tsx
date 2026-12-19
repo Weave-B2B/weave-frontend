@@ -456,7 +456,7 @@ export function AiChatView({
   baseline: BaselineDetail | null
   primaryEvidence: ResolvedContractEvidence | null
   onSelectRequest: (requestId: string) => void
-  onNavigateSubview: (subview: AiTaskSubview, options?: { expandOriginal?: boolean; openHistory?: boolean }) => void
+  onNavigateSubview: (subview: AiTaskSubview, options?: { expandOriginal?: boolean }) => void
   onOpenEvidenceOverlay: (ev: ResolvedContractEvidence) => void
   onInspectContextCitation?: (selection: ContextCitationSelection) => void
 }) {
@@ -676,22 +676,11 @@ export function AiChatView({
               <span>요청과 연결된 질의·응답 열람</span>
             </li>
             <li>
-              <strong>담당자 판단 이력</strong>
-              <span>AI Workspace에서 항목별로 확정·저장한 범위 판단</span>
-            </li>
-            <li>
               <strong>실행 기록</strong>
               <span>Supervisor 단계별 실행·오류·재시도 이벤트</span>
             </li>
           </ul>
           <div className="wv-aitask-chat__record-btns">
-            <button
-              type="button"
-              className="wv-aitask__btn is-secondary"
-              onClick={() => onNavigateSubview('workspace', { openHistory: true })}
-            >
-              판단 이력
-            </button>
             <button
               type="button"
               className="wv-aitask__btn is-secondary"

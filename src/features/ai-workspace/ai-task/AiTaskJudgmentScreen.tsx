@@ -101,7 +101,6 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
   const [selectedRequestId, setSelectedRequestId] = useState<string>(requestId)
   const [selectErrorLogOnOpen, setSelectErrorLogOnOpen] = useState(false)
   const [expandOriginalSignal, setExpandOriginalSignal] = useState(0)
-  const [openHistorySignal, setOpenHistorySignal] = useState(0)
   const [spotlight, setSpotlight] = useState<SpotlightConfig | null>(null)
 
   const handleFocusPendingJudgment = useCallback(() => {
@@ -359,12 +358,11 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
   const navigateSubview = useCallback(
     (
       nextSubview: AiTaskSubview,
-      options?: { selectErrorLog?: boolean; expandOriginal?: boolean; openHistory?: boolean },
+      options?: { selectErrorLog?: boolean; expandOriginal?: boolean },
     ) => {
       setSubview(nextSubview)
       setSelectErrorLogOnOpen(Boolean(options?.selectErrorLog))
       if (options?.expandOriginal) setExpandOriginalSignal((n) => n + 1)
-      if (options?.openHistory) setOpenHistorySignal((n) => n + 1)
       onSelectRequest?.(projectId, selectedRequestId, nextSubview)
     },
     [onSelectRequest, projectId, selectedRequestId],
@@ -381,10 +379,12 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
 
   const handleStartOrOpenOrchestration = useCallback(
     (autoStart: boolean) => {
-      navigateSubview('orchestration')
+      const reanalyze = analysisCommand(runnerSnapshot.view) === 'reanalyze'
+      // 'AI 재분석 시작'은 지금 화면에 머문다 (진행은 사이드바 단계에서 본다). 처음 시작·열기는 실행 화면으로 이동
+      if (!(autoStart && reanalyze)) navigateSubview('orchestration')
       if (autoStart && canAnalyze && !runnerSnapshot.busy) {
         // 서버 실행이 있으면 'AI 재분석'(PM 수정 반영, 영향 산정부터 다시), 없거나 임시 실행이면 처음 시작 (#108)
-        void (analysisCommand(runnerSnapshot.view) === 'reanalyze' ? runner.reanalyze() : runner.start())
+        void (reanalyze ? runner.reanalyze() : runner.start())
       }
     },
     [canAnalyze, navigateSubview, runner, runnerSnapshot.busy, runnerSnapshot.view],
@@ -621,7 +621,6 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           companyRole={companyRole}
           projectRole={projectRole}
           expandOriginalSignal={expandOriginalSignal}
-          openHistorySignal={openHistorySignal}
           onSelectRequest={(nextId) => handleSelectRequest(nextId, 'workspace')}
           onStartOrOpenOrchestration={handleStartOrOpenOrchestration}
           onNavigateSubview={navigateSubview}

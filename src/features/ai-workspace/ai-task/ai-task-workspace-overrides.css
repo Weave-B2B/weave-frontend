@@ -445,25 +445,11 @@
 }
 
 .wv-aitask-ws__compare-bar,
-.wv-aitask-ws__req-judgment-bar {
-  flex-wrap: wrap;
-}
-
 .wv-aitask-ws__compare-info {
   flex: 1 1 260px;
 }
 
 .wv-aitask-ws__compare-right {
-  flex-wrap: wrap;
-}
-
-.wv-aitask-ws__req-judgment-bar > div:first-child {
-  flex: 1 1 260px;
-  min-width: 0;
-}
-
-.wv-aitask-ws__history-item {
-  align-items: flex-start;
   flex-wrap: wrap;
 }
 
