@@ -35,6 +35,8 @@ export interface WorkspaceImpactSidebarProps {
   onFocusPendingJudgment?: () => void
   onAnswerQuestion?: (questionId: string, answer: string, disposition: 'provided' | 'unknown') => Promise<void>
   onSubmitFinalReview: (decision: 'approve' | 'hold' | 'reject') => void
+  /** 문의·일정 요청은 견적 확정이 없어 판단 확정을 두지 않는다 (메일 발송으로 확인) */
+  hideFinalReview?: boolean
   onOpenOrchestration: () => void
   onOpenChat: () => void
 }
@@ -59,6 +61,7 @@ export function WorkspaceImpactSidebar({
   onFocusPendingJudgment,
   onAnswerQuestion,
   onSubmitFinalReview,
+  hideFinalReview = false,
   onOpenOrchestration,
   onOpenChat,
 }: WorkspaceImpactSidebarProps) {
@@ -228,7 +231,7 @@ export function WorkspaceImpactSidebar({
               )}
 
               {/* 최종 검토 버튼: 담당자 최종 검토 대기일 때만 (상태 문구는 실행 단계 마지막 줄과 겹쳐 두지 않는다) */}
-              {view?.status === 'waiting_final_review' && (
+              {view?.status === 'waiting_final_review' && !hideFinalReview && (
                 <section className="wv-aitask-ws__right-block is-last">
                   {approvalBlockedReason && (
                     onFocusPendingJudgment ? (

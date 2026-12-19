@@ -265,6 +265,7 @@ export function AiWorkspaceView({
         onFocusPendingJudgment={onFocusPendingJudgment}
         onAnswerQuestion={onAnswerQuestion}
         onSubmitFinalReview={onSubmitFinalReview}
+        hideFinalReview={!isChangeRequest}
         onOpenOrchestration={() => onStartOrOpenOrchestration(false)}
         onOpenChat={() => onNavigateSubview('chat')}
       />
