@@ -23,57 +23,61 @@ export const PM_SCOPE_LABELS: Record<PmScopeChoice, string> = {
 }
 
 const STRATEGY_OPTIONS = [
-  { id: 'paid_change', label: '유상 변경합의 · 추가 공수·견적 확인' },
-  { id: 'trade_off', label: '기존 과업과 맞교환 · 제외 과업·일정 비교' },
-  { id: 'absorb_free', label: '무상 수용 · 내부 부담 공수·마진 검토' },
-  { id: 'separate_opp', label: '별도 제안 기회 · B9 정책 보류' },
+  { id: 'paid_change', label: '유상 변경합의 · 추가 공수를 산정하고 견적서를 작성합니다.' },
+  { id: 'trade_off', label: '기존 과업과 맞교환 · 계약 범위 안에서 가능한 다른 방법을 제안합니다. 제외 과업·일정 비교' },
+  { id: 'absorb_free', label: '무상 지원 · 추가 청구 없이 지원합니다. 내부 부담 공수·마진을 검토합니다.' },
 ] as const
+export type StrategyId = (typeof STRATEGY_OPTIONS)[number]['id']
 
 /** 2184:22416 — AI 작업 / 대응 전략 비교 · Overlay (440px)
  *  담당자 판단(항목별)은 워크스페이스의 '판단 선택'에서 처리하므로 여기서는 전략 비교 시안만 다룬다. */
 export function StrategyComparisonOverlay({
-  requestHeader,
+  confirming,
+  onConfirm,
   onClose,
 }: {
-  requestHeader: string
+  confirming: boolean
+  onConfirm: (strategy: StrategyId) => void
   onClose: () => void
 }) {
-  const [selectedStrategy, setSelectedStrategy] = useState<string | null>(null)
+  const [selectedStrategy, setSelectedStrategy] = useState<StrategyId | null>(null)
 
   return (
     <Modal label="대응 전략 비교" className="wv-aitask-overlay wv-aitask-overlay--strategy" onClose={onClose}>
-      <p className="wv-aitask-overlay__req-head">{requestHeader}</p>
-      <p className="wv-aitask-overlay__preview-note" role="note">
-        <strong>참고용 화면입니다.</strong> 여기서 전략을 선택해도 영향 산정(공수·납기·원가)에는 적용되지 않으며, 저장되지도
-        않습니다. 영향 산정 기능 고도화 시 연동할 예정입니다.
-      </p>
+      <header className="wv-aitask-overlay__strategy-head">
+        <h2>대응 전략 비교</h2>
+      </header>
       <div className="wv-aitask-overlay__section">
-        <div className="wv-aitask-overlay__row-between">
-          <strong className="wv-aitask-overlay__subtitle">대응 전략 비교 · 시안</strong>
-          <AiStatusBadge label="준비 중 · 영향 산정 미반영" variant="neutral" />
+        <div className="wv-aitask-overlay__strategy-stack" role="radiogroup" aria-label="대응 전략">
+          {STRATEGY_OPTIONS.map((opt) => {
+            const [name, ...rest] = opt.label.split(' · ')
+            const checked = selectedStrategy === opt.id
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="radio"
+                aria-checked={checked}
+                className={`wv-aitask-decision${checked ? ' is-checked' : ''}`}
+                onClick={() => setSelectedStrategy(opt.id)}
+              >
+                <span className="wv-aitask-decision__radio" aria-hidden="true"><span /></span>
+                <span className="wv-aitask-decision__content">
+                  <span className="wv-aitask-decision__name">{name}</span>
+                  <span className="wv-aitask-decision__desc">{rest.join(' · ')}</span>
+                </span>
+              </button>
+            )
+          })}
         </div>
-        <div className="wv-aitask-overlay__strategy-stack">
-          {STRATEGY_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              className={`wv-aitask__btn is-secondary is-full is-left${selectedStrategy === opt.id ? ' is-active-choice' : ''}`}
-              onClick={() => setSelectedStrategy(opt.id)}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-        <p className="wv-aitask-overlay__caption">
-          {selectedStrategy
-            ? `비교용 선택: ${STRATEGY_OPTIONS.find((o) => o.id === selectedStrategy)?.label} — 영향 산정에는 반영되지 않습니다.`
-            : '전략을 눌러 비교해 볼 수 있습니다. 선택 내용은 영향 산정에 반영되지 않습니다.'}
-        </p>
       </div>
 
       <div className="wv-aitask-overlay__foot-right">
         <button type="button" className="wv-aitask__btn is-secondary" onClick={onClose}>
           검토 내용 확인
+        </button>
+        <button type="button" className="wv-aitask__btn is-primary" disabled={confirming || !selectedStrategy} onClick={() => selectedStrategy && onConfirm(selectedStrategy)}>
+          {confirming ? '처리 중…' : '판단 확정'}
         </button>
       </div>
     </Modal>

@@ -633,9 +633,12 @@ export function createOrchestrationRunner(
       },
     })
 
-  const submitFinalReview = async (decision: 'approve' | 'hold' | 'reject'): Promise<OrchestrationView> => {
+  /** latest: 직전에 산정을 고쳐 리비전이 올라갔을 수 있으면 서버의 최신 리비전으로 승인한다 */
+  const submitFinalReview = async (decision: 'approve' | 'hold' | 'reject', options: { latest?: boolean } = {}): Promise<OrchestrationView> => {
     if (!snapshot.view) throw new Error('검토할 실행 결과가 없습니다.')
-    const revision = snapshot.view.stateRevision
+    const revision = options.latest
+      ? (await adapter.getStatus(projectId, requestId)).stateRevision
+      : snapshot.view.stateRevision
     const opKey = `review:${revision}:${decision}`
     const operationId = getOperationId(opKey)
 

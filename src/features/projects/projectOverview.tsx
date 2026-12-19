@@ -16,7 +16,7 @@ import { loadOverviewAiStates } from './projectOverviewAi'
 
 const statusText: Record<ProjectStatus, string> = { PREPARING: '준비 중', IN_PROGRESS: '진행 중', COMPLETED: '완료', CANCELLED: '취소' }
 const date = (value: string | null | undefined) => value ? value.slice(0, 10).replace(/-/g, '.') : '미정'
-const runLabels: Record<string, string> = { QUEUED: '대기 중', RUNNING: '진행 중', COMPLETED: '완료', FAILED: '실패', CANCELLED: '취소', WAITING_INPUT: '확인 질문 대기', WAITING_PM_REVIEW: '담당자 검토 대기' }
+const runLabels: Record<string, string> = { QUEUED: '대기 중', RUNNING: '진행 중', COMPLETED: '완료', FAILED: '실패', CANCELLED: '취소', WAITING_INPUT: '확인 질문 대기', WAITING_PM_REVIEW: '담당자 검토 대기', HELD: '담당자 확인 대기' }
 const count = (n: number | null | undefined, unit = '건') => n == null ? '확인 불가' : `${n}${unit}`
 const title = (item: ChangeRequestListItem) => item.aiTitle || item.title
 const attentionLabels: Record<AttentionKind, string> = { review: '검토 대기', reanalysis: '문서 변경 후 재검토', ai: 'AI 결과 확인', evidence: '근거 부족', questions: '확인 질문 대기' }

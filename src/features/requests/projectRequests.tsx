@@ -41,7 +41,13 @@ export const itemJudgmentLabel = (pm: string | null | undefined) =>
 /** 항목 행 번호: AI 화면과 같은 번호(displayNo). 없으면 항목이 하나면 '요청', 여럿이면 순서대로 R1~ */
 export const itemLabel = (displayNo: string | null | undefined, index: number, total: number) =>
   displayNo || (total === 1 ? '요청' : `R${index + 1}`)
-const itemLabels = (rows: ChangeRequest['itemRows']) => (rows || []).map((row, index, all) => ({ ...row, label: itemLabel(row.displayNo, index, all.length) }))
+/** AI 화면 번호 순(R1, R2…)으로 정렬. 번호가 없는 항목은 뒤에 원래 순서대로 */
+export const sortByDisplayNo = <T,>(rows: T[], displayNo: (row: T) => string | null | undefined) => {
+  const rank = (row: T) => { const match = /^R(\d+)$/.exec(displayNo(row) || ''); return match ? Number(match[1]) : Infinity }
+  return rows.map((row, index) => ({ row, index })).sort((a, b) => rank(a.row) - rank(b.row) || a.index - b.index).map(({ row }) => row)
+}
+const itemLabels = (rows: ChangeRequest['itemRows']) =>
+  sortByDisplayNo(rows || [], (row) => row.displayNo).map((row, index, all) => ({ ...row, label: itemLabel(row.displayNo, index, all.length) }))
 /** 판단 상태·다음 행동은 분석 상태와 미확정 항목 수로 정한다 */
 const judgment = (request: ChangeRequest) => request.analysis !== 'COMPLETED' ? '판단 전' : request.reviewCount ? `${UNJUDGED} ${request.reviewCount}건` : '담당자 판단 · 항목별 결과'
 const nextAction = (request: ChangeRequest) => {
@@ -148,7 +154,7 @@ export function InboxCard({ request, active, checked, onCheck, onOpen, onDelete,
   // 구성: 식별·종류·단계 배지·컨트롤 한 줄 → 제목·AI 요약 → 산정 문장 → 출처(보낸 사람·채널·수신일)
   return <article className={`wv-pd-card${active ? ' active' : ''}`} onClick={openCard} {...hover.handlers}>
     {hover.at && createPortal(<div className="wv-pd-card-items-tip" role="tooltip" style={{ left: hover.at.x, top: hover.at.y }}>
-      <strong>분석된 요청 항목 {itemRows.length}개</strong>
+      <strong>요청 항목 {itemRows.length}개</strong>
       <ul>{itemRows.map((row) => <li key={row.requestItemId || row.label}><span className="label">{row.label}</span><span className="text">{row.content}</span>{row.judgment !== UNJUDGED && <span className="judgment">{row.judgment}</span>}</li>)}</ul>
     </div>, document.body)}
     <div className="wv-pd-card-top">
@@ -210,7 +216,8 @@ const cardStage = (request: ChangeRequest): { label: string; tone: BadgeTone | '
   if (run === 'WAITING_INPUT') return { label: '확인 질문', tone: 'warn' }
   if (run === 'QUEUED' || run === 'RUNNING' || (!run && RUNNING.includes(analysis))) return { label: 'AI 분석 중', tone: 'ai' }
   if (run === 'FAILED' || analysis === 'FAILED') return { label: '분석 실패', tone: 'danger' }
-  const analyzed = run === 'COMPLETED' || run === 'WAITING_PM_REVIEW' || (!run && analysis === 'COMPLETED')
+  // HELD: 실행은 진행 상태지만 AI가 보류하고 담당자 판단·확인을 기다린다 (실제 분석 중 아님)
+  const analyzed = run === 'COMPLETED' || run === 'WAITING_PM_REVIEW' || run === 'HELD' || (!run && analysis === 'COMPLETED')
   if (analyzed) return request.reviewCount > 0 ? { label: 'AI 분석 완료', tone: 'success' } : { label: '제안 진행', tone: 'outline' }
   return { label: '분석 전', tone: 'neutral' }
 }

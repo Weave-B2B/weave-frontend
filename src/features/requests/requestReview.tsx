@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, Link } from 'lucide-react'
 import { RequestAttachments } from './requestAttachments'
 import type { ChangeRequest } from '../../shared/types/domain'
-import { ContentState, Tip, UNJUDGED, analysisBadge, itemLabel, senderName, useDemoKeys, type ViewState } from './projectRequests'
+import { ContentState, Tip, UNJUDGED, analysisBadge, itemLabel, senderName, sortByDisplayNo, useDemoKeys, type ViewState } from './projectRequests'
 import { StatusBadge, type BadgeTone } from '../../components/Badge'
 import { ApiError } from '../../shared/api/client'
 import { getJudgments, getRequest, getScopeAnalysis, type ReviewDto, type ScopeAnalysisDto, type SourceDto } from '../ai-workspace/api/workflow'
@@ -72,7 +72,7 @@ function liveView(request: ChangeRequest, data: Loaded | null, loading: boolean,
   const dash = loading ? '-' : null
   const noSource = !loading && (!first || !first.requester)
   const displayNos = new Map((request.itemRows || []).map((row) => [row.requestItemId, row.displayNo]))
-  const rows: Row[] = (data?.review?.items || []).map((item, index, items) => {
+  const rows: Row[] = sortByDisplayNo(data?.review?.items || [], (item) => displayNos.get(item.requestItemId)).map((item, index, items) => {
     const source = sources.find((value) => value.requestSourceId === item.requestSourceId) || first
     const judged = data?.judgments[item.requestItemId]
     return {

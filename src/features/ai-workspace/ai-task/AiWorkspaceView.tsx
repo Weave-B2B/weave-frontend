@@ -60,7 +60,6 @@ export interface AiWorkspaceViewProps {
   onOpenEvidenceOverlay: (evidence: ResolvedContractEvidence) => void
   onInspectContextCitation?: (selection: ContextCitationSelection) => void
   onFocusPendingJudgment?: () => void
-  onOpenStrategyOverlay: () => void
   draftChoices: Record<string, PmScopeChoice>
   savingItemId: string | null
   onConfirmItemJudgment: (item: MergedWorkspaceItem, choice: PmScopeChoice) => void
@@ -96,7 +95,6 @@ export function AiWorkspaceView({
   onOpenEvidenceOverlay,
   onInspectContextCitation,
   onFocusPendingJudgment,
-  onOpenStrategyOverlay,
   draftChoices,
   savingItemId,
   onConfirmItemJudgment,
@@ -236,19 +234,6 @@ export function AiWorkspaceView({
             openHistorySignal={openHistorySignal}
           />
 
-          {/* 요청 단위 판단·전략 비교 진입 카드 (2184:22332) */}
-          <section className="wv-aitask__card wv-aitask-ws__req-judgment-bar" aria-label="요청 단위 판단 및 전략 비교">
-            <div>
-              <h2 className="wv-aitask-ws__strategy-title">
-                {crNumber} · 대응 전략 비교
-                <span className="wv-aitask-ws__preview-tag">준비 중</span>
-              </h2>
-              <p className="wv-aitask__muted-caption">참고용 시안이며 영향 산정에는 아직 반영되지 않습니다.</p>
-            </div>
-            <button type="button" className="wv-aitask__btn is-secondary" onClick={onOpenStrategyOverlay}>
-              전략 비교 열기
-            </button>
-          </section>
         </main>
       </div>
 

@@ -316,3 +316,19 @@
   font-size: 12px;
   color: #2a3038;
 }
+
+.wv-aitask-overlay__strategy-head { display: flex; flex-direction: column; }
+.wv-aitask-overlay__strategy-head h2 { margin: 0; font-family: var(--wv-font-sans); font-weight: 600; font-size: 16px; line-height: 24px; color: #1A1C20; }
+.wv-aitask-overlay__strategy-head p { margin: 0; font-family: var(--wv-font-sans); font-weight: 500; font-size: 13px; line-height: 20px; color: #55616D; }
+
+.wv-aitask-overlay__strategy-stack:has(.wv-aitask-decision) { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 10px 0; }
+.wv-aitask-decision { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: transparent; text-align: left; cursor: pointer; font-family: var(--wv-font-sans); }
+.wv-aitask-decision:hover, .wv-aitask-decision:focus-visible { background: #EFF7FF; }
+.wv-aitask-decision__radio { flex: none; display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin: 0 2px; border: 1.5px solid #B8C2CC; border-radius: 50%; box-sizing: border-box; background: #fff; }
+.wv-aitask-decision.is-checked .wv-aitask-decision__radio { border: 0; background: #218DF9; }
+.wv-aitask-decision.is-checked .wv-aitask-decision__radio span { width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+.wv-aitask-decision__content { flex: 1; display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.wv-aitask-decision__name { flex: none; font-weight: 500; font-size: 15px; line-height: 22px; color: #1A1C20; }
+.wv-aitask-decision__desc { flex: 1; font-weight: 400; font-size: 14px; line-height: 22px; color: #55616D; }
+/* 대응 전략 팝업: 선택 행 640px + 좌우 여백 */
+.wv-modal.wv-aitask-overlay--strategy { width: min(688px, calc(100vw - 32px)); }
