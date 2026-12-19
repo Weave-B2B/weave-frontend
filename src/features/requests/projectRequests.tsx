@@ -2,11 +2,11 @@ import { MailMaskingBadge } from './MailMaskingBadge'
 /* Figma "04-요청 수신함-목록" — 변경 요청 수신함 카드, 요청 목록(표·카드), 검색·필터, 요청 검토 Drawer, 조회 상태 */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, Ellipsis, EllipsisVertical, LayoutGrid, List, Star, Trash2 } from 'lucide-react'
+import { Ellipsis, EllipsisVertical, LayoutGrid, List, Star, Trash2 } from 'lucide-react'
 import type { ChangeRequest } from '../../shared/types/domain'
 import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from './requestFavorites'
 import { StatusBadge, type BadgeTone } from '../../components/Badge'
-import { REQUEST_KIND_LABELS, matchesKind, type RequestKindFilter } from './requestKind'
+import { REQUEST_KIND_LABELS, kindOf, matchesKind, type RequestKindFilter } from './requestKind'
 
 /** 메일 발신자 `"이름" <주소>` → 이름. 이름이 없거나 형식이 다르면 그대로 */
 export const senderName = (value: string) => value.match(/^\s*"?([^"<]*?)"?\s*<[^>]*>\s*$/)?.[1].trim() || value
@@ -38,8 +38,10 @@ export const UNJUDGED = '담당자 판단 · 미확정'
 /** 항목 하나의 최근 담당자 판단 → 문구 (판단 전이면 미확정) */
 export const itemJudgmentLabel = (pm: string | null | undefined) =>
   pm === 'IN_SCOPE' ? '범위 내' : pm === 'OUT_OF_SCOPE' ? '범위 밖' : pm === 'UNCLEAR' ? '판단 보류' : UNJUDGED
-/** 항목 행 번호: 항목이 하나면 '요청', 여럿이면 R-1~ (원문 검토 화면과 같다) */
-const itemLabels = (rows: ChangeRequest['itemRows']) => (rows || []).map((row, index, all) => ({ ...row, label: all.length === 1 ? '요청' : `R-${index + 1}` }))
+/** 항목 행 번호: AI 화면과 같은 번호(displayNo). 없으면 항목이 하나면 '요청', 여럿이면 순서대로 R1~ */
+export const itemLabel = (displayNo: string | null | undefined, index: number, total: number) =>
+  displayNo || (total === 1 ? '요청' : `R${index + 1}`)
+const itemLabels = (rows: ChangeRequest['itemRows']) => (rows || []).map((row, index, all) => ({ ...row, label: itemLabel(row.displayNo, index, all.length) }))
 /** 판단 상태·다음 행동은 분석 상태와 미확정 항목 수로 정한다 */
 const judgment = (request: ChangeRequest) => request.analysis !== 'COMPLETED' ? '판단 전' : request.reviewCount ? `${UNJUDGED} ${request.reviewCount}건` : '담당자 판단 · 항목별 결과'
 const nextAction = (request: ChangeRequest) => {
@@ -106,21 +108,13 @@ export function useDemoKeys(enabled: boolean, handlers: Record<string, () => voi
 /** 삭제 확인. AI 분석이 진행 중인 요청이 있으면 중단하고 삭제할지 묻는다 (서버가 삭제하며 분석을 멈춘다) */
 const isAnalyzing = (request: ChangeRequest) => request.runStatus === 'QUEUED' || request.runStatus === 'RUNNING'
 
-/** 수집 메일 분류 → 카드 문구의 요청 종류. 분류하지 않은 요청(수동 등록 등)은 변경 요청 */
-const INTAKE_NOUN: Record<string, string> = { CHANGE_REQUEST: '변경 요청', INQUIRY: '문의', SCHEDULE: '일정 조율', ACKNOWLEDGEMENT: '확인 회신', OTHER: '메일' }
-/** 받침 유무로 주격 조사(이/가)를 붙인다 */
-const withSubject = (word: string) => {
-  const code = word.charCodeAt(word.length - 1) - 0xac00
-  return word + (code >= 0 && code < 11172 && code % 28 ? '이' : '가')
-}
 const decimal = (value: number) => Number(value).toLocaleString('ko-KR', { maximumFractionDigits: 2 })
 /** 수신함 카드 공수·원가 한 줄. 산정 전·분석 중이면 null, 원가 권한이 없으면(totalCost null) 공수만. 확정 전에는 "예상" */
 export const estimateSentence = (request: ChangeRequest) => {
   const estimate = request.estimate
   if (!estimate || isAnalyzing(request)) return null
   const cost = estimate.totalCost != null ? `과 원가 ${Math.round(estimate.totalCost).toLocaleString('ko-KR')}원` : ''
-  const noun = INTAKE_NOUN[request.intakeIntent || ''] || '변경 요청'
-  return `공수 ${decimal(estimate.totalHours)}h (${decimal(estimate.totalMd)} MD)${cost} 변동이 ${estimate.confirmed ? '있는' : '예상되는'} ${withSubject(noun)} 도착했습니다.`
+  return `공수 ${decimal(estimate.totalHours)}h (${decimal(estimate.totalMd)} MD)${cost} 변동이 ${estimate.confirmed ? '있습니다.' : '예상됩니다.'}`
 }
 export const confirmDelete = (targets: ChangeRequest[]) => {
   const analyzing = targets.filter(isAnalyzing).length
@@ -131,42 +125,94 @@ export const confirmDelete = (targets: ChangeRequest[]) => {
 }
 
 /* ───────── 수신함 카드 (Requests/Inbox item) ───────── */
+/** AI 요약의 첫 문장 (마침표·물음표·느낌표 또는 줄바꿈까지) */
+const firstSentence = (text: string | null | undefined) => {
+  const value = text?.trim()
+  if (!value) return null
+  return (value.match(/^[^\n]*?[.!?。](?=\s|$)/)?.[0] ?? value.split('\n')[0]).trim()
+}
+
 export function InboxCard({ request, active, checked, onCheck, onOpen, onDelete, favorite = false, onFavorite }: {
   request: ChangeRequest; active: boolean; checked: boolean; onCheck: () => void; onOpen: () => void
   /** 즐겨찾기 상태와 전환. onFavorite가 없으면 별 버튼을 비활성으로 둔다 */ favorite?: boolean; onFavorite?: () => void
   /** 더보기 메뉴의 삭제. 없으면 메뉴 버튼을 비활성으로 둔다 */ onDelete?: () => void
 }) {
-  const [open, setOpen] = useState(false)
-  const rows = itemLabels(request.itemRows)
   const estimate = estimateSentence(request)
+  const summary = firstSentence(request.summary)
+  const kind = kindOf(request.requestKind)
+  const stage = cardStage(request)
+  const itemRows = itemLabels(request.itemRows)
+  const hover = useItemsHover(itemRows.length > 0)
   // 카드 어디를 눌러도 연다. 체크박스·버튼은 각자 동작
   const openCard = (event: React.MouseEvent) => { if (!(event.target as HTMLElement).closest('button, input, a, label')) onOpen() }
-  return <article className={`wv-pd-card${active ? ' active' : ''}`} onClick={openCard}>
+  // 구성: 식별·종류·단계 배지·컨트롤 한 줄 → 제목·AI 요약 → 산정 문장 → 출처(보낸 사람·채널·수신일)
+  return <article className={`wv-pd-card${active ? ' active' : ''}`} onClick={openCard} {...hover.handlers}>
+    {hover.at && createPortal(<div className="wv-pd-card-items-tip" role="tooltip" style={{ left: hover.at.x, top: hover.at.y }}>
+      <strong>분석된 요청 항목 {itemRows.length}개</strong>
+      <ul>{itemRows.map((row) => <li key={row.requestItemId || row.label}><span className="label">{row.label}</span><span className="text">{row.content}</span>{row.judgment !== UNJUDGED && <span className="judgment">{row.judgment}</span>}</li>)}</ul>
+    </div>, document.body)}
     <div className="wv-pd-card-top">
       <span className="wv-pd-row gap8">
         <input type="checkbox" className="wv-pd-check" aria-label={`${request.title} 선택`} checked={checked} onChange={onCheck} />
-        <button type="button" className="wv-pd-icon20 star" aria-label="즐겨찾기" aria-pressed={favorite} disabled={!onFavorite} onClick={onFavorite}><Star size={16} strokeWidth={1.5} /></button>
+        <strong className="wv-pd-card-number">{request.number || '-'}</strong>
+        {request.isNew && <span className="wv-pd-new">NEW</span>}
+        <span className="wv-pd-card-kind">{REQUEST_KIND_LABELS[kind]}</span>
+        {stage.tone === 'outline' ? <span className="wv-pd-card-kind">{stage.label}</span> : <StatusBadge tone={stage.tone}>{stage.label}</StatusBadge>}
       </span>
-      {onDelete ? <RowActionMenu label={request.title} onDelete={onDelete} />
-        : <button type="button" className="wv-pd-icon20" aria-label="요청 메뉴" disabled><Ellipsis size={16} strokeWidth={1.5} /></button>}
+      <span className="wv-pd-row gap4">
+        <button type="button" className="wv-pd-icon20 star" aria-label="즐겨찾기" aria-pressed={favorite} disabled={!onFavorite} onClick={onFavorite}><Star size={16} strokeWidth={1.5} /></button>
+        {onDelete ? <RowActionMenu label={request.title} onDelete={onDelete} />
+          : <button type="button" className="wv-pd-icon20" aria-label="요청 메뉴" disabled><Ellipsis size={16} strokeWidth={1.5} /></button>}
+      </span>
     </div>
-    <div className="wv-pd-card-meta">
-      <strong>{request.number || '-'}</strong>
-      {request.isNew && <span className="wv-pd-new">NEW</span>}
-      <span className="wv-pd-row gap4"><span className="wv-pd-assignee"><span aria-hidden="true" /><span className="name"><Sender value={request.owner} /></span></span><i className="wv-pd-dot" aria-hidden="true" /><span className="sub">{request.channel}</span></span>
-    </div>
-    <div className={`wv-pd-card-context${open ? ' open' : ''}`}>
+    <div className="wv-pd-card-body">
       <button type="button" className="wv-pd-card-title" onClick={onOpen}>{request.title}</button>
-      {estimate && <p className="wv-pd-card-estimate">{estimate}</p>}
-      <button type="button" className="wv-pd-icon20 fold" aria-label={open ? '제목 접기' : '제목 펼치기'} aria-expanded={open} onClick={() => setOpen((value) => !value)}><ChevronDown size={14} strokeWidth={1.5} /></button>
+      {summary && <p className="wv-pd-card-summary">{summary}</p>}
     </div>
-    <dl className="wv-pd-card-props">
-      {rows.length ? rows.map((row) => <div key={row.label}>
-        <dt><span>{row.label}</span><i aria-hidden="true" /><span className="text" title={row.content}>{row.content}</span></dt>
-        <dd>{row.judgment}</dd>
-      </div>) : <div><dt><span>요청</span><i aria-hidden="true" /><span className="text">항목 분석 전</span></dt><dd /></div>}
-    </dl>
+    {estimate && <div className="wv-pd-card-status"><p className="wv-pd-card-estimate">{estimate}</p></div>}
+    <div className="wv-pd-card-source">
+      <span className="name"><Sender value={request.owner} /></span><i className="wv-pd-dot" aria-hidden="true" /><span>{request.channel}</span><i className="wv-pd-dot" aria-hidden="true" /><span>{request.date}</span>
+    </div>
   </article>
+}
+
+/** 카드에 마우스를 잠시 올리면 마우스 옆에 분석된 요청 항목을 띄운다 (화면 밖으로 나가지 않게 반대쪽으로 넘긴다) */
+function useItemsHover(enabled: boolean) {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+  const last = useRef({ x: 0, y: 0 }), timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const place = (x: number, y: number) => {
+    const width = 360, height = 240, gap = 16
+    return { x: x + gap + width > window.innerWidth ? Math.max(8, x - gap - width) : x + gap, y: y + gap + height > window.innerHeight ? Math.max(8, y - gap - height) : y + gap }
+  }
+  const handlers = !enabled ? {} : {
+    onMouseEnter: (event: React.MouseEvent) => {
+      last.current = { x: event.clientX, y: event.clientY }
+      window.clearTimeout(timer.current)
+      timer.current = window.setTimeout(() => setAt(place(last.current.x, last.current.y)), 400)
+    },
+    onMouseMove: (event: React.MouseEvent) => {
+      last.current = { x: event.clientX, y: event.clientY }
+      setAt((current) => current && place(event.clientX, event.clientY))
+    },
+    onMouseLeave: () => { window.clearTimeout(timer.current); setAt(null) },
+  }
+  return { at, handlers }
+}
+
+/** 카드의 단계 배지 (하나만). 위에서부터 먼저 맞는 것:
+ *  확인 질문(오케스트레이션 질문 대기) → AI 분석 중(워커 큐 대기·실행) → 분석 실패 → AI 분석 완료(판정 확정 대기)
+ *  → 제안 진행(판정 확정 후 합의서·메일 단계) → 분석 전.
+ *  제안 진행은 임시 기준: 합의서·메일 생성 여부가 목록 응답에 없어, 모든 항목 판정이 확정되면 표시한다 */
+const cardStage = (request: ChangeRequest): { label: string; tone: BadgeTone | 'outline' } => {
+  const run = (request.runStatus || '').toUpperCase()
+  const analysis = (request.analysis || '').toUpperCase()
+  if (run === 'WAITING_INPUT') return { label: '확인 질문', tone: 'warn' }
+  if (run === 'QUEUED' || run === 'RUNNING' || (!run && RUNNING.includes(analysis))) return { label: 'AI 분석 중', tone: 'ai' }
+  if (run === 'FAILED' || analysis === 'FAILED') return { label: '분석 실패', tone: 'danger' }
+  const analyzed = run === 'COMPLETED' || run === 'WAITING_PM_REVIEW' || (!run && analysis === 'COMPLETED')
+  if (analyzed) return request.reviewCount > 0 ? { label: 'AI 분석 완료', tone: 'success' } : { label: '제안 진행', tone: 'outline' }
+  return { label: '분석 전', tone: 'neutral' }
 }
 
 /** 데모 단축키로 바꾼 조회 상태 (null = 실제 상태를 따른다) */
