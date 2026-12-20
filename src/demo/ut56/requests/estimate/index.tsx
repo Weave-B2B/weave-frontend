@@ -7,7 +7,7 @@ import { UtButton, UtModal, UtState } from '../../ui'
 import { newEventId } from '../actions'
 import { mockEstimates } from './mock'
 import { DeliveryDrawer } from './delivery'
-import { VersionDrawer, compareEstimates, compareQuotes, estimateEntries, quoteEntries } from './versions'
+import { ScheduleDrawer, VersionDrawer, compareEstimates, compareQuotes, estimateEntries, quoteEntries } from './versions'
 import { AGREEMENT_RESULTS, assumptions, clock, docVersion, josa, latest, needsNote, quoteDocId, stamp, totalHours, undecided, type EstimateCase, type DeliveryInput, type EstimateRepository, type EstimateTab, type QuoteFields, type QuoteVersion, type WorkRow } from './model'
 
 const repository: EstimateRepository = mockEstimates
@@ -139,6 +139,8 @@ function EstimateView({ data, snapshot, dispatch, go, open }: ViewProps) {
   const [versionsOpen, setVersionsOpen] = useState(false)
   const closeVersions = useCallback(() => setVersionsOpen(false), [])
   const closeCompare = useCallback(() => setCompareOpen(false), [])
+  const [scheduleOpen, setScheduleOpen] = useState(false)
+  const closeSchedule = useCallback(() => setScheduleOpen(false), [])
 
   return <>
     <section className="ut-workspace" aria-label={`${itemLabel} 산정`}>
@@ -186,9 +188,11 @@ function EstimateView({ data, snapshot, dispatch, go, open }: ViewProps) {
       </Bar>
         : <Bar label="산정 대상" target={itemLabel} next={v > 2 ? `초안 v${v}를 저장했어요 · 넘기면 견적 검토가 초안 v${v}를 참조해요` : `조건이 모두 정해졌어요 · 넘기면 견적 검토가 초안 v${v}를 참조해요`}>
           <UtButton variant="secondary" aria-haspopup="dialog" onClick={() => setVersionsOpen(true)}>버전 기록</UtButton>
+          <UtButton variant="secondary" aria-haspopup="dialog" onClick={() => setScheduleOpen(true)}>일정 보기</UtButton>
           <UtButton variant="primary" onClick={() => go('review')}>견적 검토로 넘기기</UtButton>
         </Bar>}
     </section>
+    {scheduleOpen && <ScheduleDrawer data={data} version={head} onClose={closeSchedule} />}
     {(versionsOpen || compareOpen) && <VersionDrawer title="산정 버전 기록" prefix="초안 v" onClose={compareOpen ? closeCompare : closeVersions} initial={compareOpen ? [base, head.version] : undefined}
       desc={`${data.itemId} 산정 · 저장한 버전만 보여요 · 새 버전을 저장해도 이전 버전은 남아요`} entries={estimateEntries(data)}
       note={{ title: '버전을 되돌리지 않아요', text: '이전 버전으로 바꾸려면 그 내용으로 새 버전을 저장해요. 견적과 합의는 각자 참조한 버전에 고정돼요.' }}

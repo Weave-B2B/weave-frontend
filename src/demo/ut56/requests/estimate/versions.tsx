@@ -64,6 +64,39 @@ export function VersionDrawer({ title, desc, entries, note, compare, prefix, onC
 
 const sameText = (text: string) => `${text} · 두 버전 같음`
 
+/* 일정·의존성 — 작업 시간으로 계산한 순서만 보여 준다. 시작일이 없어 날짜는 만들지 않는다 */
+const HOURS_PER_DAY = 6
+export function ScheduleDrawer({ data, version, onClose }: { data: EstimateCase; version: EstimateVersion; onClose: () => void }) {
+  const panel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null
+    panel.current?.focus()
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('keydown', onKey); previous?.focus?.() }
+  }, [onClose])
+  const order = (id?: string) => version.work.findIndex((row) => row.id === id) + 1
+  const total = totalHours(version.work)
+  return <div className="ute-drawer-dim" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+    <div ref={panel} className="ute-drawer" role="dialog" aria-modal="true" aria-labelledby="ute-schedule-title" tabIndex={-1}>
+      <header>
+        <div><h2 id="ute-schedule-title">일정·의존성</h2><p>{data.itemId} 산정 초안 v{version.version} 기준 · 작업 시간으로 계산한 순서예요 · 실제 일정은 프로젝트 작업·일정 탭</p></div>
+        <button type="button" className="ut-icon-button" aria-label="닫기" onClick={onClose}><X size={20} strokeWidth={1.5} /></button>
+      </header>
+      <div className="ute-drawer-body">
+        <ol className="ute-versions">{version.work.map((row, index) => <li key={row.id}><div>
+          <strong>{index + 1}. {row.title}<span className={`ut-badge ${row.assumption ? 'warning' : 'success'}`}>{row.assumption ? '가정' : '조건 확인됨'}</span></strong>
+          <p>{[row.role, row.hours === null ? '시간 미정' : `${row.hours}시간`, row.after ? `${order(row.after)}번 뒤` : '먼저 시작', row.note].join(' · ')}</p>
+        </div></li>)}
+          <li><div><strong>합계 {total}시간 · 약 {Math.ceil(total / HOURS_PER_DAY)}일 (하루 {HOURS_PER_DAY}시간 기준)</strong><p>시작일이 정해지지 않아 날짜는 표시하지 않아요</p></div></li>
+        </ol>
+        <div className="ute-notice info"><Info size={20} strokeWidth={1.5} aria-hidden /><div><strong>추정이에요</strong><p>가정이 있는 작업은 바뀔 수 있어요. 날짜·담당은 합의 뒤 실행 항목에서 정해요.</p></div></div>
+      </div>
+      <footer><UtButton variant="secondary" onClick={onClose}>닫기</UtButton></footer>
+    </div>
+  </div>
+}
+
 /* 산정 */
 const workChanges = (before: EstimateVersion, after: EstimateVersion) => after.work.filter((row) => {
   const old = before.work.find((w) => w.id === row.id)

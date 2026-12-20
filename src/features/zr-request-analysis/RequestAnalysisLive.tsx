@@ -28,6 +28,9 @@ const VARIANT_LABEL: Record<OrchestrationScreenVariant, string> = {
   retrying: '다시 시도 중', needs_info: '담당자 확인 필요', cancelled: '중단됨', completed: '분석 완료',
 }
 const VARIANT_TONE: Partial<Record<OrchestrationScreenVariant, string>> = { completed: 'success', failed: 'danger', partial_failure: 'danger', needs_info: 'warning', delayed: 'warning', running: 'brand', accepted: 'brand', retrying: 'brand' }
+/** 범위 판정 대상이 아닌 항목(확인 문의·일정·조건 등). AI가 범위를 판정하지 않으니 '판단 전'과 다르게 보인다 */
+const NON_SCOPE_TYPE: Record<string, string> = { question: '확인 문의', deadline: '일정', constraint: '조건', schedule: '일정', reply_format: '회신 형식' }
+export const nonScopeLabel = (item: { aiLabel?: unknown; itemType?: string }) => !item.aiLabel && item.itemType && item.itemType !== 'function' ? NON_SCOPE_TYPE[item.itemType] || '참고 항목' : null
 /** 서버 failureCode별 안내. 모르는 코드는 서버 메시지를 그대로 보인다 */
 const FAILURE: Record<string, { text: string; retry: boolean }> = {
   UPSTREAM_NOT_READY: { text: '외부 전송 정책이나 개인정보 검사 확인이 필요해 분석을 멈췄어요. 관리자에게 확인을 요청해 주세요.', retry: false },
@@ -225,6 +228,7 @@ function ItemRow({ item, judgments, onJudge }: { item: MergedWorkspaceItem; judg
   const [error, setError] = useState('')
   const [open, setOpen] = useState(false)
   const ai = aiScopeText(item.aiLabel)
+  const nonScope = nonScopeLabel(item)
   const save = async () => {
     if (!choice || !item.requestItemId || saving) return
     setSaving(true); setError('')
@@ -236,12 +240,13 @@ function ItemRow({ item, judgments, onJudge }: { item: MergedWorkspaceItem; judg
     <div className="lra-item-head">
       <span className="lra-no">{item.displayNo}</span>
       <button type="button" className="lra-item-title" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{item.text}</button>
-      <span className={`ut-badge ${item.aiLabel ? SCOPE_TONE[item.aiLabel] : 'neutral'}`} title="AI 제안">AI · {ai.main}{ai.tag ? ` · ${ai.tag}` : ''}</span>
-      <span className={`ut-badge ${latest ? SCOPE_TONE[latest.scopeStatus] : 'neutral'}`}>{latest ? `담당자 · ${PM_SCOPE_LABELS[latest.scopeStatus]}` : '담당자 판단 전'}</span>
+      {nonScope ? <span className="ut-badge neutral" title="범위 판정 대상이 아니에요">{nonScope} · 범위 판정 대상 아님</span>
+        : <span className={`ut-badge ${item.aiLabel ? SCOPE_TONE[item.aiLabel] : 'neutral'}`} title="AI 제안">AI · {ai.main}{ai.tag ? ` · ${ai.tag}` : ''}</span>}
+      {(latest || !nonScope) && <span className={`ut-badge ${latest ? SCOPE_TONE[latest.scopeStatus] : 'neutral'}`}>{latest ? `담당자 · ${PM_SCOPE_LABELS[latest.scopeStatus]}` : '담당자 판단 전'}</span>}
     </div>
     {open && <div className="lra-item-body">
       <dl>
-        <dt>AI 범위 제안</dt><dd>{ai.main} · {ai.sub}{item.aiLabel === 'APPROVED_CHANGE' ? ' · 이미 승인된 변경이라 다시 청구하지 않아요' : ''}{item.rationale ? ` · ${item.rationale}` : ''}</dd>
+        <dt>AI 범위 제안</dt><dd>{nonScope ? `${nonScope} 항목이라 AI가 범위를 판정하지 않았어요. 필요하면 담당자가 직접 판단할 수 있어요.` : <>{ai.main} · {ai.sub}{item.aiLabel === 'APPROVED_CHANGE' ? ' · 이미 승인된 변경이라 다시 청구하지 않아요' : ''}{item.rationale ? ` · ${item.rationale}` : ''}</>}</dd>
         {item.missingInfo.length > 0 && <><dt>부족한 정보</dt><dd>{item.missingInfo.join(' · ')}</dd></>}
         {item.uncertainties.length > 0 && <><dt>불확실한 점</dt><dd>{item.uncertainties.join(' · ')}</dd></>}
         <dt>계약 근거 {item.evidences.length}</dt>
