@@ -20,49 +20,60 @@
 /* 상단 바: 사이드바와 같은 바탕, 아래 선 없음. 본문은 흰 작업면 */
 .zr-on .wv-pd-gnb{background:#f9fafb;border-bottom-color:transparent}
 
-/* 로그인·가입·재설정·온보딩 (스위치 auth) — Figma 인증 레이아웃 (C 인계 18절)
- * 화면 패딩 64, 2열 50:50(폭 1200, 1920 이상 1280, 사이 32), 카드 안쪽 64, 소개는 위 문구·아래 카드.
- * 폼 안: 제목·설명 4, 입력끼리 20, 마지막 입력과 주 버튼 32, 주 버튼과 보조 행동 16, 일반과 소셜 로그인 24, 하단 안내 32 가운데 */
-.zr-auth body:has(.wv-auth-page){margin:0}
-.zr-auth .wv-auth-page{box-sizing:border-box;padding:64px;background:#f9fafb;color:#191f28}
-.zr-auth .wv-auth-card{gap:32px;width:min(1200px,100%);min-height:0;align-items:stretch;background:none}
-@media (min-width:1920px){.zr-auth .wv-auth-card{width:1280px}}
-.zr-auth .wv-auth-brand,.zr-auth .wv-onboard-intro{justify-content:space-between;gap:48px;padding:64px 0;background:none}
-.zr-auth .wv-auth-brand-copy span{display:block;margin-bottom:16px;font-size:24px;line-height:32px;font-weight:600}
-.zr-auth .wv-auth-brand h1{font-size:30px;line-height:40px;font-weight:600;letter-spacing:0}
-.zr-auth .wv-auth-brand p{margin-top:16px;font-size:14px;line-height:20px;color:#4e5968}
-.zr-auth .wv-auth-brand-card{gap:16px;padding:24px;border-radius:12px}
-.zr-auth .wv-auth-brand-card strong{font-size:18px;line-height:26px;color:#191f28}
-.zr-auth .wv-auth-brand-card ol,.zr-auth .wv-steps{gap:24px;border-top-color:#e5e8eb;font-size:14px;line-height:20px;color:#6b7684}
-.zr-auth .wv-auth-brand-card li+li::before,.zr-auth .wv-steps li+li::before{content:none}
-.zr-auth .wv-tag{background:#f2f4f6;color:#4e5968;border-radius:6px;font-size:12px}
-.zr-auth .wv-auth-form{justify-content:center;padding:64px;border:1px solid #e5e8eb;border-radius:16px;box-shadow:none}
-.zr-auth .wv-auth-form h2{font-size:18px;line-height:26px;font-weight:600}
-.zr-auth .wv-auth-desc{margin-top:4px;font-size:13px;line-height:18px;color:#6b7684}
-/* 폼 그룹: 입력끼리 20, 마지막 입력 뒤 주 버튼 32, 주 버튼 뒤 보조 행동 16 */
-.zr-auth .wv-auth-fields{flex:none;gap:20px;margin-top:32px}
-.zr-auth .wv-auth-fields>.wv-primary{margin-top:12px}
-.zr-auth .wv-auth-fields>.wv-primary+:is(.wv-text,.wv-outline,.wv-auth-links){margin-top:-4px}
-.zr-auth .wv-field{gap:8px}
-.zr-auth .wv-field-label{font-size:13px;line-height:18px;color:#4e5968}
-.zr-auth .wv-field input,.zr-auth .wv-field select{height:40px;padding:0 12px;border-color:#8b95a1;border-radius:8px;font-size:14px}
-.zr-auth .wv-field input:focus-visible{outline:2px solid #3182f6;outline-offset:-1px;border-color:#3182f6}
-.zr-auth .wv-field input::placeholder{color:#8b95a1}
-.zr-auth .wv-field-error{margin-top:-14px;font-size:13px;line-height:18px;color:#d11f2e}
-.zr-auth :is(.wv-primary,.wv-outline,.wv-secondary){height:48px;border-radius:12px;font-size:16px;font-weight:600}
-.zr-auth .wv-primary{background:#3182f6}.zr-auth .wv-primary:hover{background:#2272eb}
-.zr-auth :is(.wv-outline,.wv-secondary){border:0;background:#f2f4f6;color:#191f28}
-.zr-auth .wv-auth-form .wv-text{padding:0;font-size:13px;line-height:18px;font-weight:500;color:#1b64da}
-.zr-auth .wv-or{justify-content:center;font-size:13px;color:#6b7684}.zr-auth .wv-or::before,.zr-auth .wv-or::after{content:none}
-/* 로그인: 의미 단위로 묶는다 (입력 20, 행동 16, 소셜 16, 그룹 사이 32·24) */
-.zr-auth .wv-auth-fields.zr-auth-login{gap:0}
-.zr-auth .zr-auth-group{display:flex;flex-direction:column;gap:20px}
-.zr-auth .zr-auth-group .wv-field-error{margin-top:-16px}
-.zr-auth .zr-auth-actions{display:flex;flex-direction:column;gap:16px;margin-top:32px}
-.zr-auth .zr-auth-actions>.wv-primary{margin-top:0}
-.zr-auth .zr-auth-social{display:flex;flex-direction:column;gap:16px;margin-top:24px}
-.zr-auth .zr-auth-footer{align-self:center;margin-top:32px}
-@media (max-width:1279px){.zr-auth .wv-auth-page{padding:48px}.zr-auth .wv-auth-form{padding:48px}}
+/* 인증 v3 (스위치 auth) — Figma ZR 10 로그인 2114:3 · 회원가입 2114:338 · 재설정 2114:500, Js 승인 v3
+ * 1120×최소620 블록 가운데: 좌 520 | 80 | 우 520 (stretch). 카드 패딩 48/40, Header 아래 40, 입력 사이 24, 라벨-입력 12,
+ * 입력 56, 마지막 입력-CTA 32, CTA-Google 12, 남는 높이는 Action과 Footer 사이만(최소 24), Footer 56.
+ * 가독성 개선 대상 글자 색·크기는 변수로 묶어 둔다 */
+.zr-auth body:has(.zr-a3-page){margin:0}
+.zr-a3-page{
+  --a3-label-size:13px; --a3-label-line:18px; --a3-label-color:#6b7684;
+  --a3-desc-size:12px; --a3-desc-line:16px; --a3-desc-weight:500; --a3-desc-color:#8b95a1;
+  --a3-sub-color:#6b7684; --a3-badge-size:12px; --a3-badge-color:#4e5968; --a3-step-color:#4e5968; --a3-arrow-color:#6b7684;
+  box-sizing:border-box;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:32px 0;background:#f9fafb;color:#191f28;
+  font-family:var(--wv-font-sans)}
+.zr-a3-layout{display:grid;grid-template-columns:520px 520px;column-gap:80px;width:1120px;min-height:620px;align-items:stretch}
+.zr-a3-brand{display:flex;flex-direction:column;justify-content:space-between;padding-top:48px;min-width:0}
+.zr-a3-msg{display:flex;flex-direction:column;gap:16px}
+.zr-a3-msg>span{font-size:24px;line-height:32px;font-weight:600;color:#191f28}
+.zr-a3-msg>h1{margin:0;font-size:32px;line-height:40px;font-weight:600;letter-spacing:0;color:#191f28}
+.zr-a3-msg>p{margin:0;font-size:14px;line-height:20px;color:#4e5968}
+.zr-a3-info{display:flex;flex-direction:column;gap:24px;padding:48px 40px;border-radius:16px;background:#fff}
+.zr-a3-info-head{display:flex;flex-direction:column;align-items:flex-start;gap:16px}
+.zr-a3-badge{display:inline-flex;align-items:center;height:32px;box-sizing:border-box;padding:6px 12px;border-radius:4px;background:#f2f4f6;font-size:var(--a3-badge-size);line-height:20px;color:var(--a3-badge-color)}
+.zr-a3-info strong{font-size:18px;line-height:24px;font-weight:600;color:#4e5968}
+.zr-a3-info hr{width:100%;height:1px;margin:0;border:0;background:#d1d6db}
+.zr-a3-steps{display:flex;align-items:center;gap:16px;margin:0;padding:0;list-style:none;font-size:13px;line-height:18px}
+.zr-a3-steps li{font-weight:500;color:var(--a3-step-color)}
+.zr-a3-steps li[aria-hidden]{font-weight:400;color:var(--a3-arrow-color)}
+.zr-a3-card{display:flex;flex-direction:column;box-sizing:border-box;min-height:620px;padding:48px 40px;border-radius:16px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.1);min-width:0}
+.zr-a3-head{display:flex;flex-direction:column;gap:4px}
+.zr-a3-head h2{margin:0;font-size:18px;line-height:24px;font-weight:600;color:#191f28}
+.zr-a3-head p{margin:0;font-size:var(--a3-desc-size);line-height:var(--a3-desc-line);font-weight:var(--a3-desc-weight);color:var(--a3-desc-color)}
+.zr-a3-body{display:flex;flex:1;flex-direction:column;margin-top:40px}
+.zr-a3-main{display:flex;flex-direction:column;gap:32px}
+.zr-a3-fields{display:flex;flex-direction:column;gap:24px}
+.zr-a3-page .wv-field{display:flex;flex-direction:column;gap:12px;margin:0;padding-bottom:4px}
+.zr-a3-page .wv-field-label{font-size:var(--a3-label-size);line-height:var(--a3-label-line);font-weight:500;color:var(--a3-label-color)}
+.zr-a3-page .wv-field input{box-sizing:border-box;width:100%;height:56px;padding:0 24px;border:1px solid #d1d6db;border-radius:8px;background:#fff;font-size:14px;line-height:20px;color:#191f28}
+.zr-a3-page .wv-field input::placeholder{color:#8b95a1}
+.zr-a3-page .wv-field input:focus-visible{outline:2px solid #3182f6;outline-offset:-1px;border-color:#3182f6}
+.zr-a3-page .wv-field-error{align-self:stretch;width:100%;margin:0;font-size:13px;line-height:18px;color:#d11f2e;text-align:left}
+.zr-a3-actions{display:flex;flex-direction:column;gap:12px}
+.zr-a3-cta{width:100%;height:56px;border:0;border-radius:8px;background:#3182f6;color:#fff;font-family:inherit;font-size:14px;line-height:20px;font-weight:500;cursor:pointer}
+.zr-a3-cta:hover:not(:disabled){background:#2272eb}
+.zr-a3-cta:disabled{opacity:.6;cursor:default}
+.zr-a3-page .wv-google{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:56px;border:0;background:none;box-shadow:none;font-family:inherit;font-size:14px;line-height:20px;font-weight:500;color:var(--a3-sub-color)}
+.zr-a3-page .wv-google svg{width:20px;height:20px}
+.zr-a3-flex{flex:1;min-height:24px}
+.zr-a3-foot{display:flex;align-items:center;justify-content:center;gap:32px;height:56px}
+.zr-a3-foot>button{flex:1;height:56px;border-radius:8px;font-family:inherit;font-size:14px;line-height:20px;font-weight:500;cursor:pointer}
+.zr-a3-foot>.zr-a3-outline{border:1px solid #d1d6db;background:#fff;color:#4e5968}
+.zr-a3-foot>.zr-a3-link{border:0;background:none;color:var(--a3-sub-color)}
+.zr-a3-foot>.zr-a3-link:only-child{flex:none;padding:0 16px}
+.zr-a3-page :is(button,input):focus-visible{outline:2px solid #3182f6;outline-offset:2px}
+.zr-a3-page .wv-info-box,.zr-a3-page .wv-notice{margin:0}
+@media (max-width:1199px){.zr-a3-page{padding:32px 24px}.zr-a3-layout{grid-template-columns:minmax(0,1fr) minmax(0,520px);column-gap:40px;width:100%}}
+@media (max-width:899px){.zr-a3-layout{grid-template-columns:minmax(0,520px);justify-content:center}.zr-a3-brand{display:none}}
 
 /* GNB 계정 메뉴 (스위치 shell) */
 .wv-gnb-account{display:flex;flex-direction:column;gap:2px;width:240px}
