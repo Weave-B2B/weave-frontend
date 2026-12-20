@@ -1,10 +1,11 @@
 /* UT(56) 요청 분석 — 수신함 · 요청 상세(원문·항목·판단 이력) · 하단 처리 바 · AI 어시스턴트.
  * 판단은 사람이 확정한다. AI 응답과 저장 결과는 UT 예시이며 고객에게 아무것도 보내지 않는다 */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, Info, Inbox as InboxIcon, Minus, RefreshCw, Sparkles, TriangleAlert, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, Info, Inbox as InboxIcon, RefreshCw, Sparkles, TriangleAlert, X } from 'lucide-react'
 import { UT_ME, UT_SHELL_RAIL_KEY, utDateTimeLabel, utFlag, utPendingItems, type UtRequest, type UtRequestItem, type UtScreenProps } from '../contract'
 import { UtButton, UtModal, UtState } from '../ui'
 import { Inbox } from './Inbox'
+import { Checkbox } from './Checkbox'
 import { AiPanel } from './AiPanel'
 import { checkJudgment, cancelHold, loadHistory, newEventId, rerun, runningFor, saveJudgment, type Judgment } from './actions'
 import { itemDetail, needsNote, requestSummary, responseHint, responseLabel, responseOrder, singleOnly, type CitationKind, type Response } from './detail'
@@ -399,13 +400,6 @@ function RequestView({ request, route, snapshot, navigate, dispatch, back }: UtS
 
     {cite && <CitationSheet kind={cite.kind} request={request} item={items.find((i) => i.id === cite.itemId)!} onClose={closeCite} />}
   </>
-}
-
-function Checkbox({ checked, mixed, label, onChange }: { checked: boolean; mixed?: boolean; label: string; onChange: (on: boolean) => void }) {
-  return <label className={`utr-check${checked || mixed ? ' on' : ''}`}>
-    <input type="checkbox" checked={checked} aria-checked={mixed ? 'mixed' : checked} aria-label={label} onChange={(e) => onChange(mixed ? false : e.target.checked)} />
-    <span aria-hidden>{mixed ? <Minus size={14} strokeWidth={2.5} /> : checked ? <svg width="14" height="14" viewBox="0 0 14 14"><path d="M3 7.2l2.6 2.6L11 4.4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg> : null}</span>
-  </label>
 }
 
 function RerunControl({ running, failed, disabled, onStart }: { running: boolean; failed: boolean; disabled?: boolean; onStart: () => void }) {

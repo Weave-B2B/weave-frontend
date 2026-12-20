@@ -1,5 +1,5 @@
 /* 새 디자인 요청 분석 (실서비스, 전환 스위치 requestAnalysis) — .lra- 접두사만 쓴다. 토큰과 공통 부품은 .ut56 틀을 따른다 */
-.ut-main.lra-body{gap:var(--surface-outer-gap)}
+.ut-main.lra-body>.lra-chat{margin-left:var(--surface-outer-gap)}
 .lra-main{flex:1}
 .lra-origin{display:flex;align-items:center;gap:8px;margin:-8px 0 8px -12px;font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-tertiary)}
 .lra-link{padding:0;border:0;background:none;color:var(--zr-fg-brand);font:600 13px/18px var(--zr-font-family)}
@@ -30,7 +30,7 @@
 .lra-no{flex:none;width:40px;font:600 13px/18px var(--zr-font-family);color:var(--zr-fg-tertiary)}
 .lra-item-title{flex:1;min-width:0;padding:0;border:0;background:none;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:500 14px/20px var(--zr-font-family)}
 .lra-item-title:hover{text-decoration:underline}
-.lra-item-body{display:flex;flex-direction:column;gap:12px;padding:0 0 16px 48px}
+.utr-detail.lra-item-body{gap:12px}
 .lra-item-body dl{display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px 12px;font:400 13px/20px var(--zr-font-family)}
 .lra-item-body dt{color:var(--zr-fg-tertiary)}
 .lra-evidence{display:flex;flex-direction:column;gap:8px}
@@ -66,3 +66,10 @@
 .lra-impact-summary dd{margin:4px 0 0;font:600 16px/22px var(--zr-font-family);color:var(--zr-fg-primary)}
 .lra-impact-table .num{text-align:right}
 .lra-cites button{padding:0;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
+.lra-title-cell{display:flex;align-items:center;gap:8px;min-width:0}
+.lra-title-cell .utr-item-title{flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.lra-title-cell .ut-badge{flex:none}
+.lra-process-note{padding:0 10px 8px;font:400 12px/18px var(--zr-font-family);color:var(--zr-fg-tertiary)}
+.lra-process:focus{outline:none}
+.lra-chat-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.lra-origin{flex-wrap:wrap}

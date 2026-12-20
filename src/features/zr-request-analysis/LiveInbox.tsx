@@ -1,0 +1,150 @@
+/* 요청 분석 수신함 (실서비스). 고른 프로젝트의 변경 요청 목록(기존 목록 API)을 보여 준다.
+ * 상태는 목록 응답의 실행 상태·담당자 미판단 수·진행 상태로만 정하고, 응답이 없는 값은 지어내지 않는다 */
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronDown, ChevronLeft, Search } from 'lucide-react'
+import { errorMessage } from '../../shared/api/client'
+import { listChangeRequests, type ChangeRequestListItem } from '../requests/api/changeRequests'
+import { isOpenRequest, statusLabel } from '../requests/statusLabel'
+import { AiActivityContext } from '../ai-workspace/aiActivity'
+import { channelKorean } from '../ai-workspace/ai-task/workspaceItem'
+import gmail from '../../demo/ut56/requests/icons/gmail.svg'
+import slack from '../../demo/ut56/requests/icons/slack.svg'
+import fileText from '../../demo/ut56/requests/icons/file-text.svg'
+import mail from '../../demo/ut56/requests/icons/mail.svg'
+import { patchLiveUi, useLiveUi, type LiveInboxTab } from './liveUi'
+
+export type InboxStatus = 'analyzing' | 'needs-me' | 'waiting' | 'done' | 'other'
+const TONE: Record<InboxStatus, string> = { analyzing: 'brand', 'needs-me': 'warning', waiting: 'neutral', done: 'success', other: 'neutral' }
+const TABS: [LiveInboxTab, string][] = [['all', '전체'], ['needs-me', '내 확인 필요'], ['waiting', '응답 대기']]
+
+/** 실행 중 → 분석 중, 끝난 요청 → 처리 완료, 담당자 판단 전 항목이 있으면 → 내 확인 필요, 고객 협의 → 응답 대기, 그 밖은 서버 진행 상태 그대로 */
+export const inboxStatus = (r: ChangeRequestListItem): InboxStatus => {
+  if (['QUEUED', 'RUNNING'].includes((r.analysisRunStatus || '').toUpperCase())) return 'analyzing'
+  if (!isOpenRequest(r.progressStatus)) return 'done'
+  if ((r.scopeSummary?.pm?.unjudged ?? 0) + (r.scopeSummary?.pm?.unclear ?? 0) > 0) return 'needs-me'
+  if (r.progressStatus === 'NEGOTIATING') return 'waiting'
+  return 'other'
+}
+export const inboxStatusLabel = (r: ChangeRequestListItem) => {
+  const status = inboxStatus(r)
+  return status === 'analyzing' ? '분석 중' : status === 'needs-me' ? '내 확인 필요' : status === 'waiting' ? '응답 대기' : status === 'done' ? '처리 완료' : statusLabel(r.progressStatus)
+}
+export const itemCountLabel = (r: ChangeRequestListItem) => {
+  const total = r.scopeSummary?.totalItems ?? r.items?.length ?? 0
+  return total ? `항목 ${total}개` : inboxStatus(r) === 'analyzing' ? '항목 집계 중' : '항목 미집계'
+}
+export const filterLiveInbox = (rows: ChangeRequestListItem[], tab: LiveInboxTab, query: string) => {
+  const q = query.trim().toLowerCase()
+  return rows.filter((r) => (tab === 'all' || inboxStatus(r) === tab)
+    && (!q || (r.aiTitle || r.title).toLowerCase().includes(q) || r.title.toLowerCase().includes(q) || r.crNumber.toLowerCase().includes(q)))
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+export const receivedLabel = (iso: string | null | undefined, now = new Date()) => {
+  if (!iso) return ''
+  const at = new Date(iso)
+  const diff = Math.round((dayStart(now) - dayStart(at)) / 86_400_000)
+  return diff === 0 ? `${pad(at.getHours())}:${pad(at.getMinutes())}` : diff === 1 ? '어제' : `${at.getMonth() + 1}. ${at.getDate()}.`
+}
+const channelIcon = (channel: string | null | undefined) => {
+  const code = (channel || '').toUpperCase()
+  return code === 'GMAIL_AUTO' ? gmail : code === 'EMAIL' ? mail : code === 'SLACK' || code === 'MESSENGER' ? slack : fileText
+}
+
+type Load = { status: 'loading' } | { status: 'ready'; rows: ChangeRequestListItem[] } | { status: 'error'; message: string }
+
+export function LiveInbox({ projectId, projectName, activeId, onOpen }: { projectId: string; projectName: string; activeId: string; onOpen: (projectId: string, requestId: string) => void }) {
+  const ui = useLiveUi()
+  const { projects } = useContext(AiActivityContext)
+  const shownProject = ui.projectId && projects.some((p) => p.id === ui.projectId) ? ui.projectId : projectId
+  const shownName = projects.find((p) => p.id === shownProject)?.name || (shownProject === projectId ? projectName : '프로젝트')
+  const [load, setLoad] = useState<Load>({ status: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+  const [menu, setMenu] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
+  const scroll = useRef(ui.inboxScroll)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoad({ status: 'loading' })
+    listChangeRequests(shownProject, controller.signal)
+      .then((rows) => { if (!controller.signal.aborted) setLoad({ status: 'ready', rows }) })
+      .catch((reason) => { if (!controller.signal.aborted) setLoad({ status: 'error', message: errorMessage(reason) }) })
+    return () => controller.abort()
+  }, [shownProject, attempt])
+  useEffect(() => {
+    if (!menu) return
+    const close = (event: PointerEvent) => { if (!menuRef.current?.contains(event.target as Node)) setMenu(false) }
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenu(false) }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', onKey) }
+  }, [menu])
+  // 다른 요청을 열어도 목록 위치를 지킨다
+  useLayoutEffect(() => {
+    if (load.status === 'ready' && listRef.current) listRef.current.scrollTop = scroll.current
+  }, [load.status])
+  useLayoutEffect(() => () => { const top = scroll.current; patchLiveUi(() => ({ inboxScroll: top })) }, [])
+
+  const all = load.status === 'ready' ? load.rows : []
+  const rows = filterLiveInbox(all, ui.tab, ui.query)
+  const counts: Record<LiveInboxTab, number> = { all: all.length, 'needs-me': all.filter((r) => inboxStatus(r) === 'needs-me').length, waiting: all.filter((r) => inboxStatus(r) === 'waiting').length }
+  const filtered = ui.query.trim() !== '' || ui.tab !== 'all'
+
+  return <aside className="utr-inbox" aria-label="수신함">
+    <div className="utr-inbox-head">
+      <h2>수신함</h2>
+      <div className="utr-menu-anchor" ref={menuRef}>
+        <button type="button" className="utr-chip" aria-haspopup="menu" aria-expanded={menu} title={shownName} disabled={projects.length < 2} onClick={() => setMenu((v) => !v)}>
+          <span>{shownName}</span><ChevronDown size={16} strokeWidth={1.5} aria-hidden />
+        </button>
+        {menu && <div className="utr-popover" role="menu" aria-label="프로젝트 고르기">
+          {projects.map((p) => <button type="button" role="menuitemradio" aria-checked={shownProject === p.id} key={p.id}
+            onClick={() => { scroll.current = 0; patchLiveUi(() => ({ projectId: p.id, inboxScroll: 0 })); setMenu(false) }}>{p.name}</button>)}
+        </div>}
+      </div>
+      <button type="button" className="ut-icon-button" aria-label="수신함 접기" onClick={() => patchLiveUi(() => ({ inboxOpen: false }))}><ChevronLeft size={20} strokeWidth={1.5} /></button>
+    </div>
+    <div className="utr-inbox-top">
+      <label className="utr-search">
+        <Search size={16} strokeWidth={1.5} aria-hidden />
+        <input value={ui.query} placeholder="제목이나 번호로 찾기" aria-label="제목이나 번호로 찾기" onChange={(e) => patchLiveUi(() => ({ query: e.target.value }))} />
+      </label>
+      <div className="utr-tabs" role="tablist" aria-label="수신함 보기">
+        {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={ui.tab === id} onClick={() => patchLiveUi(() => ({ tab: id }))}>{label}{load.status === 'ready' ? ` ${counts[id]}` : ''}</button>)}
+      </div>
+    </div>
+    {load.status === 'loading' ? <div className="utr-inbox-empty" role="status"><p>요청을 불러오는 중이에요.</p></div>
+      : load.status === 'error' ? <div className="utr-inbox-empty" role="alert">
+        <p>요청 목록을 불러오지 못했어요. {load.message}</p>
+        <button type="button" className="ut-button secondary sm" onClick={() => setAttempt((n) => n + 1)}>다시 불러오기</button>
+      </div>
+      : rows.length ? <ul className="utr-inbox-list" ref={listRef} aria-label="요청 목록" onScroll={(e) => { scroll.current = e.currentTarget.scrollTop }}>
+        {rows.map((r) => {
+          const status = inboxStatus(r)
+          const active = r.changeRequestId === activeId
+          const title = r.aiTitle || r.title
+          return <li key={r.changeRequestId}>
+            <button type="button" className={`utr-inbox-row${active ? ' selected' : ''}${r.isNew ? ' unread' : ''}`} aria-current={active ? 'true' : undefined}
+              title={`${title} · ${shownName}`} onClick={() => { patchLiveUi(() => ({ inboxScroll: scroll.current })); if (!active) onOpen(r.projectId || shownProject, r.changeRequestId) }}>
+              <span className="utr-src"><img src={channelIcon(r.channel)} alt={channelKorean(r.channel)} width={16} height={16} /></span>
+              <span className="utr-inbox-body">
+                <span className="utr-line"><span className="utr-inbox-title">{title}</span>{r.isNew && <span className="utr-dot" role="img" aria-label="읽지 않음" />}</span>
+                <span className="utr-line sub"><span className="utr-ellipsis">{shownName}</span><span className="utr-no">{r.crNumber}</span></span>
+                <span className="utr-line meta">
+                  <span className={`ut-badge ${TONE[status]}`}>{inboxStatusLabel(r)}</span>
+                  <span className="utr-ellipsis">{itemCountLabel(r)}</span>
+                  <span className="utr-time">{receivedLabel(r.receivedAt || r.createdAt)}</span>
+                </span>
+              </span>
+            </button>
+          </li>
+        })}
+      </ul> : <div className="utr-inbox-empty" role="status">
+        <p>{filtered ? '조건에 맞는 요청이 없어요.' : '받은 요청이 없어요.'}</p>
+        {filtered && <button type="button" className="ut-button secondary sm" onClick={() => patchLiveUi(() => ({ query: '', tab: 'all' }))}>조건 초기화</button>}
+      </div>}
+  </aside>
+}
