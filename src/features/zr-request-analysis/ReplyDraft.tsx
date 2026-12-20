@@ -22,6 +22,8 @@ export const replyRecipient = (sources: RequestDetailDto['sources']) => {
 export const attachmentState = (a: QuotationAttachmentView | null | undefined) =>
   !a ? 'loading' as const : a.required && (!a.quotation || a.blockedReason) ? 'blocked' as const : a.quotation ? 'ready' as const : 'none' as const
 
+/** 받는 사람: '이름 <주소>'면 이름을 먼저 */
+export const recipientLabel = (raw: string) => { const m = /^\s*"?([^"<]+?)"?\s*<([^>]+)>\s*$/.exec(raw); return m ? `${m[1]} (${m[2]})` : raw }
 const sentAt = (iso?: string | null) => iso ? new Date(iso).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '보낸 시각 미확인'
 
 export function ReplyDraft({ projectId, requestId, crNumber, request, view, onClose }: {
@@ -103,13 +105,14 @@ export function ReplyDraft({ projectId, requestId, crNumber, request, view, onCl
     {!history?.length ? <p className="lra-note">아직 보낸 회신 메일이 없어요.</p>
       : <ul className="lra-bin" aria-label="회신 기록">{history.map((h) => <li key={h.mailReplyId}><div>
         <strong>{h.subject || '(제목 없음)'}</strong>
-        <span>{[h.recipientEmail, sentAt(h.sentAt), h.fromEmail && `${h.fromEmail}에서 보냄`].filter(Boolean).join(' · ')}</span>
+        <span>{[recipientLabel(h.recipientEmail), sentAt(h.sentAt), h.fromEmail && `${h.fromEmail}에서 보냄`].filter(Boolean).join(' · ')}</span>
       </div></li>)}</ul>}
   </Drawer>
 
   const working = !!busy
   return <>
     <Drawer title="회신 메일 초안" description={`${crNumber} · 보내기 전에 받는 사람과 첨부를 확인해요`} busy={working || confirming} onClose={onClose}
+      hint={sendBlock && connection !== undefined && state !== 'loading' ? <><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{state === 'blocked' ? '승인된 견적서가 있어야 보낼 수 있어요.' : sendBlock}</> : undefined}
       footer={<>
         <button type="button" className="ut-button secondary" disabled={working} onClick={() => void copy()}><Copy size={16} strokeWidth={1.5} aria-hidden />복사</button>
         <button type="button" className="ut-button secondary" disabled={working || !auth.ready} aria-busy={busy === 'save'} title={!auth.ready && connection !== undefined ? auth.message : undefined} onClick={() => void save()}>{busy === 'save' ? '저장 중' : '초안 저장'}</button>
