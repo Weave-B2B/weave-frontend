@@ -5,7 +5,7 @@ import { ApiError, errorMessage } from '../../shared/api/client'
 import { getChangeRequest } from '../requests/api/changeRequests'
 import { getCurrentBaseline, listDocuments, type BaselineDetail, type DocumentSummary } from '../documents/api/documents'
 import { getProjectDetail, type ProjectDetailData } from '../projects/api/projects'
-import { getJudgments, getOrchestrationStatus, getRequest, getScopeAnalysis, saveJudgment, type JudgmentHistoryDto, type OrchestrationView, type RequestDetailDto, type ReviewDto, type ScopeAnalysisDto } from '../ai-workspace/api/workflow'
+import { getEstimate, getImpactAnalysis, getJudgments, getOrchestrationStatus, getRequest, getScopeAnalysis, saveJudgment, type EstimateSummaryDto, type ImpactStatusDto, type JudgmentHistoryDto, type OrchestrationView, type RequestDetailDto, type ReviewDto, type ScopeAnalysisDto } from '../ai-workspace/api/workflow'
 import { analysisCommand, createOrchestrationRunner } from '../ai-workspace/ai-task/orchestrationRunner'
 import { answerQuestionSafely, isPendingQuestion } from '../ai-workspace/ai-task/questionAnswer'
 import { buildMergedWorkspaceItems } from '../ai-workspace/ai-task/workspaceViewModel'
@@ -24,10 +24,19 @@ export const createViewOnlyRunnerApi = (fetchStatus = getOrchestrationStatus) =>
 export type Judgments = Record<string, JudgmentHistoryDto['judgments']>
 /** 상태 조회 주기. 기본 1초는 실행 2분에 수백 건이라 팀 부하 시험 기준(3초)에 맞춘다 */
 export const POLL_INTERVAL_MS = 3000
+/** 보기 전용 화면은 ready에서 이어 실행을 보내지 않으니, 이만큼 바뀌지 않으면 감시를 멈추고 '상태 다시 확인'을 보인다 */
+export const READY_IDLE_MS = 30_000
 /** 요청 상세·범위 분석을 다시 읽을 때를 정한다. 실행 중 리비전만 바뀌면 같고, 상태가 바뀌거나 에이전트 결과가 새로 저장되면 달라진다 */
 export const requestRefreshKey = (view: OrchestrationView | null | undefined) => !view ? ''
   : [view.runId, ['ready', 'running'].includes(view.status) ? 'active' : view.status,
     ...Object.entries(view.agentStates ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([name, agent]) => `${name}=${agent.currentResultId ?? ''}`)].join('|')
+/** 항목 번호와 순서를 기존 요청 상세(저장된 항목 순서)와 맞춘다. 두 화면을 오갈 때 같은 번호가 같은 항목을 가리키게 한다 */
+export const numberLikeLegacy = <T extends { requestItemId: string | null; displayNo: string }>(items: T[], review: ReviewDto | null) => {
+  const order = new Map((review?.items ?? []).map((item, index) => [item.requestItemId, index]))
+  if (!order.size) return items
+  const rank = (item: T) => item.requestItemId != null && order.has(item.requestItemId) ? order.get(item.requestItemId)! : order.size + items.indexOf(item)
+  return [...items].sort((a, b) => rank(a) - rank(b)).map((item) => item.requestItemId != null && order.has(item.requestItemId) ? { ...item, displayNo: `R${order.get(item.requestItemId)! + 1}` } : item)
+}
 /** 판단 이력은 항목 목록이 처음 생기거나 바뀔 때만 읽는다. 저장 직후에는 그 항목만 다시 읽는다 */
 export const judgmentRefreshKey = (review: ReviewDto | null) => (review?.items ?? []).map((item) => item.requestItemId).sort().join('|')
 type Load = { status: 'loading' } | { status: 'denied' } | { status: 'error'; message: string } | { status: 'ready' }
@@ -41,6 +50,25 @@ export function useLiveRequestAnalysis(projectId: string, requestId: string) {
   const run = useSyncExternalStore(runner.subscribe, runner.getSnapshot, runner.getSnapshot)
   useEffect(() => { void runner.loadInitialStatus(); return () => runner.dispose() }, [runner])
 
+  const [paused, setPaused] = useState(false)
+  const resumeWatching = useCallback(() => { setPaused(false); void runner.loadInitialStatus() }, [runner])
+  const runStatus = run.view?.status
+  const runRevision = run.view?.stateRevision
+  useEffect(() => {
+    if (runStatus !== 'ready' || run.busy) return
+    const timer = window.setTimeout(() => { runner.stopWatching(); setPaused(true) }, READY_IDLE_MS)
+    return () => window.clearTimeout(timer)
+  }, [runner, runStatus, runRevision, run.busy])
+  // 탭이 숨으면 감시를 멈추고, 다시 보이면 한 번 읽어 이어 간다
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) runner.stopWatching()
+      else if (!paused) void runner.loadInitialStatus()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [runner, paused])
+
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [project, setProject] = useState<ProjectDetailData | null>(null)
   const [baseline, setBaseline] = useState<BaselineDetail | null>(null)
@@ -49,6 +77,8 @@ export function useLiveRequestAnalysis(projectId: string, requestId: string) {
   const [review, setReview] = useState<ReviewDto | null>(null)
   const [scope, setScope] = useState<ScopeAnalysisDto | null>(null)
   const [judgments, setJudgments] = useState<Judgments>({})
+  const [impact, setImpact] = useState<ImpactStatusDto | null>(null)
+  const [estimate, setEstimate] = useState<EstimateSummaryDto | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -63,8 +93,14 @@ export function useLiveRequestAnalysis(projectId: string, requestId: string) {
       const bundle = await getRequest(projectId, requestId, signal)
       if (signal?.aborted) return
       setRequest(bundle.value); setReview(bundle.review)
-      setScope(await getScopeAnalysis(projectId, requestId, signal).catch(() => null))
+      const reviewId = bundle.review?.reviewVersionId
+      const [nextScope, nextImpact, nextEstimate] = await Promise.all([
+        getScopeAnalysis(projectId, requestId, signal).catch(() => null),
+        reviewId ? getImpactAnalysis(projectId, requestId, signal).catch(() => null) : null,
+        reviewId ? getEstimate(reviewId, signal).catch(() => null) : null,
+      ])
       if (signal?.aborted) return
+      setScope(nextScope); setImpact(nextImpact); setEstimate(nextEstimate)
       setLoad({ status: 'ready' })
     } catch (error) {
       if (signal?.aborted) return
@@ -89,7 +125,7 @@ export function useLiveRequestAnalysis(projectId: string, requestId: string) {
     return () => controller.abort()
   }, [projectId, itemKey])
 
-  const items = useMemo(() => buildMergedWorkspaceItems({ view: run.view, reviewDetail: review, scopeAnalysis: scope, baseline, documents }),
+  const items = useMemo(() => numberLikeLegacy(buildMergedWorkspaceItems({ view: run.view, reviewDetail: review, scopeAnalysis: scope, baseline, documents }), review),
     [run.view, review, scope, baseline, documents])
   const questions = (run.view?.questions ?? []).filter(isPendingQuestion)
 
@@ -117,8 +153,9 @@ export function useLiveRequestAnalysis(projectId: string, requestId: string) {
 
   const analyze = useCallback(() => {
     if (run.busy) return
+    setPaused(false)
     void (analysisCommand(run.view) === 'reanalyze' ? runner.reanalyze() : runner.start())
   }, [run.busy, run.view, runner])
 
-  return { load, project, request, review, items, judgments, questions, run, runner, analyze, answer, judge, reload }
+  return { load, project, request, review, items, judgments, impact, estimate, paused, resumeWatching, questions, run, runner, analyze, answer, judge, reload }
 }
