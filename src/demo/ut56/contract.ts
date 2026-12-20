@@ -118,6 +118,9 @@ export const UT_FACILITATOR_FLAGS = [
 export type UtFacilitatorFlag = (typeof UT_FACILITATOR_FLAGS)[number]['key']
 export const utFlag = (snapshot: UtSnapshot, key: UtFacilitatorFlag) => snapshot.local[key] === true
 
+/** 요청 분석이 AI 패널을 여는 동안 true로 두면 사이드바가 레일(64)로 접힌다 */
+export const UT_SHELL_RAIL_KEY = 'shell.forceRail'
+
 export type UtScreenProps = {
   route: UtRoute
   snapshot: UtSnapshot

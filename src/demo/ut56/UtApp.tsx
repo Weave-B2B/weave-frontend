@@ -1,6 +1,6 @@
 /* UT(56) 진입점 — #/ut/… 주소에서만 그린다. 로그인·실서비스 화면과 상태를 공유하지 않는다 */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { utRequestStatus, type UtRoute, type UtScreenProps } from './contract'
+import { UT_SHELL_RAIL_KEY, utRequestStatus, type UtRoute, type UtScreenProps } from './contract'
 import { fallbackRoute, formatUtHash, isUtHash, isUtResetHash, parseUtHash } from './route'
 import { useUtStore } from './store'
 import { UtShell } from './UtShell'
@@ -77,6 +77,7 @@ export function UtApp() {
 
   return <UtShell active={route.screen} crumbs={crumbs} requestCount={needsMe} onMenu={(screen) => navigate({ screen })}
     flags={snapshot.local} onFlag={(key, value) => dispatch({ type: 'setLocal', key, value })}
+    forceRail={route.screen === 'requests' && snapshot.local[UT_SHELL_RAIL_KEY] === true}
     resetOpen={resetting} onReset={reset} onResetCancel={() => { if (isUtResetHash(window.location.hash)) navigate(route, { replace: true }); else setResetting(false) }}>
     {route.screen === 'home' && <UtHome {...props} />}
     {route.screen === 'projects' && <UtProjects {...props} />}

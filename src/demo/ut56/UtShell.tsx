@@ -16,10 +16,12 @@ const menus: { id: UtScreen; label: string; icon: ReactNode }[] = [
   { id: 'requests', label: '요청 분석', icon: <Inbox size={20} strokeWidth={1.5} /> },
 ]
 
-export function UtShell({ active, crumbs, requestCount, onMenu, resetOpen, onReset, onResetCancel, flags, onFlag, children }: {
+export function UtShell({ active, crumbs, requestCount, onMenu, resetOpen, onReset, onResetCancel, flags, onFlag, forceRail = false, children }: {
   active: UtScreen; crumbs: string[]; requestCount: number; onMenu: (screen: UtScreen) => void
   resetOpen: boolean; onReset: () => void; onResetCancel: () => void
-  flags: Record<string, unknown>; onFlag: (key: string, value: boolean) => void; children: ReactNode
+  flags: Record<string, unknown>; onFlag: (key: string, value: boolean) => void
+  /** 화면이 본문 폭을 위해 사이드바를 잠시 레일로 접는다 (사용자 설정은 바꾸지 않는다) */
+  forceRail?: boolean; children: ReactNode
 }) {
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem(COLLAPSED_KEY) === '1' } catch { return false } })
   // 1200 이하에서는 본문 폭을 지키기 위해 접힌 레일로 시작한다 (사용자가 직접 펼치면 그 선택을 따른다)
@@ -36,11 +38,12 @@ export function UtShell({ active, crumbs, requestCount, onMenu, resetOpen, onRes
     setCollapsed((value) => { try { localStorage.setItem(COLLAPSED_KEY, value ? '0' : '1') } catch { /* 이번 방문 동안만 유지 */ } return !value })
   }
 
-  return <div className={`ut56${collapsed ? ' collapsed' : ''}`}>
+  const rail = collapsed || forceRail
+  return <div className={`ut56${rail ? ' collapsed' : ''}`}>
     <header className="ut-gnb">
       <div className="ut-gnb-brand">
         <span className="ut-gnb-logo"><img src={brandIcon} alt="" /><strong>Zipper</strong></span>
-        <button type="button" className="ut-icon-button" aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'} aria-expanded={!collapsed} onClick={toggle}><img src={sidebarIcon} alt="" /></button>
+        <button type="button" className="ut-icon-button" aria-label={rail ? '사이드바 펼치기' : '사이드바 접기'} aria-expanded={!rail} disabled={forceRail && !collapsed} onClick={toggle}><img src={sidebarIcon} alt="" /></button>
       </div>
       <nav className="ut-gnb-crumbs" aria-label="현재 위치">{crumbs.map((label, index) => <span key={`${label}-${index}`} aria-current={index === crumbs.length - 1 ? 'page' : undefined}>
         {index > 0 && <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />}<em title={label}>{label}</em></span>)}</nav>
@@ -48,7 +51,7 @@ export function UtShell({ active, crumbs, requestCount, onMenu, resetOpen, onRes
     </header>
     <aside className="ut-sidebar" aria-label="주 메뉴">
       {menus.map((menu) => <button type="button" key={menu.id} className={`ut-sidebar-item${menu.id === active ? ' active' : ''}`} aria-current={menu.id === active ? 'page' : undefined}
-        title={collapsed ? menu.label : undefined} onClick={() => onMenu(menu.id)}>
+        title={rail ? menu.label : undefined} onClick={() => onMenu(menu.id)}>
         <span className="ut-sidebar-icon">{menu.icon}</span><span className="ut-sidebar-label">{menu.label}</span>
         {menu.id === 'requests' && requestCount > 0 && <span className="ut-sidebar-count" aria-label={`내 확인 필요 ${requestCount}건`}>{requestCount}</span>}
       </button>)}

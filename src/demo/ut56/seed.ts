@@ -47,26 +47,27 @@ const requests: UtRequest[] = [
       item('R-1', '현재 재시도 기준 안내', 'reviewed'),
       item('R-2', '재시도 횟수 3회로 확대', 'needs-judgment'),
     ] },
-  { id: 'CR-035', projectId: 'P-02', title: '수강권 일괄 연장 기능 문의', customer: '루멘 클래스', requester: '한지우 대리', channel: 'slack', receivedAt: kst('2026-11-10', '13:25'), unread: false,
-    body: '휴강 기간만큼 수강권 만료일을 일괄 연장하는 기능이 가능한지 문의드립니다.', itemsState: 'ready', baseStatus: 'waiting', items: [
-      item('R-1', '수강권 만료일 일괄 연장', 'held', { holdReason: '연장 대상 범위 고객 확인 대기' }),
+  { id: 'CR-035', projectId: 'P-02', title: '관리자 콘솔 로그인 이력 내보내기', customer: '루멘 클래스', requester: '한지우 대리', channel: 'slack', receivedAt: kst('2026-11-11', '13:25'), unread: false,
+    body: '관리자 콘솔의 로그인 이력을 기간을 정해 파일로 내려받고 싶습니다.', itemsState: 'ready', baseStatus: 'waiting', items: [
+      item('R-1', '로그인 이력 내보내기', 'held', { holdReason: '내보낼 기간과 항목 고객 확인 대기' }),
     ] },
-  { id: 'CR-034', projectId: 'P-01', title: '결제일 변경 가능 횟수 문의', customer: '베리온 커머스', requester: '정유나 팀장', channel: 'mail', receivedAt: kst('2026-11-06', '11:00'), unread: false,
-    body: '고객이 정기결제일을 변경할 수 있는 횟수 제한이 있는지 확인 부탁드립니다.', itemsState: 'none', items: [], baseStatus: 'done' },
-  { id: 'CR-033', projectId: 'P-01', title: '영수증 메일 발신자 이름 변경', customer: '베리온 커머스', requester: '이서진 매니저', channel: 'mail', receivedAt: kst('2026-11-03', '17:30'), unread: false,
-    body: '영수증 메일의 발신자 이름을 "베리온 정기결제"로 바꿔 주세요.', itemsState: 'ready', baseStatus: 'done', items: [
-      item('R-1', '영수증 메일 발신자 이름 변경', 'decided', { judgment: { response: 'in-scope', label: '기준 범위로 처리' } }),
+  { id: 'CR-034', projectId: 'P-01', title: '환불 처리 결과 메일 문구 수정', customer: '베리온 커머스', requester: '정유나 팀장', channel: 'mail', receivedAt: kst('2026-11-10', '11:00'), unread: false,
+    body: '환불 처리 결과 메일의 안내 문구를 첨부한 내용으로 수정해 주세요.', itemsState: 'none', items: [], baseStatus: 'done' },
+  { id: 'CR-033', projectId: 'P-01', title: '구독 일시정지 기간을 최대 3개월로 늘리고 재개 예정일 안내 메일 추가', customer: '베리온 커머스', requester: '이서진 매니저', channel: 'mail', receivedAt: kst('2026-11-08', '17:30'), unread: false,
+    body: '구독 일시정지 기간을 최대 3개월까지 늘려 주세요. 재개 예정일이 다가오면 고객에게 안내 메일도 보내고 싶습니다.', itemsState: 'ready', baseStatus: 'done', items: [
+      item('R-1', '일시정지 기간 최대 3개월로 확대', 'decided', { judgment: { response: 'in-scope', label: '기준 범위로 처리' } }),
+      item('R-2', '재개 예정일 안내 메일 추가', 'decided', { judgment: { response: 'in-scope', label: '기준 범위로 처리' } }),
     ] },
-  { id: 'CR-032', projectId: 'P-03', title: '멤버십 등급 아이콘 교체', customer: '오름 리테일', requester: '윤태오 과장', channel: 'mail', receivedAt: kst('2026-10-29', '10:15'), unread: false,
-    body: '멤버십 등급 아이콘을 새 브랜드 가이드에 맞춰 교체해 주세요.', itemsState: 'ready', baseStatus: 'done', items: [
-      item('R-1', '등급 아이콘 5종 교체', 'decided', { judgment: { response: 'extra', label: '추가 합의로 처리' } }),
+  { id: 'CR-032', projectId: 'P-02', title: '운영자 계정 2단계 인증 적용 요청', customer: '루멘 클래스', requester: '한지우 대리', channel: 'mail', receivedAt: kst('2026-11-07', '10:15'), unread: false,
+    body: '운영자 계정 로그인에 2단계 인증을 적용해 주세요.', itemsState: 'ready', baseStatus: 'done', items: [
+      item('R-1', '운영자 계정 2단계 인증 적용', 'decided', { judgment: { response: 'extra', label: '추가 합의로 처리' } }),
     ] },
 ]
 
 const history: UtHistoryEntry[] = [
   { id: 'H-003', at: kst('2026-12-20', '17:10'), actor: '김하늘', requestId: 'CR-041', itemIds: ['R-1'], kind: 'hold', label: '보류', note: '수수료 산식 고객 확인 대기' },
   { id: 'H-002', at: kst('2026-12-20', '17:05'), actor: '김하늘', requestId: 'CR-041', itemIds: ['R-2'], kind: 'judge', label: '기준 범위로 처리' },
-  { id: 'H-001', at: kst('2026-11-04', '10:20'), actor: '김하늘', requestId: 'CR-033', itemIds: ['R-1'], kind: 'judge', label: '기준 범위로 처리' },
+  { id: 'H-001', at: kst('2026-11-09', '10:20'), actor: '김하늘', requestId: 'CR-033', itemIds: ['R-1', 'R-2'], kind: 'judge', label: '기준 범위로 처리' },
 ]
 
 export const createSeed = (): UtSnapshot => structuredClone({ projects, requests, history, returnState: {}, local: {}, appliedEvents: [] })
