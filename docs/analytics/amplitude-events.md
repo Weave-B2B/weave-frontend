@@ -57,7 +57,7 @@ Ziper 웹 앱(실서비스 `#/home` 등과 UT 데모 `#/ut/…`)의 사용 흐�
 
 ## 6. 배포 설정 (CI)
 
-빌드 단계에 두 값을 넘겨야 배포본에서 동작한다. `.github/workflows/ci-cd.yml`의 `빌드` 단계 `env`에 아래 두 줄을 더한다(아직 적용 전, 승인 후 반영).
+빌드 단계에 두 값을 넘겨야 배포본에서 동작한다. `.github/workflows/ci-cd.yml`의 `빌드` 단계 `env`에 아래 두 줄이 있다.
 
 ```yaml
 VITE_AMPLITUDE_API_KEY: ${{ secrets.VITE_AMPLITUDE_API_KEY }}
