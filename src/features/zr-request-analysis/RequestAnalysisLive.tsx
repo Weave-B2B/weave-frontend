@@ -25,6 +25,7 @@ import { FinalReview } from './FinalReview'
 import { IntakeNotice, RequestMenu } from './RequestActions'
 import { ItemEditor } from './ItemEditor'
 import { QuestionDrafts } from './QuestionDrafts'
+import { EffortEditor } from './EffortEditor'
 
 type Props = {
   projectId: string
@@ -70,6 +71,7 @@ export function RequestAnalysisLive(props: Props) {
   const ui = useLiveUi()
   const [menu, setMenu] = useState<ProcessMenuState | null>(null)
   const [editingItems, setEditingItems] = useState(false)
+  const [editingEffort, setEditingEffort] = useState(false)
   const title = live.request?.aiTitle || live.request?.title || '변경 요청'
   const projectName = live.project?.projectName || props.projectName || '프로젝트'
   const openRequest = props.onOpenRequest ?? openRequestByHash
@@ -176,7 +178,8 @@ export function RequestAnalysisLive(props: Props) {
 
               {live.review && <QuestionDrafts projectId={projectId} requestId={requestId} review={live.review} onSaved={() => void live.reload()} />}
               <JudgmentHistory items={items} judgments={live.judgments} />
-              <ImpactSection impact={live.impact} estimate={live.estimate} view={live.run.view} items={items} onOpenImpact={props.onOpenImpact} />
+              <ImpactSection impact={live.impact} estimate={live.estimate} view={live.run.view} items={items} onOpenImpact={props.onOpenImpact}
+                canEdit={live.review?.reviewStatus === 'DRAFT'} onEdit={() => setEditingEffort(true)} />
               <QuoteSection quotes={live.quotes} onOpen={openQuote} onOpenWorkspace={props.onOpenWorkspace} />
             </div>
           </div>
@@ -210,6 +213,9 @@ export function RequestAnalysisLive(props: Props) {
         {ui.aiOpen && <ChatPanel projectId={projectId} requestId={requestId} onClose={() => patchLiveUi(() => ({ aiOpen: false }))} />}
         {editingItems && live.review && <ItemEditor projectId={projectId} requestId={requestId} review={live.review} sourceId={live.request?.sources[0]?.requestSourceId ?? null}
           onClose={() => setEditingItems(false)} onSaved={() => { setEditingItems(false); void live.reload() }} />}
+        {editingEffort && live.review && <EffortEditor reviewId={live.review.reviewVersionId} roleName={(code) => ROLE_NAMES[code] || code}
+          itemNo={(id) => items.find((i) => i.requestItemId === id)?.displayNo || '-'} onClose={() => setEditingEffort(false)}
+          onSaved={() => { setEditingEffort(false); void live.reload() }} onOpenLegacy={props.onOpenImpact} />}
         {menu && <UnsupportedProcessMenu menu={menu} onJudge={goJudge} onClose={closeMenu} />}
       </>}
   </Shell>
@@ -473,9 +479,9 @@ const ROLE_NAMES: Record<string, string> = { PM: '기획·PM', UX: '디자인', 
 const won = (value: number | null | undefined) => value == null ? null : `₩${Math.round(Number(value)).toLocaleString('ko-KR')}`
 
 /** 영향 산정(Agent 3) 결과 읽기. 산정 실행·공수 편집은 기존 영향 산정 화면에서 한다. 원가·마진은 서버가 권한 있는 사람에게만 값을 준다 */
-function ImpactSection({ impact, estimate, view, items, onOpenImpact }: {
+function ImpactSection({ impact, estimate, view, items, onOpenImpact, canEdit, onEdit }: {
   impact: workflow.ImpactStatusDto | null; estimate: workflow.EstimateSummaryDto | null; view: workflow.OrchestrationView | null | undefined
-  items: MergedWorkspaceItem[]; onOpenImpact?: () => void
+  items: MergedWorkspaceItem[]; onOpenImpact?: () => void; canEdit: boolean; onEdit: () => void
 }) {
   const lines = estimate?.lines ?? []
   const result = workflow.resolveEffectiveImpactResultStatus(impact, view ?? null)
@@ -488,7 +494,8 @@ function ImpactSection({ impact, estimate, view, items, onOpenImpact }: {
   return <section className="lra-section" aria-labelledby="lra-impact">
     <div className="lra-section-head">
       <h2 id="lra-impact">영향 산정 <span>{lines.length}</span></h2>
-      {onOpenImpact && <button type="button" className="ut-button secondary sm" onClick={onOpenImpact}>공수 편집 (기존 화면)</button>}
+      {lines.length > 0 && <button type="button" className="ut-button secondary sm" disabled={!canEdit} title={canEdit ? undefined : '확정된 검토 버전은 공수를 바꿀 수 없어요'} onClick={onEdit}>공수 편집</button>}
+      {onOpenImpact && <button type="button" className="ut-button ghost sm" onClick={onOpenImpact}>영향·견적 상세 (기존 화면)</button>}
       <p>{summary}</p>
     </div>
     {lines.length > 0 && <>
