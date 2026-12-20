@@ -83,18 +83,18 @@ export type AgreementDoc = ReadOnlyDoc & {
   id: string; title: string; sub: string; version: string; status: string; statusNote: string; request: string; requestId?: string; itemId?: string; amount: string; desc: string
 }
 export const AGREEMENTS: AgreementDoc[] = [
-  { id: 'EST-042-v2', title: '결제 실패 추가 발송 견적', sub: '추가 합의 · 2회 연속 결제 실패 시 추가 발송', version: 'v2', status: '합의 확인 필요', statusNote: '고객 동의 응답 기록됨 (12. 10.)', request: 'CR-042 R-3', requestId: 'CR-042', itemId: 'R-3', amount: '견적 원본에서 확인',
+  { id: 'EST-042-v2', title: '결제 실패 추가 발송 견적', sub: '추가 합의 · 2회 연속 결제 실패 시 추가 발송', version: 'v2', status: '합의 확인 필요', statusNote: '고객 동의 메일 (12. 21. 11:00) · 합의 결과 기록 전', request: 'CR-042 R-3', requestId: 'CR-042', itemId: 'R-3', amount: '견적 원본에서 확인',
     desc: 'v2 · 합의 확인 필요 · CR-042 R-3', section: '현재 버전', sectionDesc: '조회만 해요 · 작성·전달·합의 기록은 요청 분석과 견적에서 해요', cards: [
-      { title: '문서', rows: [['현재 버전', 'v2 (v1은 대체됨)'], ['대상', 'CR-042 R-3 · 2회 연속 결제 실패 시 추가 발송'], ['합의 상태', '합의 확인 필요'], ['고객 응답', '동의 응답 기록됨 (12. 10.)'], ['금액·VAT', '견적 원본에서 확인']], note: '금액과 VAT를 이 화면에서 계산하거나 0으로 두지 않아요' },
+      { title: '문서', rows: [['현재 버전', 'v2 (v1은 대체됨)'], ['대상', 'CR-042 R-3 · 2회 연속 결제 실패 시 추가 발송'], ['합의 상태', '합의 확인 필요'], ['고객 응답', '동의 메일 (12. 21. 11:00) · 합의 결과 기록 전'], ['금액·VAT', '견적 원본에서 확인']], note: '금액과 VAT를 이 화면에서 계산하거나 0으로 두지 않아요' },
       { title: '근거와 연결', rows: [['판단', 'CR-042 R-3 판단 v1'], ['근거 조항', '기능명세서 v1.0 14쪽'], ['기준선', '프로젝트 기준선 v1.0'], ['처리할 일', '합의 확인 · 개요']] },
     ], links: [{ label: '이전 버전 v1 보기', tab: 'proposal', itemKey: 'EST-042-v1' }, { label: '근거 조항 보기', tab: 'docs', itemKey: 'DOC-SPEC' }],
     history: [
-      { at: '12. 10.', label: '고객 동의 응답 기록', actor: '김하늘 PM' },
-      { at: '12. 9.', label: 'v2 작성 · R-3만 추가 합의 후보로 분리 (고객 요청 12. 9. 메일)', actor: '김하늘 PM' },
-      { at: '12. 2.', label: 'v1 작성 · R-2·R-3를 한 건으로 묶음', actor: '김하늘 PM' },
+      { at: '12. 21. 11:00', label: '고객 동의 메일 받음 · 견적 v2 내용으로 진행 요청', actor: '이서진 매니저 (고객)' },
+      { at: '12. 21. 10:48', label: 'v2 저장 · 결제 2회 연속 실패 회원 SMS 추가 발송', actor: '김하늘 PM' },
+      { at: '12. 21. 10:40', label: 'v1 저장 · CR-042 R-3 추가 비용 협의 판단에서 작성', actor: '김하늘 PM' },
     ] },
-  { id: 'EST-042-v1', title: '결제 실패 추가 발송 견적', sub: 'v2로 대체된 이전 버전 · 조회만', version: 'v1', status: '대체됨', statusNote: 'v2 전달 후 효력 없음', request: 'CR-042 R-3', requestId: 'CR-042', itemId: 'R-3', amount: '견적 원본에서 확인',
-    desc: 'v1 · 대체됨 · CR-042 R-3', section: '이전 버전', sectionDesc: '조회만 해요 · v2를 전달한 뒤로 효력이 없어요', cards: [
+  { id: 'EST-042-v1', title: '결제 실패 추가 발송 견적', sub: 'v2로 대체된 이전 버전 · 조회만', version: 'v1', status: '대체됨', statusNote: 'v2 저장 후 효력 없음', request: 'CR-042 R-3', requestId: 'CR-042', itemId: 'R-3', amount: '견적 원본에서 확인',
+    desc: 'v1 · 대체됨 · CR-042 R-3', section: '이전 버전', sectionDesc: '조회만 해요 · v2를 저장한 뒤로 효력이 없어요', cards: [
       { title: '문서', rows: [['버전', 'v1 (대체됨)'], ['현재 버전', 'v2'], ['대상', 'CR-042 R-3 · 2회 연속 결제 실패 시 추가 발송'], ['합의 상태', '대체됨'], ['금액·VAT', '견적 원본에서 확인']], note: '금액과 VAT를 이 화면에서 계산하거나 0으로 두지 않아요' },
       { title: '근거와 연결', rows: [['판단', 'CR-042 R-3 판단 v1'], ['근거 조항', '기능명세서 v1.0 14쪽'], ['기준선', '프로젝트 기준선 v1.0']] },
     ], links: [{ label: '현재 버전 v2 보기', tab: 'proposal', itemKey: 'EST-042-v2' }, { label: '근거 조항 보기', tab: 'docs', itemKey: 'DOC-SPEC' }] },
