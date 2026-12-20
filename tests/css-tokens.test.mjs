@@ -25,11 +25,11 @@ test('--wv-color-* 변수는 CSS에서 정의하지 않는다', () => {
   assert.deepEqual(offenders, [])
 })
 
-// 글꼴은 --wv-font-sans 하나로 쓴다. 'Pretendard'만 적으면 CDN 글꼴(Pretendard Variable)이 아니라 PC에 설치된 글꼴에 기대게 된다
-// Google 로그인 버튼(.wv-google)은 Google 지침에 따라 Roboto를 쓴다
+// 글꼴은 --wv-font-sans 하나로 쓴다. 'Pretendard'만 적으면 저장소에 넣은 글꼴(Pretendard Variable)이 아니라 PC에 설치된 글꼴에 기대게 된다
+// Google 로그인 버튼(.wv-google)은 Google 지침에 따라 Roboto를 쓴다. @font-face는 글꼴을 등록하는 선언이라 제외한다
 test('font-family는 var(--wv-font-sans)나 inherit만 쓴다', () => {
   const offenders = cssFiles().flatMap((file) => [...fs.readFileSync(file, 'utf8').matchAll(/([^{};]*)\{[^{}]*?font-family\s*:\s*([^;}]+)/g)]
-    .filter((m) => !/^\s*(var\(--wv-font-sans\)|inherit)\s*$/.test(m[2]) && !/\.wv-google\b/.test(m[1]))
+    .filter((m) => !/^\s*(var\(--wv-font-sans\)|inherit)\s*$/.test(m[2]) && !/\.wv-google\b/.test(m[1]) && !/@font-face/.test(m[1]))
     .map((m) => `${file}: ${m[1].trim()} { font-family: ${m[2].trim()} }`))
   assert.deepEqual(offenders, [])
 })
