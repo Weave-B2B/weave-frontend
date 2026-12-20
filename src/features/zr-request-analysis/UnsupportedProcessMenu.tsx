@@ -15,7 +15,10 @@ export function UnsupportedProcessMenu({ menu, onJudge, onClose }: { menu: Proce
   useLayoutEffect(() => {
     const rect = menu.trigger.getBoundingClientRect()
     const right = Math.max(8, window.innerWidth - rect.right)
-    setPos(menu.from === 'bar' || rect.bottom > window.innerHeight - 420 ? { bottom: window.innerHeight - rect.top + 8, right } : { top: rect.bottom + 4, right })
+    const height = ref.current?.offsetHeight ?? 0
+    // 아래에 안 들어가면 위로, 위에도 안 들어가면 화면 안에 맞춘다
+    setPos(menu.from !== 'bar' && rect.bottom + 4 + height <= window.innerHeight - 8 ? { top: rect.bottom + 4, right }
+      : rect.top - 8 - height >= 8 ? { bottom: window.innerHeight - rect.top + 8, right } : { top: Math.max(8, window.innerHeight - 8 - height), right })
     ;(ref.current?.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? ref.current)?.focus()
   }, [menu.trigger, menu.from])
   useEffect(() => {
