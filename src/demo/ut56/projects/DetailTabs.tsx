@@ -1,10 +1,12 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Lock } from 'lucide-react'
 import type { UtProjectTab } from '../contract'
 import { UtButton } from '../ui'
 import { SCOPE_LABEL, type DetailLink, type InfoCard, type WorkScope } from './data'
 import { hours, shortDate, sumHours, workRows, type ProjectView } from './model'
 import { useProjects } from './state'
+import { AgreementSection } from './AgreementSection'
+import { agreementStatus } from './execution'
 import { BaseSummary, Metric, PageHeader, SectionHead, StateBox, Tag } from './ui'
 
 const TAB_LABEL: Record<UtProjectTab, string> = { overview: '개요', requests: '요청', opportunities: '기회', proposal: '제안·합의', budget: '예산·정산', docs: '문서·기준선', work: '작업·일정' }
@@ -43,10 +45,10 @@ function Cards({ cards }: { cards: InfoCard[] }) {
   </article>)}</div>
 }
 
-type PageContent = { title: string; desc: string; section: string; sectionDesc: string; cards: InfoCard[]; links?: DetailLink[]; extra?: { label: string; run: () => void } }
+type PageContent = { title: string; desc: string; section: string; sectionDesc: string; cards: InfoCard[]; links?: DetailLink[]; extra?: { label: string; run: () => void }; after?: ReactNode }
 
 export function ItemPage({ project, tab, itemId }: { project: ProjectView; tab: UtProjectTab; itemId: string }) {
-  const { route, go, back, update, openRequest, memory, records } = useProjects()
+  const { route, go, back, update, openRequest, memory, records, execution } = useProjects()
   const { openItem, closeItem } = useItemNav()
   const work = records.work
   const toWorkList = (scope: WorkScope) => {
@@ -67,7 +69,7 @@ export function ItemPage({ project, tab, itemId }: { project: ProjectView; tab: 
   }
   if (tab === 'proposal') {
     const doc = records.agreements.find((row) => row.id === itemId)
-    if (doc) content = { title: doc.title, desc: doc.desc, section: doc.section, sectionDesc: doc.sectionDesc, cards: doc.cards, links: doc.links }
+    if (doc) content = { title: doc.title, desc: doc.desc.replace(doc.status, agreementStatus(doc, execution)), section: doc.section, sectionDesc: doc.sectionDesc, cards: doc.cards.map((card) => ({ ...card, rows: card.rows.map(([label, value]) => [label, value === doc.status ? agreementStatus(doc, execution) : value] as [string, string]) })), links: doc.links, after: <AgreementSection doc={doc} /> }
   }
   if (tab === 'docs') {
     const doc = records.documents.find((row) => row.id === itemId)
@@ -117,6 +119,7 @@ export function ItemPage({ project, tab, itemId }: { project: ProjectView; tab: 
       <SectionHead title={content.section} desc={content.sectionDesc} />
       <Cards cards={content.cards} />
     </section>
+    {content.after}
   </>
 }
 
@@ -152,7 +155,7 @@ export function OpportunitiesTab() {
 }
 
 export function AgreementsTab() {
-  const { memory, records: { agreements } } = useProjects()
+  const { memory, execution, records: { agreements } } = useProjects()
   const { openItem } = useItemNav()
   const rowRef = useFocusRow(memory.detail.focusId)
   if (!agreements.length) return <NoData title="제안·합의 문서" what="제안·합의 문서" />
@@ -163,7 +166,7 @@ export function AgreementsTab() {
       <tbody>{agreements.map((doc) => <tr key={doc.id} ref={rowRef(doc.id)} tabIndex={-1} className={`clickable${memory.detail.focusId === doc.id ? ' selected' : ''}`} onClick={() => openItem('proposal', doc.id)}>
         <td><button type="button" className="utp-row-button" onClick={(event) => { event.stopPropagation(); openItem('proposal', doc.id) }}>{doc.title}</button><small>{doc.sub}</small></td>
         <td className="nowrap">{doc.version}</td>
-        <td><span className="strong">{doc.status}</span><small>{doc.statusNote}</small></td>
+        <td><span className="strong">{agreementStatus(doc, execution)}</span><small>{doc.statusNote}</small></td>
         <td className="nowrap">{doc.request}</td>
         <td className="nowrap">{doc.amount}</td>
       </tr>)}</tbody>
