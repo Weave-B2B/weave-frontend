@@ -42,3 +42,10 @@ test('대응 7종은 서버가 없어 준비 중 안내를 보이고, 범위 판
   assert.match(UNSUPPORTED_SINGLE, /항목 상세에서 저장/)
   assert.match(UNSUPPORTED_MULTI, /하나씩/)
 })
+
+test('수신함 정렬은 받은 시각(없으면 등록 시각) 기준으로 최근·오래된 순을 바꾼다', async () => {
+  const { sortLiveInbox } = await server.ssrLoadModule('/src/features/zr-request-analysis/LiveInbox.tsx')
+  const rows = [row({ changeRequestId: 'a', receivedAt: '2026-12-01T00:00:00Z' }), row({ changeRequestId: 'b', receivedAt: null, createdAt: '2026-12-03T00:00:00Z' }), row({ changeRequestId: 'c', receivedAt: '2026-12-02T00:00:00Z' })]
+  assert.deepEqual(sortLiveInbox(rows, 'NEWEST').map((r) => r.changeRequestId), ['b', 'c', 'a'])
+  assert.deepEqual(sortLiveInbox(rows, 'OLDEST').map((r) => r.changeRequestId), ['a', 'c', 'b'])
+})

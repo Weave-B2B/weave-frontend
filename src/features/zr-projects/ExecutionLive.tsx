@@ -11,6 +11,9 @@ import { api } from '../../shared/api/client'
 import { getLinkedWork, getWorkDetail, workLink, type WorkItem, type WorkPage } from '../projects/api/linkedWork'
 import { liveStage, toRecords, type LiveInvoice, type LiveBillingRecord } from '../zr-billing/source'
 import { UtButton } from '../../demo/ut56/ui'
+import { ProjectBudgetTab } from '../projects/ProjectBudgetTab'
+import { ProjectWorkTab } from '../projects/ProjectWorkTab'
+import type { Project } from '../../shared/types/domain'
 import { Metric, SectionHead, StateBox, Tag } from '../../demo/ut56/projects/ui'
 import { money, yearDate } from './model'
 
@@ -43,14 +46,13 @@ function HoursSummary({ start }: { start: string | null }) {
 }
 
 /* 08-6 예산·정산 */
-export function BudgetLive({ projectId, start, onBilling }: { projectId: string; start: string | null; onBilling: (recordId: string, tab: 'records' | 'pending' | 'unpaid') => void }) {
+export function BudgetLive({ projectId, start, live, canManage, onBilling, onTab, onDocs }: { projectId: string; start: string | null; live: boolean; canManage: boolean; onBilling: (recordId: string, tab: 'records' | 'pending' | 'unpaid') => void; onTab: (tab: 'overview' | 'requests') => void; onDocs: () => void }) {
   const [margin, retryMargin] = useLoad((signal) => getProjectBudget(projectId, signal), [projectId])
   const [settle, retrySettle] = useLoad(async (signal) => {
     const [plan, invoices] = await Promise.all([getSettlementPlan(projectId, signal), api<LiveInvoice[]>(`/api/v1/billing/projects/${encodeURIComponent(projectId)}/invoices`, { signal })])
     return { plan, records: toRecords(projectId, plan, invoices) }
   }, [projectId])
   return <>
-    <div className="utp-row utp-tab-actions"><span className="utp-grow" /><LegacyLink href={legacyHash(projectId, 'budget')}>원가 기준·정산 일정 등록은 기존 예산·정산에서</LegacyLink></div>
     <section className="ut-section utp-section">
       <SectionHead title="기준 범위 요약" desc="기준 범위 · 작업·일정과 프로젝트 목록 수익·투입과 같은 값이에요" />
       <HoursSummary start={start} />
@@ -75,6 +77,10 @@ export function BudgetLive({ projectId, start, onBilling }: { projectId: string;
         ? <div className="ut-table-wrap"><StateBox kind="locked" title="정산 기록을 볼 권한이 없어요" desc="청구와 입금 기록은 권한이 있는 사람에게만 보여요." /></div>
         : <div className="ut-table-wrap"><StateBox kind="error" title="정산 기록을 불러오지 못했어요" desc={`다시 불러오기 전에는 청구가 없다고 보지 않아요. ${settle.message}`} action="다시 불러오기" onAction={retrySettle} /></div>)}
       {settle.state === 'ready' && <SettlementBlock plan={settle.data.plan} records={settle.data.records} onBilling={onBilling} />}
+    </section>
+    <section className="ut-section utp-section" aria-label="예산·정산 관리">
+      <SectionHead title="예산·정산 관리" desc="원가 기준 등록, 변경 요청별 예산 영향, 정산 일정 등록·입금 기록이에요 · 저장하면 위 값도 다시 불러와 주세요" />
+      <div className="utp-legacy"><ProjectBudgetTab projectId={projectId} live={live} canManage={canManage} onOverview={() => onTab('overview')} onRequests={() => onTab('requests')} onDocs={onDocs} /></div>
     </section>
   </>
 }
@@ -116,13 +122,16 @@ function SettlementBlock({ plan, records, onBilling: open }: { plan: SettlementP
 
 /* 08-10 작업·일정 */
 const WORK_PAGE = 10
-export function WorkLive({ projectId, start }: { projectId: string; start: string | null }) {
+export function WorkLive({ project, start, live, canEditSchedule }: { project: Project; start: string | null; live: boolean; canEditSchedule: boolean }) {
+  const projectId = project.id
   const [view, setView] = useState<'recent' | 'all'>('recent')
   const [pages, setPages] = useState<WorkPage[]>([])
   const [state, setState] = useState<{ kind: 'loading' | 'ready' | 'more' } | { kind: 'error'; message: string; denied: boolean }>({ kind: 'loading' })
   const [retry, setRetry] = useState(0)
   const [page, setPage] = useState(1)
   const [open, setOpen] = useState<WorkItem | null>(null)
+  /** 기존 연동 업무 보기(검색·외부 상태·담당자·유형 필터, 타임라인)를 그대로 쓴다 */
+  const [filtering, setFiltering] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     setState({ kind: 'loading' }); setPages([])
@@ -146,10 +155,14 @@ export function WorkLive({ projectId, start }: { projectId: string; start: strin
   return <>
     <div className="utp-row utp-tab-actions"><span className="utp-grow" />
       <LegacyLink href="#/settings-integration">연동 설정</LegacyLink>
-      <LegacyLink href={legacyHash(projectId, 'tasks')}>일정 캘린더·일정 등록은 기존 작업·일정에서</LegacyLink></div>
+</div>
     <section className="ut-section utp-section">
       <SectionHead title="이 프로젝트 작업만" desc={`기준 범위${start ? ` · 계약 누적 ${yearDate(start)}부터` : ''}${synced ? ` · ${synced}` : ''}`} />
       <HoursSummary start={start} />
+    </section>
+    <section className="ut-section utp-section" aria-label="일정">
+      <SectionHead title="일정" desc="프로젝트 기간, 연동 업무 마감, 공수 일정이에요 · 일정 등록·수정은 이 프로젝트의 PM만 할 수 있어요" />
+      <div className="utp-legacy"><ProjectWorkTab project={project} live={live} canEditSchedule={canEditSchedule} view="schedule" /></div>
     </section>
     <section className="ut-section utp-section">
       <SectionHead title="실행 항목" desc="합의된 범위 항목을 누가 언제 할지 정하는 곳이에요" />
@@ -159,12 +172,14 @@ export function WorkLive({ projectId, start }: { projectId: string; start: strin
     <section className="ut-section utp-section">
       <SectionHead title={view === 'recent' ? '최근 작업 기록' : '작업 기록 전체'} count={state.kind === 'ready' || state.kind === 'more' ? (view === 'recent' ? shown.length : sorted.length) : undefined}
         desc={`연동 업무 기준 · 최근 갱신 순 · 투입 시간과 귀속은 아직 기록되지 않아요${last?.nextCursor ? ' · 더 있음' : ''}`}>
-        {sorted.length > 0 && <button type="button" className="utp-link" onClick={() => { setView(view === 'recent' ? 'all' : 'recent'); setPage(1) }}>{view === 'recent' ? '전체 기록 보기' : '최근 4건만 보기'}</button>}
+        {sorted.length > 0 && <button type="button" className="utp-link" onClick={() => { setView(view === 'recent' ? 'all' : 'recent'); setPage(1); setFiltering(false) }}>{view === 'recent' ? '전체 기록 보기' : '최근 4건만 보기'}</button>}
       </SectionHead>
       {view === 'all' && <div className="utp-row">
         <UtButton disabled title="귀속 기록이 아직 없어요"><Filter size={16} strokeWidth={1.5} aria-hidden="true" />귀속 · 준비 중</UtButton>
+        <UtButton aria-pressed={filtering} onClick={() => setFiltering(!filtering)}>{filtering ? '기록 표로 보기' : '검색·필터·타임라인'}</UtButton>
         <span className="utp-grow" />
       </div>}
+      {view === 'all' && filtering ? <div className="utp-legacy"><ProjectWorkTab project={project} live={live} view="linked" /></div> : <>
       <div className="ut-table-wrap">
         {state.kind === 'loading' && <StateBox kind="loading" title="작업 기록을 불러오고 있어요" />}
         {state.kind === 'error' && (state.denied
@@ -192,6 +207,7 @@ export function WorkLive({ projectId, start }: { projectId: string; start: strin
         <UtButton size="sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>다음</UtButton>
         {last?.nextCursor && <UtButton size="sm" disabled={state.kind === 'more'} onClick={() => void more()}>{state.kind === 'more' ? '불러오는 중' : '더 불러오기'}</UtButton>}
       </div>}
+      </>}
     </section>
     {open && <WorkDetail projectId={projectId} item={open} site={scope?.site_url || null} onClose={() => setOpen(null)} />}
   </>
