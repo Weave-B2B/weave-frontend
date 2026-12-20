@@ -29,6 +29,8 @@ export type BaselineDocsProps = {
   /** 문서 등록·새 버전·삭제·복원·완전 삭제·다시 색인 권한 (서버 규칙: 프로젝트 PM만). 없으면 canJudge를 따른다 */
   canManageDocs?: boolean
   onProject: () => void
+  /** 새 디자인 프로젝트 상세(문서·기준선 탭) 안에 끼울 때: 공용 틀(AppFrame) 없이 본문만 그린다 */
+  embedded?: boolean
 }
 
 export function BaselineDocsScreen(props: BaselineDocsProps) {
@@ -192,7 +194,8 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
       onPreview={(x) => void openPreview(x.title, docLabel(data.docs, x.documentId, x.type)[1], x.documentId, x.documentVersionId)} onDetail={(id) => go({ kind: 'detail', documentId: id })} />
   }
 
-  return <AppFrame sidebar={{ active: '프로젝트', favorite: props.project.name, onFavorite: props.onProject }}><div className="wv-bd">
+  const frame = (body: ReactNode) => props.embedded ? <>{body}</> : <AppFrame sidebar={{ active: '프로젝트', favorite: props.project.name, onFavorite: props.onProject }}>{body}</AppFrame>
+  return frame(<div className={`wv-bd${props.embedded ? ' is-embedded' : ''}`}>
     <main className="wv-bd__main">
       {props.top({ sub: docTab ? 'archive' : 'baseline', subTabs: docsSubTabs, onSub: (next) => go(next === 'archive' ? { kind: 'archive' } : draft ? { kind: 'draft' } : { kind: 'baseline' }) })}
       {!props.live && <p className="wv-bd__demo">미리보기 데이터예요. 로그인 후 프로젝트를 고르면 실제 문서와 기준선을 보여 줘요.</p>}
@@ -228,5 +231,5 @@ export function BaselineDocsScreen(props: BaselineDocsProps) {
         if (failed.length) setError(`삭제하지 못한 문서가 있어요. ${failed.join(' / ')}`)
         if (done) { setNotice(deleting.length === 1 ? `${deleting[0].title}을 휴지통으로 옮겼어요.` : `문서 ${done}개를 휴지통으로 옮겼어요.`); if (page.kind !== 'archive') go({ kind: 'archive' }) }
       }} />}
-  </div></AppFrame>
+  </div>)
 }
