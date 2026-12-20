@@ -22,7 +22,7 @@ import { patchLiveUi, useLiveUi } from './liveUi'
 import { UnsupportedProcessMenu, type ProcessMenuState } from './UnsupportedProcessMenu'
 import { QuoteLive, quoteWon } from './QuoteLive'
 import { QuoteEditor, quoteWriteBlock } from './QuoteEditor'
-import { FinalReview } from './FinalReview'
+import { FinalReview, FinalReviewActions, finalReviewBlock, useFinalReview } from './FinalReview'
 import { IntakeNotice, RequestMenu } from './RequestActions'
 import { ReplyDraft } from './ReplyDraft'
 import { ProgressDrawer } from './ProgressDrawer'
@@ -45,6 +45,9 @@ type Props = {
   onOpenImpact?: () => void
   onSettings?: () => void
 }
+
+/** 하단 바 대상: 요청 전체 최종 검토 */
+const FINAL_TARGET = '__final'
 
 const VARIANT_LABEL: Record<OrchestrationScreenVariant, string> = {
   idle: '분석 전', accepted: '분석 요청됨', running: '분석 중', delayed: '평소보다 오래 걸려요', partial_failure: '일부 단계 실패', failed: '분석 실패',
@@ -84,7 +87,11 @@ export function RequestAnalysisLive(props: Props) {
   const items = live.items
   const at = (key: string) => `${requestId}/${key}`
   const selection = (ui.selection[requestId] || []).filter((key) => items.some((i) => i.key === key))
-  const targetKey = items.some((i) => i.key === ui.target[requestId]) ? ui.target[requestId] : items[0]?.key
+  const finalOpen = live.run.view?.status === 'waiting_final_review'
+  const final = useFinalReview(live.runner, live.review, () => void live.reload())
+  const itemNo = (requestItemId: string) => items.find((i) => i.requestItemId === requestItemId)?.displayNo || ''
+  const targetKey = finalOpen && (!ui.target[requestId] || ui.target[requestId] === FINAL_TARGET) ? FINAL_TARGET
+    : items.some((i) => i.key === ui.target[requestId]) ? ui.target[requestId] : items[0]?.key
   const setSelection = (keys: string[]) => patchLiveUi((u) => ({ selection: { ...u.selection, [requestId]: keys } }))
   const labelOf = (key: string) => items.find((i) => i.key === key)?.displayNo || key
   const closeMenu = useCallback(() => setMenu((current) => { const trigger = current?.trigger; requestAnimationFrame(() => trigger?.focus()); return null }), [])
@@ -148,8 +155,8 @@ export function RequestAnalysisLive(props: Props) {
               {live.request?.intake && <IntakeNotice projectId={projectId} requestId={requestId} reviewVersionId={live.request.reviewVersionId} itemCount={items.length}
                 intake={live.request.intake} started={!!live.run.view?.runId} onDismissed={onBack} onAccepted={() => void live.reload()} />}
               <RunPanel live={live} crNumber={live.request?.crNumber || '이 요청'} projectId={projectId} onSettings={props.onSettings} askAnalyze={askAnalyze} onOpenWorkspace={props.onOpenWorkspace} />
-              {live.run.view?.status === 'waiting_final_review' && <FinalReview runner={live.runner} review={live.review} judgments={live.judgments} canApprove={props.canApprove === true}
-                crNumber={live.request?.crNumber || '이 요청'} onSaved={() => void live.reload()}
+              {finalOpen && <FinalReview state={final} review={live.review} judgments={live.judgments} canApprove={props.canApprove === true}
+                crNumber={live.request?.crNumber || '이 요청'} itemNo={itemNo} amount={live.estimate?.supplyAmount != null ? quoteWon(live.estimate.supplyAmount, live.estimate.currency || 'KRW') : null}
                 onFocusItem={(id) => { const key = items.find((i) => i.requestItemId === id)?.key; if (key) goJudge(key) }} />}
 
               {live.questions.length > 0 && <section className="lra-section" aria-labelledby="lra-questions">
@@ -210,13 +217,15 @@ export function RequestAnalysisLive(props: Props) {
               <label className="utr-select">
                 <span className="utr-sr-only">처리할 항목</span>
                 <select value={targetKey} onChange={(e) => { const key = e.target.value; patchLiveUi((u) => ({ target: { ...u.target, [requestId]: key } })) }}>
+                  {finalOpen && <option value={FINAL_TARGET}>{live.request?.crNumber || '이 요청'} 요청 전체 · 최종 검토</option>}
                   {items.map((i) => <option key={i.key} value={i.key}>{i.displayNo} {i.text}</option>)}
                 </select>
                 <ChevronDown size={16} strokeWidth={1.5} aria-hidden />
               </label>
               <div className="utr-bar-actions">
-                <button type="button" className="ut-button primary" aria-haspopup="menu" aria-expanded={menu?.from === 'bar'} disabled={!targetKey}
-                  onClick={(e) => targetKey && setMenu({ keys: [targetKey], labels: [labelOf(targetKey)], from: 'bar', trigger: e.currentTarget })}>처리<ChevronDown size={16} strokeWidth={1.5} /></button>
+                {targetKey === FINAL_TARGET ? <FinalReviewActions state={final} blocked={!!finalReviewBlock(live.review, live.judgments)} canApprove={props.canApprove === true} />
+                  : <button type="button" className="ut-button primary" aria-haspopup="menu" aria-expanded={menu?.from === 'bar'} disabled={!targetKey}
+                    onClick={(e) => targetKey && setMenu({ keys: [targetKey], labels: [labelOf(targetKey)], from: 'bar', trigger: e.currentTarget })}>처리<ChevronDown size={16} strokeWidth={1.5} /></button>}
               </div>
             </>}
           </div>}
