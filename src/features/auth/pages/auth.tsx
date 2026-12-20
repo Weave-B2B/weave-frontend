@@ -9,9 +9,7 @@ import { useNav, type Screen } from '../../../shared/navigation'
 
 function BrandPanel() {
   return <div className="wv-auth-brand">
-    {flagOn('auth')
-      ? <div className="wv-auth-brand-copy"><span>Ziper</span><h1>복잡한 변경을<br />함께 결정하는 공간</h1><p>요청 원문, 계약 근거, 담당자 판단을 한곳에서 확인합니다.</p></div>
-      : <div><h1>Brand<br />Message</h1><p>복잡한 변경을<br />함께 결정하는 공간.</p></div>}
+    <div><h1>Brand<br />Message</h1><p>복잡한 변경을<br />함께 결정하는 공간.</p></div>
     <div className="wv-auth-brand-card">
       <span className="wv-tag">하나의 기준</span>
       <strong>문서에서 근거를 찾고,<br />결정까지 이어가세요.</strong>
@@ -20,7 +18,31 @@ function BrandPanel() {
   </div>
 }
 
+/* 인증 v3 (스위치 auth) — Figma ZR 10 로그인 2114:3 · 회원가입 2114:338 · 재설정 2114:500.
+ * 좌측 Brand Section, 우측 Auth Card(Header → Body: Main · 남는 공간 · Footer). 기능·API는 기존과 같다 */
+function BrandV3() {
+  return <div className="zr-a3-brand">
+    <div className="zr-a3-msg"><span>Ziper</span><h1>복잡한 변경을<br />함께 결정하는 공간</h1><p>요청 원문, 계약 근거, 담당자 판단을 한곳에서 확인합니다.</p></div>
+    <div className="zr-a3-info">
+      <div className="zr-a3-info-head"><span className="zr-a3-badge">하나의 기준</span><strong>문서에서 근거를 찾고,<br />결정까지 이어가세요.</strong></div>
+      <hr />
+      <ol className="zr-a3-steps"><li>01. 기준 문서</li><li aria-hidden="true">→</li><li>02. 검토</li><li aria-hidden="true">→</li><li>03. 결정</li></ol>
+    </div>
+  </div>
+}
+
+function AuthV3({ title, description, onSubmit, footer, children }: { title: string; description: ReactNode; onSubmit?: (event: FormEvent<HTMLFormElement>) => void; footer?: ReactNode; children: ReactNode }) {
+  const body = <><div className="zr-a3-main">{children}</div><div className="zr-a3-flex" />{footer && <div className="zr-a3-foot">{footer}</div>}</>
+  return <main className="wv-auth-page zr-a3-page"><div className="zr-a3-layout"><BrandV3 />
+    <section className="zr-a3-card" aria-labelledby="zr-a3-title">
+      <header className="zr-a3-head"><h2 id="zr-a3-title">{title}</h2>{description !== '' && <p>{description}</p>}</header>
+      {onSubmit ? <form className="zr-a3-body" onSubmit={onSubmit}>{body}</form> : <div className="zr-a3-body">{body}</div>}
+    </section>
+  </div></main>
+}
+
 function AuthCard({ title, description, children }: { title: string; description: ReactNode; children: ReactNode }) {
+  if (flagOn('auth')) return <AuthV3 title={title} description={description}>{children}</AuthV3>
   return <main className="wv-auth-page"><section className="wv-auth-card"><BrandPanel /><div className="wv-auth-form"><h2>{title}</h2>{description !== '' && <p className="wv-auth-desc">{description}</p>}{children}</div></section></main>
 }
 
@@ -86,22 +108,19 @@ export function LoginScreen({ onLogin, onGoogle }: { onLogin: (email: string, pa
   const { go } = useNav()
   const { busy, error, run } = useRequest()
   const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!event.currentTarget.reportValidity()) return; const data = new FormData(event.currentTarget); void run(() => onLogin(String(data.get('email')).trim().toLowerCase(), String(data.get('password')))) }
-  // 새 디자인(스위치 auth): 순서만 바꾼다. 이메일 로그인, 비밀번호 찾기, Google 로그인, 가입 모두 그대로 있다
-  if (flagOn('auth')) return <AuthCard title="로그인" description="">
-    <form className="wv-auth-fields wv-tight zr-auth-login" onSubmit={submit}>
-      <div className="zr-auth-group">
-        <Field label="이메일"><input type="email" name="email" placeholder="회사 이메일" autoComplete="username" required /></Field>
-        <Field label="비밀번호"><input type="password" name="password" placeholder="비밀번호" autoComplete="current-password" required /></Field>
-        {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
-      </div>
-      <div className="zr-auth-actions">
-        <button className="wv-primary wv-block" type="submit" disabled={busy}>로그인</button>
-        <button type="button" className="wv-text wv-left" onClick={() => go('password-reset')}>비밀번호를 잊었어요</button>
-      </div>
-      <div className="zr-auth-social"><OrDivider /><GoogleButton label="Google로 계속" text="signin_with" onCredential={onGoogle} /></div>
-      <button type="button" className="wv-text zr-auth-footer" onClick={() => go('signup-profile')}>계정이 없어요 · 가입하기</button>
-    </form>
-  </AuthCard>
+  // 새 디자인(스위치 auth) v3: 입력 → 로그인 → Google, 하단에 가입·비밀번호 찾기. 기능은 그대로
+  if (flagOn('auth')) return <AuthV3 title="만나서 반가워요" description="업무용 이메일로 로그인하세요." onSubmit={submit}
+    footer={<><button type="button" className="zr-a3-outline" onClick={() => go('signup-profile')}>새 계정 만들기</button><button type="button" className="zr-a3-link" onClick={() => go('password-reset')}>비밀번호 찾기</button></>}>
+    <div className="zr-a3-fields">
+      <Field label="이메일"><input type="email" name="email" placeholder="username@company.com" autoComplete="username" required /></Field>
+      <Field label="비밀번호"><input type="password" name="password" placeholder="••••••••••••" autoComplete="current-password" required /></Field>
+      {error && <p className="wv-field-error" role="alert">{error}</p>}
+    </div>
+    <div className="zr-a3-actions">
+      <button className="zr-a3-cta" type="submit" disabled={busy}>로그인</button>
+      <GoogleButton label="Google 계정으로 로그인" text="signin_with" onCredential={onGoogle} />
+    </div>
+  </AuthV3>
   return <AuthCard title="만나서 반가워요" description="업무용 이메일로 로그인하세요.">
     <form className="wv-auth-fields wv-tight" onSubmit={(event) => { event.preventDefault(); if (!event.currentTarget.reportValidity()) return; const data = new FormData(event.currentTarget); void run(() => onLogin(String(data.get('email')).trim().toLowerCase(), String(data.get('password')))) }}>
       <GoogleButton label="Google 계정으로 로그인" text="signin_with" onCredential={onGoogle} />
@@ -118,6 +137,19 @@ export function LoginScreen({ onLogin, onGoogle }: { onLogin: (email: string, pa
 export function SignupProfileScreen({ onEmail, onGoogle }: { onEmail: (name: string, email: string) => Promise<string | null>; onGoogle: (idToken: string) => Promise<string | null> }) {
   const { go } = useNav()
   const { busy, error, run } = useRequest()
+  const submitSignup = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!event.currentTarget.reportValidity()) return; const data = new FormData(event.currentTarget); void run(() => onEmail(String(data.get('name')).trim(), String(data.get('email')).trim().toLowerCase()), () => go('signup-verify')) }
+  if (flagOn('auth')) return <AuthV3 title="함께 시작해요" description="계정을 만들고 프로젝트의 기준을 정리하세요" onSubmit={submitSignup}
+    footer={<button type="button" className="zr-a3-link" onClick={() => go('login')}>로그인으로 돌아가기</button>}>
+    <div className="zr-a3-fields">
+      <Field label="이름"><input name="name" placeholder="사용자 이름" autoComplete="name" required maxLength={50} /></Field>
+      <Field label="이메일"><input type="email" name="email" placeholder="username@company.com" autoComplete="email" required /></Field>
+      {error && <p className="wv-field-error" role="alert">{error}</p>}
+    </div>
+    <div className="zr-a3-actions">
+      <button className="zr-a3-cta" type="submit" disabled={busy}>이메일 인증하기</button>
+      <GoogleButton label="Google 계정으로 가입하기" text="signup_with" onCredential={onGoogle} />
+    </div>
+  </AuthV3>
   return <AuthCard title="함께 시작해요" description="계정을 만들고 프로젝트의 기준을 정리하세요">
     <form className="wv-auth-fields wv-tight" onSubmit={(event) => { event.preventDefault(); if (!event.currentTarget.reportValidity()) return; const data = new FormData(event.currentTarget); void run(() => onEmail(String(data.get('name')).trim(), String(data.get('email')).trim().toLowerCase()), () => go('signup-verify')) }}>
       <GoogleButton label="Google 계정으로 가입하기" text="signup_with" onCredential={onGoogle} />
@@ -178,6 +210,15 @@ export function SignupPasswordScreen({ onCreated }: { onCreated: (password: stri
 export function PasswordResetScreen({ onRequest }: { onRequest: (email: string) => Promise<string | null> }) {
   const { go } = useNav()
   const { busy, error, run } = useRequest()
+  const submitReset = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!event.currentTarget.reportValidity()) return; const email = String(new FormData(event.currentTarget).get('email')).trim().toLowerCase(); void run(() => onRequest(email), () => go('password-reset-sent')) }
+  if (flagOn('auth')) return <AuthV3 title="비밀번호 재설정" description="가입한 이메일로 재설정 링크를 보내드려요." onSubmit={submitReset}
+    footer={<button type="button" className="zr-a3-link" onClick={() => go('login')}>로그인으로 돌아가기</button>}>
+    <div className="zr-a3-fields">
+      <Field label="이메일"><input type="email" name="email" placeholder="username@company.com" autoComplete="email" required /></Field>
+      {error && <p className="wv-field-error" role="alert">{error}</p>}
+    </div>
+    <div className="zr-a3-actions"><button className="zr-a3-cta" type="submit" disabled={busy}>재설정 링크 보내기</button></div>
+  </AuthV3>
   return <AuthCard title="비밀번호 재설정" description="가입한 이메일로 재설정 링크를 보내드려요.">
     <form className="wv-auth-fields" onSubmit={(event) => { event.preventDefault(); if (!event.currentTarget.reportValidity()) return; const email = String(new FormData(event.currentTarget).get('email')).trim().toLowerCase(); void run(() => onRequest(email), () => go('password-reset-sent')) }}>
       <Field label="이메일"><input type="email" name="email" placeholder="pm@company.com" autoComplete="email" required /></Field>
