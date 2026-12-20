@@ -1,12 +1,12 @@
 /* 새 디자인 제안·합의 전체 목록 (실서비스). 전체 목록 API가 없어 기존 API를 모아 그린다:
- * 프로젝트별 변경 요청 목록 → 산정이 있는 요청의 검토 버전별 견적 목록·합의 이력. 화면을 열 때 한 번만 읽고 주기 조회는 하지 않는다.
+ * 워크스페이스 변경 요청 목록 → 산정이 있는 요청의 검토 버전별 견적 목록·합의 이력. 담당 PM은 프로젝트 목록에서 찾는다. 화면을 열 때 한 번만 읽고 주기 조회는 하지 않는다.
  * 정식 제안(제안 기회)은 서버가 없어 넣지 않는다 */
 import { useCallback, useEffect, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { errorMessage } from '../../shared/api/client'
 import { ZrPage } from '../../layouts/ZrPage'
 import { listProjects } from '../projects/api/projects'
-import { listChangeRequests, type ChangeRequestListItem } from '../requests/api/changeRequests'
+import { listWorkspaceRequests, type ChangeRequestListItem } from '../requests/api/changeRequests'
 import { getAgreementHistory, listProposals, type HistoryEvent, type ProposalResponse } from '../agreements/api/estimateAgreement'
 import { UtButton, UtState } from '../../demo/ut56/ui'
 import { stamp } from '../../demo/ut56/requests/estimate/model'
@@ -67,13 +67,11 @@ export function ZrAgreements({ onBack, onOpenRequest }: { onBack: () => void; on
     const failed: string[] = []
     const links: Record<string, Meta> = {}
     void (async () => {
-      const projects = (await listProjects(signal)).filter((p) => p.changeRequestCount > 0)
-      const perProject = await pool(projects, 3, async (project) => {
-        const info = { name: project.projectName, pm: project.pmName }
-        try { return (await listChangeRequests(project.projectId, signal)).filter((r) => r.reviewVersionId && r.estimate).map((r) => ({ r, info })) }
-        catch { if (!signal.aborted) failed.push(project.projectName); return [] }
-      })
-      const rows = await pool(perProject.flat(), 4, async ({ r, info }) => {
+      const [projects, requests] = await Promise.all([listProjects(signal), listWorkspaceRequests({}, signal)])
+      const byId = new Map(projects.map((p) => [p.projectId, p]))
+      const targets = requests.filter(({ request: r }) => r.reviewVersionId && r.estimate !== null)
+        .map(({ request: r, projectName }) => ({ r, info: { name: projectName || byId.get(r.projectId)?.projectName || '프로젝트', pm: byId.get(r.projectId)?.pmName ?? null } }))
+      const rows = await pool(targets, 4, async ({ r, info }) => {
         try {
           const [proposals, history] = await Promise.all([listProposals(r.reviewVersionId!, signal), getAgreementHistory(r.reviewVersionId!, signal)])
           const row = agreementRow(r, info, proposals, history)
