@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Check, ChevronDown, CircleHelp, Star, type LucideIcon } from 'lucide-react'
 import sidebarIcon from '../../shared/assets/icons/sidebar.svg'
-import { ChartLine, CreditCard, Folder, Handshake, Inbox, ListChecks, ListTodo, Settings } from 'lucide-react'
+import { ChartLine, CreditCard, Folder, Handshake, Inbox, ListChecks, ListTodo, PanelLeft, PanelLeftClose, Settings } from 'lucide-react'
 import folderIcon from '../../shared/assets/icons/folder.svg'
 import requestIcon from '../../shared/assets/icons/request.svg'
 import opportunityIcon from '../../shared/assets/icons/opportunity.svg'
@@ -146,7 +146,7 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
     {tip && <div className="wv-sb-tip" role="tooltip" style={{ top: tip.top }}>{tip.text}</div>}
     <div className={`wv-sb-brand${holdLogo ? ' hold' : ''}`} onPointerLeave={() => setHoldLogo(false)}>
       <span className="wv-sb-brand-name"><img src={brandIcon} alt="" /><span className="wv-sb-label">Ziper</span></span>
-      <button type="button" className="wv-sb-toggle" aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'} data-tip="사이드바 펼치기" aria-expanded={!collapsed} onClick={() => { if (!collapsed) setHoldLogo(true); setCollapsed(!collapsed) }}><img src={sidebarIcon} alt="" /></button>
+      <button type="button" className="wv-sb-toggle" aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'} data-tip="사이드바 펼치기" aria-expanded={!collapsed} onClick={() => { if (!collapsed) setHoldLogo(true); setCollapsed(!collapsed) }}>{zr ? (collapsed ? <PanelLeft size={20} strokeWidth={1.5} color="#4e5968" /> : <PanelLeftClose size={20} strokeWidth={1.5} color="#4e5968" />) : <img src={sidebarIcon} alt="" />}</button>
     </div>
     <nav className="wv-sb-nav">
       <div className="wv-sb-group main"><p>계약</p>
@@ -157,7 +157,8 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
         <Item icon={zr ? Handshake : agreementIcon} label={flagOn('shell') ? '제안·합의' : '제안 합의'} active={active === '제안 합의'} onClick={account.onAgreements ?? onAgreement} />
         <Item icon={zr ? CreditCard : invoiceIcon} label="청구" active={active === '청구'} onClick={onInvoice ?? account.onInvoice} />
       </div>
-      {favorites.length > 0 && <>
+      {/* 새 디자인(Figma Sidebar 1927:441)에는 즐겨찾기 묶음이 없다. 즐겨찾기는 프로젝트 목록에서 그대로 쓴다 */}
+      {!zr && favorites.length > 0 && <>
         <hr className="wv-sb-divider" />
         <div className="wv-sb-group favorites"><p><button type="button" className={`wv-sb-group-toggle${favoritesFolded ? ' folded' : ''}`} aria-expanded={!favoritesFolded} aria-controls="wv-sb-favorites"
           onClick={() => setFavoritesFolded(!favoritesFolded)}><ChevronDown size={14} strokeWidth={1.5} className="wv-sb-fold" aria-hidden="true" />즐겨찾기</button></p>
@@ -184,7 +185,8 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
       <Item icon={CircleHelp} label="도움말" onClick={account.onSettings} />
       <Item icon={zr ? Settings : settingsIcon} label="설정" active={active === '설정'} onClick={account.onSettings} />
     </div>
-    <div className="wv-sb-workspace-wrap" ref={switcherRef}>
+    {/* 새 디자인: 워크스페이스 전환은 GNB 계정 메뉴(아바타)로 옮긴다 */}
+    {!zr && <div className="wv-sb-workspace-wrap" ref={switcherRef}>
       {canSwitch ? <>
         <button
           type="button"
@@ -228,6 +230,6 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
         {account.role && <span className="wv-sb-role">{account.role}</span>}
         <ChevronDown size={16} strokeWidth={1.5} className="wv-sb-fold" aria-hidden="true" />
       </div>}
-    </div>
+    </div>}
   </aside>
 }
