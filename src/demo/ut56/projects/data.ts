@@ -170,4 +170,4 @@ export const WORK_RECORDS: WorkRecord[] = [
   { id: 'SUP-009', key: 'SUP-009', title: '11월 정산 데이터 수동 추출 지원', date: '2026-12-04', hours: 2.5, author: '개발 담당', scope: 'free', taskStatus: '완료', due: null, dueNote: '마감 없음', related: 'CR-041 · 무상 지원 결정', requestId: 'CR-041' },
 ]
 
-export const BILLING = { pending: 1, unpaid: 0, asOf: '12. 10.' }
+export const BILLING = { pending: 1, unpaid: 0, asOf: '12. 20.' }
