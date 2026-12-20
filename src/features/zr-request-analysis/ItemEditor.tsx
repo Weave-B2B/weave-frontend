@@ -4,7 +4,7 @@ import { CircleAlert, Plus, Trash2 } from 'lucide-react'
 import { ApiError, errorMessage } from '../../shared/api/client'
 import { changeKinds, isFunction, itemTypes, newItem, saveEditedItems, toEdit, type EditItem } from '../ai-workspace/itemEdit'
 import type { ReviewDto } from '../ai-workspace/api/workflow'
-import { UtModal } from '../../demo/ut56/ui'
+import { Drawer } from './Drawer'
 
 export function ItemEditor({ projectId, requestId, review, sourceId, onClose, onSaved }: {
   projectId: string; requestId: string; review: ReviewDto; sourceId: string | null; onClose: () => void; onSaved: () => void
@@ -21,7 +21,7 @@ export function ItemEditor({ projectId, requestId, review, sourceId, onClose, on
     catch (e) { setError(e instanceof ApiError && e.status === 409 ? '다른 곳에서 먼저 항목을 바꿨어요. 창을 닫고 다시 열어 주세요.' : errorMessage(e)) }
     finally { setSaving(false) }
   }
-  return <UtModal title="요청 항목 편집" width={760} onClose={() => { if (!saving) onClose() }}
+  return <Drawer title="요청 항목 편집" description="항목 추가·수정·분류 · 저장 전까지 바뀌지 않아요" busy={saving} onClose={onClose}
     footer={<>
       <button type="button" className="ut-button secondary" disabled={saving} onClick={onClose}>취소</button>
       <button type="button" className="ut-button primary" disabled={saving || empty || !reason.trim()} aria-busy={saving} onClick={() => void save()}>{saving ? '저장 중' : '저장'}</button>
@@ -52,5 +52,5 @@ export function ItemEditor({ projectId, requestId, review, sourceId, onClose, on
       </label>
       {error && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{error} 고친 내용은 그대로 있어요.</p>}
     </div>
-  </UtModal>
+  </Drawer>
 }
