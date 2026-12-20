@@ -195,6 +195,6 @@ button.lra-link{padding:0;border:0;background:none;color:var(--zr-fg-brand);font
 .lra-attach:has(input:disabled) strong{color:var(--zr-fg-disabled)}
 .lra-warn{display:flex;align-items:center;gap:6px;font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-secondary)}
 .lra-warn svg{flex:none;color:var(--zr-icon-warning)}
-.lra-drawer-hint{display:flex;align-items:center;gap:6px;padding:12px 24px 0;font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-secondary);border-top:var(--zr-border-default) solid var(--zr-stroke-default)}
+.lra-drawer>.lra-drawer-hint{display:flex;align-items:center;gap:6px;padding:12px 24px 0;font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-secondary);border-top:var(--zr-border-default) solid var(--zr-stroke-default)}
 .lra-drawer-hint svg{flex:none;color:var(--zr-icon-warning)}
 .lra-drawer-hint+footer{border-top:0}
