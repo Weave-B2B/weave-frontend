@@ -25,7 +25,7 @@ export function RateCardViews(props: Props) {
   return <div className="wv-rate-card">
     {props.view === 'list' ? <>
       <header className="wv-rate-card__header"><div><h2>단가표 및 내부 산정 템플릿</h2><p>변경 요청의 영향 산정에 쓰는 직군·등급별 단가와 자동 가산 규칙을 관리합니다.</p></div>{props.onNew && <button className="wv-rate-card__primary" type="button" onClick={props.onNew}>새 단가표</button>}</header>
-      <div className="wv-rate-card__tabs"><span>단가표</span><button type="button" disabled>산정 템플릿</button></div>
+      <div className="wv-rate-card__tabs" role="tablist" aria-label="단가·산정"><span role="tab" aria-selected="true">단가표</span><button type="button" role="tab" aria-selected="false" disabled title="산정 템플릿을 저장하는 서버 기능이 아직 없어요">산정 템플릿</button></div>
       {props.notice && <div className="wv-rate-card__notice">{props.notice}</div>}
       {props.toolbar}
       <div className="wv-rate-card__list">{props.items.map(item => <div className="wv-rate-card__item" key={item.id}><div><strong>{item.title}</strong> <span className={badgeClass(item.statusTone, item.status)}>{item.status}</span><p>{item.description}</p></div><span>{item.summary}</span><button type="button" onClick={() => props.onDetail?.(item.id)} disabled={!props.onDetail}>상세</button></div>)}</div>
