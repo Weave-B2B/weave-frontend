@@ -420,3 +420,22 @@
 .zr-rate-import__table th:nth-child(n+3),.zr-rate-import__table td:nth-child(n+3){text-align:right}
 .zr-check{display:flex;align-items:center;gap:8px;font:400 14px/20px var(--wv-font-sans)}
 .zr-rate-import__links{display:flex;justify-content:center;align-items:center;gap:16px}
+/* 10-6-1~4·18·19 Gmail 구획 */
+.zs div.zi-callout.info{display:flex;flex-direction:column;gap:2px;padding:14px 16px}
+.zs div.zi-callout.info strong{font-weight:600;color:var(--zr-fg-primary)}
+.zs div.zi-callout.info span{color:var(--zr-fg-secondary)}
+.zs .zi-subhead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin:16px 0 12px}
+.zs .zi-subhead h4{margin:0;font:600 14px/22px var(--wv-font-sans);color:var(--zr-fg-primary)}
+.zs .zi-subhead p{margin:2px 0 0;font:400 13px/20px var(--wv-font-sans);color:var(--zr-fg-secondary)}
+.zs .zi-empty strong{display:block;font:600 14px/22px var(--wv-font-sans);color:var(--zr-fg-primary)}
+.zs .zi-empty span{display:block;font:400 13px/20px var(--wv-font-sans);color:var(--zr-fg-secondary)}
+.zi-consent strong{display:block;font:600 14px/22px var(--wv-font-sans);color:var(--zr-fg-primary)}
+.zi-consent div p{margin:2px 0 0;font:400 13px/20px var(--wv-font-sans);color:var(--zr-fg-secondary)}
+/* 연동 화면의 기존 button 규칙이 새 버튼·창 닫기 버튼을 덮지 않게 한다 */
+.wv-integration .ut-button{border:0;border-radius:var(--zr-radius-md);font-size:13px}
+.wv-integration .ut-button:not(.sm){padding:0 16px;font-size:15px}
+.wv-integration .ut-button.sm{padding:0 12px}
+.wv-integration .ut-button.secondary{background:var(--zr-bg-neutral);color:var(--zr-fg-primary)}
+.wv-integration .ut-button.primary{background:var(--zr-bg-brand);color:var(--zr-fg-on-solid)}
+.wv-integration .ut-button.danger{background:var(--zr-bg-danger);color:var(--zr-fg-on-solid,#fff)}
+.wv-integration .ut-icon-button{width:32px;height:32px;padding:0;border:0;background:none;color:var(--zr-icon-default)}
