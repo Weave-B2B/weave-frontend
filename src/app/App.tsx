@@ -463,16 +463,20 @@ function MainApp() {
       setPickingError('변경 요청 목록을 불러오지 못했습니다. 프로젝트 상세에서 다시 확인해 주세요.')
     }
   }
+  /** 실제 요청 열기: 새 요청 분석 스위치가 켜진 브라우저는 새 화면(#/ai-analysis), 아니면 AI 작업 및 판단으로 */
+  const openLiveRequest = (nextProjectId: string, nextRequestId: string) => flagOn('requestAnalysis')
+    ? goAnalysis({ projectId: nextProjectId, requestId: nextRequestId, impact: false })
+    : goAiTaskJudgment(nextProjectId, nextRequestId)
   const openAnalysis = (target: ChangeRequest, step: AiStep = 'ready', inProjectId = project.id) => {
     setRequest(target)
     // 실제 연동: [AI 상세 검토]는 AI 작업 및 판단(최종 디자인)으로. 로그인 전 데모는 예전 AI 분석 화면
-    if (companyId && target.id && liveProjects.some((item) => item.id === inProjectId)) { goAiTaskJudgment(inProjectId, target.id); return }
+    if (companyId && target.id && liveProjects.some((item) => item.id === inProjectId)) { openLiveRequest(inProjectId, target.id); return }
     setAiStep(step); go('ai-analysis')
   }
   /** 통합 수신함에서 요청을 누르면 원문 검토를 거치지 않고 바로 AI 작업 및 판단으로 */
   const openFromWorkspace = (nextProjectId: string, requestId: string) => {
     setProjectId(nextProjectId)
-    if (companyId && liveProjects.some((item) => item.id === nextProjectId)) { goAiTaskJudgment(nextProjectId, requestId); return }
+    if (companyId && liveProjects.some((item) => item.id === nextProjectId)) { openLiveRequest(nextProjectId, requestId); return }
     const target = projects.find((item) => item.id === nextProjectId)?.requests.find((item) => item.id === requestId)
     if (target) openAnalysis(target, 'ready', nextProjectId)
   }
@@ -583,7 +587,7 @@ function MainApp() {
           onFavoriteChange={(id, favorite) => setProjects((current) => current.map((item) => item.id === id ? { ...item, favorite } : item))}
           onOpen={openProject}
           onCreate={(values, pm) => user ? createProjectForFlow(values, pm) : Promise.resolve(null)}
-          onOpenWorkspace={(id, requestId) => { setProjectId(id); goAiTaskJudgment(id, requestId, 'workspace') }} />
+          onOpenWorkspace={(id, requestId) => { setProjectId(id); openLiveRequest(id, requestId) }} />
       /* 로그인 전(화면 목록 미리보기)은 예시 데이터로 그린 기존 화면 */
       : <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={openProject} managers={managers} onCreate={(created) => setProjects((current) => [created, ...current])} onDownload={downloadProjects} />)}
     {screen === 'project' && !projectsReady && <main className="wv-page"><p className="wv-empty">프로젝트를 불러오는 중…</p></main>}
@@ -733,7 +737,7 @@ function MainApp() {
         setQuickCreate(null)
         if (!savedProjectId) return
         setProjectId(savedProjectId)
-        if (analyze && created.id) { goAiTaskJudgment(savedProjectId, created.id, 'workspace'); return }
+        if (analyze && created.id) { openLiveRequest(savedProjectId, created.id); return }
         setOpenFirstReview(false); setProjectVisit((value) => value + 1); setDrawer(null)
         setScreen('project'); window.location.hash = `${projectUrl(savedProjectId)}&tab=requests`; window.scrollTo(0, 0)
       }} />}
