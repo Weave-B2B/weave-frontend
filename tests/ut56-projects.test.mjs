@@ -121,3 +121,8 @@ test('실행 항목은 합의 기록 뒤에만 생기고 담당·연결에 따�
   assert.equal(execution.executionTodo('P-02', { agreed: true }), null)
   assert.equal(projectSource.records('P-01').executions[0].scope, 'extra')
 })
+
+test('원가 권한은 기본으로 없고 시험할 때만 켠다', () => {
+  assert.equal(projectSource.access('P-01').cost, false)
+  assert.equal(projectSource.access('P-01', true).cost, true)
+})

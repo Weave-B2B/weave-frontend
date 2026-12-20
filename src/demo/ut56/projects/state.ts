@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 import type { UtProjectTab, UtRequest, UtRoute, UtSnapshot } from '../contract'
 import { emptyFilter, type ListFilter, type ListSort, type ProjectView, type RequestFilter, type WorkSort } from './model'
 import type { WorkScope } from './data'
-import type { ProjectRecords } from './source'
+import type { ProjectAccess, ProjectRecords } from './source'
 import type { ExecutionState } from './execution'
 
 export type ListView = 'basic' | 'revenue'
@@ -37,6 +37,7 @@ export type ProjectsContext = {
   requests: UtRequest[]
   /** 주소의 프로젝트 기록. 프로젝트가 없으면 빈 기록 */
   records: ProjectRecords
+  access: ProjectAccess
   /** 실행 항목 진행 상태와 그 저장 */
   execution: ExecutionState
   setExecution: (patch: ExecutionState) => void

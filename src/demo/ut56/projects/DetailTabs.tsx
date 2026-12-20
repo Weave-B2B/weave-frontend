@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react'
+import { Lock } from 'lucide-react'
 import type { UtProjectTab } from '../contract'
 import { UtButton } from '../ui'
 import { SCOPE_LABEL, type DetailLink, type InfoCard, type WorkScope } from './data'
 import { hours, shortDate, sumHours, workRows, type ProjectView } from './model'
 import { useProjects } from './state'
-import { PageHeader, SectionHead, StateBox, Tag } from './ui'
+import { BaseSummary, Metric, PageHeader, SectionHead, StateBox, Tag } from './ui'
 
 const TAB_LABEL: Record<UtProjectTab, string> = { overview: '개요', requests: '요청', opportunities: '기회', proposal: '제안·합의', budget: '예산·정산', docs: '문서·기준선', work: '작업·일정' }
 /** 프로젝트 밖에서 상세로 바로 들어온 경우의 돌아가기 문구 */
@@ -171,7 +172,7 @@ export function AgreementsTab() {
 }
 
 export function BudgetTab() {
-  const { route, go, update, projects, faults, retry, retrying, records: { work, billing } } = useProjects()
+  const { route, go, update, projects, faults, retry, retrying, access, records: { work, billing } } = useProjects()
   const { openItem } = useItemNav()
   const project = projects.find((item) => item.id === route.projectId)!
   const toWork = (scope: WorkScope) => {
@@ -192,6 +193,10 @@ export function BudgetTab() {
   )
   return <>
     <section className="ut-section utp-section">
+      <SectionHead title="기준 범위 요약" desc={`기준 범위 · 계약 누적 ${shortDate(project.start)}부터 · 실제 투입은 12. 3.까지 기록 · 작업·일정과 프로젝트 목록 수익·투입과 같은 값이에요`} />
+      <BaseSummary project={project} />
+    </section>
+    <section className="ut-section utp-section">
       <SectionHead title="귀속별 계획과 실제" count={rows.length} desc="계약 누적 · 실제 투입은 12. 3.까지 기록 · 잔여는 계획에서 실제를 뺀 값이에요 · 귀속끼리 더하지 않아요" />
       <div className="ut-table-wrap"><div className="utp-table-scroll"><table className="ut-table utp-table">
         <thead><tr><th>귀속</th><th className="num">계획</th><th className="num">실제 투입</th><th className="num">잔여</th><th>근거</th></tr></thead>
@@ -201,6 +206,14 @@ export function BudgetTab() {
           <td><span className="strong">{row.basis}</span><small>{row.basisNote}</small></td>
         </tr>)}</tbody>
       </table></div></div>
+    </section>
+    <section className="ut-section utp-section" aria-label="수익과 원가">
+      <SectionHead title="수익과 원가" desc={access.cost ? '원가 권한으로 보고 있어요 · 금액 원본이 확정되기 전에는 계산하지 않고 0으로 두지 않아요' : undefined} />
+      {access.cost ? <div className="utp-metrics three">
+        <Metric label="계약 금액" value="미확정" muted desc="계약 원본에서 확인" />
+        <Metric label="투입 원가" value="미확정" muted desc="단가표 확인 전" />
+        <Metric label="마진" value="계산 안 함" muted desc="금액과 원가가 확정되면 계산해요" />
+      </div> : <p className="utp-origin utp-notice"><Lock size={16} strokeWidth={1.5} aria-hidden="true" />수익과 원가는 원가 권한이 있는 사람만 볼 수 있어요</p>}
     </section>
     {billing && <section className="ut-section utp-section">
       <SectionHead title="청구" count={billing.pending + billing.unpaid} desc={`기본 범위 합계 · 청구 기록 ${billing.asOf} 기준 · 금액과 VAT는 원본에서 확인해요`} />
