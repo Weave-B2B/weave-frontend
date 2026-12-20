@@ -177,3 +177,12 @@ button.lra-link{padding:0;border:0;background:none;color:var(--zr-fg-brand);font
 .lra-effort-new td>.lra-link{margin-left:8px}
 .lra-effort-add{align-self:flex-start}
 .lra-main .utr-head{margin-bottom:calc(var(--zr-page-header-gap) - var(--zr-page-section-gap))}
+.lra-notice.info{margin-top:0;background:var(--zr-bg-info-weak);color:var(--zr-icon-brand)}
+.lra-bin{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.lra-bin li{display:flex;align-items:center;gap:8px;min-height:48px;padding:16px 0;border-bottom:var(--zr-border-default) solid var(--zr-stroke-divider)}
+.lra-bin li>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.lra-bin strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:500 15px/22px var(--zr-font-family);color:var(--zr-fg-primary)}
+.lra-bin span{font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-tertiary)}
+.lra-bin .lra-bin-lock{color:var(--zr-fg-warning)}
+.lra-bin-state{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.lra-drawer>footer .lra-bin-switch{align-self:center;padding:0 8px;font-size:14px;line-height:20px}

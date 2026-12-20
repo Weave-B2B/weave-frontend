@@ -1,17 +1,16 @@
 /* 요청 단위 기존 기능 (실서비스): 휴지통으로 옮기기, 메일 자동 수집 요청의 분류 확인(제외·변경요청으로 확정).
  * 기존 프로젝트 요청 목록·통합 수신함과 같은 API를 쓴다 */
 import { useEffect, useRef, useState } from 'react'
-import { CircleAlert, ExternalLink, FileText, Mail, MailX, MoreHorizontal, Trash2 } from 'lucide-react'
-import { projectUrl } from '../projects/projectSelection'
+import { ArchiveRestore, CircleAlert, ExternalLink, FileText, Mail, MailX, MoreHorizontal, Trash2 } from 'lucide-react'
 import { errorMessage } from '../../shared/api/client'
 import { acceptIntake, deleteChangeRequest, dismissIntake, type ChangeRequestIntake } from '../requests/api/changeRequests'
 import { MailMaskingBadge } from '../requests/MailMaskingBadge'
 import { UtModal } from '../../demo/ut56/ui'
 
-/** 요청 메뉴 (05-F2): 기존 요청 상세, 항목 편집, 회신 메일 초안, 제외된 메일·휴지통(기존 프로젝트 요청 목록), 휴지통으로 옮기기 */
-export function RequestMenu({ projectId, requestId, crNumber, onRemoved, onUseLegacy, onEditItems, editItemsBlock, onReplyMail }: {
+/** 요청 메뉴 (05-F2): 기존 요청 상세, 항목 편집, 회신 메일, 휴지통·제외된 메일 (05-F13·F14), 휴지통으로 옮기기 */
+export function RequestMenu({ projectId, requestId, crNumber, onRemoved, onUseLegacy, onEditItems, editItemsBlock, onReplyMail, onBin }: {
   projectId: string; requestId: string; crNumber: string; onRemoved: () => void
-  onUseLegacy: () => void; onEditItems?: () => void; editItemsBlock?: string; onReplyMail?: () => void
+  onUseLegacy: () => void; onEditItems?: () => void; editItemsBlock?: string; onReplyMail?: () => void; onBin: (bin: 'trash' | 'dismissed') => void
 }) {
   const [open, setOpen] = useState(false)
   const [confirm, setConfirm] = useState(false)
@@ -38,7 +37,8 @@ export function RequestMenu({ projectId, requestId, crNumber, onRemoved, onUseLe
       <button type="button" role="menuitem" onClick={() => { setOpen(false); onUseLegacy() }}><ExternalLink size={16} strokeWidth={1.5} aria-hidden />기존 요청 상세로 보기</button>
       {onEditItems && <button type="button" role="menuitem" disabled={!!editItemsBlock} title={editItemsBlock || undefined} onClick={() => { setOpen(false); onEditItems() }}><FileText size={16} strokeWidth={1.5} aria-hidden />항목 편집</button>}
       {onReplyMail && <button type="button" role="menuitem" onClick={() => { setOpen(false); onReplyMail() }}><Mail size={16} strokeWidth={1.5} aria-hidden />회신 메일 초안</button>}
-      <button type="button" role="menuitem" onClick={() => { setOpen(false); window.location.hash = `${projectUrl(projectId)}&tab=requests&legacy=1` }}><MailX size={16} strokeWidth={1.5} aria-hidden />제외된 메일·휴지통 보기</button>
+      <button type="button" role="menuitem" onClick={() => { setOpen(false); onBin('trash') }}><ArchiveRestore size={16} strokeWidth={1.5} aria-hidden />휴지통 보기</button>
+      <button type="button" role="menuitem" onClick={() => { setOpen(false); onBin('dismissed') }}><MailX size={16} strokeWidth={1.5} aria-hidden />제외된 메일 보기</button>
       <button type="button" role="menuitem" className="is-danger" onClick={() => { setOpen(false); setError(''); setConfirm(true) }}><Trash2 size={16} strokeWidth={1.5} aria-hidden />휴지통으로 옮기기</button>
     </div>}
     {confirm && <UtModal title={`${crNumber}을 휴지통으로 옮길까요?`} width={440} onClose={() => { if (!saving) setConfirm(false) }}
@@ -46,7 +46,7 @@ export function RequestMenu({ projectId, requestId, crNumber, onRemoved, onUseLe
         <button type="button" className="ut-button secondary" disabled={saving} onClick={() => setConfirm(false)}>취소</button>
         <button type="button" className="ut-button danger" disabled={saving} aria-busy={saving} onClick={() => void remove()}>{saving ? '옮기는 중' : '휴지통으로 옮기기'}</button>
       </>}>
-      <p className="lra-dialog-text">프로젝트 요청 목록의 휴지통에서 되돌리거나 영구 삭제할 수 있어요.</p>
+      <p className="lra-dialog-text">요청 메뉴의 휴지통 보기에서 복원하거나 완전히 삭제할 수 있어요.</p>
       {error && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />휴지통으로 옮기지 못했어요. {error}</p>}
     </UtModal>}
   </div>

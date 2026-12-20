@@ -25,6 +25,7 @@ import { QuoteEditor, quoteWriteBlock } from './QuoteEditor'
 import { FinalReview, FinalReviewActions, finalReviewBlock, useFinalReview } from './FinalReview'
 import { IntakeNotice, RequestMenu } from './RequestActions'
 import { ReplyDraft } from './ReplyDraft'
+import { RequestBins, type RequestBin } from './RequestBins'
 import { ProgressDrawer } from './ProgressDrawer'
 import { ItemEditor } from './ItemEditor'
 import { QuestionDrafts } from './QuestionDrafts'
@@ -81,6 +82,8 @@ export function RequestAnalysisLive(props: Props) {
   const [creatingQuote, setCreatingQuote] = useState(false)
   const [askAnalyze, setAskAnalyze] = useState(0)
   const [replying, setReplying] = useState(false)
+  const [bin, setBin] = useState<RequestBin | null>(null)
+  const [inboxKey, setInboxKey] = useState(0)
   const title = live.request?.aiTitle || live.request?.title || '변경 요청'
   const projectName = live.project?.projectName || props.projectName || '프로젝트'
   const openRequest = props.onOpenRequest ?? openRequestByHash
@@ -113,7 +116,7 @@ export function RequestAnalysisLive(props: Props) {
   const pendingCount = Object.values(live.judgments).length ? items.filter((i) => i.requestItemId && !nonScopeLabel(i) && !(live.judgments[i.requestItemId]?.length)).length : 0
 
   return <Shell {...props} crumbs={['요청 분석', projectName, live.request?.crNumber || '변경 요청']}>
-    {ui.inboxOpen && !quoteOpen && <LiveInbox projectId={projectId} projectName={projectName} activeId={requestId} onOpen={openRequest} />}
+    {ui.inboxOpen && !quoteOpen && <LiveInbox key={inboxKey} projectId={projectId} projectName={projectName} activeId={requestId} onOpen={openRequest} />}
     {live.load.status === 'loading' ? <State title="변경 요청을 불러오는 중이에요" />
       : live.load.status === 'denied' ? <State title="이 변경 요청을 볼 수 없어요" description="요청이 없거나 이 프로젝트를 볼 권한이 없어요." action={<button type="button" className="ut-button secondary" onClick={onBack}>프로젝트로 돌아가기</button>} />
       : live.load.status === 'error' ? <State title="변경 요청을 불러오지 못했어요" description={live.load.message} action={<button type="button" className="ut-button secondary" onClick={() => void live.reload()}>다시 불러오기</button>} />
@@ -136,7 +139,7 @@ export function RequestAnalysisLive(props: Props) {
                 </button>
                 <RequestMenu projectId={projectId} requestId={requestId} crNumber={live.request?.crNumber || '이 요청'} onRemoved={onBack} onUseLegacy={props.onUseLegacy}
                   onEditItems={live.review ? () => setEditingItems(true) : undefined} editItemsBlock={live.review && live.review.reviewStatus !== 'DRAFT' ? '확정된 검토 버전은 항목을 바꿀 수 없어요' : ''}
-                  onReplyMail={live.request ? () => setReplying(true) : undefined} />
+                  onReplyMail={live.request ? () => setReplying(true) : undefined} onBin={setBin} />
               </header>
 
               <section className="utr-original" aria-label="고객 원문">
@@ -235,6 +238,7 @@ export function RequestAnalysisLive(props: Props) {
           onSaved={() => { setEditingEffort(false); void live.reload() }} onOpenLegacy={props.onOpenImpact} />}
         {creatingQuote && live.review && live.estimate && <QuoteEditor reviewId={live.review.reviewVersionId} estimate={live.estimate} base={null} mode="create" defaultTitle={title}
           onClose={() => setCreatingQuote(false)} onSaved={(saved) => { setCreatingQuote(false); live.reloadQuotes(); openQuote(saved.proposalVersionId) }} />}
+        {bin && <RequestBins projectId={projectId} projectName={projectName} bin={bin} onSwitch={setBin} onClose={() => setBin(null)} onChanged={() => setInboxKey((k) => k + 1)} />}
         {replying && live.request && <ReplyDraft projectId={projectId} requestId={requestId} crNumber={live.request.crNumber || '이 요청'} request={live.request} view={live.run.view} onClose={() => setReplying(false)} />}
         {menu && <UnsupportedProcessMenu menu={menu} onJudge={goJudge} onClose={closeMenu} />}
       </>}
