@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getDepartureOptions, leaveCompany, transferCompanyOwnership, withdrawAccount, type DepartureOptions, type DepartureProof, type MyProfile } from '../auth/api/auth'
 import { errorMessage } from '../../shared/api/client'
 import { GoogleButton } from '../auth/pages/auth'
+import { AlertTriangle, Info } from 'lucide-react'
 import { UtButton, UtModal } from '../../demo/ut56/ui'
 
 type Action = DepartureProof['confirmation']
@@ -15,6 +16,8 @@ const COPY: Record<Action, { title: string; desc: string; warning?: string; note
   LEAVE_COMPANY: { title: '회사 나가기', desc: '이 회사와 소속 프로젝트의 접근 권한이 해제돼요.', warning: '다시 참여하려면 새 초대가 필요해요. 마지막 소유자는 소유권을 먼저 이전해야 나갈 수 있어요.', confirm: '회사 나가기' },
   TRANSFER_OWNERSHIP: { title: '소유권 이전', desc: '선택한 구성원이 회사 소유자가 되고, 나는 관리자로 바뀌어요.', confirm: '소유권 이전' },
 }
+
+const GOOGLE_VERB: Record<Action, string> = { WITHDRAW_ACCOUNT: '탈퇴', LEAVE_COMPANY: '나가기', TRANSFER_OWNERSHIP: '이전' }
 
 export function DepartureLive({ companyId, mode, onMembershipChanged, onWithdrawn }: Props) {
   const [options, setOptions] = useState<DepartureOptions | null>(null)
@@ -30,10 +33,11 @@ export function DepartureLive({ companyId, mode, onMembershipChanged, onWithdraw
   }, [attempt, companyId])
   const member = options?.memberships.find((item) => item.companyId === companyId)
   const blocked = options?.memberships.filter((item) => item.lastOwner).map((item) => item.companyName).join(', ')
-  const notes: string[] = []
-  if (options && mode === 'account' && !options.canWithdraw) notes.push(`마지막 소유자인 회사(${blocked})의 소유권을 먼저 이전해 주세요. 그 회사를 고른 뒤 시스템 설정에서 이전할 수 있어요.`)
-  if (options && mode === 'company' && member?.lastOwner) notes.push('마지막 소유자는 바로 나갈 수 없어요. 활성 구성원에게 소유권을 먼저 이전해 주세요.')
-  if (options && mode === 'company' && member?.lastOwner && !member.transferTargets.length) notes.push('이전할 활성 구성원이 없어요. 팀 관리에서 구성원을 초대하고 수락을 기다려 주세요.')
+  // 10-5-17·18: 버튼 줄 위 Inline Warning(막힌 이유)·Info(이전 대상 없음)
+  const notes: { tone: 'warning' | 'info'; text: string }[] = []
+  if (options && mode === 'account' && !options.canWithdraw) notes.push({ tone: 'warning', text: `마지막 소유자인 회사(${blocked})의 소유권을 먼저 이전해 주세요. 해당 회사를 선택한 뒤 시스템 설정에서 이전할 수 있어요.` })
+  if (options && mode === 'company' && member?.lastOwner) notes.push({ tone: 'warning', text: '마지막 소유자는 바로 나갈 수 없어요. 활성 구성원에게 소유권을 먼저 이전해 주세요.' })
+  if (options && mode === 'company' && member?.lastOwner && !member.transferTargets.length) notes.push({ tone: 'info', text: '이전할 활성 구성원이 없어요. 팀 관리에서 구성원을 초대하고 수락을 기다려 주세요.' })
   const buttons = !options
     ? <UtButton size="sm" onClick={() => setAttempt((value) => value + 1)}>{loadError ? '이용 가능 여부 다시 확인' : '확인하는 중…'}</UtButton>
     : mode === 'account'
@@ -41,9 +45,10 @@ export function DepartureLive({ companyId, mode, onMembershipChanged, onWithdraw
       : <>{member?.memberRole === 'OWNER' && <UtButton size="sm" disabled={!member.transferTargets.length} onClick={() => setAction('TRANSFER_OWNERSHIP')}>소유권 이전</UtButton>}
         <UtButton size="sm" variant="danger" disabled={!member?.canLeave} onClick={() => setAction('LEAVE_COMPANY')}>회사 나가기</UtButton></>
   return <>
+    {notes.map((note) => <p key={note.text} className={`zr-inline-note ${note.tone} zs-full`} role={note.tone === 'warning' ? 'alert' : 'note'}>
+      {note.tone === 'warning' ? <AlertTriangle size={16} strokeWidth={1.5} aria-hidden="true" /> : <Info size={16} strokeWidth={1.5} aria-hidden="true" />}{note.text}</p>)}
     {buttons}
     {loadError && <p className="zs-error zs-full" role="alert">{loadError}</p>}
-    {notes.map((note) => <p key={note} className="zs-note zs-full">{note}</p>)}
     {action && options && <DepartureDialog action={action} options={options} companyId={companyId} member={member}
       onClose={() => setAction(null)}
       onDone={(profile) => { setAction(null); if (action === 'WITHDRAW_ACCOUNT') onWithdrawn(); else { setOptions(null); setAttempt((value) => value + 1); if (profile) onMembershipChanged(profile) } }} />}
@@ -77,7 +82,8 @@ function DepartureDialog({ action, options, companyId, member, onClose, onDone }
   const danger = action !== 'TRANSFER_OWNERSHIP'
   return <UtModal title={{ WITHDRAW_ACCOUNT: '회원 탈퇴', LEAVE_COMPANY: '회사에서 나갈까요?', TRANSFER_OWNERSHIP: '소유권을 이전할까요?' }[action]} onClose={() => { if (!busy) onClose() }} width={400}
     footer={<><UtButton disabled={busy} onClick={onClose}>취소</UtButton>
-      {options.passwordRequired && <UtButton variant={danger ? 'danger' : 'primary'} disabled={busy || !ready || !password} onClick={() => void submit()}>{busy ? '처리하는 중…' : copy.confirm}</UtButton>}</>}>
+      {options.passwordRequired ? <UtButton variant={danger ? 'danger' : 'primary'} disabled={busy || !ready || !password} onClick={() => void submit()}>{busy ? '처리하는 중…' : copy.confirm}</UtButton>
+        : !ready && <UtButton variant={danger ? 'danger' : 'primary'} disabled>Google 확인 후 {GOOGLE_VERB[action]}</UtButton>}</>}>
     <div className="utp-modal-stack">
       {copy.desc && <p className="utp-muted">{copy.desc}</p>}
       {copy.warning && <p className="utp-callout warning">{copy.warning}</p>}
@@ -90,9 +96,10 @@ function DepartureDialog({ action, options, companyId, member, onClose, onDone }
       <label className="utp-check-line"><input type="checkbox" checked={confirmed} disabled={busy} onChange={(event) => setConfirmed(event.target.checked)} />안내와 권한 변경 내용을 확인했어요</label>
       {options.passwordRequired
         ? <label className="utp-field"><span>현재 비밀번호</span><input className="utp-select-field" type="password" autoComplete="current-password" maxLength={72} disabled={busy} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+        // 10-5-19·20: 체크 전에는 안내와 비활성 버튼, 체크 뒤에는 기존 Google 본인 확인(GIS 버튼은 모양을 바꿀 수 없어 그 자리에 둔다)
         : ready && options.googleReauthenticationAvailable
-          ? <GoogleButton text="signin_with" label={`Google 확인 후 ${copy.title}`} onCredential={submit} />
-          : <p className="utp-muted">Google로 가입한 계정은 내용을 확인한 뒤 Google 계정으로 본인 확인을 해요.</p>}
+          ? <GoogleButton text="signin_with" label={`Google 확인 후 ${GOOGLE_VERB[action]}`} onCredential={submit} />
+          : <p className="zr-inline-note info"><Info size={16} strokeWidth={1.5} aria-hidden="true" />내용을 확인한 뒤 Google 계정으로 본인 인증해 주세요.</p>}
       {error && <p className="utp-field-error" role="alert">{error}</p>}
     </div>
   </UtModal>

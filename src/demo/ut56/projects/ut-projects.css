@@ -393,3 +393,16 @@
 .utp-text-button:focus-visible{outline:2px solid var(--zr-stroke-focus);outline-offset:2px;border-radius:4px}
 .utp-fin-callout.warning>svg{color:var(--zr-fg-warning,#f59e0b)}
 .utp-fin-callout.info>svg{color:var(--zr-fg-brand,#3182f6)}
+/* 10-5-17·18·19 Inline Warning·Info (배경 없음, 아이콘 + 글) */
+.zr-inline-note{display:flex;align-items:flex-start;gap:6px;margin:0;font:400 13px/20px var(--wv-font-sans);color:var(--zr-fg-secondary)}
+.zr-inline-note svg{flex:none;margin-top:2px}
+.zr-inline-note.warning{color:var(--zr-fg-warning,#c26a00)}
+.zr-inline-note.info svg{color:var(--zr-fg-brand,#3182f6)}
+.zs .zs-full.zr-inline-note{flex-basis:100%}
+.zr-inline-note.danger{color:var(--zr-fg-danger,#e42939)}
+.utp-field .utp-field-error{display:block;margin-top:4px}
+.utp-select-field[aria-invalid="true"]{border-color:var(--zr-fg-danger,#e42939)}
+/* 10-8-22·23 단가표 표 상태 */
+.zs-legacy .wv-table-state{display:flex;flex-direction:column;align-items:center;gap:4px;padding:40px 16px;text-align:center;font:400 13px/20px var(--wv-font-sans);color:var(--zr-fg-secondary)}
+.zs-legacy .wv-table-state strong,.zs-legacy .wv-rate-card__alert strong{display:block;font:600 14px/22px var(--wv-font-sans);color:var(--zr-fg-primary)}
+.zs-legacy .wv-rate-card__alert small{display:block;margin-top:2px;font:400 12px/18px var(--wv-font-sans);color:var(--zr-fg-tertiary)}

@@ -118,13 +118,13 @@ export function RateCardSettings({ project: initialProject, canEdit }: { project
         {projects.map(p => <option key={p.projectId} value={p.projectId}>{p.projectName}</option>)}
       </select>
     </label>
-    {canEdit && !companyLoading && !companyCurrent && !companyError && <span>조직 표준 단가표가 아직 등록되지 않았습니다.</span>}
+    {canEdit && !companyLoading && !companyCurrent && !companyError && <span>조직 표준 단가표가 아직 등록되지 않았어요.</span>}
   </div>
 
   return <>
-    {companyError && <div className="wv-rate-card__alert" role="alert"><span>조직 표준 단가표 조회 실패 · {companyError}</span><button type="button" onClick={() => setCompanyRetry(v => v + 1)}>다시 시도</button></div>}
-    {error && <div className="wv-rate-card__alert" role="alert"><span>프로젝트 단가표 조회 실패 · {error}</span><button type="button" onClick={reload}>다시 시도</button></div>}
-    {loading && <p role="status">단가표를 불러오는 중입니다…</p>}
+    {companyError && <div className="wv-rate-card__alert" role="alert"><span><strong>조직 표준 단가표를 불러오지 못했어요</strong>등록된 단가표가 없다는 뜻은 아니에요. 다시 시도해 주세요.<small>{companyError}</small></span><button type="button" onClick={() => setCompanyRetry(v => v + 1)}>다시 시도</button></div>}
+    {error && <div className="wv-rate-card__alert" role="alert"><span><strong>프로젝트 단가표를 불러오지 못했어요</strong>등록된 단가표가 없다는 뜻은 아니에요. 다시 시도해 주세요.<small>{error}</small></span><button type="button" onClick={reload}>다시 시도</button></div>}
+    {loading && <p role="status">단가표를 불러오는 중이에요…</p>}
     {(!loading || uploadOpen || !selected) && !error && <RateCardViews
       view={editing ? 'edit' : selected ? 'detail' : 'list'}
       title={viewingCompany ? `조직 표준 단가 v${companyCurrent.versionNo}` : `${project?.name ?? '프로젝트'} 특약 단가 v${detail?.rateCardVersionNo ?? ''}`}
@@ -132,7 +132,7 @@ export function RateCardSettings({ project: initialProject, canEdit }: { project
       notice={noticeBanner}
       toolbar={projectToolbar}
       footerNote="적용 중인 단가표는 직접 수정하지 않고 새 버전으로 바꿉니다. 이미 만든 산정과 견적서의 금액은 자동으로 바뀌지 않습니다."
-      emptyText={!companyLoading && !loading ? '등록된 단가표가 없습니다. 오른쪽 위 [새 단가표]를 눌러 조직 표준 또는 프로젝트 특약 단가표를 등록하세요.' : undefined}
+      emptyText={!companyLoading && !loading ? '등록된 단가표가 없어요\n오른쪽 위 \'새 단가표\'로 조직 표준이나 프로젝트 특약 단가표를 등록해요.' : undefined}
       details={viewingCompany ? [
         ['적용 범위', '조직 표준 (전사 기본)'],
         ['버전 · 적용일', `v${companyCurrent.versionNo} · ${companyCurrent.effectiveDate}`],
