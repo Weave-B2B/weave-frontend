@@ -12,8 +12,8 @@ export const FLAG_NAMES = ['requestAnalysis', 'shell', 'auth', 'home', 'projects
 export type FlagName = (typeof FLAG_NAMES)[number]
 
 const STORAGE_KEY = 'zr.flags.v1'
-/** 1단계 (12-21): 공통 GNB·사이드바 + 업무 현황 + 프로젝트. 되돌리기는 이 줄에서 이름을 빼는 PR */
-const DEFAULT_ON: readonly FlagName[] = ['shell', 'home', 'projects']
+/** 1단계 (12-21): 공통 GNB·사이드바 + 업무 현황 + 프로젝트 · 2단계: 요청 분석·AI. 되돌리기는 이 줄에서 이름을 빼는 PR */
+const DEFAULT_ON: readonly FlagName[] = ['shell', 'home', 'projects', 'requestAnalysis']
 
 type Overrides = Partial<Record<FlagName, boolean>>
 const isFlagName = (value: string): value is FlagName => (FLAG_NAMES as readonly string[]).includes(value)
