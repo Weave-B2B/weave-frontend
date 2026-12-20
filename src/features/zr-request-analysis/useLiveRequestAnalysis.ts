@@ -72,9 +72,19 @@ export function useLiveRequestAnalysis(projectId: string, requestId: string) {
   const questions = (run.view?.questions ?? []).filter(isPendingQuestion)
 
   const judge = useCallback(async (requestItemId: string, choice: PmScopeChoice, reason: string, evidenceIds: string[]) => {
-    await saveJudgment(projectId, requestItemId, choice, reason.trim() || null, evidenceIds.filter((id) => !id.startsWith('orch-')))
-    const refreshed = await getJudgments(projectId, requestItemId)
-    setJudgments((prev) => ({ ...prev, [requestItemId]: refreshed.judgments }))
+    const refresh = async () => {
+      const refreshed = await getJudgments(projectId, requestItemId)
+      setJudgments((prev) => ({ ...prev, [requestItemId]: refreshed.judgments }))
+    }
+    try { await saveJudgment(projectId, requestItemId, choice, reason.trim() || null, evidenceIds.filter((id) => !id.startsWith('orch-'))) }
+    catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        await refresh().catch(() => undefined)
+        throw new Error('그사이 다른 판단이 저장됐어요. 최신 판단 이력을 불러왔으니 확인하고 다시 저장해 주세요.')
+      }
+      throw e
+    }
+    await refresh()
   }, [projectId])
 
   const answer = useCallback(async (questionId: string, text: string, disposition: 'provided' | 'unknown') => {
