@@ -1,9 +1,10 @@
 /* 실서비스 견적 화면 — 내부 확인 요청 → 승인 → 고객 전달 기록 → 고객 응답 기록. 기존 견적·합의 API만 쓴다.
- * Ziper는 고객에게 아무것도 보내지 않는다. 반려 API가 없어 반려는 준비 중으로 보인다. 견적 작성·편집은 기존 작업 화면에서 한다 */
+ * Ziper는 고객에게 아무것도 보내지 않는다. 반려 API가 없어 반려는 준비 중으로 보인다. 견적 작성·고치기는 QuoteEditor 창에서 한다 */
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, errorMessage } from '../../shared/api/client'
 import * as agreement from '../agreements/api/estimateAgreement'
 import type { EstimateSummaryDto } from '../ai-workspace/api/workflow'
+import { QuoteEditor, quoteWriteBlock } from './QuoteEditor'
 import { proposalIsStale } from '../ai-workspace/impactViewState'
 import { UtButton, UtModal } from '../../demo/ut56/ui'
 import { ApprovalRequestDialog, ApproveDialog, Bar, Header, Notice, Section } from '../../demo/ut56/requests/estimate/parts'
@@ -15,10 +16,10 @@ type Props = {
   reviewId: string; reviewStatus: string; crNumber: string
   versions: agreement.ProposalResponse[]; history: agreement.HistoryEvent[]; estimate: EstimateSummaryDto | null
   proposalId: string; canApprove: boolean
-  onBack: () => void; onSelect: (proposalVersionId: string) => void; onChanged: () => void; onOpenWorkspace?: () => void
+  onBack: () => void; onSelect: (proposalVersionId: string) => void; onChanged: () => void
 }
 type Approval = { status: 'loading' } | { status: 'ready'; value: agreement.InternalApprovalResponse | null } | { status: 'error'; message: string }
-type Dialog = 'request' | 'approve' | 'deliver' | 'respond' | 'versions' | null
+type Dialog = 'request' | 'approve' | 'deliver' | 'respond' | 'versions' | 'edit' | 'create' | null
 type Phase = 'old' | 'stale' | 'draft' | 'pending' | 'approved'
 
 const CHANNELS = [
@@ -53,7 +54,7 @@ export const quotePhase = (proposal: agreement.ProposalResponse, isLatest: boole
   return matched && approval?.internalApprovalStatus === 'APPROVED' ? 'approved' : matched && approval?.internalApprovalStatus === 'PENDING' ? 'pending' : 'draft'
 }
 
-export function QuoteLive({ reviewId, reviewStatus, crNumber, versions, history, estimate, proposalId, canApprove, onBack, onSelect, onChanged, onOpenWorkspace }: Props) {
+export function QuoteLive({ reviewId, reviewStatus, crNumber, versions, history, estimate, proposalId, canApprove, onBack, onSelect, onChanged }: Props) {
   const sorted = [...versions].sort((a, b) => b.versionNo - a.versionNo)
   const proposal = sorted.find((v) => v.proposalVersionId === proposalId) || sorted[0]
   const v = proposal.versionNo
@@ -85,6 +86,8 @@ export function QuoteLive({ reviewId, reviewStatus, crNumber, versions, history,
   const amount = quoteWon(proposal.proposedAmount, proposal.currency)
   const title = proposal.registrationDetails?.title?.trim() || proposal.proposalText.split('\n')[0] || '견적'
   const frozen = reviewStatus === 'FROZEN'
+  const writeBlock = quoteWriteBlock(reviewStatus, estimate)
+  const editableDraft = phase === 'draft' && proposal.status !== 'DELIVERED'
 
   const close = useCallback(() => { if (!saving) { setDialog(null); setFailed('') } }, [saving])
   const run = async (task: () => Promise<unknown>) => {
@@ -109,7 +112,7 @@ export function QuoteLive({ reviewId, reviewStatus, crNumber, versions, history,
     </Bar>
     : phase === 'stale' ? <Bar label="견적" target={title} next={estimate ? '산정이 바뀌었어요 · 새 산정으로 견적 버전을 다시 만들어야 해요' : '산정을 불러오지 못해 견적이 최신인지 확인할 수 없어요'}>
       {versionsButton}
-      {onOpenWorkspace && <UtButton variant="primary" onClick={onOpenWorkspace}>기존 작업 화면에서 새 버전 만들기</UtButton>}
+      <UtButton variant="primary" aria-haspopup="dialog" disabled={!!writeBlock} title={writeBlock || undefined} onClick={() => setDialog('create')}>새 산정으로 새 버전 만들기</UtButton>
     </Bar>
     : phase === 'pending' && canApprove ? <Bar label="견적" target={title} next={`내부 확인 요청을 받았어요 · ${current ? stamp(current.requestedAt) : ''}`}>
       {versionsButton}
@@ -138,13 +141,14 @@ export function QuoteLive({ reviewId, reviewStatus, crNumber, versions, history,
       <div className="ut-scroll"><div className="ut-page ute-page ute-quote">
         {phase === 'approved' && lastResponse && <Notice tone={lastResponse.status === 'APPROVED' ? 'positive' : 'info'} role="status" title={`고객 응답을 기록했어요 · ${responseLabel(lastResponse.status)} · ${stamp(lastResponse.occurredAt)}`}>
           응답한 사람 {lastResponse.summary} · 청구는 만들지 않았고 고객에게 보내지 않았어요.{lastResponse.status === 'APPROVED' ? ' 합의 금액은 예산·정산에 반영돼요.' : ''}</Notice>}
-        {phase === 'stale' && estimate && <Notice tone="warning" role="status" title="견적 재검토가 필요해요">견적 v{v}를 만든 뒤 산정이 바뀌었어요. 견적 v{v}는 그대로이고, 기존 작업 화면에서 새 산정으로 새 버전을 만들어요.</Notice>}
+        {phase === 'stale' && estimate && <Notice tone="warning" role="status" title="견적 재검토가 필요해요">견적 v{v}를 만든 뒤 산정이 바뀌었어요. 견적 v{v}는 그대로이고, 새 산정으로 새 버전을 만들어요.</Notice>}
         <Header backLabel="요청 분석으로 돌아가기" onBack={onBack} title={title}
           badge={`견적 v${v}${phase === 'approved' ? ' · 승인' : phase === 'pending' ? ' · 확인 대기' : proposal.status === 'DELIVERED' ? ' · 고객 전달' : ''}`} badgeTone={phase === 'approved' ? 'success' : 'brand'}
           meta={`견적 v${v} · ${stamp(proposal.createdAt)} 저장 · ${crNumber} · 보기 상태예요`}
-          action={onOpenWorkspace && <UtButton variant="secondary" onClick={onOpenWorkspace}>기존 화면에서 편집</UtButton>} />
+          action={isLatest && phase !== 'pending' && phase !== 'stale' && <UtButton variant="secondary" aria-haspopup="dialog" disabled={!!writeBlock} title={writeBlock || undefined}
+            onClick={() => setDialog(editableDraft ? 'edit' : 'create')}>{editableDraft ? '견적 고치기' : '새 버전 만들기'}</UtButton>} />
         <Notice tone="info" title="고객에게는 표시한 내용만 보여요">내부 원가, 마진, 내부 메모, AI 판단, 내부 링크는 고객용 미리보기와 고객 문서에 들어가지 않아요.</Notice>
-        <Section id="ute-customer" title="고객에게 보일 내용" desc="이 내용만 고객용 미리보기와 고객 문서에 들어가요. 고치려면 기존 화면에서 편집해요.">
+        <Section id="ute-customer" title="고객에게 보일 내용" desc="이 내용만 고객용 미리보기와 고객 문서에 들어가요. 고치려면 '견적 고치기'를 누르고, 확인·전달된 견적은 새 버전으로 만들어요.">
           <div className="ute-panel"><p className="ute-small">견적 v{v} · {stamp(proposal.createdAt)} 저장 · 견적과 산정 버전은 따로 올라가요</p>
             <dl className="ute-rows">{[
               ['견적 제목', title],
@@ -180,6 +184,8 @@ export function QuoteLive({ reviewId, reviewStatus, crNumber, versions, history,
         <dt>금액</dt><dd>{amount}</dd>
       </dl>
     </aside>
+    {(dialog === 'edit' || dialog === 'create') && estimate && <QuoteEditor reviewId={reviewId} estimate={estimate} base={proposal} mode={dialog} defaultTitle={title}
+      onClose={close} onSaved={(saved) => { setDialog(null); onChanged(); onSelect(saved.proposalVersionId) }} />}
     {dialog === 'versions' && <UtModal title="견적 버전 기록" width={480} onClose={close}>
       <p className="ute-dialog-sub">{crNumber} 견적 · 버전을 고르면 그 버전을 봐요. 기록은 최신 버전에만 남겨요.</p>
       <ul className="lra-versions">{sorted.map((row) => <li key={row.proposalVersionId}>
