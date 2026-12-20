@@ -15,11 +15,13 @@ const typeTone: Record<LiveTaskType, UtTone> = { '요청 판단': 'brand', '요�
 const dateLabel = (value: string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? '-' : `${date.getMonth() + 1}. ${date.getDate()}.` }
 const timeLabel = (date: Date) => `${date.getMonth() + 1}. ${date.getDate()}. ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 
-export function ZrHome({ onOpenRequest, onProjects, onNeedsReview }: {
+export function ZrHome({ onOpenRequest, onProjects, onNeedsReview, onBilling }: {
   onOpenRequest: (projectId: string, requestId: string) => void
   onProjects: () => void
   /** 확인 필요 프로젝트만 보기 (프로젝트 목록) */
   onNeedsReview?: () => void
+  /** 청구 화면 (스위치 billing). 없으면 카드는 열리지 않는다 */
+  onBilling?: () => void
 }) {
   const { projects } = useContext(AiActivityContext)
   const projectKey = projects.map((project) => project.id).join(',')
@@ -96,7 +98,7 @@ export function ZrHome({ onOpenRequest, onProjects, onNeedsReview }: {
           <UtMetric label="확인 필요 프로젝트" value={attention?.available && attention.needsReviewProjects != null ? attention.needsReviewProjects : null} unit="개" description="고객 요청이 들어온 프로젝트" onOpen={onNeedsReview || onProjects} />
           <UtMetric label="요청 대응 추가 합의" value={null} description="합의 기록을 모으는 서버 기능 준비 중" />
           <UtMetric label="무상 지원 실제 부담" value={null} description="작업 기록 집계 서버 기능 준비 중" />
-          <UtMetric label="청구 전 · 미입금" value={null} description="청구 기록 서버 기능 준비 중" />
+          <UtMetric label="청구 전 · 미입금" value={null} description={onBilling ? '회사 단위 집계 준비 중 · 프로젝트별 청구는 청구 화면에서' : '청구 기록 서버 기능 준비 중'} onOpen={onBilling} />
         </div>}
       </div>
 
