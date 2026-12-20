@@ -1,6 +1,6 @@
 import { BudgetBasisSettings, budgetIncluded } from './BudgetBasisSettings'
 import { CalendarDays, Github, Mail, FileText } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ComponentType } from 'react'
 import { api, errorMessage } from '../../shared/api/client'
 import { listChangeRequests, type ChangeRequestListItem } from '../requests/api/changeRequests'
 import { getEstimateSummary, type EstimateSummaryResponse } from '../agreements/api/estimateAgreement'
@@ -17,7 +17,9 @@ type BudgetRow = { request: ChangeRequestListItem; summary: EstimateSummaryRespo
 type FinancialData = { invoices: Invoice[]; margin: MarginPreview | null; rows: BudgetRow[]; plan: SettlementPlan; financialChanges: FinancialChange[]; marginError?: string }
 
 /** All amounts come from the backend. A draft invoice is never a customer agreement or receipt. */
-export function ProjectFinancialView({ projectId, requestId, project, view, setView, onProjectBack, onRequestInbox, onDocuments, embedded = false, canManage = true }: {
+export function ProjectFinancialView({ projectId, requestId, project, view, setView, onProjectBack, onRequestInbox, onDocuments, embedded = false, canManage = true, PlanDialog }: {
+  /** 새 디자인 화면이 정산 일정 창을 바꿔 끼울 때. 저장 로직은 같은 saveSettlementPlan */
+  PlanDialog?: ComponentType<{ projectId: string; current: SettlementPlan; invoices: Invoice[]; onClose: () => void; onSaved: () => void }>
   embedded?: boolean; canManage?: boolean
   projectId: string; requestId: string; project: { data: ProjectDetailData | null; loading: boolean; error: string }; view: 'budget' | 'settlement'; setView: (view: 'budget' | 'settlement') => void
   onProjectBack: () => void; onRequestInbox: () => void; onDocuments: () => void
@@ -84,7 +86,8 @@ export function ProjectFinancialView({ projectId, requestId, project, view, setV
       </>}
     </>}
     </section>
-    {canManage && planOpen && result && <SettlementPlanDialog projectId={projectId} current={result.plan} invoices={result.invoices} onClose={()=>setPlanOpen(false)} onSaved={()=>{setPlanOpen(false);retry()}} />}
+    {canManage && planOpen && result && PlanDialog && <PlanDialog projectId={projectId} current={result.plan} invoices={result.invoices} onClose={()=>setPlanOpen(false)} onSaved={()=>{setPlanOpen(false);retry()}} />}
+    {canManage && planOpen && result && !PlanDialog && <SettlementPlanDialog projectId={projectId} current={result.plan} invoices={result.invoices} onClose={()=>setPlanOpen(false)} onSaved={()=>{setPlanOpen(false);retry()}} />}
     {canManage && receiptOpen && result && <Modal label="입금 확인" className="wv-final-impact-dialog" onClose={()=>{if(!writing)setReceiptOpen(null)}}><h2>입금을 확인할까요?</h2><p>실제 입금일과 확인 내용을 기록합니다. 고객 합의나 청구서는 변경하지 않습니다.</p><form onSubmit={event=>{event.preventDefault();const form=new FormData(event.currentTarget);setWriting(true);setWriteError('');void confirmSettlementReceipt(projectId,{expectedRevision:result.plan.revision,invoiceId:receiptOpen,receivedAt:String(form.get('date')),note:String(form.get('note'))}).then(()=>{setReceiptOpen(null);setDetail(null);retry()}).catch(error=>setWriteError(errorMessage(error))).finally(()=>setWriting(false))}}><label>실제 입금일<input name="date" type="date" required /></label><label>확인 내용<textarea name="note" required rows={3} /></label>{writeError&&<p role="alert">{writeError}</p>}<div className="wv-final-impact-dialog__actions"><button type="button" disabled={writing} onClick={()=>setReceiptOpen(null)}>취소</button><button disabled={writing}>입금 확인</button></div></form></Modal>}
     {detail&&<Modal label="청구 상세" className="wv-final-impact-dialog" onClose={()=>setDetail(null)}><h2>{detail.description||'청구 상세'}</h2><dl className="wv-final-impact__values"><div><dt>공급가액</dt><dd>{amount(detail.subtotal,currency)}</dd></div><div><dt>부가세</dt><dd>{amount(detail.tax,currency)}</dd></div><div><dt>총액</dt><dd>{amount(detail.total,currency)}</dd></div><div><dt>청구일</dt><dd>{detail.billingDate||'미등록'}</dd></div><div><dt>지급 기한</dt><dd>{detail.dueDate||'미등록'}</dd></div></dl>{result?.plan.receipts.find(r=>r.invoiceId===detail.id)?<p>입금일 {result.plan.receipts.find(r=>r.invoiceId===detail.id)?.receivedAt}</p>:canManage && detail.status==='ISSUED'&&result?.plan.rows.some(r=>r.invoiceId===detail.id)&&<button onClick={()=>{setReceiptOpen(detail.id);setDetail(null)}}>입금 확인</button>}<button onClick={()=>setDetail(null)}>닫기</button></Modal>}
   </>
