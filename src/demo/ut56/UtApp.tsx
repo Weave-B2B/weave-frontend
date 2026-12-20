@@ -8,6 +8,7 @@ import { UtHome } from './home'
 import { UtProjects } from './projects'
 import { UtRequests } from './requests'
 import { UtOpportunities } from './opportunities'
+import { UtBilling } from './billing'
 
 const readRoute = () => parseUtHash(window.location.hash)
 const depthOf = () => Number((window.history.state as { ut56Depth?: number } | null)?.ut56Depth || 0)
@@ -69,7 +70,7 @@ export function UtApp() {
     return []
   }, [route.screen, request, snapshot.projects])
   useEffect(() => {
-    const title = route.screen === 'home' ? '업무 현황' : route.screen === 'projects' ? project?.name || '프로젝트' : route.screen === 'opportunities' ? '제안 기회' : request ? `${request.id} ${request.title}` : '요청 분석'
+    const title = route.screen === 'home' ? '업무 현황' : route.screen === 'projects' ? project?.name || '프로젝트' : route.screen === 'opportunities' ? '제안 기회' : route.screen === 'billing' ? '청구' : request ? `${request.id} ${request.title}` : '요청 분석'
     document.title = `${title} | Zipper`
   }, [route.screen, project, request])
 
@@ -84,5 +85,6 @@ export function UtApp() {
     {route.screen === 'projects' && <UtProjects {...props} />}
     {route.screen === 'requests' && <UtRequests {...props} />}
     {route.screen === 'opportunities' && <UtOpportunities {...props} />}
+    {route.screen === 'billing' && <UtBilling {...props} />}
   </UtShell>
 }

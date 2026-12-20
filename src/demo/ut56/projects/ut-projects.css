@@ -109,3 +109,4 @@
 .utp-radio-list input{margin:3px 0 0;width:18px;height:18px;accent-color:var(--zr-bg-brand)}
 .utp-radio-list strong{display:block;font:500 14px/20px var(--zr-font-family);color:var(--zr-fg-primary)}
 .utp-radio-list small{display:block;font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-tertiary)}
+.utp-notice{margin:0;background:var(--zr-bg-surface-subtle);color:var(--zr-fg-secondary);font-weight:500}

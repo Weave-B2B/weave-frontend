@@ -18,12 +18,17 @@ const SAMPLE: Record<string, ProjectRecords> = {
   'P-01': { detailed: true, opportunities: OPPORTUNITIES, agreements: AGREEMENTS, documents: DOCUMENTS, work: WORK_RECORDS, executions: EXECUTION_ITEMS, billing: BILLING, syncedAt: SYNCED_AT },
 }
 
+/** 지금 사용자의 이 프로젝트 권한. cost: 계약 금액·원가·마진을 볼 수 있는지 */
+export type ProjectAccess = { cost: boolean }
+
 /** 화면이 읽는 유일한 입구. 지금은 UT 예시 데이터를 돌려주고, 실제 API가 생기면 이 파일의 구현만 바꾼다 */
 export const projectSource = {
   aggregatedAt: () => AGGREGATED_AT,
   /** 공통 프로젝트 정보에 없는 목록용 값(내 조치·요청·기회·확인 필요 사유 등) */
   extra: (projectId: string): ProjectExtra | undefined => PROJECT_EXTRAS[projectId],
   records: (projectId: string): ProjectRecords => SAMPLE[projectId] || EMPTY,
+  /** UT 참가자는 원가 권한이 없다. 시험할 때만 costGranted로 켠다 */
+  access: (_projectId: string, costGranted = false): ProjectAccess => ({ cost: costGranted }),
 }
 
 export type LinkableTask = { key: string; title: string }

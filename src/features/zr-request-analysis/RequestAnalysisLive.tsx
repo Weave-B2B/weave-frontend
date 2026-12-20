@@ -1,0 +1,226 @@
+/* 새 디자인 요청 분석 (실서비스). 로그인 뒤 'AI 작업 및 판단' 자리에서 전환 스위치가 켜졌을 때만 열린다.
+ * 원문 → AI 실행 상태(Agent 1·2·3·총괄) → PM 확인 질문 → 항목별 AI 범위 제안·계약 근거 → 담당자 판단 저장·이력, 오른쪽은 요청별 AI 채팅.
+ * AI 제안과 담당자 판단을 나눠 보이고, 고객에게 보내거나 계약·청구를 바꾸는 동작은 없다 */
+import { useState, type ReactNode } from 'react'
+import { ChevronDown, ChevronLeft, ChevronRight, CircleAlert, FolderOpen, Inbox, LayoutDashboard, Send } from 'lucide-react'
+import { errorMessage } from '../../shared/api/client'
+import { aiScopeText, channelKorean, type MergedWorkspaceItem } from '../ai-workspace/ai-task/workspaceItem'
+import { PM_SCOPE_LABELS, type PmScopeChoice } from '../ai-workspace/ai-task/AiTaskOverlays'
+import { useRequestChat } from '../ai-workspace/ai-task/useRequestChat'
+import type { OrchestrationQuestionDto } from '../ai-workspace/api/workflow'
+import type { OrchestrationScreenVariant } from '../ai-workspace/ai-task/orchestrationTypes'
+import { useLiveRequestAnalysis, type Judgments } from './useLiveRequestAnalysis'
+
+type Props = {
+  projectId: string
+  requestId: string
+  onHome: () => void
+  onRequests: () => void
+  onBack: () => void
+  onUseLegacy: () => void
+}
+
+const VARIANT_LABEL: Record<OrchestrationScreenVariant, string> = {
+  idle: '분석 전', accepted: '분석 요청됨', running: '분석 중', delayed: '평소보다 오래 걸려요', partial_failure: '일부 단계 실패', failed: '분석 실패',
+  retrying: '다시 시도 중', needs_info: '담당자 확인 필요', cancelled: '중단됨', completed: '분석 완료',
+}
+const VARIANT_TONE: Partial<Record<OrchestrationScreenVariant, string>> = { completed: 'success', failed: 'danger', partial_failure: 'danger', needs_info: 'warning', delayed: 'warning', running: 'brand', accepted: 'brand', retrying: 'brand' }
+const SCOPE_TONE: Record<string, string> = { IN_SCOPE: 'success', OUT_OF_SCOPE: 'warning', UNCLEAR: 'neutral', APPROVED_CHANGE: 'success' }
+const CHOICES: PmScopeChoice[] = ['IN_SCOPE', 'OUT_OF_SCOPE', 'UNCLEAR']
+const when = (iso?: string | null) => iso ? new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : ''
+
+export function RequestAnalysisLive(props: Props) {
+  const { projectId, requestId, onBack } = props
+  const live = useLiveRequestAnalysis(projectId, requestId)
+  const [originalOpen, setOriginalOpen] = useState(false)
+  const title = live.request?.aiTitle || live.request?.title || '변경 요청'
+
+  const crumbs = [live.project?.projectName || '프로젝트', live.request?.crNumber || '변경 요청']
+  return <Shell {...props} crumbs={crumbs}>
+    {live.load.status === 'loading' ? <State title="변경 요청을 불러오는 중이에요" />
+      : live.load.status === 'denied' ? <State title="이 변경 요청을 볼 수 없어요" description="요청이 없거나 이 프로젝트를 볼 권한이 없어요." action={<button type="button" className="ut-button secondary" onClick={onBack}>프로젝트로 돌아가기</button>} />
+      : live.load.status === 'error' ? <State title="변경 요청을 불러오지 못했어요" description={live.load.message} action={<button type="button" className="ut-button secondary" onClick={() => void live.reload()}>다시 불러오기</button>} />
+      : <>
+        <section className="ut-workspace lra-main" aria-label="요청 분석">
+          <div className="ut-scroll">
+            <div className="ut-page">
+              <div className="lra-origin">
+                <button type="button" className="ut-button ghost sm" onClick={onBack}><ChevronLeft size={16} strokeWidth={1.5} />프로젝트로 돌아가기</button>
+                <span>새 디자인 화면을 시험하고 있어요</span>
+                <button type="button" className="lra-link" onClick={props.onUseLegacy}>이전 화면으로 보기</button>
+              </div>
+              <header className="ut-page-header">
+                <div>
+                  <h1 className="ut-page-title">{title}</h1>
+                  <p className="ut-page-desc">{live.request?.crNumber} · {live.request?.sources[0]?.requester || '요청자 미지정'} · {channelKorean(live.request?.sources[0]?.channel)} · {when(live.request?.sources[0]?.receivedAt || live.request?.createdAt)} 수신</p>
+                </div>
+              </header>
+
+              <section className="lra-section" aria-labelledby="lra-original">
+                <div className="lra-section-head">
+                  <h2 id="lra-original">고객 원문</h2>
+                  <button type="button" className="ut-button ghost sm" aria-expanded={originalOpen} onClick={() => setOriginalOpen((v) => !v)}>원문 {originalOpen ? '접기' : '펼치기'}<ChevronDown size={16} strokeWidth={1.5} /></button>
+                </div>
+                <p className={`lra-original${originalOpen ? ' open' : ''}`}>{live.request?.sources.map((s) => s.mailMaskedBody || s.originalText).join('\n\n') || '원문이 없어요.'}</p>
+              </section>
+
+              <RunPanel live={live} />
+
+              {live.questions.length > 0 && <section className="lra-section" aria-labelledby="lra-questions">
+                <div className="lra-section-head"><h2 id="lra-questions">담당자 확인 질문 <span>{live.questions.length}</span></h2></div>
+                {live.questions.map((q) => <QuestionCard key={q.question_id} question={q} onAnswer={live.answer} />)}
+              </section>}
+
+              <section className="lra-section" aria-labelledby="lra-items">
+                <div className="lra-section-head">
+                  <h2 id="lra-items">요청 항목 <span>{live.items.length}</span></h2>
+                  <p>AI 범위 제안은 근거일 뿐이에요. 범위 판단은 담당자가 저장해요.</p>
+                </div>
+                {live.items.length ? <ul className="lra-items">{live.items.map((item) => <ItemRow key={item.key} item={item} judgments={live.judgments} onJudge={live.judge} />)}</ul>
+                  : <p className="lra-empty">{live.run.notStarted ? '아직 항목을 나누지 않았어요. AI 분석을 시작하면 원문을 항목으로 나눠요.' : '항목을 나누고 있어요.'}</p>}
+              </section>
+            </div>
+          </div>
+        </section>
+        <ChatPanel projectId={projectId} requestId={requestId} />
+      </>}
+  </Shell>
+}
+
+function Shell({ crumbs, onHome, onRequests, children }: Props & { crumbs: string[]; children: ReactNode }) {
+  return <div className="ut56 lra">
+    <header className="ut-gnb">
+      <div className="ut-gnb-brand"><span className="ut-gnb-logo"><strong>Zipper</strong></span></div>
+      <nav className="ut-gnb-crumbs" aria-label="현재 위치">{crumbs.map((label, index) => <span key={`${label}-${index}`} aria-current={index === crumbs.length - 1 ? 'page' : undefined}>
+        {index > 0 && <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />}<em title={label}>{label}</em></span>)}</nav>
+    </header>
+    <aside className="ut-sidebar" aria-label="주 메뉴">
+      <button type="button" className="ut-sidebar-item" onClick={onHome}><span className="ut-sidebar-icon"><LayoutDashboard size={20} strokeWidth={1.5} /></span><span className="ut-sidebar-label">프로젝트</span></button>
+      <button type="button" className="ut-sidebar-item active" aria-current="page" onClick={onRequests}><span className="ut-sidebar-icon"><Inbox size={20} strokeWidth={1.5} /></span><span className="ut-sidebar-label">변경 요청</span></button>
+    </aside>
+    <main className="ut-main lra-body">{children}</main>
+  </div>
+}
+
+function State({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
+  return <section className="ut-workspace"><div className="ut-state"><FolderOpen size={24} strokeWidth={1.5} aria-hidden /><strong>{title}</strong>{description && <p>{description}</p>}{action}</div></section>
+}
+
+function RunPanel({ live }: { live: ReturnType<typeof useLiveRequestAnalysis> }) {
+  const { run } = live
+  const started = !run.notStarted
+  return <section className="lra-section" aria-labelledby="lra-run">
+    <div className="lra-section-head">
+      <h2 id="lra-run">AI 분석</h2>
+      <span className={`ut-badge ${VARIANT_TONE[run.variant] || 'neutral'}`} role="status">{run.loadingInitial ? '상태 확인 중' : VARIANT_LABEL[run.variant]}</span>
+      <button type="button" className={`ut-button ${started ? 'secondary' : 'primary'} sm`} disabled={run.busy || run.loadingInitial} aria-busy={run.busy} onClick={live.analyze}>
+        {run.busy ? '실행 중' : started ? 'AI 재분석' : 'AI 분석 시작'}</button>
+      {(run.variant === 'failed' || run.variant === 'partial_failure') && <button type="button" className="ut-button ghost sm" disabled={run.busy} onClick={() => void live.runner.resume()}>이어서 실행</button>}
+      <p>요청 구조화(Agent 1) · 계약 범위 판단(Agent 2) · 영향 산정(Agent 3)을 총괄이 이어서 실행해요. 결과는 제안이고 고객에게 보내지 않아요. 분석 시작은 PM·관리자만 할 수 있어요.</p>
+    </div>
+    {run.errorDetail && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{run.errorDetail.stageTitle} · {run.errorDetail.message}</p>}
+    {run.steps.length > 0 && <ol className="lra-steps">{run.steps.map((step) => <li key={step.key} className={`is-${step.tone}`}>
+      <strong>{step.title}</strong><span className="ut-badge">{step.badgeLabel}</span>
+      <p>{step.liveMessage || step.summary}</p>
+    </li>)}</ol>}
+  </section>
+}
+
+function QuestionCard({ question, onAnswer }: { question: OrchestrationQuestionDto; onAnswer: (id: string, text: string, disposition: 'provided' | 'unknown') => Promise<void> }) {
+  const [text, setText] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const submit = async (value: string, disposition: 'provided' | 'unknown') => {
+    if (saving || !value.trim()) return
+    setSaving(true); setError('')
+    try { await onAnswer(question.question_id, value, disposition); setText('') }
+    catch (e) { setError(errorMessage(e)) }
+    finally { setSaving(false) }
+  }
+  return <div className="lra-question">
+    <p><strong>{question.text}</strong>{question.blocking !== false && <span className="ut-badge warning">답해야 분석이 이어져요</span>}</p>
+    {question.choices?.length ? <div className="lra-choices">{question.choices.map((choice) => <button key={choice} type="button" className="ut-button secondary sm" disabled={saving} onClick={() => void submit(choice, 'provided')}>{choice}</button>)}</div> : null}
+    {(question.allow_other !== false || !question.choices?.length) && <div className="lra-answer">
+      <textarea rows={2} value={text} disabled={saving} placeholder="답을 적어 주세요" aria-label={`${question.text} 답변`} onChange={(e) => setText(e.target.value)} />
+      <button type="button" className="ut-button primary sm" disabled={saving || !text.trim()} aria-busy={saving} onClick={() => void submit(text, 'provided')}>{saving ? '저장 중' : '답변 저장'}</button>
+    </div>}
+    <button type="button" className="lra-link" disabled={saving} onClick={() => void submit('모름', 'unknown')}>지금은 모름</button>
+    {error && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{error} 입력한 답은 그대로 있어요.</p>}
+  </div>
+}
+
+function ItemRow({ item, judgments, onJudge }: { item: MergedWorkspaceItem; judgments: Judgments; onJudge: (id: string, choice: PmScopeChoice, reason: string, evidenceIds: string[]) => Promise<void> }) {
+  const history = item.requestItemId ? judgments[item.requestItemId] ?? [] : []
+  const latest = history[0]
+  const [choice, setChoice] = useState<PmScopeChoice | ''>('')
+  const [reason, setReason] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [open, setOpen] = useState(false)
+  const ai = aiScopeText(item.aiLabel)
+  const save = async () => {
+    if (!choice || !item.requestItemId || saving) return
+    setSaving(true); setError('')
+    try { await onJudge(item.requestItemId, choice, reason, item.evidences.map((e) => e.id)); setChoice(''); setReason('') }
+    catch (e) { setError(errorMessage(e)) }
+    finally { setSaving(false) }
+  }
+  return <li className="lra-item">
+    <div className="lra-item-head">
+      <span className="lra-no">{item.displayNo}</span>
+      <button type="button" className="lra-item-title" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{item.text}</button>
+      <span className={`ut-badge ${item.aiLabel ? SCOPE_TONE[item.aiLabel] : 'neutral'}`} title="AI 제안">AI · {ai.main}</span>
+      <span className={`ut-badge ${latest ? SCOPE_TONE[latest.scopeStatus] : 'neutral'}`}>{latest ? `담당자 · ${PM_SCOPE_LABELS[latest.scopeStatus]}` : '담당자 판단 전'}</span>
+    </div>
+    {open && <div className="lra-item-body">
+      <dl>
+        <dt>AI 범위 제안</dt><dd>{ai.main} · {ai.sub}{item.rationale ? ` · ${item.rationale}` : ''}</dd>
+        {item.missingInfo.length > 0 && <><dt>부족한 정보</dt><dd>{item.missingInfo.join(' · ')}</dd></>}
+        {item.uncertainties.length > 0 && <><dt>불확실한 점</dt><dd>{item.uncertainties.join(' · ')}</dd></>}
+        <dt>계약 근거 {item.evidences.length}</dt>
+        <dd>{item.evidences.length ? <ul className="lra-evidence">{item.evidences.map((e) => <li key={e.id}>
+          <strong>{e.documentLabel} {e.versionLabel}{e.pageNumber ? ` ${e.pageNumber}쪽` : ''}{e.sectionLabel ? ` · ${e.sectionLabel}` : ''}</strong>
+          {e.quote && <q>{e.quote}</q>}{!e.verified && <span className="ut-badge warning">원문 대조 전</span>}
+        </li>)}</ul> : '연결된 근거가 없어요.'}</dd>
+      </dl>
+      {item.requestItemId ? <fieldset className="lra-judge" disabled={saving}>
+        <legend>담당자 범위 판단</legend>
+        <div className="lra-choices" role="radiogroup" aria-label={`${item.displayNo} 범위 판단`}>{CHOICES.map((c) => <label key={c}>
+          <input type="radio" name={`lra-${item.key}`} checked={choice === c} onChange={() => setChoice(c)} />{PM_SCOPE_LABELS[c]}</label>)}</div>
+        <textarea rows={2} value={reason} placeholder="판단 이유 (이력에 남아요)" aria-label="판단 이유" onChange={(e) => setReason(e.target.value)} />
+        <button type="button" className="ut-button primary sm" disabled={!choice || saving} aria-busy={saving} onClick={() => void save()}>{saving ? '저장 중' : '판단 저장'}</button>
+        {error && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />판단을 저장하지 못했어요. {error} 고른 값은 그대로 있어요.</p>}
+      </fieldset> : <p className="lra-note">항목 저장이 끝나면 판단할 수 있어요.</p>}
+      {history.length > 0 && <ol className="lra-history" aria-label="판단 이력">{history.map((h) => <li key={h.pmJudgmentId}>
+        {when(h.judgedAt)} · v{h.version} · {PM_SCOPE_LABELS[h.scopeStatus]}{h.judgmentReason ? ` · ${h.judgmentReason}` : ''}</li>)}</ol>}
+    </div>}
+  </li>
+}
+
+function ChatPanel({ projectId, requestId }: { projectId: string; requestId: string }) {
+  const chat = useRequestChat(projectId, requestId)
+  const [draft, setDraft] = useState('')
+  const send = () => {
+    if (!draft.trim() || chat.sending) return
+    void chat.send(draft.trim())
+    setDraft('')
+  }
+  return <aside className="ut-workspace lra-chat" aria-label="AI 어시스턴트">
+    <header><h2>AI 어시스턴트</h2><p>이 요청의 분석 결과와 계약 문서를 근거로 답해요. 고객에게 보내지 않아요.</p></header>
+    <ol className="lra-messages" aria-live="polite">
+      {chat.loading && <li className="lra-note">대화를 불러오는 중이에요.</li>}
+      {chat.messages.map((m) => <li key={m.messageId} className={m.role === 'USER' ? 'is-user' : 'is-ai'}>
+        <p>{m.content}</p>
+        {m.citations.length > 0 && <ul className="lra-cites">{m.citations.map((c, i) => <li key={`${m.messageId}-${i}`} className="ut-badge">{c.documentTitle || c.sourceType}{c.pageNumber ? ` ${c.pageNumber}쪽` : ''}</li>)}</ul>}
+      </li>)}
+      {chat.sending && <li className="is-ai lra-note">답을 만들고 있어요.</li>}
+    </ol>
+    {chat.error && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{chat.error}{chat.canRetry && <button type="button" className="lra-link" onClick={chat.retry}>다시 보내기</button>}</p>}
+    <div className="lra-composer">
+      <textarea rows={3} value={draft} placeholder="이 요청에 대해 물어보세요" aria-label="AI에게 질문"
+        onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }} />
+      <button type="button" className="ut-icon-button" aria-label="보내기" disabled={!draft.trim() || chat.sending} onClick={send}><Send size={20} strokeWidth={1.5} /></button>
+    </div>
+    <p className="lra-note">AI가 정리한 내용이에요. 범위 판단과 업무 확정은 담당자가 해요.</p>
+  </aside>
+}
