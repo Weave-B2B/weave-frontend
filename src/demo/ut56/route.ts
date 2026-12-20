@@ -1,8 +1,8 @@
-/* UT(56) 해시 라우트 — #/ut/<화면>?projectId=&requestId=&itemId=&tab=&from= */
+/* UT(56) 해시 라우트 — #/ut/<화면>?projectId=&requestId=&itemId=&opportunityId=&tab=&from= */
 import { UT_FROM_KEYS, type UtFrom, type UtRoute, type UtScreen } from './contract'
 
-const SCREENS: UtScreen[] = ['home', 'projects', 'requests']
-const PARAMS = ['projectId', 'requestId', 'itemId', 'tab'] as const
+const SCREENS: UtScreen[] = ['home', 'projects', 'requests', 'opportunities']
+const PARAMS = ['projectId', 'requestId', 'itemId', 'opportunityId', 'tab'] as const
 
 export const isUtHash = (hash: string) => /^#\/?ut(\/|\?|$)/.test(hash)
 export const isUtResetHash = (hash: string) => /^#\/?ut\/reset(\?|$)/.test(hash)
@@ -35,11 +35,13 @@ export const fallbackRoute = (route: UtRoute): UtRoute => {
     case 'home': return { screen: 'home' }
     case 'projects': return { screen: 'projects' }
     case 'requests': return { screen: 'requests' }
+    case 'opportunities': return route.opportunityId ? { screen: 'opportunities', opportunityId: route.opportunityId } : { screen: 'opportunities' }
     case 'project-overview': return project ? { screen: 'projects', projectId: project, tab: 'overview' } : { screen: 'projects' }
     case 'project-requests': return project ? { screen: 'projects', projectId: project, tab: 'requests' } : { screen: 'projects' }
     case 'project-work': return project ? { screen: 'projects', projectId: project, tab: 'work' } : { screen: 'projects' }
   }
   if (route.screen === 'requests' && route.requestId) return { screen: 'requests' }
   if (route.screen === 'projects' && route.projectId) return { screen: 'projects' }
+  if (route.screen === 'opportunities' && route.opportunityId) return { screen: 'opportunities' }
   return { screen: 'home' }
 }

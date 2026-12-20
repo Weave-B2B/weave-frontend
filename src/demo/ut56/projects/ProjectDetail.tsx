@@ -3,7 +3,6 @@ import { Search, X } from 'lucide-react'
 import { utItemCountLabel, utPendingItems, utReceivedLabel, utRequestStatus, UT_REQUEST_STATUS_LABEL, type UtProjectTab, type UtRequestStatus } from '../contract'
 import { UtSegment, UtTabs } from '../ui'
 import { buildHomeTasks, type HomeTask } from '../home/homeData'
-import { BILLING, SYNCED_AT, WORK_RECORDS } from './data'
 import { filterRequests, parseTab, PROJECT_TABS, projectRequests, REQUEST_FILTERS, requestFilterLabel, shortDate, sumHours, type RequestFilter } from './model'
 import { useProjects } from './state'
 import { AgreementsTab, BudgetTab, DocumentsTab, ItemPage, OpportunitiesTab, useItemNav } from './DetailTabs'
@@ -50,7 +49,7 @@ export function ProjectDetail() {
 }
 
 function OverviewTab() {
-  const { route, go, openRequest, requests, update, projects, snapshot } = useProjects()
+  const { route, go, openRequest, requests, update, projects, snapshot, records } = useProjects()
   const { openItem } = useItemNav()
   const project = projects.find((item) => item.id === route.projectId)!
   const [range, setRange] = useState<'month' | 'total'>('month')
@@ -70,8 +69,9 @@ function OverviewTab() {
     update((memory) => ({ ...memory, detail: { ...memory.detail, workView: scope === 'base' ? 'recent' : 'all', workScope: scope, workPage: 1, focusId: undefined } }))
     go({ projectId: project.id, tab: 'work', from: route.from })
   }
-  if (project.id !== 'P-01') return <OverviewLite needsCheck={needsCheck.length} total={mine.length} />
-  const free = WORK_RECORDS.filter((row) => row.scope === 'free' && (range === 'total' || row.date >= '2026-12-01'))
+  const billing = records.billing
+  if (!records.detailed || !billing) return <OverviewLite needsCheck={needsCheck.length} total={mine.length} />
+  const free = records.work.filter((row) => row.scope === 'free' && (range === 'total' || row.date >= '2026-12-01'))
   const row = (todo: HomeTask) => <tr key={todo.id} className="clickable" onClick={() => openTodo(todo)}>
     <td><Tag>{todo.type}</Tag> <span className="strong">{todo.title}</span><small>{todo.target}</small></td>
     <td className="nowrap">{todo.owner} PM</td>
@@ -82,17 +82,17 @@ function OverviewTab() {
 
   return <>
     <section className="ut-section utp-section">
-      <SectionHead title="사업 상태" desc={`이 프로젝트 · ${range === 'month' ? '이번 달 12. 1.부터 12. 11.까지' : '계약 누적 26. 7. 1.부터'} · ${SYNCED_AT.slice(-5)} 갱신`}>
+      <SectionHead title="사업 상태" desc={`이 프로젝트 · ${range === 'month' ? '이번 달 12. 1.부터 12. 11.까지' : '계약 누적 26. 7. 1.부터'} · ${records.syncedAt.slice(-5)} 갱신`}>
         <UtSegment size="sm" label="기간" value={range} options={[{ id: 'month', label: '이번 달' }, { id: 'total', label: '계약 누적' }]} onChange={setRange} />
       </SectionHead>
       <div className="utp-metrics">
         <Metric label="프로젝트 상태" value="확인 필요" desc="기준 범위의 투입 기록이 12. 3. 이후 갱신되지 않았어요" onClick={() => toWork('base')} />
         <Metric label="요청 대응 추가 합의" value={1} unit="건" desc="합의 기록 기준 · 금액은 합의 원본에서 확인" onClick={() => go({ projectId: project.id, tab: 'proposal', from: route.from })} />
         <Metric label="무상 지원 실제 부담" value={sumHours(free, 'free')} unit="h" desc={`작업 기록 기준 · 결정 ${free.length}건`} onClick={() => toWork('free')} />
-        <Metric label="청구 전 · 미입금" desc={`청구 기록 ${BILLING.asOf} 기준`} onClick={() => go({ projectId: project.id, tab: 'budget', from: route.from })}>
+        <Metric label="청구 전 · 미입금" desc={`청구 기록 ${billing.asOf} 기준`} onClick={() => go({ projectId: project.id, tab: 'budget', from: route.from })}>
           <span className="utp-metric-pair">
-            <span className="ut-metric-value"><strong>{BILLING.pending}</strong><small>건</small></span>
-            <span className="ut-metric-value"><strong>{BILLING.unpaid}</strong><small>건</small></span>
+            <span className="ut-metric-value"><strong>{billing.pending}</strong><small>건</small></span>
+            <span className="ut-metric-value"><strong>{billing.unpaid}</strong><small>건</small></span>
           </span>
         </Metric>
       </div>
@@ -132,10 +132,10 @@ function OverviewTab() {
 }
 
 function OverviewLite({ needsCheck, total }: { needsCheck: number; total: number }) {
-  const { route, go, projects } = useProjects()
+  const { route, go, projects, records } = useProjects()
   const project = projects.find((item) => item.id === route.projectId)!
   return <section className="ut-section utp-section">
-    <SectionHead title="사업 상태" desc={`이 프로젝트 · 계약 누적 · 기준 ${SYNCED_AT}`} />
+    <SectionHead title="사업 상태" desc={`이 프로젝트 · 계약 누적 · 기준 ${records.syncedAt}`} />
     <div className="utp-metrics three">
       <Metric label="실제 투입" value={project.actualHours ?? '기록 없음'} muted={project.actualHours === null} unit="h" desc={project.actualNote} onClick={() => go({ projectId: project.id, tab: 'work', from: route.from })} />
       <Metric label="계획 공수" value={project.plannedHours ?? '미확인'} muted={project.plannedHours === null} unit="h" desc={project.planNote} />

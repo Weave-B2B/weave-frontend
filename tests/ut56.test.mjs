@@ -100,3 +100,18 @@ test('업무 현황 지표: 확인하지 못한 값은 0으로 더하지 않고 
   const unknownOnly = buildHomeMetrics(seed, 'all', 'P-04', 'month')
   assert.equal(unknownOnly.unbilled.value, null)
 })
+
+test('제안 기회: 주소 왕복, 고객 요청 연결은 한 번만 반영되고 초기화로 사라진다', () => {
+  const route = parseUtHash('#/ut/opportunities?opportunityId=OPP-12&from=home')
+  assert.deepEqual(route, { screen: 'opportunities', opportunityId: 'OPP-12', from: 'home' })
+  assert.equal(formatUtHash(route), '#/ut/opportunities?opportunityId=OPP-12&from=home')
+  assert.deepEqual(fallbackRoute({ screen: 'requests', requestId: 'CR-044', opportunityId: 'OPP-12', from: 'opportunities' }), { screen: 'opportunities', opportunityId: 'OPP-12' })
+  const seed = createSeed()
+  const linked = { ...seed.requests[0], id: 'CR-044', title: '연결한 요청' }
+  const action = { type: 'linkOpportunity', eventId: 'ev-link', opportunityId: 'OPP-12', request: linked }
+  const once = reduce(seed, action)
+  assert.equal(once.requests[0].id, 'CR-044')
+  assert.equal(reduce(once, action), once)
+  assert.equal(reduce(once, { ...action, eventId: 'ev-other' }), once)
+  assert.equal(reduce(once, { type: 'reset' }).requests.length, seed.requests.length)
+})
