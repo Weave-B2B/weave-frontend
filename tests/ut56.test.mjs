@@ -127,3 +127,12 @@ test('업무 현황: 합의에서 온 실행 항목이 할 일에 들어오고 �
   assert.equal(assigned.type, '연동 업무 연결')
   assert.equal(ids(withState({ agreed: true, assignee: 'dev', task: 'X-1' })).some((id) => id.startsWith('T-EX-')), false)
 })
+
+test('합의 기록: 같은 eventId는 한 번만 반영하고 초기화하면 지워진다', () => {
+  const record = { docId: 'EST-v2', projectId: 'P-01', result: '합의', evidence: '고객 회신 메일', at: '2026-12-21T11:05:00+09:00' }
+  const once = reduce(createSeed(), { type: 'recordAgreement', eventId: 'ag-1', record })
+  assert.equal(once.agreements.length, 1)
+  assert.equal(reduce(once, { type: 'recordAgreement', eventId: 'ag-1', record }), once)
+  assert.equal(reduce(once, { type: 'recordAgreement', eventId: 'ag-2', record: { ...record, result: '보류' } }).agreements[0].result, '보류')
+  assert.deepEqual(reduce(once, { type: 'reset' }).agreements, [])
+})

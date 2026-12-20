@@ -70,4 +70,4 @@ const history: UtHistoryEntry[] = [
   { id: 'H-001', at: kst('2026-11-09', '10:20'), actor: '김하늘', requestId: 'CR-033', itemIds: ['R-1', 'R-2'], kind: 'judge', label: '기준 범위로 처리' },
 ]
 
-export const createSeed = (): UtSnapshot => structuredClone({ projects, requests, history, returnState: {}, local: {}, appliedEvents: [] })
+export const createSeed = (): UtSnapshot => structuredClone({ projects, requests, history, returnState: {}, agreements: [], local: {}, appliedEvents: [] })
