@@ -21,10 +21,12 @@ export type LiveUi = {
   expanded: Record<string, boolean>
   /** 요청별 연 견적 버전(proposalVersionId). 비면 요청 상세 */
   quote: Record<string, string>
+  /** 마지막으로 읽은 수신함의 내 확인 필요 수. 접힌 수신함 열기 칩에 보인다 */
+  needsMe: number | null
 }
 
 const STORAGE_KEY = 'zr.requestAnalysis.ui'
-export const defaultLiveUi = (): LiveUi => ({ inboxOpen: true, aiOpen: false, tab: 'all', query: '', sort: 'NEWEST', projectId: '', inboxScroll: 0, selection: {}, target: {}, expanded: {}, quote: {} })
+export const defaultLiveUi = (): LiveUi => ({ inboxOpen: true, aiOpen: false, tab: 'all', query: '', sort: 'NEWEST', projectId: '', inboxScroll: 0, selection: {}, target: {}, expanded: {}, quote: {}, needsMe: null })
 
 const read = (): LiveUi => {
   try {
