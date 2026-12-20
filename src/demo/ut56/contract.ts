@@ -124,6 +124,7 @@ export const UT_FACILITATOR_FLAGS = [
   { key: 'facilitator.workLogFail', label: '프로젝트 · 투입 기록 조회 실패' },
   { key: 'facilitator.judgeSaveFail', label: '요청 분석 · 판단 저장 실패' },
   { key: 'facilitator.reanalyzeFail', label: '요청 분석 · AI 재분석 실패' },
+  { key: 'facilitator.quoteApprover', label: '견적 · 승인 권한자(박도윤 팀장)로 보기' },
 ] as const
 export type UtFacilitatorFlag = (typeof UT_FACILITATOR_FLAGS)[number]['key']
 export const utFlag = (snapshot: UtSnapshot, key: UtFacilitatorFlag) => snapshot.local[key] === true
