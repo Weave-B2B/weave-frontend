@@ -70,7 +70,7 @@ body:has(.ut56){margin:0;overflow:hidden}
 .ut-section-actions{display:flex;align-items:center;gap:4px}
 
 /* 버튼 */
-.ut-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;height:var(--zr-control-md);padding:0 16px;border:0;border-radius:var(--zr-radius-md);font:600 14px/20px var(--zr-font-family);white-space:nowrap}
+.ut-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;height:var(--zr-control-md);padding:0 16px;border:0;border-radius:var(--zr-radius-md);font:600 15px/20px var(--zr-font-family);white-space:nowrap}
 .ut-button.sm{height:var(--zr-control-sm);padding:0 12px;font:600 13px/18px var(--zr-font-family)}
 .ut-button.primary{background:var(--zr-bg-brand);color:var(--zr-fg-on-solid)}
 .ut-button.primary:hover:not(:disabled){background:var(--zr-bg-brand-hover)}
