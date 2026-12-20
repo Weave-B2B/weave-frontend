@@ -1,12 +1,13 @@
 /* 산정 → 견적 검토 → 견적 초안 → 합의 결과 기록. 버전은 저장할 때마다 새로 생기고 이전 버전은 이력에 남는다.
  * 견적은 고객에게 보내지 않고, 합의 기록은 청구를 만들지 않는다 */
-import { Fragment, useCallback, useState, type ReactNode } from 'react'
-import { Check, ChevronLeft, CircleCheck, Info, TriangleAlert } from 'lucide-react'
+import { useCallback, useState } from 'react'
+import { Check } from 'lucide-react'
 import type { UtAgreementResult, UtRoute, UtScreenProps } from '../../contract'
 import { UtButton, UtModal, UtState } from '../../ui'
 import { newEventId } from '../actions'
 import { mockEstimates } from './mock'
 import { DeliveryDrawer } from './delivery'
+import { Bar, Header, Notice, Section } from './parts'
 import { ScheduleDrawer, VersionDrawer, compareEstimates, compareQuotes, estimateEntries, quoteEntries } from './versions'
 import { AGREEMENT_RESULTS, assumptions, clock, docVersion, josa, latest, needsNote, quoteDocId, stamp, totalHours, undecided, type EstimateCase, type DeliveryInput, type EstimateRepository, type EstimateTab, type QuoteFields, type QuoteVersion, type WorkRow } from './model'
 
@@ -28,29 +29,6 @@ export function UtEstimate(props: UtScreenProps & { tab: EstimateTab }) {
 }
 
 /* 공통 조각 */
-function Header({ backLabel, onBack, title, badge, badgeTone = 'brand', meta, action }: { backLabel: string; onBack: () => void; title: string; badge: string; badgeTone?: string; meta: string; action?: ReactNode }) {
-  return <>
-    <div className="ute-back"><UtButton variant="ghost" size="sm" onClick={onBack}><ChevronLeft size={16} strokeWidth={1.5} />{backLabel}</UtButton></div>
-    <header className="ute-header">
-      <div>
-        <h1>{title}<span className={`ut-badge ute-badge ${badgeTone}`}>{badge}</span></h1>
-        <p>{meta}</p>
-      </div>
-      {action}
-    </header>
-  </>
-}
-function Section({ id, title, desc, children }: { id: string; title: string; desc?: string; children: ReactNode }) {
-  return <section className="ute-section" aria-labelledby={id}>
-    <div className="ute-section-head"><h2 id={id}>{title}</h2>{desc && <p>{desc}</p>}</div>
-    {children}
-  </section>
-}
-function Notice({ tone, title, children, role, actions }: { tone: 'positive' | 'warning' | 'danger' | 'info'; title: string; children?: ReactNode; role?: 'alert' | 'status'; actions?: ReactNode }) {
-  const Icon = tone === 'positive' ? CircleCheck : tone === 'info' ? Info : TriangleAlert
-  return <div className={`ute-notice ${tone}`} role={role}><Icon size={20} strokeWidth={1.5} aria-hidden /><div><strong>{title}</strong>{children && <p>{children}</p>}
-    {actions && <div className="ute-notice-actions">{actions}</div>}</div></div>
-}
 function Rows({ rows, open }: { rows: { label: string; value: string; link?: { label: string; target: UtRoute } }[]; open: (target: UtRoute) => void }) {
   return <dl className="ute-rows">{rows.map((row) => <div key={row.label}>
     <dt>{row.label}</dt><dd>{row.value}</dd>
@@ -82,13 +60,6 @@ function WorkTable({ work, edit, onChange }: { work: WorkRow[]; edit?: boolean; 
       <td><span className={`ut-badge ${row.assumption ? 'warning' : 'success'}`}>{row.assumption ? '가정' : '조건 확인됨'}</span></td>
     </tr>)}</tbody>
   </table></div>
-}
-function Bar({ label, target, next, children }: { label: string; target: string; next: ReactNode; children: ReactNode }) {
-  return <div className="ut-action-bar ute-bar">
-    <div className="ute-bar-target"><span>{label}</span><strong>{target}</strong></div>
-    <p className="ute-bar-next" role="status">{typeof next === 'string' ? next.split(' · ').map((part, i) => <Fragment key={i}>{i > 0 && ' · '}<span>{part}</span></Fragment>) : next}</p>
-    {children}
-  </div>
 }
 function DiscardDialog({ text, onKeep, onDiscard }: { text: string; onKeep: () => void; onDiscard: () => void }) {
   return <UtModal title="편집을 끝낼까요?" onClose={onKeep} footer={<>

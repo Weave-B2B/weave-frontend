@@ -13,9 +13,11 @@ export type ZrRequestDetailProps = {
   onSettings: () => void
   /** 수신함에서 다른 요청 열기 (앱의 요청 열기 경로). 없으면 주소만 바꾼다 */
   onOpenRequest?: (projectId: string, requestId: string) => void
+  /** 견적 내부 확인 승인 권한 (company.canApprove). 없으면 요청한 사람 화면만 보인다 */
+  canApprove?: boolean
 }
 
-export function ZrRequestDetail({ projectId, projectName, requestId, onBack, onOpenImpact, onOpenWorkspace, onUseLegacy, onSettings, onOpenRequest }: ZrRequestDetailProps) {
-  return <RequestAnalysisLive projectId={projectId} projectName={projectName} requestId={requestId} onBack={onBack} onOpenRequest={onOpenRequest} onOpenImpact={onOpenImpact} onOpenWorkspace={onOpenWorkspace}
+export function ZrRequestDetail({ projectId, projectName, requestId, onBack, onOpenImpact, onOpenWorkspace, onUseLegacy, onSettings, onOpenRequest, canApprove }: ZrRequestDetailProps) {
+  return <RequestAnalysisLive projectId={projectId} projectName={projectName} requestId={requestId} onBack={onBack} onOpenRequest={onOpenRequest} onOpenImpact={onOpenImpact} onOpenWorkspace={onOpenWorkspace} canApprove={canApprove}
     onSettings={onSettings} onUseLegacy={onUseLegacy} />
 }

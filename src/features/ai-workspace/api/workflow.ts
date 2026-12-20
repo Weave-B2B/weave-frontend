@@ -62,7 +62,7 @@ export const getJudgments = (id: string, itemId: string, signal?: AbortSignal) =
 
 /* D 견적 라인 (EST-READ) */
 export type EstimateLineDto = { estimateLineId: string; requestItemId: string; jobRoleCode: string; task: string; estimatedMd: number; internalAmount: number; sellingAmount: number; assumptions: string | null; estimateStatus: string; itemIds: string[] | null }
-export type EstimateSummaryDto = { totalMd: number | null; mdByRole: Record<string, number> | null; totalCost: number | null; totalPrice: number | null; margin: number | null; currency: string | null; lines: EstimateLineDto[] }
+export type EstimateSummaryDto = { totalMd: number | null; mdByRole: Record<string, number> | null; totalCost: number | null; totalPrice: number | null; margin: number | null; currency: string | null; lines: EstimateLineDto[]; supplyAmount?: number | null; pricing?: { input_hash?: string | null } | null }
 export const getEstimate = (reviewVersionId: string, signal?: AbortSignal) => api<EstimateSummaryDto>(`/api/v1/estimates/reviews/${reviewVersionId}`, { signal })
 
 /* D 영향 산정(Agent 3) 단독 실행 — 현재 검토 버전의 DB 항목·범위 분석·PM 판단·현재 단가표로 산정한다 */
