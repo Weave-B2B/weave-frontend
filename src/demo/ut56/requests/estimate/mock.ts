@@ -2,6 +2,7 @@
  * 새 버전은 snapshot.local에만 두어 진행자 초기화로 함께 지워진다. 합의 결과는 공통 합의 기록에 쌓는다 */
 import { UT_ME, type UtSnapshot } from '../../contract'
 import { takeFault, virtualNow } from '../actions'
+import { storedExecution } from '../../projects/execution'
 import { latest, quoteDocId, type EstimateCase, type EstimateRepository, type EstimateVersion, type QuoteVersion } from './model'
 
 const LOCAL_KEY = 'estimate.data'
@@ -24,7 +25,7 @@ const QUOTE = {
   exclusions: 'VIP 고객용 SMS 추가(R-2)와 기존 결제 실패 안내 문구 변경(R-1)은 이번 견적에 넣지 않았어요.',
 }
 
-type Base = Omit<EstimateCase, 'estimates' | 'quotes' | 'review' | 'agreement'> & { estimates: EstimateVersion[]; quotes: QuoteVersion[]; reviewStartedAt: string }
+type Base = Omit<EstimateCase, 'estimates' | 'quotes' | 'review' | 'agreement' | 'execution'> & { estimates: EstimateVersion[]; quotes: QuoteVersion[]; reviewStartedAt: string }
 const back = { from: 'requests' as const }
 const BASES: Base[] = [{
   requestId: 'CR-042', itemId: 'R-3', itemTitle: '2회 연속 결제 실패 시 추가 발송', projectId: 'P-01', requestTitle: '결제 실패 안내 메시지 변경 요청',
@@ -54,6 +55,7 @@ const BASES: Base[] = [{
     { version: 1, savedAt: kst('2026-12-21', '10:40'), by: BY, estimateVersion: 2, title: '2회 연속 결제 실패 시 SMS 추가 발송', ...QUOTE },
     { version: 2, savedAt: kst('2026-12-21', '10:48'), by: BY, estimateVersion: 2, title: '결제 2회 연속 실패 회원 SMS 추가 발송', ...QUOTE },
   ],
+  agreementVersion: 2,
   evidence: [
     { id: 'mail', label: '이서진 매니저 메일 · 12. 21. 11:00', quote: '견적 v2 내용으로 진행해 주세요' },
     { id: 'call', label: '통화 메모 · 12. 21. 10:55', quote: '금액이 정해지면 다시 연락 주세요' },
@@ -79,10 +81,11 @@ export const mockEstimates: EstimateRepository = {
     if (!base) return null
     const overlay = overlays(snapshot)[key(requestId, itemId)] || {}
     const { reviewStartedAt, ...rest } = base
-    const quotes = [...base.quotes, ...(overlay.quotes || [])]
-    const docId = quoteDocId(requestId, latest(quotes).version)
-    return { ...rest, estimates: [...base.estimates, ...(overlay.estimates || [])], quotes, review: { startedAt: reviewStartedAt, savedAt: overlay.reviewSavedAt },
-      agreement: snapshot.agreements.find((record) => record.docId === docId) }
+    const family = quoteDocId(requestId, 0).replace(/-v0$/, '-v')
+    const agreement = snapshot.agreements.find((record) => record.docId.startsWith(family))
+    const stored = storedExecution(snapshot)
+    return { ...rest, estimates: [...base.estimates, ...(overlay.estimates || [])], quotes: [...base.quotes, ...(overlay.quotes || [])], review: { startedAt: reviewStartedAt, savedAt: overlay.reviewSavedAt },
+      agreement, execution: agreement?.result === '합의' ? !stored.assignee ? '담당 지정 대기' : !stored.task ? '연동 업무 연결 대기' : '연결됨' : undefined }
   },
   saveEstimate({ requestId, itemId, work }, { snapshot, dispatch }) {
     return guarded('estimate', () => {

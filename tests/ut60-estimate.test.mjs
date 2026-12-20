@@ -61,3 +61,15 @@ test('합의 기록은 공통 합의 기록에 쌓이고, 합의일 때만 프�
   assert.equal(load(s).agreement.result, '합의')
   assert.ok(executionItems([{ docId: 'EST-042-v2' }], { agreements: s.get().agreements }).length === 1)
 })
+
+test('견적을 v3로 고쳐도 합의는 고객 응답이 가리킨 v2 기록을 같은 견적의 결과로 읽는다', async () => {
+  const s = store()
+  const fields = { ...latest(load(s).quotes), title: '새 제목' }
+  await mockEstimates.saveQuote({ requestId: 'CR-042', itemId: 'R-3', fields }, { snapshot: s.get(), dispatch: s.dispatch })
+  const data = load(s)
+  assert.equal(latest(data.quotes).version, 3)
+  assert.equal(data.agreementVersion, 2)
+  await mockEstimates.recordAgreement({ docId: 'EST-042-v2', projectId: 'P-01', result: '합의', evidence: '메일', eventId: 'a9' }, { snapshot: s.get(), dispatch: s.dispatch })
+  assert.equal(load(s).agreement.docId, 'EST-042-v2')
+  assert.equal(load(s).execution, '담당 지정 대기')
+})
