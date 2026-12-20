@@ -32,11 +32,11 @@ function BrandV3() {
   </div>
 }
 
-function AuthV3({ title, description, onSubmit, footer, children }: { title: string; description: ReactNode; onSubmit?: (event: FormEvent<HTMLFormElement>) => void; footer?: ReactNode; children: ReactNode }) {
+function AuthV3({ title, description, onSubmit, footer, eyebrow, children }: { title: string; description: ReactNode; onSubmit?: (event: FormEvent<HTMLFormElement>) => void; footer?: ReactNode; eyebrow?: ReactNode; children: ReactNode }) {
   const body = <><div className="zr-a3-main">{children}</div><div className="zr-a3-flex" />{footer && <div className="zr-a3-foot">{footer}</div>}</>
   return <main className="wv-auth-page zr-a3-page"><div className="zr-a3-layout"><BrandV3 />
     <section className="zr-a3-card" aria-labelledby="zr-a3-title">
-      <header className="zr-a3-head"><h2 id="zr-a3-title">{title}</h2>{description !== '' && <p>{description}</p>}</header>
+      <header className="zr-a3-head">{eyebrow}<h2 id="zr-a3-title">{title}</h2>{description !== '' && <p>{description}</p>}</header>
       {onSubmit ? <form className="zr-a3-body" onSubmit={onSubmit}>{body}</form> : <div className="zr-a3-body">{body}</div>}
     </section>
   </div></main>
@@ -289,6 +289,11 @@ export function PasswordNewScreen({ onReset }: { onReset: (password: string) => 
 const steps = ['워크스페이스 생성', '프로필 설정', '팀원 초대', '프로젝트 생성']
 
 function OnboardCard({ title, description, step, aside, children }: { title: string; description: string; step?: number; aside?: ReactNode; children: ReactNode }) {
+  // 새 디자인(스위치 auth, Figma 10-9): 인증 화면과 같은 왼쪽 소개 + 오른쪽 카드. 단계 표시는 제목 위, 보조 안내는 입력 아래
+  if (flagOn('auth')) return <AuthV3 title={title} description={description}
+    eyebrow={step !== undefined ? <ol className="zr-ob-steps" aria-label="온보딩 단계">{steps.map((label, index) => <li key={label} className={index === step ? 'current' : index < step ? 'done' : ''} aria-current={index === step ? 'step' : undefined}>{index + 1}. {label}</li>)}</ol> : undefined}>
+    {children}{aside && <div className="zr-ob-aside">{aside}</div>}
+  </AuthV3>
   return <main className="wv-auth-page"><section className="wv-auth-card wv-onboard-card">
     <div className="wv-onboard-intro"><div><h1>{title}</h1><p>{description}</p></div>
       {(step !== undefined || aside) && <div className="wv-onboard-foot">{aside}{step !== undefined && <ol className="wv-steps">{steps.map((label, index) => <li key={label} className={index === step ? 'current' : ''} aria-current={index === step ? 'step' : undefined}>{label}</li>)}</ol>}</div>}
@@ -298,11 +303,18 @@ function OnboardCard({ title, description, step, aside, children }: { title: str
 }
 
 function OnboardActions({ onSkip, label = '다음' }: { onSkip?: () => void; label?: string }) {
+  if (flagOn('auth')) return <div className="zr-ob-actions"><button type="submit" className="zr-a3-cta">{label}</button>{onSkip && <button type="button" className="zr-a3-link" onClick={onSkip}>건너뛰기</button>}</div>
   return <div className="wv-onboard-actions">{onSkip && <button type="button" className="wv-text" onClick={onSkip}>건너뛰기</button>}<button type="submit" className="wv-primary">{label}</button></div>
 }
 
 export function OnboardingScreen() {
   const { go } = useNav()
+  if (flagOn('auth')) return <AuthV3 title="어떻게 시작하시겠어요?" description="새로운 작업 공간을 만들거나, 팀에서 보낸 초대를 통해 시작할 수 있어요.">
+    <div className="zr-ob-choices">
+      <div className="zr-ob-choice"><strong>새 워크스페이스</strong><p>회사 정보를 등록하고 프로젝트를 관리할 작업 공간을 만들어 보세요.</p><button type="button" className="zr-a3-cta" onClick={() => go('onboarding-workspace')}>워크스페이스 생성</button></div>
+      <div className="zr-ob-choice"><strong>초대받고 시작</strong><p>팀에서 보낸 초대를 확인하고 기존 워크스페이스에 참여하세요.</p><button type="button" className="zr-a3-outline" onClick={() => go('onboarding-invitation')}>초대 확인하기</button></div>
+    </div>
+  </AuthV3>
   return <main className="wv-auth-page"><section className="wv-auth-card wv-choice-card">
     <div className="wv-choice-head"><h1>어떻게 시작하시겠어요?</h1><p>새로운 작업 공간을 만들거나, 팀에서 보낸 초대를 통해 시작할 수 있어요.</p></div>
     <div className="wv-choice-grid">
@@ -368,7 +380,7 @@ export function OnboardingProjectsScreen({ onCreate }: { onCreate: (project: { n
       <fieldset className="wv-segment"><legend className="wv-field-label">회사의 역할</legend><div>{(['수행사', '발주사'] as const).map((value) => <button type="button" key={value} aria-pressed={role === value} className={role === value ? 'selected' : ''} onClick={() => setRole(value)}>{value}</button>)}</div></fieldset>
       <Field label="고객사 / 수행사 이름"><input name="client" placeholder="모노마켓" required maxLength={100} /></Field>
       {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
-      <button className="wv-primary wv-block wv-push" type="submit" disabled={busy}>프로젝트 생성</button>
+      <button className={flagOn('auth') ? 'zr-a3-cta' : 'wv-primary wv-block wv-push'} type="submit" disabled={busy}>프로젝트 생성</button>
     </form>
   </OnboardCard>
 }
@@ -400,8 +412,8 @@ export function OnboardingInvitationScreen({ load, onJoin }: { load: () => Promi
         : <p className="wv-notice" role="status">{invitations === null ? '초대를 확인하고 있어요…' : `${error ? '' : '받은 초대가 없어요. 초대한 분께 가입한 이메일 주소로 초대해 달라고 요청하거나, 새 워크스페이스를 만들어 주세요.'}`}</p>}
       {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
       {invitation
-        ? <button className="wv-primary wv-block wv-push" type="button" disabled={busy} onClick={() => void run(() => onJoin(invitation))}>팀 워크스페이스 참여하기</button>
-        : <button className="wv-secondary wv-block wv-push" type="button" onClick={() => go('onboarding')}>시작 방법 다시 선택하기</button>}
+        ? <button className={flagOn('auth') ? 'zr-a3-cta' : 'wv-primary wv-block wv-push'} type="button" disabled={busy} onClick={() => void run(() => onJoin(invitation))}>팀 워크스페이스 참여하기</button>
+        : <button className={flagOn('auth') ? 'zr-a3-outline' : 'wv-secondary wv-block wv-push'} type="button" onClick={() => go('onboarding')}>시작 방법 다시 선택하기</button>}
     </div>
   </OnboardCard>
 }
