@@ -233,7 +233,7 @@ export function RequestAnalysisLive(props: Props) {
         {ui.aiOpen && <ChatPanel projectId={projectId} requestId={requestId} onClose={() => patchLiveUi(() => ({ aiOpen: false }))} />}
         {editingItems && live.review && <ItemEditor projectId={projectId} requestId={requestId} review={live.review} sourceId={live.request?.sources[0]?.requestSourceId ?? null}
           onClose={() => setEditingItems(false)} onSaved={() => { setEditingItems(false); void live.reload() }} />}
-        {editingEffort && live.review && <EffortEditor reviewId={live.review.reviewVersionId} roleName={(code) => ROLE_NAMES[code] || code}
+        {editingEffort && live.review && <EffortEditor projectId={projectId} reviewId={live.review.reviewVersionId} items={items.flatMap((i) => i.requestItemId ? [{ requestItemId: i.requestItemId, label: i.displayNo }] : [])} roleName={(code) => ROLE_NAMES[code] || code}
           itemNo={(id) => items.find((i) => i.requestItemId === id)?.displayNo || '-'} onClose={() => setEditingEffort(false)}
           onSaved={() => { setEditingEffort(false); void live.reload() }} onOpenLegacy={props.onOpenImpact} />}
         {creatingQuote && live.review && live.estimate && <QuoteEditor reviewId={live.review.reviewVersionId} estimate={live.estimate} base={null} mode="create" defaultTitle={title}

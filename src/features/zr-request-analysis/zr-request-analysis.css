@@ -169,3 +169,7 @@ button.lra-link{padding:0;border:0;background:none;color:var(--zr-fg-brand);font
 .lra-compare dd{color:var(--zr-fg-primary)}
 .lra-section>.lra-link{align-self:flex-start}
 .lra-final-compare,.lra-final-block .lra-link{font-weight:500}
+.lra-effort-table select,.lra-effort-new input:not([type]){max-width:100%;padding:6px 8px;border:1px solid var(--zr-stroke-divider);border-radius:6px;background:var(--zr-bg-surface);font:400 14px/20px var(--zr-font-family)}
+.lra-effort-new input:not([type]){width:100%;box-sizing:border-box}
+.lra-effort-new td>.lra-link{margin-left:8px}
+.lra-effort-add{align-self:flex-start}

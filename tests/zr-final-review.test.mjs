@@ -37,4 +37,12 @@ test('공수 편집: 0.25 MD 단위만 받고, 저장 사유는 바뀐 것에서
   assert.equal(validMd(''), false)
   assert.equal(editReason(true, false), 'PM 공수 일괄 수정')
   assert.equal(editReason(true, true), 'PM 공수·청구 처리 방식 일괄 수정')
+  assert.equal(editReason(false, false, true), 'PM 직군·등급 일괄 수정')
+})
+test('공수 편집: 산정에 쓴 단가표가 하나로 정해질 때만 직군·등급을 고른다', async () => {
+  const { summaryRateCardId } = await server.ssrLoadModule('/src/features/zr-request-analysis/EffortEditor.tsx')
+  assert.equal(summaryRateCardId({ pricing: { rate_card_id: 'rc' } }), 'rc')
+  assert.equal(summaryRateCardId({ pricing: { rate_card_id: 'rc' }, estimationBasis: { rateCardsComplete: true, rateCards: [{ versionId: 'a' }, { versionId: 'b' }] } }), null)
+  assert.equal(summaryRateCardId({ estimationBasis: { rateCardsComplete: true, rateCards: [{ versionId: 'a' }] } }), 'a')
+  assert.equal(summaryRateCardId({ pricing: null }), null)
 })
