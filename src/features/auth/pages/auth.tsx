@@ -122,14 +122,13 @@ export function SignupProfileScreen({ onEmail, onGoogle }: { onEmail: (name: str
   const { busy, error, run } = useRequest()
   return <AuthCard title="함께 시작해요" description="계정을 만들고 프로젝트의 기준을 정리하세요">
     <form className="wv-auth-fields wv-tight" onSubmit={(event) => { event.preventDefault(); if (!event.currentTarget.reportValidity()) return; const data = new FormData(event.currentTarget); void run(() => onEmail(String(data.get('name')).trim(), String(data.get('email')).trim().toLowerCase()), () => go('signup-verify')) }}>
-      {!flagOn('auth') && <><GoogleButton label="Google 계정으로 가입하기" text="signup_with" onCredential={onGoogle} /><OrDivider /></>}
+      <GoogleButton label="Google 계정으로 가입하기" text="signup_with" onCredential={onGoogle} />
+      <OrDivider />
       <Field label="이름"><input name="name" placeholder="사용자 이름" autoComplete="name" required maxLength={50} /></Field>
       <Field label="이메일"><input type="email" name="email" placeholder="username@company.com" autoComplete="email" required /></Field>
       {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
       <button className="wv-primary wv-block" type="submit" disabled={busy}>이메일 인증하기</button>
       <button type="button" className="wv-text wv-center" onClick={() => go('login')}>로그인으로 돌아가기</button>
-      {/* 새 디자인: 로그인과 같은 순서로 Google 가입을 주 버튼 아래에 둔다 */}
-      {flagOn('auth') && <div className="zr-auth-social"><GoogleButton label="Google 계정으로 가입하기" text="signup_with" onCredential={onGoogle} /></div>}
     </form>
   </AuthCard>
 }
