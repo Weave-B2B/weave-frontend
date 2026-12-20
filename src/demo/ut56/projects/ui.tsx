@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronsUpDown, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react'
 import { UtBadge, UtButton, UtSectionHeader, UtState, type UtTone } from '../ui'
+import { hours, type ProjectView } from './model'
 
 export type Tone = UtTone
 export const Tag = ({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) => <UtBadge tone={tone}>{children}</UtBadge>
@@ -77,5 +78,15 @@ export function Pager({ current, pages, total, onChange }: { current: number; pa
       <button type="button" disabled={current === pages} onClick={() => onChange(current + 1)}>다음</button>
       <button type="button" disabled={current === pages} onClick={() => onChange(pages)}>마지막</button>
     </nav>
+  </div>
+}
+
+/** 기준 범위 실제·계획·계획 대비. 작업·일정과 예산·정산이 같은 값을 쓴다 */
+export function BaseSummary({ project }: { project: ProjectView }) {
+  return <div className="utp-metrics three">
+    <Metric label="기준 범위 실제 투입" value={project.actualHours ?? '기록 없음'} muted={project.actualHours === null} unit="h" desc={project.actualNote} />
+    <Metric label="기준 범위 계획 공수" value={project.plannedHours ?? '미확인'} muted={project.plannedHours === null} unit="h" desc={project.planNote} />
+    <Metric label="계획 대비" value={project.ratio ?? (project.noCompare ? '비교 안 함' : '비교할 수 없음')} unit="%" muted={project.ratio === null}
+      desc={project.ratio !== null ? `기록 기준 잔여 ${hours(project.plannedHours! - project.actualHours!)} · 12. 3. 기록 기준` : project.compareNote} />
   </div>
 }

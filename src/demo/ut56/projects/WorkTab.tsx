@@ -6,7 +6,7 @@ import { hours, pageOf, shortDate, sumHours, WORK_PAGE_SIZE, WORK_SORTS, workRow
 import { ExecutionSection } from './ExecutionSection'
 import { useProjects } from './state'
 import { useItemNav } from './DetailTabs'
-import { Metric, Pager, SectionHead, SortMenu, StateBox, usePopover } from './ui'
+import { BaseSummary, Pager, SectionHead, SortMenu, StateBox, usePopover } from './ui'
 
 const scopes: WorkScope[] = ['base', 'extra', 'free']
 
@@ -55,12 +55,7 @@ export function WorkTab() {
     setTimeout(() => setLoading(false), 350)
   }
   const base = sumHours(records, 'base')
-  const summary = <div className="utp-metrics three">
-    <Metric label="기준 범위 실제 투입" value={project.actualHours ?? '기록 없음'} muted={project.actualHours === null} unit="h" desc={project.actualNote} />
-    <Metric label="기준 범위 계획 공수" value={project.plannedHours ?? '미확인'} muted={project.plannedHours === null} unit="h" desc={project.planNote} />
-    <Metric label="계획 대비" value={project.ratio ?? (project.noCompare ? '비교 안 함' : '비교할 수 없음')} unit="%" muted={project.ratio === null}
-      desc={project.ratio !== null ? `기록 기준 잔여 ${hours(project.plannedHours! - project.actualHours!)} · 12. 3. 기록 기준` : project.compareNote} />
-  </div>
+  const summary = <BaseSummary project={project} />
 
   if (workView === 'recent') {
     const recent = workRows(records, 'base', 'latest').slice(0, 4)
