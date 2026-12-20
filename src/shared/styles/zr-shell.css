@@ -220,3 +220,15 @@ html.zr-on .zr-settings-frame>.wv-settings{flex:1}
 .zr-error-state .zr-error-actions .ut-button{margin-top:0}
 .ut56.zr-error-page{position:relative;display:flex;min-height:100vh;flex:1}
 #home-todo{scroll-margin-top:72px}
+/* GNB 경로 (Guide R57 Start=Page): 펼친 사이드바 기준 본문 시작 x(264·272·280)에 고정. 접어도 움직이지 않는다 */
+.zr-gnb-crumbs{position:fixed;top:0;left:264px;z-index:11;display:flex;align-items:center;height:56px;max-width:calc(100vw - 264px - 560px);min-width:0}
+.zr-gnb-crumbs:empty{display:none}
+.zr-gnb-crumbs .ut-breadcrumb{display:flex;align-items:center;gap:4px;min-width:0;margin:0;font:500 14px/20px var(--wv-font-sans);color:#6b7684;white-space:nowrap;overflow:hidden}
+.zr-gnb-crumbs .utp-crumb{display:inline-flex;align-items:center;gap:4px;min-width:0}
+.zr-gnb-crumbs .utp-crumb:last-child{overflow:hidden}
+.zr-gnb-crumbs .utp-crumb:last-child>span{overflow:hidden;text-overflow:ellipsis}
+.zr-gnb-crumbs button{padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.zr-gnb-crumbs button:hover{color:#191f28;text-decoration:underline}
+.zr-gnb-crumbs [aria-current=page]{color:#4e5968}
+@media (min-width:1440px){.zr-gnb-crumbs{left:272px;max-width:calc(100vw - 272px - 560px)}}
+@media (min-width:1920px){.zr-gnb-crumbs{left:280px;max-width:calc(100vw - 280px - 640px)}}
