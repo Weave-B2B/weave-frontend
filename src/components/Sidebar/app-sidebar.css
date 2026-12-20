@@ -83,3 +83,5 @@ body:has(.wv-frame){margin:0}
 /* 접힘: 즐겨찾기 별은 펼침 상태의 '즐겨찾기' 제목 줄(34px) 자리에 둔다 */
 .wv-sb.collapsed .wv-sb-group.favorites>p{display:none}
 .wv-sb.collapsed .wv-sb-fav-wrap .wv-sb-item{height:34px}
+
+.wv-sb-help-anchor{display:contents}

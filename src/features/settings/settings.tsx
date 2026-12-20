@@ -18,6 +18,7 @@ import { AccountLogoutButton } from '../auth/components/AccountLogoutButton'
 import { IntegrationSettings } from './IntegrationSettings'
 import { getRoleActions, getRolePermissions, updateRolePermissions, type RoleSetting } from './api/rolePermissions'
 import { projectRoleName } from '../projects/api/projectMembers'
+import { SettingsLive } from './SettingsLive'
 
 const tabs: [Screen, string][] = [['settings-profile', '개인 설정'], ['settings-company', '시스템 설정'], ['settings-team', '팀 관리'], ['settings-permission', '권한 설정'], ['settings-integration', '외부 연동'], ['settings-rate-cards', '단가·산정'], ['settings-security', '보안']]
 
@@ -25,6 +26,8 @@ const tabs: [Screen, string][] = [['settings-profile', '개인 설정'], ['setti
 export function Settings({ workspace, userName, email, company, project, onHome, onPasswordChanged, onLogout, onMembershipChanged }: { project?: { id: string; name: string }; workspace: string; userName: string; email?: string; provider?: 'google' | 'email'; company?: { companyId: string; memberRole: string } | null; onHome: () => void; onPasswordChanged?: () => void; onLogout?: () => Promise<void>; onMembershipChanged?: (profile: MyProfile) => void }) {
   const { screen, go } = useNav()
   const shell = flagOn('shell')
+  // 새 디자인(스위치 shell): ZR 10 설정. 기능·API는 아래 기존 구성 요소를 그대로 쓴다
+  if (shell) return <SettingsLive workspace={workspace} userName={userName} email={email} company={company} project={project} onHome={onHome} onPasswordChanged={onPasswordChanged} onLogout={onLogout} onMembershipChanged={onMembershipChanged} />
   // 새 디자인(스위치 shell): 다른 화면과 같은 상단 바를 두고, 로그아웃은 상단 계정 메뉴에도 있다
   return <AppFrame sidebar={{ active: '설정' }}><div className={shell ? 'wv-pd utp-live-frame zr-settings-frame' : undefined} style={shell ? undefined : { display: 'contents' }}>{shell && <AppGnb onBack={onHome} />}<main className="wv-page wv-settings">
     <div className="cv-settings-heading"><h1 className="wv-settings-title">설정</h1>{email && onLogout && <AccountLogoutButton onLogout={onLogout} />}</div>
@@ -87,9 +90,9 @@ function CompanyTab({ workspace }: { workspace: string }) {
   </>
 }
 
-const roleNames: Record<string, string> = { OWNER: '소유자', ADMIN: '관리자', COMPANY_ADMIN: '관리자', PM: '프로젝트 매니저', APPROVER: '승인자', MEMBER: '구성원' }
-const statusNames: Record<string, string> = { ACTIVE: '활성', INVITED: '초대 대기', INACTIVE: '비활성', SUSPENDED: '정지' }
-const canManage = (role?: string) => ['OWNER', 'ADMIN', 'COMPANY_ADMIN'].includes((role || '').toUpperCase())
+export const roleNames: Record<string, string> = { OWNER: '소유자', ADMIN: '관리자', COMPANY_ADMIN: '관리자', PM: '프로젝트 매니저', APPROVER: '승인자', MEMBER: '구성원' }
+export const statusNames: Record<string, string> = { ACTIVE: '활성', INVITED: '초대 대기', INACTIVE: '비활성', SUSPENDED: '정지' }
+export const canManage = (role?: string) => ['OWNER', 'ADMIN', 'COMPANY_ADMIN'].includes((role || '').toUpperCase())
 
 function TeamTab({ userName, company }: { userName: string; company?: { companyId: string; memberRole: string } | null }) {
   const [tab, setTab] = useState<'사용자' | '팀'>('사용자')
@@ -122,7 +125,7 @@ function TeamTab({ userName, company }: { userName: string; company?: { companyI
 }
 
 /** 팀원 초대: 초대 기록 저장과 안내 메일 발송. 초대받은 사람이 같은 이메일로 가입·로그인한 뒤 초대 확인 화면에서 수락한다 */
-function InviteDialog({ companyId, onClose, onInvited }: { companyId: string; onClose: () => void; onInvited: () => void }) {
+export function InviteDialog({ companyId, onClose, onInvited }: { companyId: string; onClose: () => void; onInvited: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   return <Modal label="팀원 초대" onClose={onClose} className="wv-doc-modal">
@@ -146,10 +149,10 @@ function InviteDialog({ companyId, onClose, onInvited }: { companyId: string; on
   </Modal>
 }
 
-const COMPANY_ROLES = ['OWNER', 'ADMIN', 'PM', 'APPROVER', 'MEMBER']
+export const COMPANY_ROLES = ['OWNER', 'ADMIN', 'PM', 'APPROVER', 'MEMBER']
 
 /** 모듈별 작업 권한 (백엔드 RolePermissionService 작업 코드) */
-const ACTION_GROUPS: [string, [string, string][]][] = [
+export const ACTION_GROUPS: [string, [string, string][]][] = [
   ['팀 관리', [['COMPANY_MEMBER_READ', '구성원 조회'], ['COMPANY_MEMBER_INVITE', '구성원 초대'], ['COMPANY_MEMBER_UPDATE', '구성원 수정'], ['AUDIT_READ', '감사 기록 조회'], ['ROLE_PERMISSION_READ', '권한 조회']]],
   ['프로젝트', [['PROJECT_READ', '프로젝트 조회'], ['PROJECT_MEMBER_READ', '프로젝트 멤버 조회'], ['PROJECT_MEMBER_ADD', '프로젝트 멤버 추가'], ['PROJECT_MEMBER_REMOVE', '프로젝트 멤버 제외']]],
   ['변경 요청', [['CHANGE_REQUEST_READ', '변경 요청 조회'], ['CHANGE_REQUEST_CREATE', '변경 요청 등록'], ['AI_ANALYSIS_READ', 'AI 분석 조회'], ['AI_ANALYSIS_RETRY', 'AI 분석 재시도']]],
@@ -194,7 +197,7 @@ function RoleActionsModal({ role, onClose }: { role: string; onClose: () => void
 }
 
 /** 요청 수신함 원가 열람 권한: 회사 관리자는 항상 허용, 프로젝트 역할별로 켜고 끈다 (수신함 카드 원가 등) */
-function CostReadPermission({ companyId, canEdit }: { companyId: string; canEdit: boolean }) {
+export function CostReadPermission({ companyId, canEdit }: { companyId: string; canEdit: boolean }) {
   const [roles, setRoles] = useState<RoleSetting[] | null>(null)
   const [saving, setSaving] = useState<string | null>(null)
   const [error, setError] = useState('')

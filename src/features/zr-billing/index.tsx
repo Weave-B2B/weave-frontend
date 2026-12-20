@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronUp, ExternalLink, Filter, Info, RotateCcw, X } from 'lucide-react'
 import { ZrPage } from '../../layouts/ZrPage'
-import { UtButton, UtTabs } from '../../demo/ut56/ui'
+import { UtButton, UtModal, UtTabs } from '../../demo/ut56/ui'
+import { confirmSettlementReceipt, getSettlementPlan } from '../billing/api/settlement'
+import { errorMessage } from '../../shared/api/client'
 import { Cards, PageHeader, SectionHead, SortMenu, StateBox, usePopover } from '../../demo/ut56/projects/ui'
 import { BILLING_TABS, isBillingTab, type BillingSort, type BillingTab } from '../../demo/ut56/billing/model'
 import { money } from '../zr-projects/model'
@@ -70,7 +72,7 @@ export function ZrBilling(props: ZrBillingProps) {
   const record = query.item && load.state === 'ready' ? load.data.records.find((item) => item.id === query.item) : undefined
   return <ZrPage active="청구" onBack={() => window.history.back()}>
         {query.item
-          ? <BillingDetail {...props} query={query} load={load} record={record} onList={() => go({ ...query, item: null, from: null })} />
+          ? <BillingDetail {...props} query={query} load={load} record={record} onList={() => go({ ...query, item: null, from: null })} onReload={() => setRetry((value) => value + 1)} />
           : <BillingList {...props} query={query} load={load} onRetry={() => setRetry((count) => count + 1)} onTab={(tab) => go({ ...query, tab, item: null }, true)} onOpen={(item) => go({ ...query, item })} />}
   </ZrPage>
 }
@@ -169,7 +171,7 @@ const EMPTY: Record<BillingTab, string> = { records: '발행된 청구가 없어
 const FOOT: Record<BillingTab, string> = {
   records: '발행된 청구서만 세요 · 초안은 고객 청구가 아니라 청구 전 탭에 있어요',
   pending: '정산 회차 중 발행된 청구서가 없는 건이에요 · 발행은 프로젝트 예산·정산에서 해요',
-  unpaid: '발행됐지만 입금 기록이 없는 청구예요 · 입금 기록은 프로젝트 예산·정산에서 남겨요',
+  unpaid: '발행됐지만 입금 기록이 없는 청구예요 · 청구를 열어 입금 확인을 기록해요',
 }
 
 function SortTh({ sort, children }: { sort: BillingSort; children: ReactNode }) {
@@ -177,7 +179,9 @@ function SortTh({ sort, children }: { sort: BillingSort; children: ReactNode }) 
   return <th aria-sort={sort === 'latest' ? 'descending' : 'ascending'}><span className="utp-sort-th">{children}<Icon size={14} strokeWidth={1.5} aria-hidden="true" /></span></th>
 }
 
-function BillingDetail({ projects, query, load, record, onList, onOpenProject }: ZrBillingProps & { query: Query; load: Load; record?: LiveBillingRecord; onList: () => void }) {
+function BillingDetail({ projects, query, load, record, onList, onOpenProject, onReload }: ZrBillingProps & { query: Query; load: Load; record?: LiveBillingRecord; onList: () => void; onReload: () => void }) {
+  const [receipt, setReceipt] = useState(false)
+  const [notice, setNotice] = useState('')
   const tabLabel = BILLING_TABS.find((item) => item.id === query.tab)!.label
   // 프로젝트 예산·정산에서 열었으면 그쪽으로 돌아간다
   const fromProject = query.from === 'project'
@@ -195,9 +199,11 @@ function BillingDetail({ projects, query, load, record, onList, onOpenProject }:
   return <>
     <PageHeader crumbs={crumbs} title={record.title} desc={`${project?.name || record.projectId} · ${project?.customer || ''} · ${status}`}
       action={<><button type="button" className="utp-link" onClick={back}>{backLabel}</button>
-        <UtButton size="sm" onClick={() => onOpenProject(record.projectId, 'budget')}><ExternalLink size={14} strokeWidth={1.5} aria-hidden="true" />예산·정산에서 처리</UtButton></>} />
+        <UtButton size="sm" onClick={() => onOpenProject(record.projectId, 'budget')}><ExternalLink size={14} strokeWidth={1.5} aria-hidden="true" />예산·정산에서 처리</UtButton>
+        {stage === 'unpaid' && invoice && <UtButton variant="primary" onClick={() => setReceipt(true)}>입금 확인</UtButton>}</>} />
+    {notice && <div className="utp-origin utp-origin-block" role="status"><span><strong>{notice}</strong></span><button type="button" className="utp-link" onClick={() => setNotice('')}>닫기</button></div>}
     <section className="ut-section utp-section utp-even-cards" aria-label="상태와 이력">
-      <SectionHead title="상태와 이력" desc="이 화면은 조회만 해요 · 청구서 발행과 입금 기록은 프로젝트 예산·정산에서 해요" />
+      <SectionHead title="상태와 이력" desc="입금 확인은 Ziper에 기록해요 · 청구서 발행과 외부 발송은 하지 않아요" />
       <Cards cards={[
         { title: '정산 회차', rows: [['정산 대상', record.basis], ['회차 금액', money(record.planAmount, record.currency) || '회차 없음'], ['청구 예정', record.plannedDate ? md(record.plannedDate) : '미정']] },
         { title: '청구', rows: invoice ? [['상태', invoice.status === 'ISSUED' ? '발행됨' : '초안 · 고객 청구 아님'], ['발행일', md(invoice.billingDate)], ['입금 기한', md(invoice.dueDate)],
@@ -206,5 +212,34 @@ function BillingDetail({ projects, query, load, record, onList, onOpenProject }:
           note: '입금은 담당자가 남긴 기록이에요 · 외부 청구 시스템 연동은 아직 없어요' },
       ]} />
     </section>
+    {receipt && invoice && <ReceiptModal projectId={record.projectId} invoiceId={invoice.id} onClose={() => setReceipt(false)}
+      onSaved={() => { setReceipt(false); setNotice('입금 확인을 기록했어요.'); onReload() }} />}
   </>
+}
+
+/** 09-4-4 입금 확인: 기존 예산·정산의 입금 기록과 같은 API. 최신 정산 계획 판(revision)을 읽고 그 판에 기록한다 */
+function ReceiptModal({ projectId, invoiceId, onClose, onSaved }: { projectId: string; invoiceId: string; onClose: () => void; onSaved: () => void }) {
+  const [date, setDate] = useState('')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(date) && note.trim().length > 0
+  const submit = async () => {
+    if (!valid || busy) return
+    setBusy(true); setError('')
+    try {
+      const plan = await getSettlementPlan(projectId)
+      await confirmSettlementReceipt(projectId, { expectedRevision: plan.revision, invoiceId, receivedAt: date, note: note.trim() })
+      onSaved()
+    } catch (reason) { setError(errorMessage(reason)) } finally { setBusy(false) }
+  }
+  return <UtModal title="입금을 확인할까요?" onClose={() => { if (!busy) onClose() }} width={400}
+    footer={<><UtButton disabled={busy} onClick={onClose}>취소</UtButton><UtButton variant="primary" disabled={!valid || busy} onClick={() => void submit()}>{busy ? '기록하는 중…' : '입금 확인'}</UtButton></>}>
+    <div className="utp-modal-stack">
+      <p className="utp-muted">실제 입금일과 확인 내용을 기록해요. 고객 합의나 청구서는 바꾸지 않아요.</p>
+      <label className="utp-field"><span>실제 입금일</span><input className="utp-select-field" type="date" value={date} disabled={busy} onChange={(event) => setDate(event.target.value)} /></label>
+      <label className="utp-field"><span>확인 내용</span><textarea rows={3} value={note} disabled={busy} placeholder="확인한 내용을 적어 주세요" onChange={(event) => setNote(event.target.value)} /></label>
+      {error && <p className="utp-field-error" role="alert">{error}</p>}
+    </div>
+  </UtModal>
 }

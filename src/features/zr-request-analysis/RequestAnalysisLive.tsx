@@ -21,8 +21,12 @@ import { LiveInbox } from './LiveInbox'
 import { patchLiveUi, useLiveUi } from './liveUi'
 import { UnsupportedProcessMenu, type ProcessMenuState } from './UnsupportedProcessMenu'
 import { QuoteLive, quoteWon } from './QuoteLive'
+import { QuoteEditor, quoteWriteBlock } from './QuoteEditor'
 import { FinalReview } from './FinalReview'
 import { IntakeNotice, RequestMenu } from './RequestActions'
+import { ItemEditor } from './ItemEditor'
+import { QuestionDrafts } from './QuestionDrafts'
+import { EffortEditor } from './EffortEditor'
 
 type Props = {
   projectId: string
@@ -67,6 +71,9 @@ export function RequestAnalysisLive(props: Props) {
   const live = useLiveRequestAnalysis(projectId, requestId)
   const ui = useLiveUi()
   const [menu, setMenu] = useState<ProcessMenuState | null>(null)
+  const [editingItems, setEditingItems] = useState(false)
+  const [editingEffort, setEditingEffort] = useState(false)
+  const [creatingQuote, setCreatingQuote] = useState(false)
   const title = live.request?.aiTitle || live.request?.title || '변경 요청'
   const projectName = live.project?.projectName || props.projectName || '프로젝트'
   const openRequest = props.onOpenRequest ?? openRequestByHash
@@ -101,14 +108,14 @@ export function RequestAnalysisLive(props: Props) {
       : live.load.status === 'error' ? <State title="변경 요청을 불러오지 못했어요" description={live.load.message} action={<button type="button" className="ut-button secondary" onClick={() => void live.reload()}>다시 불러오기</button>} />
       : quoteOpen && live.quotes?.status === 'ready' && live.review ? <QuoteLive reviewId={live.review.reviewVersionId} reviewStatus={live.review.reviewStatus} crNumber={live.request?.crNumber || '변경 요청'}
         versions={live.quotes.versions} history={live.quotes.history} estimate={live.estimate} proposalId={quoteOpen} canApprove={props.canApprove === true}
-        onBack={() => openQuote('')} onSelect={openQuote} onChanged={live.reloadQuotes} onOpenWorkspace={props.onOpenWorkspace} />
+        onBack={() => openQuote('')} onSelect={openQuote} onChanged={live.reloadQuotes} />
       : <>
         <section className="ut-workspace utr-workspace lra-main" aria-label={`${live.request?.crNumber || ''} 요청 상세`}>
           <div className="ut-scroll">
             <div className="utr-page">
               <div className="lra-origin">
                 <button type="button" className="ut-button ghost sm" onClick={onBack}><ChevronLeft size={16} strokeWidth={1.5} />프로젝트로 돌아가기</button>
-                <button type="button" className="lra-link" onClick={props.onUseLegacy}>기존 요청 상세로 보기 (항목 편집·재분류)</button>
+                <button type="button" className="lra-link" onClick={props.onUseLegacy}>기존 요청 상세로 보기</button>
                 {props.onSettings && <button type="button" className="lra-link" onClick={props.onSettings}>설정 (단가표·연동)</button>}
                 {props.onOpenWorkspace && <button type="button" className="lra-link" onClick={props.onOpenWorkspace}>산정·견적·회신 메일은 기존 작업 화면에서 열기</button>}
               </div>
@@ -150,6 +157,8 @@ export function RequestAnalysisLive(props: Props) {
                 <div className="utr-section-head">
                   <h2>요청 항목 <span>{items.length || ''}</span></h2>
                   {items.length > 0 && <p>판단 필요 {pendingCount} · AI 범위 제안은 근거일 뿐이에요. 범위 판단은 담당자가 저장해요.</p>}
+                  {live.review && <button type="button" className="ut-button secondary sm lra-items-edit" disabled={live.review.reviewStatus !== 'DRAFT'}
+                    title={live.review.reviewStatus !== 'DRAFT' ? '확정된 검토 버전은 항목을 바꿀 수 없어요' : undefined} onClick={() => setEditingItems(true)}>항목 편집</button>}
                 </div>
                 {items.length ? <table className="utr-table lra-table">
                   <colgroup><col className="c-check" /><col className="c-expand" /><col className="c-no" /><col /><col className="c-status" /><col className="c-process" /></colgroup>
@@ -169,9 +178,11 @@ export function RequestAnalysisLive(props: Props) {
                     description={live.run.view?.runId ? '끝나면 이 자리에 항목이 나와요. 그동안 원문을 먼저 확인할 수 있어요.' : 'AI 분석을 시작하면 원문을 항목으로 나눠요.'} />}
               </section>
 
+              {live.review && <QuestionDrafts projectId={projectId} requestId={requestId} review={live.review} onSaved={() => void live.reload()} />}
               <JudgmentHistory items={items} judgments={live.judgments} />
-              <ImpactSection impact={live.impact} estimate={live.estimate} view={live.run.view} items={items} onOpenImpact={props.onOpenImpact} />
-              <QuoteSection quotes={live.quotes} onOpen={openQuote} onOpenWorkspace={props.onOpenWorkspace} />
+              <ImpactSection impact={live.impact} estimate={live.estimate} view={live.run.view} items={items} onOpenImpact={props.onOpenImpact}
+                canEdit={live.review?.reviewStatus === 'DRAFT'} onEdit={() => setEditingEffort(true)} />
+              <QuoteSection quotes={live.quotes} onOpen={openQuote} writeBlock={quoteWriteBlock(live.review?.reviewStatus, live.estimate)} onCreate={() => setCreatingQuote(true)} />
             </div>
           </div>
 
@@ -202,6 +213,13 @@ export function RequestAnalysisLive(props: Props) {
           </div>}
         </section>
         {ui.aiOpen && <ChatPanel projectId={projectId} requestId={requestId} onClose={() => patchLiveUi(() => ({ aiOpen: false }))} />}
+        {editingItems && live.review && <ItemEditor projectId={projectId} requestId={requestId} review={live.review} sourceId={live.request?.sources[0]?.requestSourceId ?? null}
+          onClose={() => setEditingItems(false)} onSaved={() => { setEditingItems(false); void live.reload() }} />}
+        {editingEffort && live.review && <EffortEditor reviewId={live.review.reviewVersionId} roleName={(code) => ROLE_NAMES[code] || code}
+          itemNo={(id) => items.find((i) => i.requestItemId === id)?.displayNo || '-'} onClose={() => setEditingEffort(false)}
+          onSaved={() => { setEditingEffort(false); void live.reload() }} onOpenLegacy={props.onOpenImpact} />}
+        {creatingQuote && live.review && live.estimate && <QuoteEditor reviewId={live.review.reviewVersionId} estimate={live.estimate} base={null} mode="create" defaultTitle={title}
+          onClose={() => setCreatingQuote(false)} onSaved={(saved) => { setCreatingQuote(false); live.reloadQuotes(); openQuote(saved.proposalVersionId) }} />}
         {menu && <UnsupportedProcessMenu menu={menu} onJudge={goJudge} onClose={closeMenu} />}
       </>}
   </Shell>
@@ -465,9 +483,9 @@ const ROLE_NAMES: Record<string, string> = { PM: '기획·PM', UX: '디자인', 
 const won = (value: number | null | undefined) => value == null ? null : `₩${Math.round(Number(value)).toLocaleString('ko-KR')}`
 
 /** 영향 산정(Agent 3) 결과 읽기. 산정 실행·공수 편집은 기존 영향 산정 화면에서 한다. 원가·마진은 서버가 권한 있는 사람에게만 값을 준다 */
-function ImpactSection({ impact, estimate, view, items, onOpenImpact }: {
+function ImpactSection({ impact, estimate, view, items, onOpenImpact, canEdit, onEdit }: {
   impact: workflow.ImpactStatusDto | null; estimate: workflow.EstimateSummaryDto | null; view: workflow.OrchestrationView | null | undefined
-  items: MergedWorkspaceItem[]; onOpenImpact?: () => void
+  items: MergedWorkspaceItem[]; onOpenImpact?: () => void; canEdit: boolean; onEdit: () => void
 }) {
   const lines = estimate?.lines ?? []
   const result = workflow.resolveEffectiveImpactResultStatus(impact, view ?? null)
@@ -480,7 +498,8 @@ function ImpactSection({ impact, estimate, view, items, onOpenImpact }: {
   return <section className="lra-section" aria-labelledby="lra-impact">
     <div className="lra-section-head">
       <h2 id="lra-impact">영향 산정 <span>{lines.length}</span></h2>
-      {onOpenImpact && <button type="button" className="ut-button secondary sm" onClick={onOpenImpact}>공수 편집 (기존 화면)</button>}
+      {lines.length > 0 && <button type="button" className="ut-button secondary sm" disabled={!canEdit} title={canEdit ? undefined : '확정된 검토 버전은 공수를 바꿀 수 없어요'} onClick={onEdit}>공수 편집</button>}
+      {onOpenImpact && <button type="button" className="ut-button ghost sm" onClick={onOpenImpact}>영향·견적 상세 (기존 화면)</button>}
       <p>{summary}</p>
     </div>
     {lines.length > 0 && <>
@@ -507,18 +526,18 @@ function ImpactSection({ impact, estimate, view, items, onOpenImpact }: {
 const QUOTE_STATUS: Record<string, { label: string; tone: string }> = { DRAFT: { label: '작성 중', tone: 'brand' }, DELIVERED: { label: '고객 전달', tone: 'success' } }
 
 /** 견적(제안) 버전과 전달·고객 응답 이력 읽기. 작성·내부 확인·전달·응답 기록은 기존 작업 화면에서 한다 */
-function QuoteSection({ quotes, onOpen, onOpenWorkspace }: { quotes: LiveQuotes | null; onOpen: (proposalVersionId: string) => void; onOpenWorkspace?: () => void }) {
+function QuoteSection({ quotes, onOpen, writeBlock, onCreate }: { quotes: LiveQuotes | null; onOpen: (proposalVersionId: string) => void; writeBlock: string; onCreate: () => void }) {
   if (!quotes) return null
   const versions = quotes.status === 'ready' ? [...quotes.versions].sort((a, b) => b.versionNo - a.versionNo) : []
   const history = quotes.status === 'ready' ? [...quotes.history].sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt)).slice(0, 5) : []
   return <section className="lra-section" aria-labelledby="lra-quote">
     <div className="lra-section-head">
       <h2 id="lra-quote">견적·합의 <span>{versions.length || ''}</span></h2>
-      {onOpenWorkspace && <button type="button" className="ut-button secondary sm" onClick={onOpenWorkspace}>견적 작성·편집 (기존 화면)</button>}
+      {quotes.status === 'ready' && !quotes.versions.length && <button type="button" className="ut-button secondary sm" disabled={!!writeBlock} title={writeBlock || undefined} onClick={onCreate}>견적 만들기</button>}
       <p>견적은 고객에게 자동으로 보내지 않아요. 버전을 열어 내부 확인, 전달·응답을 기록해요. 합의는 고객 응답을 기록할 때만 남아요.</p>
     </div>
     {quotes.status === 'error' ? <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />견적을 불러오지 못했어요. {quotes.message}</p>
-      : !versions.length ? <p className="lra-empty">아직 만든 견적이 없어요. 산정을 마친 뒤 기존 작업 화면에서 만들어요.</p>
+      : !versions.length ? <p className="lra-empty">{writeBlock ? `아직 만든 견적이 없어요. ${writeBlock}` : '아직 만든 견적이 없어요. 견적 만들기로 초안을 만들어요.'}</p>
       : <>
         <div className="ut-table-wrap"><table className="ut-table lra-impact-table">
           <thead><tr><th>버전</th><th>견적</th><th>상태</th><th className="num">금액</th><th>만든 때</th><th><span className="utr-sr-only">열기</span></th></tr></thead>

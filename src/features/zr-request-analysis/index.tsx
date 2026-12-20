@@ -21,3 +21,4 @@ export function ZrRequestDetail({ projectId, projectName, requestId, onBack, onO
   return <RequestAnalysisLive projectId={projectId} projectName={projectName} requestId={requestId} onBack={onBack} onOpenRequest={onOpenRequest} onOpenImpact={onOpenImpact} onOpenWorkspace={onOpenWorkspace} canApprove={canApprove}
     onSettings={onSettings} onUseLegacy={onUseLegacy} />
 }
+export { ZrRequestList } from './RequestList'

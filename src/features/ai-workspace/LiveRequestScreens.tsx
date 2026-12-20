@@ -6,15 +6,8 @@ import * as workflow from './api/workflow'
 import { channelLabel } from '../requests/api/changeRequests'
 import { ScopeEvidenceCard, ScopeTag } from './ScopeEvidenceCard'
 import { ImpactCard } from './ImpactCard'
-import { ITEM_TYPE_LABELS } from './itemScope'
+import { changeKinds, isFunction, itemTypeName, itemTypes, newItem, saveEditedItems, toEdit, type EditItem } from './itemEdit'
 
-type EditItem = { id: string | null; content: string; kind: string; changeKind: string | null; sourceId: string | null; sourceStart: number | null; sourceEnd: number | null }
-type ReviewItem = { requestItemId: string; itemType: string; changeKind?: string | null; content: string; requestSourceId: string | null; sourceStart: number | null; sourceEnd: number | null }
-const toEdit = (item: ReviewItem): EditItem => ({ id: item.requestItemId, kind: item.itemType, changeKind: item.changeKind ?? null, content: item.content, sourceId: item.requestSourceId, sourceStart: item.sourceStart, sourceEnd: item.sourceEnd })
-const itemTypes = ITEM_TYPE_LABELS
-const changeKinds: Record<string, string> = { feature_add: '기능 추가', feature_change: '기능 변경', ui_content: '화면·콘텐츠', non_functional: '비기능' }
-const isFunction = (kind: string) => kind.trim().toLowerCase() === 'function'
-const itemTypeName = (kind: string, changeKind?: string | null) => (isFunction(kind) && changeKind && changeKinds[changeKind]) || itemTypes[kind.trim().toLowerCase()] || ''
 const scopeRunning = (status: string | null | undefined) => status != null && status !== 'COMPLETED' && status !== 'FAILED'
 const formatDate = (value: string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? value : date.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) }
 
@@ -176,7 +169,7 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack, o
   const startEdit = (index: number) => { setItems((detail?.review?.items || []).map(toEdit)); setEditing(index); setReason('') }
   const save = (list: EditItem[], done: string) => void run(async () => {
     const review = detail!.review!
-    const saved = await workflow.saveItems(projectId, requestId, review.reviewVersionId, { expectedItemRevision: revision, reason: reason.trim(), items: list.map((item) => ({ requestItemId: item.id, itemType: item.kind, changeKind: isFunction(item.kind) ? item.changeKind : null, content: item.content.trim(), requestSourceId: item.sourceId, sourceStart: item.sourceStart, sourceEnd: item.sourceEnd, predecessorItemIds: [] })) })
+    const saved = await saveEditedItems(projectId, requestId, review, revision, reason, list)
     setDetail((value) => value ? { ...value, review: saved } : value); setRevision(saved.itemRevision); setItems(saved.items.map(toEdit)); setEditing(null); setOpened([]); setReason(''); setMessage(done)
   })
 
@@ -286,7 +279,7 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack, o
                 </div>}
               </li>
             })}</ul> : <p className="wv-live-empty">추출된 항목이 없습니다. 항목을 직접 추가하거나 다시 분석해 주십시오.</p>}
-            {editable && <button type="button" className="wv-text wv-center" disabled={busy || editing !== null} onClick={() => { const list = (detail?.review?.items || []).map(toEdit); setItems([...list, { id: null, content: '', kind: 'function', changeKind: 'feature_add', sourceId: source?.requestSourceId || null, sourceStart: null, sourceEnd: null }]); setEditing(list.length); setReason('') }}>+ 항목 추가</button>}
+            {editable && <button type="button" className="wv-text wv-center" disabled={busy || editing !== null} onClick={() => { const list = (detail?.review?.items || []).map(toEdit); setItems([...list, newItem(source?.requestSourceId || null)]); setEditing(list.length); setReason('') }}>+ 항목 추가</button>}
           </section>
           {hasResults && (shown && shown.id ? <ScopeEvidenceCard key={shown.id} projectId={projectId} itemNo={shownIndex + 1} itemText={shown.content} result={results.get(shown.id)!} onSaved={setMessage}
               stale={scopeStale} running={stage === 'scope' || scopeBusy} canRun={canRunStep} onRun={() => runStep('scope', stepScope)} />
