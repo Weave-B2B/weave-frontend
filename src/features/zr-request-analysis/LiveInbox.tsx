@@ -1,7 +1,7 @@
 /* 요청 분석 수신함 (실서비스). 고른 프로젝트의 변경 요청 목록, '전체 프로젝트'면 워크스페이스 변경 요청 목록(기존 목록 API)을 보여 준다.
  * 상태는 목록 응답의 실행 상태·담당자 미판단 수·진행 상태로만 정하고, 응답이 없는 값은 지어내지 않는다 */
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronLeft, Search, Star } from 'lucide-react'
+import { ArrowDownUp, ChevronDown, ChevronLeft, Search, Star } from 'lucide-react'
 import { errorMessage } from '../../shared/api/client'
 import { listChangeRequests, listWorkspaceRequests, type ChangeRequestListItem } from '../requests/api/changeRequests'
 import { isOpenRequest, statusLabel } from '../requests/statusLabel'
@@ -38,6 +38,12 @@ export const filterLiveInbox = (rows: ChangeRequestListItem[], tab: LiveInboxTab
   const q = query.trim().toLowerCase()
   return rows.filter((r) => (tab === 'all' || inboxStatus(r) === tab)
     && (!q || (r.aiTitle || r.title).toLowerCase().includes(q) || r.title.toLowerCase().includes(q) || r.crNumber.toLowerCase().includes(q)))
+}
+
+/** 받은 시각(없으면 등록 시각) 기준 정렬. 기존 통합 수신함의 최근·오래된 수신순과 같다 */
+export const sortLiveInbox = (rows: ChangeRequestListItem[], sort: 'NEWEST' | 'OLDEST') => {
+  const at = (r: ChangeRequestListItem) => Date.parse(r.receivedAt || r.createdAt) || 0
+  return [...rows].sort((a, b) => sort === 'OLDEST' ? at(a) - at(b) : at(b) - at(a))
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -97,7 +103,7 @@ export function LiveInbox({ projectId, projectName, activeId, onOpen }: { projec
   const rowProject = (r: ChangeRequestListItem) => (load.status === 'ready' && load.names[r.projectId]) || projects.find((p) => p.id === r.projectId)?.name || shownName
   const favorites = useFavoriteOverrides()
   const starred = (r: ChangeRequestListItem) => isFavorite(favorites, r.projectId, { id: r.changeRequestId, favorite: r.favorite })
-  const rows = favoritesFirst(filterLiveInbox(all, ui.tab, ui.query), starred)
+  const rows = favoritesFirst(sortLiveInbox(filterLiveInbox(all, ui.tab, ui.query), ui.sort), starred)
   const counts: Record<LiveInboxTab, number> = { all: all.length, 'needs-me': all.filter((r) => inboxStatus(r) === 'needs-me').length, waiting: all.filter((r) => inboxStatus(r) === 'waiting').length }
   const filtered = ui.query.trim() !== '' || ui.tab !== 'all'
 
@@ -113,6 +119,8 @@ export function LiveInbox({ projectId, projectName, activeId, onOpen }: { projec
             onClick={() => { scroll.current = 0; patchLiveUi(() => ({ projectId: p.id, inboxScroll: 0 })); setMenu(false) }}>{p.name}</button>)}
         </div>}
       </div>
+      <button type="button" className="ut-icon-button" aria-label={`정렬 · ${ui.sort === 'OLDEST' ? '오래된 수신순' : '최근 수신순'}`} title={ui.sort === 'OLDEST' ? '오래된 수신순' : '최근 수신순'}
+        onClick={() => patchLiveUi((u) => ({ sort: u.sort === 'OLDEST' ? 'NEWEST' : 'OLDEST' }))}><ArrowDownUp size={20} strokeWidth={1.5} /></button>
       <button type="button" className="ut-icon-button" aria-label="수신함 접기" onClick={() => patchLiveUi(() => ({ inboxOpen: false }))}><ChevronLeft size={20} strokeWidth={1.5} /></button>
     </div>
     <div className="utr-inbox-top">

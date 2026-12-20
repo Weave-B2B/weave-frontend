@@ -8,6 +8,8 @@ export type LiveUi = {
   aiOpen: boolean
   tab: LiveInboxTab
   query: string
+  /** 수신함 정렬. 기존 통합 수신함과 같은 두 가지 */
+  sort: 'NEWEST' | 'OLDEST'
   /** 수신함에서 고른 프로젝트. 비면 지금 연 요청의 프로젝트 */
   projectId: string
   inboxScroll: number
@@ -22,7 +24,7 @@ export type LiveUi = {
 }
 
 const STORAGE_KEY = 'zr.requestAnalysis.ui'
-export const defaultLiveUi = (): LiveUi => ({ inboxOpen: true, aiOpen: false, tab: 'all', query: '', projectId: '', inboxScroll: 0, selection: {}, target: {}, expanded: {}, quote: {} })
+export const defaultLiveUi = (): LiveUi => ({ inboxOpen: true, aiOpen: false, tab: 'all', query: '', sort: 'NEWEST', projectId: '', inboxScroll: 0, selection: {}, target: {}, expanded: {}, quote: {} })
 
 const read = (): LiveUi => {
   try {
