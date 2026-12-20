@@ -187,7 +187,7 @@
 /* 기존 구성 요소(비밀번호·Google 연결·탈퇴·연동·단가표)를 새 토큰으로 맞춘다. 동작은 그대로 */
 .zs .zs-legacy{min-width:0;font-family:inherit;color:var(--zr-fg-primary)}
 .zs .zs-legacy h2,.zs .zs-legacy h3{font-family:inherit}
-.zs .zs-card button.wv-link-red,.zs .zs-card .wv-text,.zs .zs-legacy .wv-outline,.zs .zs-legacy .cv-secondary,.zs .zs-legacy .wv-pd-button,.zs .zs-legacy button:not([role=switch]):not(.ut-button):not(.zi-text):not(.primary):not(.cv-primary):not(.wv-primary):not(.danger){height:32px;padding:0 12px;border:0;border-radius:var(--zr-radius-md);background:var(--zr-bg-neutral);color:var(--zr-fg-primary);font:600 13px/1 var(--zr-font-family);cursor:pointer;text-decoration:none}
+.zs .zs-card button.wv-link-red,.zs .zs-card .wv-text,.zs .zs-legacy .wv-outline,.zs .zs-legacy .cv-secondary,.zs .zs-legacy .wv-pd-button,.zs .zs-legacy button:not([role=switch]):not(.ut-button):not(.ut-icon-button):not(.zi-text):not(.utp-text-button):not(.primary):not(.cv-primary):not(.wv-primary):not(.danger){height:32px;padding:0 12px;border:0;border-radius:var(--zr-radius-md);background:var(--zr-bg-neutral);color:var(--zr-fg-primary);font:600 13px/1 var(--zr-font-family);cursor:pointer;text-decoration:none}
 .zs .zs-legacy button.primary,.zs .zs-legacy .cv-primary,.zs .zs-legacy .wv-primary{height:36px;padding:0 14px;border:0;border-radius:var(--zr-radius-md);background:var(--zr-bg-brand);color:#fff;font:600 14px/1 var(--zr-font-family);cursor:pointer}
 .zs .zs-legacy button.danger{height:32px;padding:0 12px;border:0;border-radius:var(--zr-radius-md);background:var(--zr-bg-danger);color:#fff;font:600 13px/1 var(--zr-font-family);cursor:pointer}
 .zs .zs-legacy button:disabled,.zs .zs-card button.wv-link-red:disabled{opacity:.45;cursor:not-allowed}
@@ -406,3 +406,17 @@
 .zs-legacy .wv-table-state{display:flex;flex-direction:column;align-items:center;gap:4px;padding:40px 16px;text-align:center;font:400 13px/20px var(--wv-font-sans);color:var(--zr-fg-secondary)}
 .zs-legacy .wv-table-state strong,.zs-legacy .wv-rate-card__alert strong{display:block;font:600 14px/22px var(--wv-font-sans);color:var(--zr-fg-primary)}
 .zs-legacy .wv-rate-card__alert small{display:block;margin-top:2px;font:400 12px/18px var(--wv-font-sans);color:var(--zr-fg-tertiary)}
+/* 10-8-3·17·19 단가표 등록 창 */
+.zr-inline-note.success svg{color:var(--zr-fg-success,#03a94d)}
+.zr-rate-import__file{position:relative;display:flex;align-items:center;height:40px;padding:0 12px;border:var(--zr-border-default) solid var(--zr-stroke-default);border-radius:8px;font:400 14px/20px var(--wv-font-sans);color:var(--zr-fg-primary);overflow:hidden}
+.zr-rate-import__file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.zr-rate-import__file .is-placeholder{color:var(--zr-fg-tertiary)}
+.zr-rate-import__file:focus-within{outline:2px solid var(--zr-fg-brand,#3182f6);outline-offset:1px}
+.zr-rate-import__template{align-self:center;font:500 13px/20px var(--wv-font-sans);color:var(--zr-fg-brand,#3182f6);text-decoration:none}
+.zr-rate-import__table{max-height:min(320px,100vh - 420px);overflow:auto;border:var(--zr-border-default) solid var(--zr-stroke-default);border-radius:8px}
+.zr-rate-import__table table{width:100%;border-collapse:collapse;font:400 13px/20px var(--wv-font-sans)}
+.zr-rate-import__table th{position:sticky;top:0;background:var(--zr-bg-subtle,#f9fafb);font-weight:500;color:var(--zr-fg-secondary);text-align:left;padding:10px 12px}
+.zr-rate-import__table td{padding:14px 12px;border-top:var(--zr-border-default) solid var(--zr-stroke-default)}
+.zr-rate-import__table th:nth-child(n+3),.zr-rate-import__table td:nth-child(n+3){text-align:right}
+.zr-check{display:flex;align-items:center;gap:8px;font:400 14px/20px var(--wv-font-sans)}
+.zr-rate-import__links{display:flex;justify-content:center;align-items:center;gap:16px}

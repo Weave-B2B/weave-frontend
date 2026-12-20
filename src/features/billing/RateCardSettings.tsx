@@ -11,7 +11,7 @@ const COMPANY_CARD_ID = '__company_standard__'
 const gradeLabels = { UNSPECIFIED: '등급 미구분', JUNIOR: '초급', MID: '중급', SENIOR: '고급' } as const
 const displayRate = (rate: number | null | undefined, hours: number | null) => rate == null || !hours ? '—' : (Number(rate) / hours).toLocaleString('ko-KR', { maximumFractionDigits: 2 })
 
-export function RateCardSettings({ project: initialProject, canEdit }: { project?: { id: string; name: string }; canEdit: boolean; onChooseProject: () => void }) {
+export function RateCardSettings({ project: initialProject, canEdit, zr = false }: { project?: { id: string; name: string }; canEdit: boolean; onChooseProject: () => void; zr?: boolean }) {
   const [project, setProject] = useState(initialProject)
   const [projects, setProjects] = useState<ProjectListItem[]>([])
   const [projectError, setProjectError] = useState('')
@@ -154,8 +154,8 @@ export function RateCardSettings({ project: initialProject, canEdit }: { project
       onBack={() => { if (editing) setEditing(false); else { setDetail(null); setSelected(null) } }}
     />}
     {!loading && !error && editing && <p role="status">직접 입력 저장과 초안 저장은 아직 지원되지 않습니다. 입력 내용은 저장되지 않습니다.</p>}
-    {uploadOpen && project && canEditProject && <CompanyRateImport projectId={project.id} onRegistered={reload} onClose={() => setUploadOpen(false)} />}
-    {companyOpen && <CompanyRateImport onClose={() => setCompanyOpen(false)} onRegistered={() => setCompanyRetry(v => v + 1)} />}
+    {uploadOpen && project && canEditProject && <CompanyRateImport zr={zr} projectId={project.id} onRegistered={reload} onClose={() => setUploadOpen(false)} />}
+    {companyOpen && <CompanyRateImport zr={zr} onClose={() => setCompanyOpen(false)} onRegistered={() => setCompanyRetry(v => v + 1)} />}
     {chooserOpen && <Modal label="새 단가표" onClose={() => setChooserOpen(false)} className="wv-rate-card-dialog">
       <header><h2>새 단가표 등록</h2><button type="button" aria-label="닫기" onClick={() => setChooserOpen(false)}>×</button></header>
       <div className="wv-rate-scope-list">
