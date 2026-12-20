@@ -14,6 +14,7 @@ import { UtModal } from '../../demo/ut56/ui'
 import { AppFrame } from '../../layouts/AppLayout'
 import { AppGnb, ProjectLnb } from '../../layouts/ProjectLayout'
 import { useLiveRequestAnalysis, type Judgments } from './useLiveRequestAnalysis'
+import { canOpenDocument, openDocument, type DocumentRef } from './openDocument'
 
 type Props = {
   projectId: string
@@ -97,7 +98,7 @@ export function RequestAnalysisLive(props: Props) {
                   <h2 id="lra-items">요청 항목 <span>{live.items.length}</span></h2>
                   <p>AI 범위 제안은 근거일 뿐이에요. 범위 판단은 담당자가 저장해요.</p>
                 </div>
-                {live.items.length ? <ul className="lra-items">{live.items.map((item) => <ItemRow key={item.key} item={item} judgments={live.judgments} onJudge={live.judge} />)}</ul>
+                {live.items.length ? <ul className="lra-items">{live.items.map((item) => <ItemRow key={item.key} item={item} judgments={live.judgments} onJudge={live.judge} onOpenDocument={(ref) => openDocument(projectId, ref)} />)}</ul>
                   : <p className="lra-empty">{live.run.view?.runId ? '항목을 나누고 있어요.' : '아직 항목을 나누지 않았어요. AI 분석을 시작하면 원문을 항목으로 나눠요.'}</p>}
               </section>
               <ImpactSection impact={live.impact} estimate={live.estimate} view={live.run.view} items={live.items} onOpenImpact={props.onOpenImpact} />
@@ -224,7 +225,8 @@ function QuestionCard({ question, items, onAnswer }: { question: OrchestrationQu
   </div>
 }
 
-function ItemRow({ item, judgments, onJudge }: { item: MergedWorkspaceItem; judgments: Judgments; onJudge: (id: string, choice: PmScopeChoice, reason: string, evidenceIds: string[]) => Promise<void> }) {
+function ItemRow({ item, judgments, onJudge, onOpenDocument }: { item: MergedWorkspaceItem; judgments: Judgments; onJudge: (id: string, choice: PmScopeChoice, reason: string, evidenceIds: string[]) => Promise<void>; onOpenDocument: (ref: DocumentRef) => Promise<string | null> }) {
+  const [docError, setDocError] = useState('')
   const history = item.requestItemId ? judgments[item.requestItemId] ?? [] : []
   const latest = history[0]
   const [choice, setChoice] = useState<PmScopeChoice | ''>('')
@@ -258,7 +260,9 @@ function ItemRow({ item, judgments, onJudge }: { item: MergedWorkspaceItem; judg
         <dd>{item.evidences.length ? <ul className="lra-evidence">{item.evidences.map((e) => <li key={e.id}>
           <strong>{e.documentLabel} {e.versionLabel}{e.pageNumber ? ` ${e.pageNumber}쪽` : ''}{e.sectionLabel ? ` · ${e.sectionLabel}` : ''}</strong>
           {e.quote && <q>{e.quote}</q>}{!e.verified && <span className="ut-badge warning">원문 대조 전</span>}
-        </li>)}</ul> : '연결된 근거가 없어요.'}</dd>
+          {canOpenDocument(e) && <button type="button" className="lra-link" onClick={() => void onOpenDocument(e).then((message) => setDocError(message || ''))}>원본 열기</button>}
+        </li>)}</ul> : '연결된 근거가 없어요.'}
+          {docError && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{docError}</p>}</dd>
       </dl>
       {item.requestItemId ? <fieldset className="lra-judge" disabled={saving}>
         <legend>담당자 범위 판단</legend>
@@ -278,6 +282,7 @@ function ItemRow({ item, judgments, onJudge }: { item: MergedWorkspaceItem; judg
 function ChatPanel({ projectId, requestId }: { projectId: string; requestId: string }) {
   const chat = useRequestChat(projectId, requestId)
   const [draft, setDraft] = useState('')
+  const [docError, setDocError] = useState('')
   const send = () => {
     if (!draft.trim() || chat.sending) return
     void chat.send(draft.trim())
@@ -289,10 +294,13 @@ function ChatPanel({ projectId, requestId }: { projectId: string; requestId: str
       {chat.loading && <li className="lra-note">대화를 불러오는 중이에요.</li>}
       {chat.messages.map((m) => <li key={m.messageId} className={m.role === 'USER' ? 'is-user' : 'is-ai'}>
         <p>{m.content}</p>
-        {m.citations.length > 0 && <ul className="lra-cites">{m.citations.map((c, i) => <li key={`${m.messageId}-${i}`} className="ut-badge">{c.documentTitle || c.sourceType}{c.pageNumber ? ` ${c.pageNumber}쪽` : ''}</li>)}</ul>}
+        {m.citations.length > 0 && <ul className="lra-cites">{m.citations.map((c, i) => <li key={`${m.messageId}-${i}`} className="ut-badge">
+          {canOpenDocument(c) ? <button type="button" title="원본 열기" onClick={() => void openDocument(projectId, c).then((message) => setDocError(message || ''))}>{c.documentTitle || c.sourceType}{c.pageNumber ? ` ${c.pageNumber}쪽` : ''}</button>
+            : <>{c.documentTitle || c.sourceType}{c.pageNumber ? ` ${c.pageNumber}쪽` : ''}</>}</li>)}</ul>}
       </li>)}
       {chat.sending && <li className="is-ai lra-note">답을 만들고 있어요.</li>}
     </ol>
+    {docError && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{docError}</p>}
     {chat.error && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{chat.error}{chat.canRetry && <button type="button" className="lra-link" onClick={chat.retry}>다시 보내기</button>}</p>}
     <div className="lra-composer">
       <textarea rows={3} value={draft} placeholder="이 요청에 대해 물어보세요" aria-label="AI에게 질문"
