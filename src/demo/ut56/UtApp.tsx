@@ -9,6 +9,7 @@ import { UtProjects } from './projects'
 import { UtRequests } from './requests'
 import { estimateCrumb } from './requests/estimate/model'
 import { UtOpportunities } from './opportunities'
+import { UtAgreements } from './agreements'
 import { UtBilling } from './billing'
 import { track } from '../../shared/lib/analytics'
 
@@ -74,7 +75,7 @@ export function UtApp() {
     return []
   }, [route, request, snapshot.projects])
   useEffect(() => {
-    const title = estimateCrumb(route) || (route.screen === 'home' ? '업무 현황' : route.screen === 'projects' ? project?.name || '프로젝트' : route.screen === 'opportunities' ? '제안 기회' : route.screen === 'billing' ? '청구' : request ? `${request.id} ${request.title}` : '요청 분석')
+    const title = estimateCrumb(route) || (route.screen === 'home' ? '업무 현황' : route.screen === 'projects' ? project?.name || '프로젝트' : route.screen === 'opportunities' ? '제안 기회' : route.screen === 'agreements' ? '제안·합의' : route.screen === 'billing' ? '청구' : request ? `${request.id} ${request.title}` : '요청 분석')
     document.title = `${title} | Ziper`
   }, [route, project, request])
 
@@ -89,6 +90,7 @@ export function UtApp() {
     {route.screen === 'projects' && <UtProjects {...props} />}
     {route.screen === 'requests' && <UtRequests {...props} />}
     {route.screen === 'opportunities' && <UtOpportunities {...props} />}
+    {route.screen === 'agreements' && <UtAgreements {...props} />}
     {route.screen === 'billing' && <UtBilling {...props} />}
   </UtShell>
 }

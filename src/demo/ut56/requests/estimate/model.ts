@@ -14,7 +14,10 @@ export type Condition = { label: string; value: string; source: string }
 export type WorkRow = { id: string; title: string; note: string; role: string; hours: number | null; assumption: boolean; after?: string }
 export type EstimateVersion = { version: number; savedAt: string; by: string; work: WorkRow[] }
 export type QuoteFields = { title: string; scope: string; conditions: string; exclusions: string }
-export type QuoteVersion = QuoteFields & { version: number; savedAt: string; by: string; estimateVersion: number }
+export type QuoteVersion = QuoteFields & { version: number; savedAt: string; by: string; estimateVersion: number; amount?: number }
+/** 고객 전달 전 내부 확인. 요청한 버전에만 걸리고, 견적을 고치면 새 버전에서 다시 요청한다 */
+export type QuoteApproval = { quoteVersion: number; requestedAt: string; requestedBy: string; approver: string; memo?: string; approvedAt?: string; reason?: string }
+export const UT_APPROVER = '박도윤 팀장'
 export type Evidence = { id: string; label: string; quote: string }
 /** 이미 고객에게 전달한 사실만 남긴다. Ziper는 보내지 않고, 합의도 아니다 */
 export type DeliveryMethod = '메일' | '회의·통화' | '기타'
@@ -46,6 +49,7 @@ export type EstimateCase = {
   agreement?: UtAgreementRecord
   execution?: ExecutionStatus
   deliveries: Delivery[]
+  approvals: QuoteApproval[]
 }
 
 /** conflict: 다른 곳에서 먼저 저장한 버전이 있어 저장하지 않았다 */
@@ -57,6 +61,8 @@ export type EstimateRepository = {
   saveReview: (input: { requestId: string; itemId: string }, ctx: Ctx) => Promise<SaveResult>
   saveQuote: (input: { requestId: string; itemId: string; fields: QuoteFields }, ctx: Ctx) => Promise<SaveResult>
   recordDelivery: (input: { requestId: string; itemId: string } & DeliveryInput, ctx: Ctx) => Promise<SaveResult>
+  requestApproval: (input: { requestId: string; itemId: string; quoteVersion: number; memo?: string }, ctx: Ctx) => Promise<SaveResult>
+  approveQuote: (input: { requestId: string; itemId: string; quoteVersion: number; reason: string }, ctx: Ctx) => Promise<SaveResult>
   recordAgreement: (input: { docId: string; projectId: string; result: UtAgreementResult; evidence: string; note?: string; eventId: string }, ctx: Ctx) => Promise<SaveResult>
 }
 
@@ -65,6 +71,8 @@ export const AGREEMENT_RESULTS: { id: UtAgreementResult; description: string }[]
   { id: '보류', description: '고객 답을 더 기다려요. 이유를 남겨요.' },
   { id: '거절', description: '이번에는 진행하지 않아요. 이유를 남겨요.' },
 ]
+/** 견적 버전의 내부 확인 단계 */
+export const approvalOf = (data: EstimateCase, version: number) => data.approvals.find((a) => a.quoteVersion === version)
 export const needsNote = (result?: UtAgreementResult) => result === '보류' || result === '거절'
 
 export const latest = <T extends { version: number }>(rows: T[]) => rows[rows.length - 1]

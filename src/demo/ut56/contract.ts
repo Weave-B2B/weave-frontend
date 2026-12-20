@@ -7,7 +7,7 @@ export const UT_PROJECT_ID = 'P-01'
 export const UT_REQUEST_ID = 'CR-042'
 export const UT_ME = '김하늘'
 
-export type UtScreen = 'home' | 'projects' | 'requests' | 'opportunities' | 'billing'
+export type UtScreen = 'home' | 'projects' | 'requests' | 'opportunities' | 'billing' | 'agreements'
 /** 프로젝트 상세 탭 (#/ut/projects?projectId=…&tab=…) */
 export type UtProjectTab = 'overview' | 'requests' | 'opportunities' | 'proposal' | 'budget' | 'docs' | 'work'
 export const UT_PROJECT_TABS: { id: UtProjectTab; label: string }[] = [
@@ -15,7 +15,7 @@ export const UT_PROJECT_TABS: { id: UtProjectTab; label: string }[] = [
   { id: 'budget', label: '예산·정산' }, { id: 'docs', label: '문서·기준선' }, { id: 'work', label: '작업·일정' },
 ]
 /** 어느 화면에서 들어왔는지. 주소에는 이 키만 쓴다 (돌아갈 곳을 고르는 데 쓴다) */
-export type UtFrom = 'home' | 'projects' | 'project-overview' | 'project-requests' | 'project-work' | 'requests' | 'opportunities' | 'billing'
+export type UtFrom = 'home' | 'projects' | 'project-overview' | 'project-requests' | 'project-work' | 'requests' | 'opportunities' | 'agreements' | 'billing'
 export const UT_FROM_KEYS: UtFrom[] = ['home', 'projects', 'project-overview', 'project-requests', 'project-work', 'requests', 'opportunities', 'billing']
 
 /** 주소 한 곳. 해시는 #/ut/<screen>?projectId=&requestId=&itemId=&opportunityId=&tab=&from= */
@@ -124,6 +124,7 @@ export const UT_FACILITATOR_FLAGS = [
   { key: 'facilitator.workLogFail', label: '프로젝트 · 투입 기록 조회 실패' },
   { key: 'facilitator.judgeSaveFail', label: '요청 분석 · 판단 저장 실패' },
   { key: 'facilitator.reanalyzeFail', label: '요청 분석 · AI 재분석 실패' },
+  { key: 'facilitator.quoteApprover', label: '견적 · 승인 권한자(박도윤 팀장)로 보기' },
 ] as const
 export type UtFacilitatorFlag = (typeof UT_FACILITATOR_FLAGS)[number]['key']
 export const utFlag = (snapshot: UtSnapshot, key: UtFacilitatorFlag) => snapshot.local[key] === true

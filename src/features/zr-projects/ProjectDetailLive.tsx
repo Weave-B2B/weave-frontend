@@ -87,7 +87,7 @@ export function ProjectDetailLive(props: ProjectDetailLiveProps) {
       {tab === 'proposal' && <NotReady title="제안·합의" desc="프로젝트 단위로 제안·견적·합의를 모아 보는 서버 기능이 아직 없어요. 요청별 산정·견적·합의는 요청을 열어 진행해요."
         action={<UtButton size="sm" onClick={() => selectTab('requests')}>요청 목록 보기</UtButton>} />}
       {tab === 'docs' && <DocsLive projectId={project.id} canManage={props.canManage} onDocs={props.onDocs} />}
-      {tab === 'budget' && <BudgetLive projectId={project.id} start={detail?.startDate || null} onBilling={(id) => { window.location.hash = `/billing?${new URLSearchParams({ tab: 'records', item: id })}` }} />}
+      {tab === 'budget' && <BudgetLive projectId={project.id} start={detail?.startDate || null} onBilling={(id, billingTab) => { window.location.hash = `/billing?${new URLSearchParams({ tab: billingTab, item: id, from: 'project' })}` }} />}
       {tab === 'tasks' && <WorkLive projectId={project.id} start={detail?.startDate || null} />}
       {tab === 'members' && <Legacy><ProjectMembersTab projectId={project.id} live={live} company={props.company} /></Legacy>}
     </div>
