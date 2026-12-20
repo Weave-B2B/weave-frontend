@@ -1,13 +1,14 @@
 /* 화면별 전환 스위치 — 새 디자인(ZR) 화면을 실서비스 경로에 화면 단위로 켜고 끈다.
- * - 기본값은 모두 꺼짐이다. 켜지 않은 브라우저는 기존 화면을 그대로 본다.
+ * - 기본값은 DEFAULT_ON 에 넣은 묶음만 켜짐이다. 브라우저에 저장된 개별 스위치가 기본값보다 우선한다.
  * - 켜기·끄기: 주소 해시 쿼리 `zrFlag=<이름>:on|off` (여러 개는 쉼표). 읽은 뒤 이 브라우저의 localStorage에만 저장한다.
  * - screenCatalog: 개발용 '화면 목록' 버튼. 배포본에서는 켠 브라우저에만 보인다 (로컬 개발 서버에서는 항상 보인다)
- *   예) #/home?zrFlag=requestAnalysis:on   전부 끄기) #/home?zrFlag=all:off
+ *   예) #/home?zrFlag=requestAnalysis:on   전부 끄기) #/home?zrFlag=all:off   이 브라우저 저장값 지우고 기본값 따르기) #/home?zrFlag=all:reset
  * - 스위치는 화면 선택만 바꾼다. 권한·데이터·API 경로는 바꾸지 않는다 (로그인과 프로젝트 권한 검사는 기존 그대로).
- * - 전체 사용자 전환은 DEFAULT_ON 에 이름을 넣는 PR로만 한다 (검증 결과와 복구 방법 확인 뒤).
+ * - 전체 사용자 전환은 DEFAULT_ON 에 이름을 넣는 PR로만 한다 (검증 결과와 복구 방법 확인 뒤). 되돌리기는 그 이름을 빼는 PR이다.
+ * - 전환 단계: 1) shell·home·projects  2) requestAnalysis  3) billing·opportunities·agreements  4) auth·settings
  * - shell·auth·home·projects·opportunities·billing·settings: 실서비스 적용 순서대로 여는 화면 묶음 (공통 틀, 로그인·인증, 업무 현황, 프로젝트, 제안 기회·제안·견적·합의, 실행·청구, 계정·설정)
  * - analytics: 사용 분석(Amplitude) 전송. 화면은 바꾸지 않는다. 빌드에 키가 없으면 켜도 아무 일도 없다 (shared/lib/analytics.ts). */
-export const FLAG_NAMES = ['requestAnalysis', 'shell', 'auth', 'home', 'projects', 'opportunities', 'billing', 'settings', 'analytics', 'screenCatalog'] as const
+export const FLAG_NAMES = ['requestAnalysis', 'shell', 'auth', 'home', 'projects', 'opportunities', 'billing', 'agreements', 'settings', 'analytics', 'screenCatalog'] as const
 export type FlagName = (typeof FLAG_NAMES)[number]
 
 const STORAGE_KEY = 'zr.flags.v1'
@@ -29,19 +30,21 @@ export function parseOverrides(raw: string | null | undefined): Overrides {
 
 /** `zrFlag` 값(`requestAnalysis:on,…` 또는 `all:off`)을 기존 설정에 반영한 결과. 모르는 이름과 값은 무시한다 */
 export function applyFlagParam(current: Overrides, param: string | null | undefined): Overrides {
+  // all:off 는 기본값으로 켜진 묶음까지 이 브라우저에서 끈다. all:reset 은 저장값을 지워 기본값을 따른다
   if (!param) return current
   let next: Overrides = { ...current }
   for (const part of param.split(',')) {
     const [name, state] = part.trim().split(':')
+    if (name === 'all' && state === 'reset') { next = {}; continue }
     if (state !== 'on' && state !== 'off') continue
-    if (name === 'all') { next = state === 'off' ? {} : Object.fromEntries(FLAG_NAMES.map((flag) => [flag, true])); continue }
+    if (name === 'all') { next = Object.fromEntries(FLAG_NAMES.map((flag) => [flag, state === 'on'])); continue }
     if (isFlagName(name)) next[name] = state === 'on'
   }
   return next
 }
 
-export function resolveFlag(name: FlagName, overrides: Overrides): boolean {
-  return overrides[name] ?? DEFAULT_ON.includes(name)
+export function resolveFlag(name: FlagName, overrides: Overrides, defaults: readonly FlagName[] = DEFAULT_ON): boolean {
+  return overrides[name] ?? defaults.includes(name)
 }
 
 /** 해시에서 zrFlag 를 뗀 주소. 없으면 그대로 돌려준다 */

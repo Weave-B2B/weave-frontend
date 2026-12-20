@@ -145,3 +145,53 @@ html.zr-on .zr-settings-frame>.wv-settings{flex:1}
 .zr-a3-main .wv-notice{margin:0;font-size:13px;line-height:18px;color:#4e5968}
 .zr-a3-main .wv-checks{display:flex;flex-direction:column;gap:12px;font-size:14px;line-height:20px;color:#4e5968}
 .zr-a3-main .wv-info-box{display:flex;flex-direction:column;gap:4px;padding:0;border:0;background:none;font-size:13px;line-height:18px;color:#4e5968}
+/* 인증 v3 변경분 3: 비활성 CTA(2179:8857), 오류 아이콘, 보조 텍스트 버튼, 외곽선 CTA, 약관 */
+.zr-a3-cta:disabled,.zr-a3-main .wv-primary:disabled{background:#f2f4f6;color:#b0b8c1;opacity:1;cursor:default}
+.zr-a3-inline{gap:4px}.zr-a3-inline svg{flex:none;margin-top:1px}
+.zr-a3-sub{align-self:center;height:56px;padding:0 16px;border:0;background:none;font-family:inherit;font-size:14px;line-height:20px;font-weight:500;color:var(--a3-sub-color);cursor:pointer}
+.zr-a3-cta-outline{border:1px solid #d1d6db;background:#fff;color:#4e5968}
+.zr-a3-cta-outline:hover:not(:disabled){background:#f9fafb}
+.zr-a3-main .wv-checks label{display:flex;align-items:center;gap:8px;font-size:14px;line-height:20px;color:#191f28}
+.zr-a3-main .wv-checks input{width:20px;height:20px;margin:0}
+.zr-a3-page .zr-a3-main .wv-auth-fields>.wv-primary{margin-top:8px}
+
+/* 공통 셸 Figma 대조 (GNB 1955:30652, Sidebar 1927:441, 07-1-1 1934:20066)
+ * 선(12/21 Js 결정): GNB 아래 전체 폭 1px, 사이드바 오른쪽 GNB 아래부터 1px, 색은 셸 구분선 토큰(#e5e8eb). 교차점은 가로선 하나만 지난다.
+ *   로고 줄(사이드바 위 56)과 GNB가 같은 높이에 같은 선을 그어 화면 전체 폭 한 줄이 된다. 본문은 카드 없이 남은 폭을 채운다.
+ * 사이드바: 로고 줄 56(왼쪽 22, 오른쪽 16, 토글 32), 메뉴는 GNB 아래 27부터, 행 40·간격 2, 아래 12. 즐겨찾기·워크스페이스 전환은 GNB 계정 메뉴로 */
+.zr-on .wv-sb{border-right:0;box-shadow:none}
+:root.zr-on{--zr-shell-divider:#e5e8eb}
+.zr-on .wv-sb::after{content:"";position:absolute;top:56px;right:0;bottom:0;width:1px;background:var(--zr-shell-divider);pointer-events:none}
+.zr-on .wv-sb-brand{height:56px;padding:0 16px 0 22px;border-bottom:0;box-shadow:inset 0 -1px 0 var(--zr-shell-divider)}
+.zr-on .wv-sb-brand-name{gap:8px}
+.zr-on .wv-sb-brand-name img{width:24px;height:24px}
+.zr-on .wv-sb-brand-name .wv-sb-label{font-size:16px;line-height:22px;font-weight:600;color:#191f28}
+.zr-on .wv-sb-toggle{width:32px;height:32px;border-radius:8px}
+.zr-on .wv-sb-toggle img{width:20px;height:20px}
+.zr-on .wv-sb-nav{padding-top:28px}
+@media (max-width:1439px){.zr-on .wv-sb-nav{padding-top:20px}}
+.zr-on .wv-sb-group.utility{gap:2px;padding:0 12px 12px}
+.zr-on .wv-sb-item{height:40px;font-weight:500}
+.zr-on .wv-sb-count{width:28px;text-align:right;font-size:12px;line-height:16px;font-weight:500;color:#6b7684;background:none}
+/* GNB: 높이 56, 오른쪽 끝 32, 오른쪽 묶음 사이 4(+4 칸) */
+.zr-on .wv-pd-gnb.zr-gnb{display:flex;align-items:center;justify-content:flex-end;height:56px;padding:0 32px 0 0;background:#f9fafb;border-bottom:0;box-shadow:inset 0 -1px 0 var(--zr-shell-divider)}
+.zr-gnb-right{display:flex;align-items:center;gap:4px}
+.zr-gnb-gap{width:4px;height:1px}
+.zr-gnb-icon{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:#4e5968;cursor:pointer;position:relative}
+.zr-gnb-icon:hover{background:#f2f4f6}
+.zr-gnb-icon.dot::after{content:'';position:absolute;top:6px;right:6px;width:6px;height:6px;border-radius:50%;background:#f04452}
+.zr-gnb-create{display:inline-flex;align-items:center;gap:10px;height:32px;min-width:52px;padding:0 10px;border:0;border-radius:8px;background:#3182f6;color:#fff;font-family:inherit;font-size:13px;line-height:18px;font-weight:600;cursor:pointer}
+.zr-gnb-create:hover:not(:disabled){background:#2272eb}
+.zr-gnb-create:disabled{background:#f2f4f6;color:#b0b8c1;cursor:default}
+.zr-gnb-ghost{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border:0;border-radius:8px;background:none;color:#4e5968;font-family:inherit;font-size:13px;line-height:18px;font-weight:600;cursor:pointer}
+.zr-gnb-ghost:hover{background:#f2f4f6}
+.zr-gnb-ai svg{color:#3182f6}
+.zr-gnb-avatar{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:#e8f3ff;color:#1b64da;font-family:inherit;font-size:13px;line-height:18px;font-weight:600;cursor:pointer}
+.zr-gnb-right :is(button):focus-visible{outline:2px solid #3182f6;outline-offset:2px}
+.zr-on .wv-sb.collapsed .wv-sb-toggle{top:12px;left:16px}
+.zr-mask-icon{display:inline-block;flex:none;background:currentColor;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-position:center;mask-position:center}
+/* 접힘(레일): 브랜드 줄은 로고만, 펼치기 토글은 메뉴 맨 위 칸. 본문은 작업면 폭을 채우되 최대 1136(1440 기준) */
+.zr-on .wv-sb.collapsed .wv-sb-brand .wv-sb-toggle{display:none}
+.zr-on .wv-sb.collapsed .wv-sb-brand-name{opacity:1}
+.zr-on .wv-frame.collapsed .ut56{--zr-content-max-width:1136px}
+.zr-on .wv-sb.collapsed .wv-sb-brand .wv-sb-brand-name{visibility:visible}

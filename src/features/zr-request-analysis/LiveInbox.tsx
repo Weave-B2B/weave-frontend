@@ -1,9 +1,9 @@
-/* 요청 분석 수신함 (실서비스). 고른 프로젝트의 변경 요청 목록(기존 목록 API)을 보여 준다.
+/* 요청 분석 수신함 (실서비스). 고른 프로젝트의 변경 요청 목록, '전체 프로젝트'면 워크스페이스 변경 요청 목록(기존 목록 API)을 보여 준다.
  * 상태는 목록 응답의 실행 상태·담당자 미판단 수·진행 상태로만 정하고, 응답이 없는 값은 지어내지 않는다 */
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronLeft, Search } from 'lucide-react'
 import { errorMessage } from '../../shared/api/client'
-import { listChangeRequests, type ChangeRequestListItem } from '../requests/api/changeRequests'
+import { listChangeRequests, listWorkspaceRequests, type ChangeRequestListItem } from '../requests/api/changeRequests'
 import { isOpenRequest, statusLabel } from '../requests/statusLabel'
 import { AiActivityContext } from '../ai-workspace/aiActivity'
 import { channelKorean } from '../ai-workspace/ai-task/workspaceItem'
@@ -52,13 +52,14 @@ const channelIcon = (channel: string | null | undefined) => {
   return code === 'GMAIL_AUTO' ? gmail : code === 'EMAIL' ? mail : code === 'SLACK' || code === 'MESSENGER' ? slack : fileText
 }
 
-type Load = { status: 'loading' } | { status: 'ready'; rows: ChangeRequestListItem[] } | { status: 'error'; message: string }
+const ALL = 'all'
+type Load = { status: 'loading' } | { status: 'ready'; rows: ChangeRequestListItem[]; names: Record<string, string> } | { status: 'error'; message: string }
 
 export function LiveInbox({ projectId, projectName, activeId, onOpen }: { projectId: string; projectName: string; activeId: string; onOpen: (projectId: string, requestId: string) => void }) {
   const ui = useLiveUi()
   const { projects } = useContext(AiActivityContext)
-  const shownProject = ui.projectId && projects.some((p) => p.id === ui.projectId) ? ui.projectId : projectId
-  const shownName = projects.find((p) => p.id === shownProject)?.name || (shownProject === projectId ? projectName : '프로젝트')
+  const shownProject = ui.projectId === ALL || (ui.projectId && projects.some((p) => p.id === ui.projectId)) ? ui.projectId : projectId
+  const shownName = shownProject === ALL ? '전체 프로젝트' : projects.find((p) => p.id === shownProject)?.name || (shownProject === projectId ? projectName : '프로젝트')
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [menu, setMenu] = useState(false)
@@ -69,8 +70,11 @@ export function LiveInbox({ projectId, projectName, activeId, onOpen }: { projec
   useEffect(() => {
     const controller = new AbortController()
     setLoad({ status: 'loading' })
-    listChangeRequests(shownProject, controller.signal)
-      .then((rows) => { if (!controller.signal.aborted) setLoad({ status: 'ready', rows }) })
+    const request = shownProject === ALL
+      ? listWorkspaceRequests({}, controller.signal).then((items) => ({ rows: items.map((i) => i.request), names: Object.fromEntries(items.map((i) => [i.request.projectId, i.projectName || ''])) }))
+      : listChangeRequests(shownProject, controller.signal).then((rows) => ({ rows, names: {} }))
+    request
+      .then((value) => { if (!controller.signal.aborted) setLoad({ status: 'ready', ...value }) })
       .catch((reason) => { if (!controller.signal.aborted) setLoad({ status: 'error', message: errorMessage(reason) }) })
     return () => controller.abort()
   }, [shownProject, attempt])
@@ -89,6 +93,7 @@ export function LiveInbox({ projectId, projectName, activeId, onOpen }: { projec
   useLayoutEffect(() => () => { const top = scroll.current; patchLiveUi(() => ({ inboxScroll: top })) }, [])
 
   const all = load.status === 'ready' ? load.rows : []
+  const rowProject = (r: ChangeRequestListItem) => (load.status === 'ready' && load.names[r.projectId]) || projects.find((p) => p.id === r.projectId)?.name || shownName
   const rows = filterLiveInbox(all, ui.tab, ui.query)
   const counts: Record<LiveInboxTab, number> = { all: all.length, 'needs-me': all.filter((r) => inboxStatus(r) === 'needs-me').length, waiting: all.filter((r) => inboxStatus(r) === 'waiting').length }
   const filtered = ui.query.trim() !== '' || ui.tab !== 'all'
@@ -97,11 +102,11 @@ export function LiveInbox({ projectId, projectName, activeId, onOpen }: { projec
     <div className="utr-inbox-head">
       <h2>수신함</h2>
       <div className="utr-menu-anchor" ref={menuRef}>
-        <button type="button" className="utr-chip" aria-haspopup="menu" aria-expanded={menu} title={shownName} disabled={projects.length < 2} onClick={() => setMenu((v) => !v)}>
+        <button type="button" className="utr-chip" aria-haspopup="menu" aria-expanded={menu} title={shownName} disabled={!projects.length} onClick={() => setMenu((v) => !v)}>
           <span>{shownName}</span><ChevronDown size={16} strokeWidth={1.5} aria-hidden />
         </button>
         {menu && <div className="utr-popover" role="menu" aria-label="프로젝트 고르기">
-          {projects.map((p) => <button type="button" role="menuitemradio" aria-checked={shownProject === p.id} key={p.id}
+          {[{ id: ALL, name: '전체 프로젝트' }, ...projects].map((p) => <button type="button" role="menuitemradio" aria-checked={shownProject === p.id} key={p.id}
             onClick={() => { scroll.current = 0; patchLiveUi(() => ({ projectId: p.id, inboxScroll: 0 })); setMenu(false) }}>{p.name}</button>)}
         </div>}
       </div>
@@ -128,11 +133,11 @@ export function LiveInbox({ projectId, projectName, activeId, onOpen }: { projec
           const title = r.aiTitle || r.title
           return <li key={r.changeRequestId}>
             <button type="button" className={`utr-inbox-row${active ? ' selected' : ''}${r.isNew ? ' unread' : ''}`} aria-current={active ? 'true' : undefined}
-              title={`${title} · ${shownName}`} onClick={() => { patchLiveUi(() => ({ inboxScroll: scroll.current })); if (!active) onOpen(r.projectId || shownProject, r.changeRequestId) }}>
+              title={`${title} · ${rowProject(r)}`} onClick={() => { patchLiveUi(() => ({ inboxScroll: scroll.current })); if (!active) onOpen(r.projectId || (shownProject === ALL ? projectId : shownProject), r.changeRequestId) }}>
               <span className="utr-src"><img src={channelIcon(r.channel)} alt={channelKorean(r.channel)} width={16} height={16} /></span>
               <span className="utr-inbox-body">
                 <span className="utr-line"><span className="utr-inbox-title">{title}</span>{r.isNew && <span className="utr-dot" role="img" aria-label="읽지 않음" />}</span>
-                <span className="utr-line sub"><span className="utr-ellipsis">{shownName}</span><span className="utr-no">{r.crNumber}</span></span>
+                <span className="utr-line sub"><span className="utr-ellipsis">{rowProject(r)}</span><span className="utr-no">{r.crNumber}</span></span>
                 <span className="utr-line meta">
                   <span className={`ut-badge ${TONE[status]}`}>{inboxStatusLabel(r)}</span>
                   <span className="utr-ellipsis">{itemCountLabel(r)}</span>

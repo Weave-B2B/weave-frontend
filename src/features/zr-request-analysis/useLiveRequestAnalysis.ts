@@ -1,6 +1,6 @@
 /* 새 디자인 요청 분석 화면의 실제 데이터. 기존 실서비스 연동(workflow·orchestration 러너·계약 근거·판단 이력)을 그대로 쓰고
  * 실패하면 실패 상태로 둔다. 모의 응답으로 대신하지 않는다 */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useRef, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { ApiError, errorMessage } from '../../shared/api/client'
 import { getChangeRequest } from '../requests/api/changeRequests'
 import { getCurrentBaseline, listDocuments, type BaselineDetail, type DocumentSummary } from '../documents/api/documents'
@@ -112,8 +112,18 @@ export function useLiveRequestAnalysis(projectId: string, requestId: string) {
     }
   }, [projectId, requestId])
 
-  const refreshKey = requestRefreshKey(run.view)
   useEffect(() => {
+    const controller = new AbortController()
+    void reload(controller.signal)
+    return () => controller.abort()
+  }, [reload])
+  // 실행 상태가 처음 도착한 것은 변화가 아니다(첫 조회와 같은 데이터). 이미 본 상태에서 바뀔 때만 다시 읽는다
+  const refreshKey = requestRefreshKey(run.view)
+  const seenKey = useRef('')
+  useEffect(() => {
+    const previous = seenKey.current
+    seenKey.current = refreshKey
+    if (!previous || !refreshKey || previous === refreshKey) return
     const controller = new AbortController()
     void reload(controller.signal)
     return () => controller.abort()

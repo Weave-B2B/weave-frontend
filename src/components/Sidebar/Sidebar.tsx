@@ -3,7 +3,8 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Check, ChevronDown, CircleHelp, Star, type LucideIcon } from 'lucide-react'
 import sidebarIcon from '../../shared/assets/icons/sidebar.svg'
-import { ChartLine, CreditCard, Folder, Handshake, Inbox, ListChecks, ListTodo, Settings } from 'lucide-react'
+import { Folder, Handshake, Inbox, ListTodo, PanelLeft, PanelLeftClose, Settings } from 'lucide-react'
+import { ZrChartLine, ZrCreditCard, ZrListChecks, ZrQuestionMark, type ZrIcon } from '../../shared/ui/zrIcons'
 import folderIcon from '../../shared/assets/icons/folder.svg'
 import requestIcon from '../../shared/assets/icons/request.svg'
 import opportunityIcon from '../../shared/assets/icons/opportunity.svg'
@@ -74,13 +75,13 @@ export type AppSidebarProps = {
   /** '프로젝트' 메뉴 동작을 화면이 바꿀 때 (예: 프로젝트 홈 안에서 연 생성 화면을 닫기). 없으면 공통 동작(프로젝트 홈) */ onProjects?: () => void
 }
 
-function Item({ icon, label, active, onClick, count = 0 }: { icon: string | LucideIcon; label: string; active?: boolean; onClick?: () => void; count?: number }) {
+function Item({ icon, label, active, onClick, count = 0 }: { icon: string | LucideIcon | ZrIcon; label: string; active?: boolean; onClick?: () => void; count?: number }) {
   const Icon = icon
   const collapsed = useSidebarCollapsed()
   const title = count > 0 ? `${label} (신규 ${count}건)` : label
   // 접힘: 브라우저 기본 툴팁 대신 사이드바 툴팁(data-tip)으로 이름을 보여 준다
   return <button type="button" className={`wv-sb-item${active ? ' active' : ''}`} disabled={!onClick} onClick={onClick} aria-current={active ? 'page' : undefined} title={collapsed ? undefined : title} aria-label={title} data-tip={title}>
-    <span className="wv-sb-icon">{typeof Icon === 'string' ? <img src={Icon} alt="" /> : <Icon size={20} strokeWidth={1.5} />}</span><span className="wv-sb-label">{label}</span>
+    <span className="wv-sb-icon">{typeof Icon === 'string' ? <img src={Icon} alt="" /> : (() => { const C = Icon as ZrIcon; return <C size={20} strokeWidth={1.5} /> })()}</span><span className="wv-sb-label">{label}</span>
     {count > 0 && <span className="wv-sb-count" aria-hidden="true">{count > 99 ? '99+' : count}</span>}
   </button>
 }
@@ -146,17 +147,20 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
     {tip && <div className="wv-sb-tip" role="tooltip" style={{ top: tip.top }}>{tip.text}</div>}
     <div className={`wv-sb-brand${holdLogo ? ' hold' : ''}`} onPointerLeave={() => setHoldLogo(false)}>
       <span className="wv-sb-brand-name"><img src={brandIcon} alt="" /><span className="wv-sb-label">Ziper</span></span>
-      <button type="button" className="wv-sb-toggle" aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'} data-tip="사이드바 펼치기" aria-expanded={!collapsed} onClick={() => { if (!collapsed) setHoldLogo(true); setCollapsed(!collapsed) }}><img src={sidebarIcon} alt="" /></button>
+      <button type="button" className="wv-sb-toggle" aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'} data-tip="사이드바 펼치기" aria-expanded={!collapsed} onClick={() => { if (!collapsed) setHoldLogo(true); setCollapsed(!collapsed) }}>{zr ? (collapsed ? <PanelLeft size={20} strokeWidth={1.5} color="#4e5968" /> : <PanelLeftClose size={20} strokeWidth={1.5} color="#4e5968" />) : <img src={sidebarIcon} alt="" />}</button>
     </div>
     <nav className="wv-sb-nav">
       <div className="wv-sb-group main"><p>계약</p>
-        {account.onHome && <Item icon={zr ? ListChecks : ListTodo} label="업무 현황" active={active === '업무 현황'} onClick={account.onHome} />}
+        {/* 새 디자인 접힘(Figma Sidebar Collapsed=True): 메뉴 맨 위에 펼치기 토글(panel-left) */}
+        {zr && collapsed && <button type="button" className="wv-sb-item zr-sb-rail-toggle" aria-label="사이드바 펼치기" data-tip="사이드바 펼치기" aria-expanded={false} onClick={() => setCollapsed(false)}><span className="wv-sb-icon"><PanelLeft size={20} strokeWidth={1.5} /></span></button>}
+        {account.onHome && <Item icon={zr ? ZrListChecks : ListTodo} label="업무 현황" active={active === '업무 현황'} onClick={account.onHome} />}
         <Item icon={zr ? Folder : folderIcon} label="프로젝트" active={active === '프로젝트'} onClick={onProjects ?? account.onProjects} />
         <Item icon={zr ? Inbox : requestIcon} label={flagOn('shell') ? '요청 분석' : '변경 요청'} active={active === '변경 요청'} onClick={onRequests ?? account.onRequests} count={account.newRequestCount} />
-        <Item icon={zr ? ChartLine : opportunityIcon} label="제안 기회" active={active === '제안 기회'} onClick={account.onOpportunities} />
+        <Item icon={zr ? ZrChartLine : opportunityIcon} label="제안 기회" active={active === '제안 기회'} onClick={account.onOpportunities} />
         <Item icon={zr ? Handshake : agreementIcon} label={flagOn('shell') ? '제안·합의' : '제안 합의'} active={active === '제안 합의'} onClick={account.onAgreements ?? onAgreement} />
-        <Item icon={zr ? CreditCard : invoiceIcon} label="청구" active={active === '청구'} onClick={onInvoice ?? account.onInvoice} />
+        <Item icon={zr ? ZrCreditCard : invoiceIcon} label="청구" active={active === '청구'} onClick={onInvoice ?? account.onInvoice} />
       </div>
+      {/* 즐겨찾기 묶음 (Figma Sidebar Favorites#2138:0, 즐겨찾기가 있을 때만) */}
       {favorites.length > 0 && <>
         <hr className="wv-sb-divider" />
         <div className="wv-sb-group favorites"><p><button type="button" className={`wv-sb-group-toggle${favoritesFolded ? ' folded' : ''}`} aria-expanded={!favoritesFolded} aria-controls="wv-sb-favorites"
@@ -181,10 +185,11 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
       </>}
     </nav>
     <div className="wv-sb-group utility">
-      <Item icon={CircleHelp} label="도움말" onClick={account.onSettings} />
+      <Item icon={zr ? ZrQuestionMark : CircleHelp} label="도움말" onClick={account.onSettings} />
       <Item icon={zr ? Settings : settingsIcon} label="설정" active={active === '설정'} onClick={account.onSettings} />
     </div>
-    <div className="wv-sb-workspace-wrap" ref={switcherRef}>
+    {/* 새 디자인: 워크스페이스 전환은 GNB 계정 메뉴(아바타)로 옮긴다 */}
+    {!zr && <div className="wv-sb-workspace-wrap" ref={switcherRef}>
       {canSwitch ? <>
         <button
           type="button"
@@ -228,6 +233,6 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
         {account.role && <span className="wv-sb-role">{account.role}</span>}
         <ChevronDown size={16} strokeWidth={1.5} className="wv-sb-fold" aria-hidden="true" />
       </div>}
-    </div>
+    </div>}
   </aside>
 }

@@ -2,9 +2,10 @@
 import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AiActivityContext, AiActivityPanel } from '../features/ai-workspace/aiActivity'
 import {
-  AlarmClock, Bell, CircleHelp, ChevronLeft, ChevronRight, CircleUserRound, Copy, Ellipsis, Link, Plus, Search, Share2, UserPlus, type LucideIcon,
+  AlarmClock, Bell, CircleHelp, Sparkles, ChevronLeft, ChevronRight, CircleUserRound, Copy, Ellipsis, Link, Plus, Search, Share2, UserPlus, type LucideIcon,
 } from 'lucide-react'
 import { ProjectTimeline } from '../features/projects/ProjectTimeline'
+import { ZrBot, ZrQuestionMark } from '../shared/ui/zrIcons'
 import { CompanyVerificationNotice } from '../features/settings/CompanyEmailVerification'
 import { SidebarContext } from '../components/Sidebar'
 import { flagOn } from '../shared/lib/featureFlags'
@@ -34,6 +35,32 @@ export function AppGnb({ onBack, projectId, requestId, onActivity, activityBadge
   const [helpNotice, setHelpNotice] = useState(false)
   const search = onSearch || (shell ? () => setSearchNotice((value) => !value) : openAi && (() => openAi('runs', { projectId, requestId })))
   const create = onQuickCreate || (quickCreate && (() => quickCreate(projectId)))
+  // 새 디자인 GNB (Figma GNB 1955:30652 · 07-1-1): 왼쪽은 사이드바 로고 줄과 이어지는 빈 영역, 오른쪽은 검색·만들기 | AI 실행 현황·알림·도움말 | 계정.
+  // 뒤로·앞으로는 Figma에 없어 브라우저 이동으로 대신한다. AI 대화(기존 기능)는 쓸 수 있는 화면에서 보조 버튼으로 유지한다
+  if (shell) return <><header className="wv-pd-gnb zr-gnb">
+    <div className="zr-gnb-right">
+      <span className="wv-pd-notify-wrap">
+        <button type="button" className="zr-gnb-icon" aria-label="전체 검색" aria-expanded={searchNotice} onClick={search}><Search size={20} strokeWidth={1.5} /></button>
+        {searchNotice && <div className="wv-pd-notify" role="dialog" aria-label="통합 검색"><p>통합 검색은 준비 중이에요. 프로젝트는 프로젝트 목록에서, AI 실행 기록은 [AI 실행 현황]에서 찾을 수 있어요.</p></div>}
+      </span>
+      <button type="button" className="zr-gnb-create" disabled={!create} onClick={create}><Plus size={16} strokeWidth={1.5} />만들기</button>
+      <span className="zr-gnb-gap" aria-hidden="true" />
+      <button type="button" className="zr-gnb-ghost" aria-haspopup="dialog" onClick={showActivity}><ZrBot size={16} />AI 실행 현황{activityBadge}</button>
+      {ai && <button type="button" className="zr-gnb-ghost zr-gnb-ai" onClick={ai}><Sparkles size={16} strokeWidth={1.5} />AI</button>}
+      <span className="wv-pd-notify-wrap">
+        <button type="button" className={`zr-gnb-icon${notifications.length ? ' dot' : ''}`} aria-label={notifications.length ? `알림 ${notifications.length}건` : '알림'}
+          aria-haspopup="dialog" aria-expanded={notificationOpen} onClick={onNotifications || (() => setNotificationOpen((value) => !value))}><Bell size={20} strokeWidth={1.5} /></button>
+        {notificationOpen && <NotificationPanel items={notifications} onClose={() => setNotificationOpen(false)} />}
+      </span>
+      <span className="wv-pd-notify-wrap">
+        <button type="button" className="zr-gnb-icon" aria-label="도움말" onClick={() => setHelpNotice((value) => !value)} aria-expanded={helpNotice}><ZrQuestionMark size={20} /></button>
+        {helpNotice && <div className="wv-pd-notify" role="dialog" aria-label="도움말"><p>도움말 문서는 준비 중이에요.</p></div>}
+      </span>
+      <span className="zr-gnb-gap" aria-hidden="true" />
+      <AccountMenu />
+    </div>
+    {activity && <AiActivityPanel projectId={projectId} onClose={() => setActivity(false)} />}
+  </header><CompanyVerificationNotice /></>
   return <><header className="wv-pd-gnb">
     <div className="wv-pd-row">
       <button type="button" className="wv-pd-icon-button" aria-label="뒤로" onClick={onBack}><ChevronLeft size={20} strokeWidth={1.5} /></button>
@@ -81,11 +108,11 @@ function AccountMenu() {
   const workspaces = account.workspaces ?? []
   const pick = (run?: () => void) => { setOpen(false); run?.() }
   return <span className="wv-pd-notify-wrap" ref={wrap}>
-    <button type="button" className="wv-pd-icon-button" aria-label="내 정보" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}><CircleUserRound size={16} strokeWidth={1.5} /></button>
+    <button type="button" className="zr-gnb-avatar" aria-label="내 정보" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>{(account.userName || '나').trim().slice(0, 1)}</button>
     {open && <div className="wv-pd-notify wv-gnb-account" role="menu" aria-label="내 정보">
       <div className="wv-gnb-account-head"><strong>{account.userName || '내 계정'}</strong>{account.userEmail && <span>{account.userEmail}</span>}</div>
       <button type="button" role="menuitem" onClick={() => pick(account.onSettings)}>개인 설정</button>
-      {workspaces.length > 1 && account.onSelectWorkspace && <>
+      {workspaces.length > 0 && account.onSelectWorkspace && <>
         <p className="wv-gnb-account-label">워크스페이스</p>
         {workspaces.map((item) => <button key={item.id} type="button" role="menuitemradio" aria-checked={item.id === account.selectedWorkspaceId}
           onClick={() => pick(item.id === account.selectedWorkspaceId ? undefined : () => account.onSelectWorkspace?.(item.id))}>{item.name}<small>{item.role}</small></button>)}

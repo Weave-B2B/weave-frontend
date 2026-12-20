@@ -88,7 +88,7 @@ export function RequestAnalysisLive(props: Props) {
   const openQuote = (id: string) => patchLiveUi((u) => ({ quote: { ...u.quote, [requestId]: id } }))
   const pendingCount = Object.values(live.judgments).length ? items.filter((i) => i.requestItemId && !nonScopeLabel(i) && !(live.judgments[i.requestItemId]?.length)).length : 0
 
-  return <Shell {...props} crumbs={[projectName, live.request?.crNumber || '변경 요청']}>
+  return <Shell {...props} crumbs={['요청 분석', projectName, live.request?.crNumber || '변경 요청']}>
     {ui.inboxOpen && !quoteOpen && <LiveInbox projectId={projectId} projectName={projectName} activeId={requestId} onOpen={openRequest} />}
     {live.load.status === 'loading' ? <State title="변경 요청을 불러오는 중이에요" />
       : live.load.status === 'denied' ? <State title="이 변경 요청을 볼 수 없어요" description="요청이 없거나 이 프로젝트를 볼 권한이 없어요." action={<button type="button" className="ut-button secondary" onClick={onBack}>프로젝트로 돌아가기</button>} />
@@ -202,7 +202,7 @@ const openRequestByHash = (projectId: string, requestId: string) => {
 
 /** 공용 사이드바·GNB 안에 본문만 그린다. 설정·로그아웃·회사 전환·AI 작업·알림은 공용 틀이 맡는다 */
 function Shell({ projectId, requestId, onBack, crumbs, children }: Props & { crumbs: string[]; children: ReactNode }) {
-  return <AppFrame sidebar={{ active: '변경 요청', favorite: crumbs[0], onFavorite: onBack }}>
+  return <AppFrame sidebar={{ active: '변경 요청', favorite: crumbs[1], onFavorite: onBack }}>
     <div className="wv-pd lra-frame">
       <main className="wv-pd-main">
         <AppGnb onBack={onBack} projectId={projectId} requestId={requestId} />
