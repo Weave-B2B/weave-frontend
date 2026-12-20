@@ -50,7 +50,7 @@ export function SettingsLive({ workspace, userName, email, company, project, onH
           {active === 'settings-company' && <CompanyTab workspace={workspace} email={email} company={company} onMembershipChanged={onMembershipChanged} onWithdrawn={() => onPasswordChanged?.()} />}
           {active === 'settings-team' && <TeamTab company={company} />}
           {active === 'settings-permission' && <PermissionTab company={company} />}
-          {active === 'settings-integration' && <div className="zs-legacy"><IntegrationSettings companyId={company?.companyId} memberRole={company?.memberRole} /></div>}
+          {active === 'settings-integration' && <div className="zs-legacy"><IntegrationSettings zr companyId={company?.companyId} memberRole={company?.memberRole} /></div>}
           {active === 'settings-rate-cards' && <div className="zs-legacy"><RateCardSettings key={`${company?.companyId ?? 'none'}:${project?.id ?? 'none'}`} project={project} canEdit={canManage(company?.memberRole)} onChooseProject={onHome} /></div>}
           {active === 'settings-security' && <><h2 className="zs-h2">보안</h2>
             <UtState kind="restricted" title="준비 중이에요" description="로그인 기록·세션 관리 같은 보안 설정을 저장하는 서버 기능이 아직 없어요. 비밀번호 변경과 Google 로그인 연결은 개인 설정에서 할 수 있어요." /></>}

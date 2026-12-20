@@ -40,13 +40,15 @@ import { addSenderRule, disableSenderRule, disconnectMail, getMailAuthorizeUrl, 
 import { listProjects } from '../projects/api/projects'
 import { Modal } from '../../components/Modal'
 import { ServiceBrandLogo as ServiceLogo } from '../../shared/components/ServiceBrandLogo'
+import { GithubZr, JiraZr } from './IntegrationZr'
 
 const JIRA_PENDING_PROJECT_KEY = 'weave.jira.pendingProjectId'
 const GITHUB_PENDING_PROJECT_KEY = 'weave.github.pendingProjectId'
 
 type ProjectOption = { projectId: string; projectName: string }
 
-export function IntegrationSettings({ companyId, memberRole }: { companyId?: string; memberRole?: string }) {
+/** zr: 새 디자인 설정(10-6)에서 Jira·GitHub 구획을 새 표 형태로 그린다. 상태·API·확인 창은 같다 */
+export function IntegrationSettings({ companyId, memberRole, zr = false }: { companyId?: string; memberRole?: string; zr?: boolean }) {
   const canAdminCompany = ['OWNER', 'ADMIN', 'COMPANY_ADMIN'].includes(memberRole?.toUpperCase() ?? '')
   const [sharedJiraMappings, setSharedJiraMappings] = useState<JiraMapping[]>([])
   const [connection, setConnection] = useState<MailConnection | null>(null)
@@ -56,7 +58,7 @@ export function IntegrationSettings({ companyId, memberRole }: { companyId?: str
   const [jiraSites, setJiraSites] = useState<JiraSite[]>([])
   const [jiraSiteProjects, setJiraSiteProjects] = useState<JiraProjectOption[]>([])
   const [jiraMappings, setJiraMappings] = useState<JiraMapping[]>([])
-  const [jiraSectionOpen, setJiraSectionOpen] = useState(false)
+  const [jiraSectionOpen, setJiraSectionOpen] = useState(zr)
   const [expandedJiraProjectId, setExpandedJiraProjectId] = useState<string | null>(null)
   const [jiraCloudId, setJiraCloudId] = useState('')
   const [jiraProjectKey, setJiraProjectKey] = useState('')
@@ -64,7 +66,7 @@ export function IntegrationSettings({ companyId, memberRole }: { companyId?: str
   const [githubConnection, setGithubConnection] = useState<GithubConnection | null>(null)
   const [githubRepos, setGithubRepos] = useState<GithubRepositoryOption[]>([])
   const [githubMappings, setGithubMappings] = useState<GithubRepositoryMapping[]>([])
-  const [githubSectionOpen, setGithubSectionOpen] = useState(false)
+  const [githubSectionOpen, setGithubSectionOpen] = useState(zr)
   const [expandedGithubProjectId, setExpandedGithubProjectId] = useState<string | null>(null)
   const [selectedGithubRepoIds, setSelectedGithubRepoIds] = useState<number[]>([])
   const [githubRepoSearch, setGithubRepoSearch] = useState('')
@@ -369,6 +371,16 @@ export function IntegrationSettings({ companyId, memberRole }: { companyId?: str
         {!rules.length && <tr><td colSpan={4} className="wv-int-empty">{loading ? '불러오는 중…' : '등록된 수집 대상이 없습니다.'}<small>Gmail을 연결한 뒤 수집할 발신자를 추가해 주세요.</small></td></tr>}</tbody></table></div>
     </section>
 
+    {zr ? <JiraZr companyId={companyId} loading={loading} available={available} busy={busy} canAdminCompany={canAdminCompany}
+      connection={jiraConnection} active={jiraActive} connected={jiraConnected} projects={projects} mappings={jiraMappings} shared={sharedJiraMappings}
+      sites={jiraSites} siteProjects={jiraSiteProjects} expandedId={expandedJiraProjectId} cloudId={jiraCloudId} projectKey={jiraProjectKey}
+      loadingProjects={jiraLoadingProjects} selected={selectedJiraProject}
+      onConnect={(id) => void connectJira(id)} onDisconnect={() => setDialog('jira-disconnect')} onToggle={toggleProjectExpand} onClose={() => setExpandedJiraProjectId(null)}
+      onCloudId={setJiraCloudId} onProjectKey={setJiraProjectKey}
+      onSave={(project) => void run(async () => { await saveJiraMapping(project.projectId, jiraCloudId, jiraProjectKey); await reload(); setExpandedJiraProjectId(null); setNotice(`${project.projectName}에 Jira 프로젝트(${jiraProjectKey})를 연결했습니다.`) })}
+      onTest={(project) => void run(async () => { const res = await testJiraMapping(project.projectId); await reload(); if (res.ok) setNotice(res.message); else setError(res.message) })}
+      onShare={(project, mapping) => void run(async () => { await setJiraMappingShared(project.projectId, !mapping.sharedWithProject); await reload(); setNotice(mapping.sharedWithProject ? '프로젝트 Jira 공유를 중단했습니다.' : '프로젝트 팀원에게 Jira 조회를 공유했습니다.') })}
+      onDelete={(project) => void run(async () => { await deleteJiraMapping(project.projectId); await reload(); setNotice(`${project.projectName}의 Jira 매핑을 해제했습니다.`) })} /> : <>
     <section className="wv-int-service" aria-label="Jira 연동">
       <div className="wv-int-service-head">
         <span className="wv-int-icon wv-int-logo-shell"><ServiceLogo name="jira" /></span>
@@ -583,6 +595,19 @@ export function IntegrationSettings({ companyId, memberRole }: { companyId?: str
       )}
     </section>
 
+    </>}
+    {zr ? <GithubZr companyId={companyId} loading={loading} available={available} busy={busy}
+      connection={githubConnection} active={githubActive} connected={githubConnected} projects={projects} mappings={githubMappings} repos={githubRepos}
+      expandedId={expandedGithubProjectId} selectedIds={selectedGithubRepoIds} search={githubRepoSearch}
+      onConnect={(id) => void connectGithub(id)} onDisconnect={() => setDialog('github-disconnect')} onToggle={toggleGithubProjectExpand} onClose={() => setExpandedGithubProjectId(null)}
+      onSearch={setGithubRepoSearch} onPick={toggleGithubRepoSelection}
+      onSave={(project) => void run(async () => {
+        const selections = githubRepos.filter(r => selectedGithubRepoIds.includes(r.githubRepoId)).map(r => ({ githubRepoId: r.githubRepoId, owner: r.owner, repoName: r.repoName, fullName: r.fullName, repoUrl: r.repoUrl, defaultBranch: r.defaultBranch, isPrivate: r.isPrivate }))
+        await saveGithubMappings(project.projectId, selections); await reload(); setExpandedGithubProjectId(null)
+        setNotice(`${project.projectName}에 GitHub 저장소 ${selections.length}건을 저장했습니다.`)
+      })}
+      onTest={(project) => void run(async () => { const res = await testGithubMappings(project.projectId); await reload(); if (res.ok) setNotice(res.message); else setError(res.message) })}
+      onDelete={(project) => void run(async () => { await deleteGithubMappings(project.projectId); await reload(); setNotice(`${project.projectName}의 GitHub 저장소 매핑을 해제했습니다.`) })} /> : <>
     <section className="wv-int-service" aria-label="GitHub 연동">
       <div className="wv-int-service-head">
         <span className="wv-int-icon wv-int-logo-shell"><ServiceLogo name="github" /></span>
@@ -800,6 +825,8 @@ export function IntegrationSettings({ companyId, memberRole }: { companyId?: str
       )}
     </section>
 
+    </>}
+
     <section className="wv-int-service unavailable" aria-label="Slack 연동"><div className="wv-int-service-head"><span className="wv-int-icon wv-int-logo-shell"><ServiceLogo name="slack" /></span><div><h3>Slack</h3><p>Slack 채널의 고객 요청 수집</p></div><span className="wv-int-status">지원 준비 중</span></div><p>현재 서버에서 Slack 수집 API를 지원하지 않습니다. 연결 및 연결 테스트는 아직 사용할 수 없습니다.</p></section>
     <aside className="wv-int-help"><strong>Gmail 권한 안내</strong><ul><li>메일 읽기와 임시저장 권한을 요청합니다. Google은 임시저장 권한에 이메일 전송 기능도 포함해 표시합니다.</li><li>Weave에서 만드는 메일은 Gmail에 임시저장되며 자동 발송되지 않습니다.</li><li>수집 대상 등록 전 메일은 동기화에서 최근 1~30일 범위로 다시 수집할 수 있습니다.</li><li>연결을 해제해도 이미 수집된 변경 요청과 원문은 삭제되지 않습니다.</li></ul></aside>
     {dialog && <Modal label={dialog === 'rule' ? '수집 대상 추가' : dialog === 'sync' ? '메일 동기화' : dialog === 'jira-disconnect' ? 'Jira 연결 해제' : dialog === 'github-disconnect' ? 'GitHub 연결 해제' : 'Gmail 연결 해제'} onClose={() => { if (!busy) setDialog(null) }} className="wv-int-modal">
@@ -813,7 +840,7 @@ export function IntegrationSettings({ companyId, memberRole }: { companyId?: str
         await reload()
         const message = syncResultMessage(result)
         setDialog(null); setNotice(message)
-      })}>{busy ? '동기화 중…' : '동기화하기'}</button></footer></> : dialog === 'jira-disconnect' ? <><p>연결된 모든 Jira 사이트와 프로젝트 매핑이 해제됩니다. 이후 AI 분석에서는 Jira 진행 자료를 조회하지 않습니다.</p>{error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={() => setDialog(null)}>취소</button><button type="button" className="danger" disabled={busy} onClick={() => void run(async () => { await disconnectJira(); await reload(); setDialog(null); setNotice('Jira 연결을 해제했습니다.') })}>연결 해제</button></footer></> : dialog === 'github-disconnect' ? <><p>연결된 GitHub 계정과 모든 프로젝트 저장소 매핑이 해제됩니다. 이후 AI 분석과 Ziper AI에서는 GitHub 자료를 조회하지 않습니다.</p>{error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={() => setDialog(null)}>취소</button><button type="button" className="danger" disabled={busy} onClick={() => void run(async () => { await disconnectGithub(); await reload(); setDialog(null); setNotice('GitHub 연결을 해제했습니다.') })}>연결 해제</button></footer></> : <><p>이 계정의 메일 수집이 중단됩니다. 이미 수집된 변경 요청과 원문은 유지됩니다.</p>{error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={() => setDialog(null)}>취소</button><button type="button" className="danger" disabled={busy} onClick={() => void run(async () => { await disconnectMail(); await reload(); setDialog(null); setNotice('Gmail 연결을 해제했습니다.') })}>연결 해제</button></footer></>}
+      })}>{busy ? '동기화 중…' : '동기화하기'}</button></footer></> : dialog === 'jira-disconnect' ? <><p>연결된 모든 Jira 사이트와 프로젝트 매핑이 해제됩니다. 이후 AI 분석에서는 Jira 진행 자료를 조회하지 않습니다.</p>{error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={() => setDialog(null)}>취소</button><button type="button" className="danger" disabled={busy} onClick={() => void run(async () => { await disconnectJira(); await reload(); setDialog(null); setNotice('Jira 연결을 해제했습니다.') })}>연결 해제</button></footer></> : dialog === 'github-disconnect' ? <>{zr ? <><p>연결된 GitHub 계정과 모든 프로젝트 저장소 매핑이 해제돼요.</p><p className="zs-dialog-note">해제한 뒤에는 AI 분석과 Ziper AI에서 GitHub 자료를 조회하지 않아요.</p></> : <p>연결된 GitHub 계정과 모든 프로젝트 저장소 매핑이 해제됩니다. 이후 AI 분석과 Ziper AI에서는 GitHub 자료를 조회하지 않습니다.</p>}{error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={() => setDialog(null)}>취소</button><button type="button" className="danger" disabled={busy} onClick={() => void run(async () => { await disconnectGithub(); await reload(); setDialog(null); setNotice('GitHub 연결을 해제했습니다.') })}>연결 해제</button></footer></> : <><p>이 계정의 메일 수집이 중단됩니다. 이미 수집된 변경 요청과 원문은 유지됩니다.</p>{error && <p role="alert">{error}</p>}<footer><button type="button" disabled={busy} onClick={() => setDialog(null)}>취소</button><button type="button" className="danger" disabled={busy} onClick={() => void run(async () => { await disconnectMail(); await reload(); setDialog(null); setNotice('Gmail 연결을 해제했습니다.') })}>연결 해제</button></footer></>}
     </Modal>}
   </div>
 }
