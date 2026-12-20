@@ -8,7 +8,7 @@ import { getProjectOverview, recordProjectView, type ProjectOverviewDetail } fro
 import { listChangeRequests, type ChangeRequestListItem } from '../requests/api/changeRequests'
 import { statusLabel, isOpenRequest } from '../requests/statusLabel'
 import { REQUEST_KIND_LABELS, kindOf } from '../requests/requestKind'
-import { ProjectMembersTab } from '../projects/ProjectMembersTab'
+import { MembersLive } from './MembersLive'
 import { UtButton, UtModal, UtSelect, UtTabs } from '../../demo/ut56/ui'
 import { Metric, PageHeader, SectionHead, StateBox, Tag } from '../../demo/ut56/projects/ui'
 import { DocsLive } from './DocsLive'
@@ -119,13 +119,11 @@ export function ProjectDetailLive(props: ProjectDetailLiveProps) {
       {tab === 'docs' && <DocsLive projectId={project.id} canManage={props.canManage} manage={docsManage} />}
       {tab === 'budget' && <BudgetLive projectId={project.id} start={detail?.startDate || null} live={live} canManage={props.canManage} onTab={selectTab} onDocs={props.onDocs} onBilling={(id, billingTab) => { window.location.hash = `/billing?${new URLSearchParams({ tab: billingTab, item: id, from: 'project' })}` }} />}
       {tab === 'tasks' && <WorkLive project={{ ...project, name, start: detail?.startDate || project.start, end: detail?.endDate || project.end }} start={detail?.startDate || null} live={live} canEditSchedule={live && props.isProjectPm} />}
-      {tab === 'members' && <Legacy><ProjectMembersTab projectId={project.id} live={live} company={props.company} /></Legacy>}
+      {tab === 'members' && <MembersLive projectId={project.id} live={live} company={props.company} />}
     </div>
   </>
 }
 
-/** 새 디자인이 아직 없는 기존 탭 화면. 기능이 빠지지 않도록 그대로 연다 */
-const Legacy = ({ children }: { children: ReactNode }) => <div className="utp-legacy wv-pd-content">{children}</div>
 
 function NotReady({ title, desc, action }: { title: string; desc: string; action?: ReactNode }) {
   return <section className="ut-section utp-section"><SectionHead title={title} />
