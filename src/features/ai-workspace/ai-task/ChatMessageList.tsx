@@ -52,7 +52,7 @@ export function ChatMessageList({
                   <span className="wv-aitask-chat__avatar" aria-hidden="true">
                     <Sparkles size={12} />
                   </span>
-                  <strong>Zipper AI</strong>
+                  <strong>Ziper AI</strong>
                 </span>
               )}
               {!isUser && msg.status === 'FAILED' && (
@@ -111,7 +111,7 @@ export function ChatMessageList({
               <span className="wv-aitask-chat__avatar is-pulsing" aria-hidden="true">
                 <Sparkles size={12} />
               </span>
-              <strong>Zipper AI</strong>
+              <strong>Ziper AI</strong>
             </span>
           </header>
           <div className="wv-aitask-chat__loading-row">

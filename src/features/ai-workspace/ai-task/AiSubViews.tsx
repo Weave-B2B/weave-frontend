@@ -485,8 +485,8 @@ export function AiChatView({
       {/* 1. 좌측 대화 목록 (340px) */}
       <aside className="wv-aitask-chat__left" aria-label="대화 요청 목록">
         <div className="wv-aitask-chat__left-head">
-          <h2>Zipper AI 대화</h2>
-          <p>어렵고 복잡한 계약서, Zipper AI가 쉽게 풀어드려요! 요청별 질의·응답만 표시합니다.</p>
+          <h2>Ziper AI 대화</h2>
+          <p>어렵고 복잡한 계약서, Ziper AI가 쉽게 풀어드려요! 요청별 질의·응답만 표시합니다.</p>
         </div>
 
         <div className="wv-aitask__chips">
@@ -528,7 +528,7 @@ export function AiChatView({
             <strong>
               {crNumber} · {crTitle}
             </strong>
-            <span>{projectName} · Zipper AI 읽기 전용 파트너</span>
+            <span>{projectName} · Ziper AI 읽기 전용 파트너</span>
           </div>
           <button
             type="button"
@@ -549,9 +549,9 @@ export function AiChatView({
             <div className="wv-aitask-chat__empty-state">
               <span className="wv-aitask-chat__brand-pill">
                 <Sparkles size={14} aria-hidden="true" />
-                Zipper AI
+                Ziper AI
               </span>
-              <h2>어렵고 복잡한 계약서, Zipper AI에게 물어보세요!</h2>
+              <h2>어렵고 복잡한 계약서, Ziper AI에게 물어보세요!</h2>
               <p>
                 복잡한 계약은 쉽게, 중요한 판단은 명쾌하게. 변경 요청의 핵심 내용부터 계약 범위, 판단 근거, 예상 개발 공수까지 필요한 정보를 쉽고 정확하게 알려드려요.
               </p>
@@ -596,7 +596,7 @@ export function AiChatView({
           )}
 
           <p className="wv-aitask-chat__disclaimer">
-            Zipper AI는 읽기 전용 파트너예요. 담당자 판단은 AI Workspace에, 작업 진행은 실행 기록에 따로 저장됩니다.
+            Ziper AI는 읽기 전용 파트너예요. 담당자 판단은 AI Workspace에, 작업 진행은 실행 기록에 따로 저장됩니다.
           </p>
         </div>
 

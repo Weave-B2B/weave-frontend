@@ -3,10 +3,10 @@
  * 실제 호출이 실패하면 실패 상태를 그대로 보여 준다. 모의 데이터로 바꿔 채우지 않는다. */
 import { RequestAnalysisLive } from './RequestAnalysisLive'
 
-export type ZrRequestDetailProps = { projectId: string; projectName: string; requestId: string; onBack: () => void; onOpenImpact?: () => void }
+export type ZrRequestDetailProps = { projectId: string; projectName: string; requestId: string; onBack: () => void; onOpenImpact?: () => void; /** 새 화면에 아직 없는 기능(영향 산정, 견적, 회신 메일, 실행 진단)을 기존 작업 화면에서 연다 */ onOpenWorkspace?: () => void }
 
-export function ZrRequestDetail({ projectId, requestId, onBack }: ZrRequestDetailProps) {
-  return <RequestAnalysisLive projectId={projectId} requestId={requestId} onBack={onBack}
+export function ZrRequestDetail({ projectId, requestId, onBack, onOpenWorkspace }: ZrRequestDetailProps) {
+  return <RequestAnalysisLive projectId={projectId} requestId={requestId} onBack={onBack} onOpenWorkspace={onOpenWorkspace}
     onHome={() => { window.location.hash = '/home' }} onRequests={() => { window.location.hash = '/requests' }}
     onUseLegacy={() => { window.location.hash = `${window.location.hash.replace(/^#/, '')}${window.location.hash.includes('?') ? '&' : '?'}zrFlag=requestAnalysis:off` }} />
 }

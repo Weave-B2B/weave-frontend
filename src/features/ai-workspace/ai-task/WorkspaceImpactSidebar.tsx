@@ -133,7 +133,7 @@ export function WorkspaceImpactSidebar({
         <header className="wv-aitask-ws__right-head">
           <span className="wv-aitask-ws__right-brand">
             <Sparkles size={14} aria-hidden="true" />
-            Zipper AI
+            Ziper AI
           </span>
           <button
             type="button"

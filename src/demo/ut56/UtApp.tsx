@@ -72,7 +72,7 @@ export function UtApp() {
   }, [route, request, snapshot.projects])
   useEffect(() => {
     const title = estimateCrumb(route) || (route.screen === 'home' ? '업무 현황' : route.screen === 'projects' ? project?.name || '프로젝트' : route.screen === 'opportunities' ? '제안 기회' : route.screen === 'billing' ? '청구' : request ? `${request.id} ${request.title}` : '요청 분석')
-    document.title = `${title} | Zipper`
+    document.title = `${title} | Ziper`
   }, [route, project, request])
 
   const needsMe = snapshot.requests.filter((item) => utRequestStatus(item) === 'needs-me').length
