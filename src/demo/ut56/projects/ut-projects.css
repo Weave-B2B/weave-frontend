@@ -263,3 +263,12 @@
 .utp-check-line input{width:16px;height:16px;margin:0;accent-color:var(--zr-bg-brand)}
 .zs-role-actions .ut-table-wrap{margin:0}
 .zs .zs-table td{vertical-align:middle}
+/* 설정 안 기존 창(외부 연동·단가표)을 새 Dialog 규격으로 */
+.zs .wv-backdrop{background:var(--zr-bg-overlay,rgba(0,0,0,.4))}
+.zs .zs-legacy .wv-modal{width:min(440px,calc(100vw - 32px));padding:24px;border:0;border-radius:var(--zr-radius-2xl);background:var(--zr-bg-surface);box-shadow:var(--zr-shadow-s3);display:flex;flex-direction:column;gap:16px;font-family:inherit;color:var(--zr-fg-primary)}
+.zs .zs-legacy .wv-modal h2{margin:0;font-size:18px;line-height:26px;font-weight:700}
+.zs .zs-legacy .wv-modal p{margin:0;font-size:14px;line-height:22px;color:var(--zr-fg-secondary)}
+.zs .zs-legacy .wv-modal form{display:flex;flex-direction:column;gap:16px}
+.zs .zs-legacy .wv-modal label{display:flex;flex-direction:column;gap:8px;font-size:14px;font-weight:500;color:var(--zr-fg-primary)}
+.zs .zs-legacy .wv-modal footer{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.zs .zs-legacy .wv-modal footer button{height:40px !important;padding:0 16px !important;font-size:15px !important;border-radius:var(--zr-radius-lg) !important}
