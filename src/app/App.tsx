@@ -37,6 +37,7 @@ import { ZrRequestDetail } from '../features/zr-request-analysis'
 import { ZrProjectDetail, ZrProjectList } from '../features/zr-projects'
 import { ZrHome } from '../features/zr-home'
 import { ZrBilling } from '../features/zr-billing'
+import { ZrOpportunities } from '../features/zr-opportunities'
 
 type Provider = 'google' | 'email'
 type User = { name: string; email: string; provider: Provider }
@@ -145,7 +146,7 @@ function MainApp() {
   useEffect(() => { track('screen_viewed', { screen }) }, [screen])
   // 기존 화면으로 바꿔 본 요청은 요청 화면 묶음을 벗어나면 다시 새 화면으로 연다
   useEffect(() => { if (!['ai-analysis', 'impact-estimate', 'ai-task-judgment', 'reply-mail'].includes(screen)) setLegacyRequestId(null) }, [screen])
-  useEffect(() => { document.title = `${screens.flatMap((group) => group.items).find(([id]) => id === screen)?.[1] || (screen === 'billing' ? '청구' : '설정')} | Ziper` }, [screen])
+  useEffect(() => { document.title = `${screens.flatMap((group) => group.items).find(([id]) => id === screen)?.[1] || (screen === 'billing' ? '청구' : screen === 'opportunities' ? '제안 기회' : '설정')} | Ziper` }, [screen])
 
   /** 로그인 완료: 소속 회사가 없으면 온보딩, 있으면 프로젝트 홈 */
   const enter = useCallback((profile: MyProfile | LoginResponse, provider: Provider, target?: Screen) => {
@@ -509,6 +510,7 @@ function MainApp() {
   // 새 디자인 업무 현황 (스위치 home): #/home 은 업무 현황, 프로젝트 목록은 #/home?view=projects
   const zrHome = flagOn('home') && !!user && !!companyId
   const zrBilling = flagOn('billing') && !!user && !!companyId
+  const zrOpportunities = flagOn('opportunities') && !!user && !!companyId
   const openProjectList = useCallback(() => { setScreen('home'); window.location.hash = '/home?view=projects'; window.scrollTo(0, 0) }, [])
   const sidebarWorkspaces = useMemo(() => user
     ? activeCompanies.map((item) => ({
@@ -524,11 +526,13 @@ function MainApp() {
     workspaces: sidebarWorkspaces,
     selectedWorkspaceId: company?.companyId || null,
     onSelectWorkspace: user ? switchWorkspace : undefined,
+    onLogout: user ? () => void logout() : undefined, userName: user?.name, userEmail: user?.email,
+    onOpportunities: zrOpportunities ? () => { setScreen('opportunities'); window.location.hash = '/opportunities' } : undefined,
     onInvoice: zrBilling ? () => { setScreen('billing'); window.location.hash = '/billing' } : undefined,
     onHome: zrHome ? () => { setScreen('home'); window.location.hash = '/home' } : undefined,
     onProjects: zrHome ? openProjectList : () => go('home'), onRequests: () => go('requests'), onSettings: () => go('settings-profile'),
     favorites: favoriteProjects, onOpenFavorite: openProject, newRequestCount: companyId ? newRequestCount : undefined,
-  }), [workspace, company, userName, sidebarWorkspaces, user, switchWorkspace, go, zrHome, zrBilling, openProjectList, favoriteProjects, openProject, companyId, newRequestCount])
+  }), [workspace, company, userName, sidebarWorkspaces, user, switchWorkspace, go, zrHome, zrBilling, zrOpportunities, openProjectList, favoriteProjects, openProject, companyId, newRequestCount])
 
   // GNB [AI 작업]: 실제 연동 프로젝트(liveProjects)의 실행 현황 → 고른 요청의 AI 작업 및 판단으로
   /** GNB [빠른 생성] 팝업: projectId 없으면 팝업에서 프로젝트를 고른다 */
@@ -635,6 +639,9 @@ function MainApp() {
       onInbox={() => go('requests')} openFirstReview={openFirstReview} onRequestOpened={() => setOpenFirstReview(false)}
       onDocs={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(project.id)}` }} />}
     {/* 새 디자인 청구 (스위치 billing). 조회만 하고, 발행·입금 기록은 기존 프로젝트 예산·정산 화면으로 보낸다 */}
+    {/* 새 디자인 제안 기회 (스위치 opportunities). 서버 기능이 없어 연결 준비 중 상태만 보여 준다 */}
+    {screen === 'opportunities' && (zrOpportunities ? <ZrOpportunities onBack={() => go('home')} />
+      : <main className="wv-page"><h1>제안 기회</h1><p className="wv-empty">제안 기회는 아직 준비 중이에요.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로</button></main>)}
     {screen === 'billing' && (zrBilling
       ? <ZrBilling ready={projectsReady && !!user} projects={liveProjects.map((item) => ({ id: item.id, name: item.name, customer: item.client }))} onHome={() => go('home')}
           onOpenProject={(id, tab) => { window.location.hash = `/project?project=${encodeURIComponent(id)}&tab=${tab}` }} />
@@ -649,7 +656,8 @@ function MainApp() {
           requestTitle={(request?.id === target.requestId && request.title) || projects.find((item) => item.id === target.projectId)?.name || ''} onBack={() => goAnalysis({ ...target, impact: false })} />
       : flagOn('requestAnalysis') && legacyRequestId !== target.requestId ? <ZrRequestDetail key={`zr:${companyId || 'anon'}:${target.requestId}`} projectId={target.projectId} requestId={target.requestId} projectName={projects.find((item) => item.id === target.projectId)?.name || ''}
           onBack={() => backToProject(target.projectId)} onOpenImpact={() => goAnalysis({ ...target, impact: true })} onOpenWorkspace={() => goAiTaskJudgment(target.projectId, target.requestId)}
-          onUseLegacy={() => setLegacyRequestId(target.requestId)} onSettings={() => go('settings-profile')} />
+          onUseLegacy={() => setLegacyRequestId(target.requestId)} onSettings={() => go('settings-profile')}
+          onOpenRequest={(nextProjectId, nextRequestId) => { setProjectId(nextProjectId); openLiveRequest(nextProjectId, nextRequestId) }} />
       : <LiveRequestDetail key={`${companyId || 'anon'}:${target.requestId}`} projectId={target.projectId} requestId={target.requestId} projectName={projects.find((item) => item.id === target.projectId)?.name || ''}
           onBack={() => backToProject(target.projectId)} onOpenImpact={() => goAnalysis({ ...target, impact: true })} />)}
     {screen === 'impact-estimate' && (user && company && target
