@@ -83,7 +83,7 @@ function WorkTable({ work, edit, onChange }: { work: WorkRow[]; edit?: boolean; 
 function Bar({ label, target, next, children }: { label: string; target: string; next: ReactNode; children: ReactNode }) {
   return <div className="ut-action-bar ute-bar">
     <div className="ute-bar-target"><span>{label}</span><strong>{target}</strong></div>
-    <p className="ute-bar-next" role="status">{next}</p>
+    <p className="ute-bar-next" role="status">{typeof next === 'string' ? next.split(' · ').map((part, i) => <span key={i}>{i > 0 && ' · '}{part}</span>) : next}</p>
     {children}
   </div>
 }
