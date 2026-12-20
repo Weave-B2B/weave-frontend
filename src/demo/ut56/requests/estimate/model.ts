@@ -66,3 +66,5 @@ export const stamp = (iso: string) => {
   return `${kst.getUTCMonth() + 1}. ${kst.getUTCDate()}. ${pad(kst.getUTCHours())}:${pad(kst.getUTCMinutes())}`
 }
 export const clock = (iso: string) => stamp(iso).split(' ').pop()
+/** 버전 번호를 한국어 수로 읽을 때의 조사. v1과 · v2와 */
+export const josa = (n: number, consonant: string, vowel: string) => [2, 4, 5, 9].includes(n % 10) ? vowel : consonant
