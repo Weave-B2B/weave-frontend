@@ -386,3 +386,21 @@
 .utp-fin-callout-action{flex:none;align-self:center}
 .utp-fin-values{display:grid;grid-template-columns:96px 1fr;gap:8px 16px;margin:0;font:400 14px/20px var(--wv-font-sans)}
 .utp-fin-values dt{color:var(--zr-fg-secondary)}.utp-fin-values dd{margin:0}
+/* Guide R57: 상세 경로는 GNB 왼쪽(본문 시작점과 같은 x), 제목은 목록과 같은 자리 */
+.zr-gnb>.zr-gnb-crumbs{order:-1;display:flex;align-items:center;gap:8px;margin-right:auto;padding-left:32px;min-width:0;overflow:hidden;font:400 13px/18px var(--wv-font-sans);color:#6b7684;white-space:nowrap}
+@media (max-width:1439px){.zr-gnb>.zr-gnb-crumbs{padding-left:24px}}
+@media (min-width:1920px){.zr-gnb>.zr-gnb-crumbs{padding-left:40px}}
+.zr-gnb>.zr-gnb-crumbs .utp-crumb{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.zr-gnb>.zr-gnb-crumbs .utp-crumb>span{overflow:hidden;text-overflow:ellipsis}
+.zr-gnb>.zr-gnb-crumbs svg{flex:none;color:#8b95a1}
+.zr-gnb>.zr-gnb-crumbs button{padding:0;border:0;background:none;font:inherit;color:inherit;cursor:pointer}
+.zr-gnb>.zr-gnb-crumbs button:hover{color:#191f28;text-decoration:underline}
+.zr-gnb>.zr-gnb-crumbs button:focus-visible{outline:2px solid #3182f6;outline-offset:2px;border-radius:2px}
+.zr-gnb>.zr-gnb-crumbs [aria-current=page]{color:#4e5968}
+/* Text 버튼 Neutral (정산 경고 '금액 확인', 정산 일정 '회차 삭제') */
+.utp-text-button{padding:0;border:0;background:none;font:600 14px/20px var(--wv-font-sans);color:var(--zr-fg-primary);cursor:pointer}
+.utp-text-button:hover{text-decoration:underline}
+.utp-text-button:disabled{color:var(--zr-fg-disabled,#b0b8c1);cursor:not-allowed;text-decoration:none}
+.utp-text-button:focus-visible{outline:2px solid var(--zr-stroke-focus);outline-offset:2px;border-radius:4px}
+.utp-fin-callout.warning>svg{color:var(--zr-fg-warning,#f59e0b)}
+.utp-fin-callout.info>svg{color:var(--zr-fg-brand,#3182f6)}

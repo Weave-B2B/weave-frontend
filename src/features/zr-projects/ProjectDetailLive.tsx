@@ -114,7 +114,7 @@ export function ProjectDetailLive(props: ProjectDetailLiveProps) {
   const editBasics = canEditBasics && detail ? () => setEditing(true) : undefined
   const pms = detail?.projectManagers?.map((pm) => pm.memberName).join(', ')
   return <>
-    <PageHeader crumbs={[{ label: '프로젝트', onClick: onHome }, { label: name }]} title={name}
+    <PageHeader crumbs={[{ label: '프로젝트', onClick: onHome }, { label: name, onClick: tab === 'overview' ? undefined : () => selectTab('overview') }, ...(tab === 'overview' ? [] : [{ label: LIVE_TABS.find((item) => item.id === tab)?.label || '' }])]} title={name}
       desc={detail ? `${detail.customerName} · ${pms ? `PM ${pms}` : '담당 PM 없음'} · ${detail.currentBaseline ? `현재 기준선 v${detail.currentBaseline.baselineVersionNo}` : '기준선 없음'}` : project.client}
       action={tab === 'budget' ? (canPlan ? <UtButton onClick={() => setPlanRequest((value) => value + 1)}>{planRows > 0 ? '정산 일정 수정' : '정산 일정 등록'}</UtButton> : undefined)
         : tab === 'docs' ? <><UtButton onClick={() => openDocsView('archive')}>문서함</UtButton><UtButton variant="primary" onClick={() => openDocsView('archive')}>문서 등록</UtButton></>

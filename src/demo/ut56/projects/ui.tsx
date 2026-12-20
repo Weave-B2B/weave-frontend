@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronsUpDown, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react'
 import { UtBadge, UtButton, UtSectionHeader, UtState, type UtTone } from '../ui'
 import { hours, type ProjectView } from './model'
@@ -7,13 +8,19 @@ import type { InfoCard } from './data'
 export type Tone = UtTone
 export const Tag = ({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) => <UtBadge tone={tone}>{children}</UtBadge>
 
+/** Guide R57: 새 디자인 실서비스 틀(GNB .zr-gnb)이 있으면 경로를 GNB 왼쪽에 두고, 제목은 목록 화면과 같은 자리에서 시작한다.
+ * UT 화면처럼 그 GNB가 없으면 지금처럼 제목 위에 둔다 */
 export function PageHeader({ crumbs, title, desc, action }: { crumbs?: { label: string; onClick?: () => void }[]; title: string; desc?: ReactNode; action?: ReactNode }) {
-  return <header className="ut-page-header">
+  const [gnb, setGnb] = useState<Element | null>(null)
+  const self = useRef<HTMLElement>(null)
+  useLayoutEffect(() => { setGnb(self.current?.closest('.wv-pd-main')?.querySelector(':scope > .zr-gnb') || null) }, [])
+  const nav = crumbs && <nav className={gnb ? 'zr-gnb-crumbs' : 'ut-breadcrumb'} aria-label="경로">{crumbs.map((crumb, index) => <span key={`${crumb.label}-${index}`} className="utp-crumb">
+    {index > 0 && <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />}
+    {crumb.onClick ? <button type="button" onClick={crumb.onClick}>{crumb.label}</button> : <span aria-current="page">{crumb.label}</span>}
+  </span>)}</nav>
+  return <header className="ut-page-header" ref={self}>
     <div>
-      {crumbs && <nav className="ut-breadcrumb" aria-label="경로">{crumbs.map((crumb, index) => <span key={`${crumb.label}-${index}`} className="utp-crumb">
-        {index > 0 && <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />}
-        {crumb.onClick ? <button type="button" onClick={crumb.onClick}>{crumb.label}</button> : <span aria-current="page">{crumb.label}</span>}
-      </span>)}</nav>}
+      {nav && (gnb ? createPortal(nav, gnb) : nav)}
       <h1 className="ut-page-title">{title}</h1>
       {desc && <p className="ut-page-desc">{desc}</p>}
     </div>
