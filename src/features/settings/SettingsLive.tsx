@@ -36,7 +36,7 @@ export function SettingsLive({ workspace, userName, email, company, project, onH
   const active = TABS.some((tab) => tab.id === screen) ? screen : 'settings-profile'
   const toLogin = () => { onPasswordChanged?.(); go('login') }
   return <ZrPage active="설정" onBack={onHome} className="zs">
-    <PageHeader crumbs={[{ label: 'Ziper', onClick: onHome }, { label: '설정' }]} title="설정" />
+    <PageHeader title="설정" />
     <div className="zs-grid">
       <aside className="zs-side" aria-label="계정 요약">
         <div className="zs-side-card"><small>프로필</small><strong>{userName || '이름 미등록'}</strong></div>
