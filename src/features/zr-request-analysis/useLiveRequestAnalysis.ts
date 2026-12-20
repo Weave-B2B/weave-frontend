@@ -10,6 +10,7 @@ import { analysisCommand, createOrchestrationRunner } from '../ai-workspace/ai-t
 import { answerQuestionSafely, isPendingQuestion } from '../ai-workspace/ai-task/questionAnswer'
 import { buildMergedWorkspaceItems } from '../ai-workspace/ai-task/workspaceViewModel'
 import type { PmScopeChoice } from '../ai-workspace/ai-task/AiTaskOverlays'
+import { getAgreementHistory, listProposals, type HistoryEvent, type ProposalResponse } from '../agreements/api/estimateAgreement'
 
 const AUTO_START_WINDOW_MS = 10 * 60_000
 /** 화면을 열기만 해서 실행이 이어지지 않게, 러너의 자동 이어 실행(continue)은 방금 조회한 상태를 돌려준다.
@@ -21,6 +22,7 @@ export const createViewOnlyRunnerApi = (fetchStatus = getOrchestrationStatus) =>
     continueRun: async (projectId: string, requestId: string, signal?: AbortSignal) => last ?? (last = await fetchStatus(projectId, requestId, signal)),
   }
 }
+export type LiveQuotes = { status: 'ready'; versions: ProposalResponse[]; history: HistoryEvent[] } | { status: 'error'; message: string }
 export type Judgments = Record<string, JudgmentHistoryDto['judgments']>
 /** 상태 조회 주기. 기본 1초는 실행 2분에 수백 건이라 팀 부하 시험 기준(3초)에 맞춘다 */
 export const POLL_INTERVAL_MS = 3000
@@ -71,6 +73,7 @@ export function useLiveRequestAnalysis(projectId: string, requestId: string) {
 
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [project, setProject] = useState<ProjectDetailData | null>(null)
+  const [quotes, setQuotes] = useState<LiveQuotes | null>(null)
   const [baseline, setBaseline] = useState<BaselineDetail | null>(null)
   const [documents, setDocuments] = useState<DocumentSummary[]>([])
   const [request, setRequest] = useState<RequestDetailDto | null>(null)
@@ -115,6 +118,17 @@ export function useLiveRequestAnalysis(projectId: string, requestId: string) {
     return () => controller.abort()
   }, [reload, refreshKey])
 
+  // 견적(제안) 버전과 전달·고객 응답 이력. 검토 버전이 바뀔 때만 읽는다 (작성·전달·응답 기록은 기존 작업 화면에서 한다)
+  const reviewId = review?.reviewVersionId
+  useEffect(() => {
+    if (!reviewId) { setQuotes(null); return }
+    const controller = new AbortController()
+    void Promise.all([listProposals(reviewId, controller.signal), getAgreementHistory(reviewId, controller.signal)])
+      .then(([versions, history]) => { if (!controller.signal.aborted) setQuotes({ status: 'ready', versions, history }) })
+      .catch((error) => { if (!controller.signal.aborted) setQuotes({ status: 'error', message: errorMessage(error) }) })
+    return () => controller.abort()
+  }, [reviewId])
+
   const itemKey = judgmentRefreshKey(review)
   useEffect(() => {
     if (!itemKey) return
@@ -157,5 +171,5 @@ export function useLiveRequestAnalysis(projectId: string, requestId: string) {
     void (analysisCommand(run.view) === 'reanalyze' ? runner.reanalyze() : runner.start())
   }, [run.busy, run.view, runner])
 
-  return { load, project, request, review, items, judgments, impact, estimate, paused, resumeWatching, questions, run, runner, analyze, answer, judge, reload }
+  return { load, project, request, review, items, judgments, impact, estimate, quotes, paused, resumeWatching, questions, run, runner, analyze, answer, judge, reload }
 }

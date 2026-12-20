@@ -340,7 +340,10 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
           badge={draft ? `견적 초안 v${q} · 편집 중` : record && recordVersion === q ? `견적 v${q} · ${record.result}` : `견적 초안 v${q}`} badgeTone={!draft && record?.result === '합의' && recordVersion === q ? 'success' : 'brand'}
           meta={draft ? `${data.requestId} · 견적 초안 v${q} (${stamp(quote.savedAt)})를 고치고 있어요 · 저장하면 v${q + 1}이 생기고 v${q}는 이력에 남아요 · 범위 ${data.itemId}만`
             : `견적 초안 v${q} · ${stamp(quote.savedAt)} 저장 · ${quote.by} · 범위 ${data.itemId}만 (${data.targets.filter((t) => !t.included).map((t) => t.id).join(' · ')} 제외) · 보기 상태예요`}
-          action={!draft && <UtButton variant="secondary" onClick={() => setDraft(pickFields(quote))}>편집</UtButton>} />
+          action={!draft && <div className="ute-header-actions">
+            {record?.result === '합의' && <UtButton variant="secondary" onClick={() => open({ screen: 'projects', projectId: data.projectId, tab: 'budget', from: 'requests' })}>예산·정산에서 보기</UtButton>}
+            <UtButton variant="secondary" onClick={() => setDraft(pickFields(quote))}>편집</UtButton>
+          </div>} />
         {failed && <Notice tone="danger" role="alert" title={`견적 초안 v${q + 1}을 저장하지 못했어요`}>고친 내용은 그대로 있어요. 연결을 확인하고 다시 저장해 주세요. 견적 초안 v{q}는 바뀌지 않았고, 고객에게는 아무것도 전달되지 않았어요.</Notice>}
         <Notice tone="info" title="고객에게는 표시한 내용만 보여요">내부 원가, 마진, 내부 메모, AI 판단, 내부 링크는 고객용 미리보기와 고객 문서에 들어가지 않아요.</Notice>
         <Section id="ute-customer" title="고객에게 보일 내용" desc={draft ? '이 내용만 고객용 미리보기와 고객 문서에 들어가요. 견적 제목과 범위는 꼭 적어요.' : '이 내용만 고객용 미리보기와 고객 문서에 들어가요. 고치려면 편집을 눌러요.'}>
