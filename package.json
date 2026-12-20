@@ -12,6 +12,7 @@
     "ui:snapshot": "node scripts/ui-snapshot.mjs"
   },
   "dependencies": {
+    "@amplitude/analytics-browser": "^2.55.1",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

@@ -2,6 +2,9 @@
  * 프로젝트·문서·기준선 목록과 업로드는 api/projects.ts·api/documents.ts를 쓴다. */
 import { brandDeep } from '../../../shared/lib/brandText'
 import { api, jsonBody } from '../../../shared/api/client'
+import { track } from '../../../shared/lib/analytics'
+/** 서버가 분석 시작을 받아들였을 때만 기록한다 (실패·중복 거절은 기록하지 않음) */
+const started = <T,>(kind: string) => (value: T) => { track('analysis_started', { kind }); return value }
 
 export type RequestDto = { changeRequestId: string; projectId: string; title: string; crNumber: string; progressStatus: string; createdAt: string; reviewVersionId: string | null }
 export type SourceDto = {
@@ -53,7 +56,7 @@ export type EvidenceSourceDto = { documentChunkId: string; documentId: string; d
 export type ScopeItemDto = { requestItemId: string; label: ScopeLabel | null; rationale: string | null; evidenceLevel: string | null; missingInfo: string[] | null; uncertainties: string[] | null; approvedChangeRef: string | null; evidences: { itemEvidenceId: string; quote: string; locationVerified: boolean | null; excluded: boolean; source: EvidenceSourceDto | null }[] }
 export type ScopeAnalysisDto = { changeRequestId: string; reviewVersionId: string | null; latestStatus: string | null; analysis: { aiAnalysisId: string; analysisStatus: string; resultStatus: string | null; requestedAt: string; completedAt: string | null } | null; items: ScopeItemDto[] }
 export type JudgmentHistoryDto = { requestItemId: string; judgments: { pmJudgmentId: string; version: number; scopeStatus: 'IN_SCOPE' | 'OUT_OF_SCOPE' | 'UNCLEAR'; judgmentReason: string | null; judgedAt: string }[] }
-export const requestScopeAnalysis = (id: string, requestId: string) => api<{ aiAnalysisId: string; reviewVersionId: string; status: string }>(`${base(id)}/change-requests/${requestId}/scope-analysis`, jsonBody({}))
+export const requestScopeAnalysis = (id: string, requestId: string) => api<{ aiAnalysisId: string; reviewVersionId: string; status: string }>(`${base(id)}/change-requests/${requestId}/scope-analysis`, jsonBody({})).then(started('scope'))
 export const getScopeAnalysis = (id: string, requestId: string, signal?: AbortSignal) => api<ScopeAnalysisDto>(`${base(id)}/change-requests/${requestId}/scope-analysis`, { signal })
 export const getJudgments = (id: string, itemId: string, signal?: AbortSignal) => api<JudgmentHistoryDto>(`${base(id)}/request-items/${itemId}/judgments`, { signal })
 
@@ -64,7 +67,7 @@ export const getEstimate = (reviewVersionId: string, signal?: AbortSignal) => ap
 
 /* D 영향 산정(Agent 3) 단독 실행 — 현재 검토 버전의 DB 항목·범위 분석·PM 판단·현재 단가표로 산정한다 */
 export type ImpactStatusDto = { changeRequestId: string; reviewVersionId: string | null; aiAnalysisId: string | null; analysisStatus: string | null; resultStatus: string | null; errorCode: string | null; retryable: boolean; requestedAt: string | null; completedAt: string | null; estimateApplicationStatus?: 'APPLIED' | 'PRESERVED_PM_EDIT' | 'PRESERVED_CONFIRMED' | null }
-export const requestImpactAnalysis = (id: string, requestId: string) => api<{ aiAnalysisId: string; reviewVersionId: string; status: string }>(`${base(id)}/change-requests/${requestId}/impact-analysis`, jsonBody({}))
+export const requestImpactAnalysis = (id: string, requestId: string) => api<{ aiAnalysisId: string; reviewVersionId: string; status: string }>(`${base(id)}/change-requests/${requestId}/impact-analysis`, jsonBody({})).then(started('impact'))
 export const getImpactAnalysis = (id: string, requestId: string, signal?: AbortSignal) => api<ImpactStatusDto>(`${base(id)}/change-requests/${requestId}/impact-analysis`, { signal })
 
 export type EvidenceRefDto = {
@@ -376,13 +379,13 @@ export const getOrchestrationProgress = (id: string, requestId: string, afterSeq
     cache: 'no-store',
   }).then(brandDeep)
 export const startOrchestration = (id: string, requestId: string) =>
-  api<OrchestrationView>(`${orchestrationPath(id, requestId)}/start`, jsonBody({ autoExecute: true }))
+  api<OrchestrationView>(`${orchestrationPath(id, requestId)}/start`, jsonBody({ autoExecute: true })).then(started('orchestration'))
 export const startOrchestrationStepMode = (id: string, requestId: string, rateCardId?: string | null, signal?: AbortSignal) =>
   api<OrchestrationView>(`${orchestrationPath(id, requestId)}/start`, {
     ...jsonBody({ autoExecute: false, ...(rateCardId !== undefined ? { rateCardId } : {}) }),
     timeoutMs: ORCHESTRATION_STEP_TIMEOUT_MS,
     signal,
-  })
+  }).then(started('orchestration_step'))
 export const recalculateOrchestration = (id: string, requestId: string) =>
   api<OrchestrationView>(`${orchestrationPath(id, requestId)}/recalculate`, jsonBody({ autoExecute: true, reason: '영향·견적 산정 규칙 재계산' }))
 export const recalculateOrchestrationStepMode = (id: string, requestId: string, reason = 'AI 작업 산정 규칙 재계산', rateCardId?: string | null, signal?: AbortSignal, expectedStateRevision?: number) =>
@@ -415,9 +418,9 @@ export const reanalyzeOrchestration = (
     return api<OrchestrationView>(`${orchestrationPath(id, requestId)}/reanalyze`, {
       ...jsonBody({ conditionalItemIds: options.conditionalItemIds }),
       signal: options.signal,
-    })
+    }).then(started('reanalyze'))
   }
-  return api<OrchestrationView>(`${orchestrationPath(id, requestId)}/reanalyze`, { method: 'POST', signal: options.signal })
+  return api<OrchestrationView>(`${orchestrationPath(id, requestId)}/reanalyze`, { method: 'POST', signal: options.signal }).then(started('reanalyze'))
 }
 
 /** 범위 확인(confirmation) 중 계약 범위 외(out_of_scope) + 검증된 근거가 있는 항목을 별도 유상 공수·비용 산정으로 전환 실행 */

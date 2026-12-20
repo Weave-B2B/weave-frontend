@@ -3,8 +3,9 @@
  * - 켜기·끄기: 주소 해시 쿼리 `zrFlag=<이름>:on|off` (여러 개는 쉼표). 읽은 뒤 이 브라우저의 localStorage에만 저장한다.
  *   예) #/home?zrFlag=requestAnalysis:on   전부 끄기) #/home?zrFlag=all:off
  * - 스위치는 화면 선택만 바꾼다. 권한·데이터·API 경로는 바꾸지 않는다 (로그인과 프로젝트 권한 검사는 기존 그대로).
- * - 전체 사용자 전환은 DEFAULT_ON 에 이름을 넣는 PR로만 한다 (검증 결과와 복구 방법 확인 뒤). */
-export const FLAG_NAMES = ['requestAnalysis'] as const
+ * - 전체 사용자 전환은 DEFAULT_ON 에 이름을 넣는 PR로만 한다 (검증 결과와 복구 방법 확인 뒤).
+ * - analytics: 사용 분석(Amplitude) 전송. 화면은 바꾸지 않는다. 빌드에 키가 없으면 켜도 아무 일도 없다 (shared/lib/analytics.ts). */
+export const FLAG_NAMES = ['requestAnalysis', 'analytics'] as const
 export type FlagName = (typeof FLAG_NAMES)[number]
 
 const STORAGE_KEY = 'zr.flags.v1'
@@ -72,4 +73,9 @@ export function syncFlagsFromHash(): boolean {
 
 export function flagOn(name: FlagName): boolean {
   return resolveFlag(name, readStored())
+}
+
+/** 이 브라우저에서 직접 켜거나 끈 값. 건드리지 않았으면 undefined */
+export function flagOverride(name: FlagName): boolean | undefined {
+  return readStored()[name]
 }
