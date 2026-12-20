@@ -108,3 +108,9 @@ html.zr-on .zr-settings-frame>.wv-settings{flex:1}
 .zr-on .wv-sb-icon,.zr-on .wv-sb-icon img{width:20px;height:20px}
 .zr-on .wv-sb-icon img{object-fit:contain}
 .zr-on .wv-pd-notify-wrap{position:relative}
+
+/* GNB 보정 S8·S9: 안내 문구 단어 단위 줄바꿈, '만들기'는 브랜드 채움, AI 버튼은 보조 */
+.zr-on .wv-pd-notify p{word-break:keep-all;overflow-wrap:anywhere}
+.zr-on .wv-pd-outline.zr-create{background:var(--wv-brand,#3182f6);border-color:var(--wv-brand,#3182f6);color:#fff}
+.zr-on .wv-pd-outline.zr-create:hover:not(:disabled){filter:brightness(.95)}
+.zr-on .wv-pd-ai{background:#fff;color:var(--wv-text-strong,#191f28);border:1px solid var(--wv-border,#e5e8eb);box-shadow:none}
