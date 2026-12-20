@@ -26,10 +26,10 @@
  * 가독성 개선 대상 글자 색·크기는 변수로 묶어 둔다 */
 .zr-auth body:has(.zr-a3-page){margin:0}
 .zr-a3-page{
-  --a3-label-size:13px; --a3-label-line:18px; --a3-label-color:#6b7684;
-  --a3-desc-size:12px; --a3-desc-line:16px; --a3-desc-weight:500; --a3-desc-color:#8b95a1;
-  --a3-sub-color:#6b7684; --a3-badge-size:12px; --a3-badge-color:#4e5968; --a3-step-color:#4e5968; --a3-arrow-color:#6b7684;
-  box-sizing:border-box;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:32px 0;background:#f9fafb;color:#191f28;
+  --a3-label-size:13px; --a3-label-line:18px; --a3-label-color:#4e5968;
+  --a3-desc-size:12px; --a3-desc-line:16px; --a3-desc-weight:500; --a3-desc-color:#6b7684;
+  --a3-sub-color:#4e5968; --a3-badge-size:13px; --a3-badge-color:#4e5968; --a3-step-color:#4e5968; --a3-arrow-color:#6b7684;
+  box-sizing:border-box;display:flex;align-items:flex-start;justify-content:center;min-height:100vh;padding:max(32px, calc((100vh - 620px) / 2)) 0 32px;background:#f9fafb;color:#191f28;
   font-family:var(--wv-font-sans)}
 .zr-a3-layout{display:grid;grid-template-columns:520px 520px;column-gap:80px;width:1120px;min-height:620px;align-items:stretch}
 .zr-a3-brand{display:flex;flex-direction:column;justify-content:space-between;padding-top:48px;min-width:0}
@@ -39,7 +39,7 @@
 .zr-a3-msg>p{margin:0;font-size:14px;line-height:20px;color:#4e5968}
 .zr-a3-info{display:flex;flex-direction:column;gap:24px;padding:48px 40px;border-radius:16px;background:#fff}
 .zr-a3-info-head{display:flex;flex-direction:column;align-items:flex-start;gap:16px}
-.zr-a3-badge{display:inline-flex;align-items:center;height:32px;box-sizing:border-box;padding:6px 12px;border-radius:4px;background:#f2f4f6;font-size:var(--a3-badge-size);line-height:20px;color:var(--a3-badge-color)}
+.zr-a3-badge{display:inline-flex;align-items:center;height:32px;box-sizing:border-box;padding:6px 12px;border-radius:4px;background:#f2f4f6;font-size:var(--a3-badge-size);line-height:20px;font-weight:500;color:var(--a3-badge-color)}
 .zr-a3-info strong{font-size:18px;line-height:24px;font-weight:600;color:#4e5968}
 .zr-a3-info hr{width:100%;height:1px;margin:0;border:0;background:#d1d6db}
 .zr-a3-steps{display:flex;align-items:center;gap:16px;margin:0;padding:0;list-style:none;font-size:13px;line-height:18px}
@@ -52,7 +52,7 @@
 .zr-a3-body{display:flex;flex:1;flex-direction:column;margin-top:40px}
 .zr-a3-main{display:flex;flex-direction:column;gap:32px}
 .zr-a3-fields{display:flex;flex-direction:column;gap:24px}
-.zr-a3-page .wv-field{display:flex;flex-direction:column;gap:12px;margin:0;padding-bottom:4px}
+.zr-a3-page .wv-field{display:flex;flex-direction:column;gap:12px;margin:0}
 .zr-a3-page .wv-field-label{font-size:var(--a3-label-size);line-height:var(--a3-label-line);font-weight:500;color:var(--a3-label-color)}
 .zr-a3-page .wv-field input{box-sizing:border-box;width:100%;height:56px;padding:0 24px;border:1px solid #d1d6db;border-radius:8px;background:#fff;font-size:14px;line-height:20px;color:#191f28}
 .zr-a3-page .wv-field input::placeholder{color:#8b95a1}
@@ -64,8 +64,8 @@
 .zr-a3-cta:disabled{opacity:.6;cursor:default}
 .zr-a3-page .wv-google{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:56px;border:0;background:none;box-shadow:none;font-family:inherit;font-size:14px;line-height:20px;font-weight:500;color:var(--a3-sub-color)}
 .zr-a3-page .wv-google svg{width:20px;height:20px}
-.zr-a3-flex{flex:1;min-height:24px}
-.zr-a3-foot{display:flex;align-items:center;justify-content:center;gap:32px;height:56px}
+.zr-a3-flex{flex:1}
+.zr-a3-foot{display:flex;align-items:center;justify-content:center;gap:32px;height:56px;padding-top:24px;box-sizing:content-box}
 .zr-a3-foot>button{flex:1;height:56px;border-radius:8px;font-family:inherit;font-size:14px;line-height:20px;font-weight:500;cursor:pointer}
 .zr-a3-foot>.zr-a3-outline{border:1px solid #d1d6db;background:#fff;color:#4e5968}
 .zr-a3-foot>.zr-a3-link{border:0;background:none;color:var(--a3-sub-color)}
