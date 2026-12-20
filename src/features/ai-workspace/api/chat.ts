@@ -1,3 +1,4 @@
+import { brandDeep, brandText } from '../../../shared/lib/brandText'
 import { api, jsonBody } from '../../../shared/api/client'
 
 export interface ChatCitationDto {
@@ -77,8 +78,20 @@ export interface SendChatMessageResponse {
 const chatPath = (projectId: string, requestId: string) =>
   `/api/v1/projects/${encodeURIComponent(projectId)}/change-requests/${encodeURIComponent(requestId)}/chat/messages`
 
+/** AI 답변 본문과 표시 카드에 남은 옛 제품명 표기만 바로잡는다. 사용자가 쓴 질문은 건드리지 않는다 */
+const brandMessage = (message: ChatMessageDto): ChatMessageDto => message.role === 'ASSISTANT'
+  ? { ...message, content: brandText(message.content), presentation: message.presentation ? brandDeep(message.presentation) : message.presentation } : message
+function brandAssistant<T>(response: T): T {
+  const walk = (value: unknown): unknown => Array.isArray(value) ? value.map(walk)
+    : value && typeof value === 'object'
+      ? ('messageId' in value && 'role' in value && 'content' in value ? brandMessage(value as ChatMessageDto)
+        : Object.fromEntries(Object.entries(value).map(([key, item]) => [key, walk(item)])))
+      : value
+  return walk(response) as T
+}
+
 export function getChatMessages(projectId: string, requestId: string, signal?: AbortSignal) {
-  return api<ChatMessagesResponse>(chatPath(projectId, requestId), { signal })
+  return api<ChatMessagesResponse>(chatPath(projectId, requestId), { signal }).then(brandAssistant)
 }
 
 export function sendChatMessage(
@@ -86,5 +99,5 @@ export function sendChatMessage(
   requestId: string,
   payload: { question: string; clientMessageId?: string },
 ) {
-  return api<SendChatMessageResponse>(chatPath(projectId, requestId), jsonBody(payload))
+  return api<SendChatMessageResponse>(chatPath(projectId, requestId), jsonBody(payload)).then(brandAssistant)
 }

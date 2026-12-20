@@ -73,6 +73,8 @@ export default function App() {
 }
 
 function MainApp() {
+  /** 스위치가 켜진 상태에서 기존 요청 상세로 보기로 한 요청 (그 요청에 한해 기존 화면을 그린다) */
+  const [legacyRequestId, setLegacyRequestId] = useState<string | null>(null)
   const [screen, setScreen] = useState<Screen>(readHash)
   const [projects, setProjects] = useState<Project[]>(initialProjects)
   const [projectId, setProjectId] = useState('p1')
@@ -608,8 +610,9 @@ function MainApp() {
       : !targetProjectValid ? <main className="wv-page"><h1>프로젝트를 열 수 없습니다</h1><p className="wv-empty" role="alert">현재 워크스페이스에 없는 프로젝트이거나 조회 권한이 없습니다.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
       : target.impact ? <LiveImpactProposalScreen key={`${companyId || 'anon'}:${target.requestId}-impact`} projectId={target.projectId} requestId={target.requestId}
           requestTitle={(request?.id === target.requestId && request.title) || projects.find((item) => item.id === target.projectId)?.name || ''} onBack={() => goAnalysis({ ...target, impact: false })} />
-      : flagOn('requestAnalysis') ? <ZrRequestDetail key={`zr:${companyId || 'anon'}:${target.requestId}`} projectId={target.projectId} requestId={target.requestId} projectName={projects.find((item) => item.id === target.projectId)?.name || ''}
-          onBack={() => backToProject(target.projectId)} onOpenImpact={() => goAnalysis({ ...target, impact: true })} onOpenWorkspace={() => goAiTaskJudgment(target.projectId, target.requestId)} />
+      : flagOn('requestAnalysis') && legacyRequestId !== target.requestId ? <ZrRequestDetail key={`zr:${companyId || 'anon'}:${target.requestId}`} projectId={target.projectId} requestId={target.requestId} projectName={projects.find((item) => item.id === target.projectId)?.name || ''}
+          onBack={() => backToProject(target.projectId)} onOpenImpact={() => goAnalysis({ ...target, impact: true })} onOpenWorkspace={() => goAiTaskJudgment(target.projectId, target.requestId)}
+          onUseLegacy={() => setLegacyRequestId(target.requestId)} onHome={() => go('home')} onRequests={() => go('requests')} onSettings={() => go('settings-profile')} />
       : <LiveRequestDetail key={`${companyId || 'anon'}:${target.requestId}`} projectId={target.projectId} requestId={target.requestId} projectName={projects.find((item) => item.id === target.projectId)?.name || ''}
           onBack={() => backToProject(target.projectId)} onOpenImpact={() => goAnalysis({ ...target, impact: true })} />)}
     {screen === 'impact-estimate' && (user && company && target

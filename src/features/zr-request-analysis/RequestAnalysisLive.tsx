@@ -20,8 +20,7 @@ type Props = {
   onBack: () => void
   onUseLegacy: () => void
   onOpenWorkspace?: () => void
-  onOpenRateCards: () => void
-  onOpenDocs: () => void
+  onSettings?: () => void
 }
 
 const VARIANT_LABEL: Record<OrchestrationScreenVariant, string> = {
@@ -61,7 +60,8 @@ export function RequestAnalysisLive(props: Props) {
               <div className="lra-origin">
                 <button type="button" className="ut-button ghost sm" onClick={onBack}><ChevronLeft size={16} strokeWidth={1.5} />프로젝트로 돌아가기</button>
                 <span>새 디자인 화면을 시험하고 있어요</span>
-                <button type="button" className="lra-link" onClick={props.onUseLegacy}>이전 화면으로 보기</button>
+                <button type="button" className="lra-link" onClick={props.onUseLegacy}>기존 요청 상세로 보기 (항목 편집·재분류)</button>
+                {props.onSettings && <button type="button" className="lra-link" onClick={props.onSettings}>설정 (단가표·연동)</button>}
                 {props.onOpenWorkspace && <button type="button" className="lra-link" onClick={props.onOpenWorkspace}>산정·견적·회신 메일은 기존 작업 화면에서 열기</button>}
               </div>
               <header className="ut-page-header">
@@ -79,7 +79,7 @@ export function RequestAnalysisLive(props: Props) {
                 <p className={`lra-original${originalOpen ? ' open' : ''}`}>{live.request?.sources.map((s) => s.mailMaskedBody || s.originalText).join('\n\n') || '원문이 없어요.'}</p>
               </section>
 
-              <RunPanel live={live} crNumber={live.request?.crNumber || '이 요청'} onOpenRateCards={props.onOpenRateCards} onOpenDocs={props.onOpenDocs} />
+              <RunPanel live={live} crNumber={live.request?.crNumber || '이 요청'} onSettings={props.onSettings} />
 
               {live.questions.length > 0 && <section className="lra-section" aria-labelledby="lra-questions">
                 <div className="lra-section-head"><h2 id="lra-questions">담당자 확인 질문 <span>{live.questions.length}</span></h2></div>
@@ -121,7 +121,7 @@ function State({ title, description, action }: { title: string; description?: st
   return <section className="ut-workspace"><div className="ut-state"><FolderOpen size={24} strokeWidth={1.5} aria-hidden /><strong>{title}</strong>{description && <p>{description}</p>}{action}</div></section>
 }
 
-function RunPanel({ live, crNumber, onOpenRateCards, onOpenDocs }: { live: ReturnType<typeof useLiveRequestAnalysis>; crNumber: string; onOpenRateCards: () => void; onOpenDocs: () => void }) {
+function RunPanel({ live, crNumber, onSettings }: { live: ReturnType<typeof useLiveRequestAnalysis>; crNumber: string; onSettings?: () => void }) {
   const { run } = live
   const started = !!run.view?.runId
   const status = run.view?.status
@@ -158,7 +158,7 @@ function RunPanel({ live, crNumber, onOpenRateCards, onOpenDocs }: { live: Retur
     {status === 'waiting' && run.view?.reason && <p className="lra-error" role="status"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />분석을 보류했어요 · {run.view.reason}</p>}
     {status === 'error' && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{failure?.text || run.view?.reason || '분석이 실패했어요.'}</p>}
     {limitReached && <p className="lra-error" role="status"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />이 요청은 AI 호출 한도에 도달했어요. 더 실행할 수 없어요. 새 요청으로 검토해 주세요.</p>}
-    {blocked && <BlockedNotice message={run.errorDetail!.message} onOpenRateCards={onOpenRateCards} onOpenDocs={onOpenDocs} />}
+    {blocked && <BlockedNotice message={run.errorDetail!.message} onSettings={onSettings} />}
     {run.errorDetail && !blocked && status !== 'error' && !limitReached && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{run.errorDetail.stageTitle} · {run.errorDetail.message}</p>}
     {!blocked && run.steps.length > 0 && <ol className="lra-steps">{run.steps.map((step) => <li key={step.key} className={`is-${step.tone}`}>
       <strong>{step.title}</strong><span className="ut-badge">{step.badgeLabel}</span>
@@ -167,18 +167,16 @@ function RunPanel({ live, crNumber, onOpenRateCards, onOpenDocs }: { live: Retur
   </section>
 }
 
-/** 실행 전에 서버가 거절한 사전 조건. 기존 화면에서 채울 수 있으면 그 화면으로 보낸다 */
-function BlockedNotice({ message, onOpenRateCards, onOpenDocs }: { message: string; onOpenRateCards: () => void; onOpenDocs: () => void }) {
+/** 실행 전에 서버가 거절한 사전 조건. 단가표가 없으면 기존 설정 화면으로 보낸다 */
+function BlockedNotice({ message, onSettings }: { message: string; onSettings?: () => void }) {
   const rateCard = /단가표/.test(message)
-  const baseline = !rateCard && /기준선|문서/.test(message)
   return <div className="lra-notice warning" role="status">
     <CircleAlert size={20} strokeWidth={1.5} aria-hidden />
     <div>
       <strong>{rateCard ? '프로젝트에 유효한 현재 단가표가 없어요' : '분석을 시작하기 전에 확인할 것이 있어요'}</strong>
       <p>{rateCard ? '' : `${message} `}분석은 실행되지 않았고 사용량도 들지 않았어요.</p>
     </div>
-    {rateCard && <button type="button" className="ut-button secondary sm" onClick={onOpenRateCards}>단가표 등록 (기존 화면)</button>}
-    {baseline && <button type="button" className="ut-button secondary sm" onClick={onOpenDocs}>문서·기준선 열기 (기존 화면)</button>}
+    {rateCard && onSettings && <button type="button" className="ut-button secondary sm" onClick={onSettings}>단가표 등록 (기존 화면)</button>}
   </div>
 }
 
