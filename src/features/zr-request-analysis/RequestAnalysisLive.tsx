@@ -115,14 +115,16 @@ export function RequestAnalysisLive(props: Props) {
   useEffect(() => { if (loaded) markChangeRequestViewed(projectId, requestId).catch(() => undefined) }, [loaded, projectId, requestId])
   const pendingCount = Object.values(live.judgments).length ? items.filter((i) => i.requestItemId && !nonScopeLabel(i) && !(live.judgments[i.requestItemId]?.length)).length : 0
 
-  return <Shell {...props} crumbs={['요청 분석', projectName, live.request?.crNumber || '변경 요청']}>
+  const quoteNo = quoteOpen && live.quotes?.status === 'ready' ? live.quotes.versions.find((q) => q.proposalVersionId === quoteOpen)?.versionNo : undefined
+  const crumbs: Crumb[] = [{ label: '요청 분석' }, { label: projectName, onClick: onBack }, { label: live.request?.crNumber || '변경 요청', onClick: quoteOpen ? () => openQuote('') : undefined }]
+  return <Shell {...props} crumbs={quoteOpen ? [...crumbs, { label: quoteNo ? `견적 v${quoteNo}` : '견적' }] : crumbs}>
     {ui.inboxOpen && !quoteOpen && <LiveInbox key={inboxKey} projectId={projectId} projectName={projectName} activeId={requestId} onOpen={openRequest} />}
     {live.load.status === 'loading' ? <State title="변경 요청을 불러오는 중이에요" />
       : live.load.status === 'denied' ? <State title="이 변경 요청을 볼 수 없어요" description="요청이 없거나 이 프로젝트를 볼 권한이 없어요." action={<button type="button" className="ut-button secondary" onClick={onBack}>프로젝트로 돌아가기</button>} />
       : live.load.status === 'error' ? <State title="변경 요청을 불러오지 못했어요" description={live.load.message} action={<button type="button" className="ut-button secondary" onClick={() => void live.reload()}>다시 불러오기</button>} />
       : quoteOpen && live.quotes?.status === 'ready' && live.review ? <QuoteLive reviewId={live.review.reviewVersionId} reviewStatus={live.review.reviewStatus} crNumber={live.request?.crNumber || '변경 요청'}
         versions={live.quotes.versions} history={live.quotes.history} estimate={live.estimate} proposalId={quoteOpen} canApprove={props.canApprove === true}
-        onBack={() => openQuote('')} onSelect={openQuote} onChanged={live.reloadQuotes} />
+        onSelect={openQuote} onChanged={live.reloadQuotes} />
       : <>
         <section className="ut-workspace utr-workspace lra-main" aria-label={`${live.request?.crNumber || ''} 요청 상세`}>
           <div className="ut-scroll">
@@ -251,13 +253,14 @@ const openRequestByHash = (projectId: string, requestId: string) => {
 }
 
 /** 공용 사이드바·GNB 안에 본문만 그린다. 설정·로그아웃·회사 전환·AI 작업·알림은 공용 틀이 맡는다 */
-function Shell({ projectId, requestId, onBack, crumbs, children }: Props & { crumbs: string[]; children: ReactNode }) {
-  return <AppFrame sidebar={{ active: '변경 요청', favorite: crumbs[1], onFavorite: onBack }}>
+type Crumb = { label: string; onClick?: () => void }
+function Shell({ projectId, requestId, onBack, crumbs, children }: Props & { crumbs: Crumb[]; children: ReactNode }) {
+  return <AppFrame sidebar={{ active: '변경 요청', favorite: crumbs[1].label, onFavorite: onBack }}>
     <div className="wv-pd lra-frame">
       <main className="wv-pd-main">
         <AppGnb onBack={onBack} projectId={projectId} requestId={requestId} />
-        <nav className="wv-pd-lnb" aria-label="현재 위치"><span className="wv-pd-crumbs">{crumbs.map((label, index) => <span key={`${label}-${index}`} aria-current={index === crumbs.length - 1 ? 'page' : undefined}>
-          {index > 0 && <i aria-hidden="true" />}{index === 1 ? <button type="button" className="lra-crumb" onClick={onBack}>{label}</button> : label}</span>)}</span></nav>
+        <nav className="wv-pd-lnb" aria-label="현재 위치"><span className="wv-pd-crumbs">{crumbs.map(({ label, onClick }, index) => <span key={`${label}-${index}`} aria-current={index === crumbs.length - 1 ? 'page' : undefined}>
+          {index > 0 && <i aria-hidden="true" />}{onClick ? <button type="button" className="lra-crumb" onClick={onClick}>{label}</button> : label}</span>)}</span></nav>
         <div className="ut56 lra"><div className="ut-main lra-body">{children}</div></div>
       </main>
     </div>

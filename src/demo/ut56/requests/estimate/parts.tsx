@@ -3,9 +3,10 @@ import { Fragment, useState, type ReactNode } from 'react'
 import { ChevronLeft, CircleCheck, Info, TriangleAlert } from 'lucide-react'
 import { UtButton, UtModal } from '../../ui'
 
-export function Header({ backLabel, onBack, title, badge, badgeTone = 'brand', meta, action }: { backLabel: string; onBack: () => void; title: string; badge: string; badgeTone?: string; meta: string; action?: ReactNode }) {
+/** 뒤로 줄은 backLabel이 있을 때만 (실서비스 작업 화면은 GNB 경로로 돌아간다) */
+export function Header({ backLabel, onBack, title, badge, badgeTone = 'brand', meta, action }: { backLabel?: string; onBack?: () => void; title: string; badge: string; badgeTone?: string; meta: string; action?: ReactNode }) {
   return <>
-    <div className="ute-back"><UtButton variant="ghost" size="sm" onClick={onBack}><ChevronLeft size={16} strokeWidth={1.5} />{backLabel}</UtButton></div>
+    {backLabel && onBack && <div className="ute-back"><UtButton variant="ghost" size="sm" onClick={onBack}><ChevronLeft size={16} strokeWidth={1.5} />{backLabel}</UtButton></div>}
     <header className="ute-header">
       <div>
         <h1>{title}<span className={`ut-badge ute-badge ${badgeTone}`}>{badge}</span></h1>
