@@ -36,7 +36,6 @@ function Cards({ cards }: { cards: InfoCard[] }) {
   return <div className="utp-split even">{cards.map((card) => <article key={card.title} className="utp-card">
     <h3>{card.title}</h3>
     <dl className="utp-dl">{card.rows.map(([label, value]) => <div key={label} style={{ display: 'contents' }}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-    {card.limited && <p className="utp-note">{card.limited}</p>}
     {card.note && <p className="utp-note">{card.note}</p>}
   </article>)}</div>
 }
@@ -60,22 +59,15 @@ export function ItemPage({ project, tab, itemId }: { project: ProjectView; tab: 
   let content: PageContent | null = null
   if (isMain && tab === 'opportunities') {
     const item = OPPORTUNITIES.find((row) => row.id === itemId)
-    if (item) content = {
-      title: item.title, desc: `${item.id} · ${item.origin} · ${item.status} · 갱신 ${item.updated}`, section: '후보와 근거', sectionDesc: '조회만 해요 · 후보는 고객 요청이나 확정 매출이 아니에요',
-      cards: item.detail?.cards || [
-        { title: '후보', rows: [['검토 상태', item.status], ['담당', item.owner], ['금액', '미산정 · 금액 근거 없음'], ['출처', item.origin]], note: '검토와 제안 준비는 제안 기회에서 이어서 해요' },
-        { title: `발견 근거 ${item.evidenceCount}건`, rows: [['근거', item.evidenceLead]], limited: '이 항목의 근거 상세 예시가 없어요 · 제안 기회에서 확인해요' },
-      ],
-      links: item.detail?.links,
-    }
+    if (item) content = { title: item.title, desc: `${item.id} · ${item.origin} · ${item.status} · 갱신 ${item.updated}`, section: '후보와 근거', ...item.detail }
   }
   if (isMain && tab === 'proposal') {
     const doc = AGREEMENTS.find((row) => row.id === itemId)
-    if (doc) content = { title: doc.title, desc: doc.desc, section: doc.status === '대체됨' ? '이전 버전' : '현재 버전', sectionDesc: '조회만 해요 · 작성·전달·합의 기록은 요청 분석과 견적에서 해요', cards: doc.cards, links: doc.links }
+    if (doc) content = { title: doc.title, desc: doc.desc, section: doc.section, sectionDesc: doc.sectionDesc, cards: doc.cards, links: doc.links }
   }
   if (isMain && tab === 'docs') {
     const doc = DOCUMENTS.find((row) => row.id === itemId)
-    if (doc) content = { title: doc.pageTitle, desc: doc.desc, section: '읽기 전용 조항', sectionDesc: '고칠 수 없어요 · 판단 당시 버전은 요청 분석에 따로 보관돼요', cards: doc.cards }
+    if (doc) content = { title: doc.pageTitle, desc: doc.desc, section: doc.section, sectionDesc: doc.sectionDesc, cards: doc.cards, links: doc.links }
   }
   if (isMain && tab === 'budget' && itemId === 'base') {
     const base = sumHours(WORK_RECORDS, 'base'), recent = workRows(WORK_RECORDS, 'base', 'latest').slice(0, 4).reduce((sum, row) => sum + row.hours, 0)
@@ -106,19 +98,20 @@ export function ItemPage({ project, tab, itemId }: { project: ProjectView; tab: 
   const backLabel = outside === 'home' ? '업무 현황으로 돌아가기' : outside ? '요청 분석으로 돌아가기' : origin ? BACK_LABEL[origin] : tab === 'work' && memory.detail.workView === 'all' ? '전체 기록으로 돌아가기' : BACK_LABEL[tab]
   const onBack = outside ? back : () => closeItem(tab)
   const crumbs = [{ label: project.name, onClick: () => go({ projectId: project.id, tab: 'overview', from: route.from }) }, { label: TAB_LABEL[tab], onClick: () => closeItem(tab) }]
-  const header = (title: string, desc: string, extra?: PageContent['extra']) => <PageHeader crumbs={crumbs} title={title} desc={desc}
-    action={<><button type="button" className="utp-link" onClick={onBack}>{backLabel}</button>{extra && <UtButton size="sm" onClick={extra.run}>{extra.label}</UtButton>}</>} />
+  const header = (title: string, desc: string, page?: PageContent) => <PageHeader crumbs={crumbs} title={title} desc={desc}
+    action={<><button type="button" className="utp-link" onClick={onBack}>{backLabel}</button>
+      {page?.links?.map((link) => <UtButton key={link.label} size="sm" onClick={() => followLink(link)}>{link.label}</UtButton>)}
+      {page?.extra && <UtButton size="sm" onClick={page.extra.run}>{page.extra.label}</UtButton>}</>} />
 
   if (!content) return <>
     {header('상세 예시가 없어요', `${TAB_LABEL[tab]} · ${itemId}`)}
     <div className="ut-table-wrap"><StateBox kind="locked" title="이 항목의 상세 예시가 없어요" desc="UT에서는 고정 예시가 있는 항목만 상세를 보여 줘요. 목록으로 돌아가 다른 항목을 골라 주세요." action={backLabel} onAction={onBack} /></div>
   </>
   return <>
-    {header(content.title, content.desc, content.extra)}
+    {header(content.title, content.desc, content)}
     <section className="ut-section utp-section" aria-label={content.section}>
       <SectionHead title={content.section} desc={content.sectionDesc} />
       <Cards cards={content.cards} />
-      {content.links && <div className="utp-row">{content.links.map((link) => <UtButton key={link.label} size="sm" onClick={() => followLink(link)}>{link.label}</UtButton>)}</div>}
     </section>
   </>
 }

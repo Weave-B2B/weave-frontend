@@ -35,74 +35,89 @@ export const PROJECT_EXTRAS: Record<string, ProjectExtra> = {
 }
 
 /** 상세 화면의 정보 카드 한 장: 제목, 항목·값 줄, 아래 설명 */
-export type InfoCard = { title: string; rows: [string, string][]; note?: string; limited?: string }
+export type InfoCard = { title: string; rows: [string, string][]; note?: string }
 export type DetailLink = { label: string; requestId?: string; itemId?: string; tab?: string; itemKey?: string; workScope?: WorkScope }
+
+export const BILLING = { pending: 1, unpaid: 0, asOf: '12. 20.' }
 
 export type Opportunity = {
   id: string; title: string; origin: string; status: string; tone: 'neutral' | 'brand' | 'warning' | 'success' | 'danger'
   evidenceCount: number; evidenceLead: string; owner: string; updated: string
-  detail?: { cards: [InfoCard, InfoCard]; links?: DetailLink[] }
+  detail: { sectionDesc: string; cards: [InfoCard, InfoCard]; links: DetailLink[] }
 }
 export const OPPORTUNITIES: Opportunity[] = [
   { id: 'OPP-12', title: 'VIP 등급별 결제 안내 분리 제안', origin: 'AI 후보', status: '채택', tone: 'success', evidenceCount: 3, evidenceLead: 'CR-042 R-2 외', owner: '김하늘 PM', updated: '12. 21. 11:05',
-    detail: { cards: [
+    detail: { sectionDesc: '조회만 해요 · 후보는 고객 요청이나 확정 매출이 아니에요', cards: [
       { title: '후보', rows: [['검토 상태', '채택'], ['담당', '김하늘 PM'], ['고객 관심', '확인됨 (12. 21. 메일)'], ['금액', '미산정 · 금액 근거 없음'], ['출처', 'AI 후보']], note: '검토와 제안 준비는 제안 기회에서 이어서 해요' },
       { title: '발견 근거 3건', rows: [['근거 1', 'CR-042 R-2 · VIP 고객용 SMS 추가'], ['나머지 2건', '제안 기회 상세에서 확인'], ['요청 연결 뒤', '기회 상태는 그대로예요']], note: '연결된 요청의 산정은 별도 참조값이에요 · 기회 금액에 넣지 않아요' },
-    ], links: [{ label: 'CR-042 R-2 요청 열기', requestId: 'CR-042', itemId: 'R-2' }] } },
-  { id: 'OPP-11', title: '해지 직전 재결제 안내 제안', origin: 'AI 후보', status: '새 후보', tone: 'brand', evidenceCount: 2, evidenceLead: 'CR-043 외', owner: '담당 미지정', updated: '12. 21. 08:40 · AI 탐색' },
+    ], links: [{ label: '근거 요청 보기', requestId: 'CR-042', itemId: 'R-2' }] } },
+  { id: 'OPP-11', title: '해지 직전 재결제 안내 제안', origin: 'AI 후보', status: '새 후보', tone: 'brand', evidenceCount: 2, evidenceLead: 'CR-043 외', owner: '담당 미지정', updated: '12. 21. 08:40',
+    detail: { sectionDesc: '조회만 해요 · 후보는 고객 요청이나 확정 매출이 아니에요', cards: [
+      { title: '후보', rows: [['검토 상태', '새 후보'], ['담당', '담당 미지정'], ['고객 관심', '미확인'], ['금액', '미산정 · 금액 근거 없음'], ['출처', 'AI 탐색 (12. 21. 08:40)']], note: '담당 지정과 검토는 제안 기회에서 해요' },
+      { title: '발견 근거 2건', rows: [['근거 1', 'CR-043 · 정기결제 해지 사유 선택지 추가'], ['나머지 1건', '제안 기회 상세에서 확인'], ['요청 연결 뒤', '기회 상태는 그대로예요']] },
+    ], links: [{ label: '근거 요청 보기', requestId: 'CR-043' }] } },
   { id: 'OPP-10', title: '정산 리포트 정기 발송 제안', origin: 'AI 후보', status: '검토 중', tone: 'warning', evidenceCount: 2, evidenceLead: 'CR-041 외', owner: '김하늘 PM', updated: '12. 20. 17:30',
-    detail: { cards: [
+    detail: { sectionDesc: '조회만 해요 · 후보는 고객 요청이나 확정 매출이 아니에요', cards: [
       { title: '후보', rows: [['검토 상태', '검토 중 · 검토 결정 필요'], ['담당', '김하늘 PM'], ['고객 관심', '미확인'], ['금액', '미산정 · 금액 근거 없음'], ['출처', 'AI 후보']], note: '채택·보류·기각은 담당자가 제안 기회에서 정해요' },
       { title: '발견 근거 2건', rows: [['근거 1', 'CR-041 · 11월 정산 리포트 열 추가 요청'], ['근거 2', '11월 정산 데이터 수동 추출 지원 (무상 지원 2.5h)'], ['요청 연결 뒤', '기회 상태는 그대로예요']], note: 'AI가 짚은 후보예요 · 실제 매출이나 고객 요청이 아니에요' },
-    ], links: [{ label: 'CR-041 요청 열기', requestId: 'CR-041' }, { label: '무상 지원 기록 보기', tab: 'work', itemKey: 'SUP-009' }] } },
-  { id: 'OPP-08', title: '결제 실패 알림 채널 확대 제안', origin: 'PM 등록', status: '보류', tone: 'neutral', evidenceCount: 1, evidenceLead: 'CR-042 R-3', owner: '김하늘 PM', updated: '12. 21. 10:20' },
-  { id: 'OPP-07', title: '쿠폰 중복 적용 방지 개선 제안', origin: 'AI 후보', status: '기각', tone: 'neutral', evidenceCount: 1, evidenceLead: 'CR-039', owner: '김하늘 PM', updated: '12. 19. 16:05' },
+    ], links: [{ label: '근거 요청 보기', requestId: 'CR-041' }, { label: '무상 지원 기록 보기', tab: 'work', itemKey: 'SUP-009' }] } },
+  { id: 'OPP-08', title: '결제 실패 알림 채널 확대 제안', origin: 'PM 등록', status: '보류', tone: 'neutral', evidenceCount: 1, evidenceLead: 'CR-042 R-3', owner: '김하늘 PM', updated: '12. 21. 10:20',
+    detail: { sectionDesc: '조회만 해요 · 보류를 푸는 것은 제안 기회에서 해요', cards: [
+      { title: '후보', rows: [['검토 상태', '보류'], ['담당', '김하늘 PM'], ['보류 이유', '고객 답변을 기다려요'], ['금액', '미산정 · 금액 근거 없음'], ['출처', 'PM 직접 등록']] },
+      { title: '발견 근거 1건', rows: [['근거', 'CR-042 R-3 · 2회 연속 결제 실패 시 추가 발송'], ['요청 연결 뒤', '기회 상태는 그대로예요']], note: 'R-3의 판단과 합의는 요청 분석과 제안·합의에서 따로 진행돼요' },
+    ], links: [{ label: '근거 요청 보기', requestId: 'CR-042', itemId: 'R-3' }] } },
+  { id: 'OPP-07', title: '쿠폰 중복 적용 방지 개선 제안', origin: 'AI 후보', status: '기각', tone: 'neutral', evidenceCount: 1, evidenceLead: 'CR-039', owner: '김하늘 PM', updated: '12. 19. 16:05',
+    detail: { sectionDesc: '조회만 해요 · 기각한 후보도 근거와 이유를 남겨요', cards: [
+      { title: '후보', rows: [['검토 상태', '기각'], ['담당', '김하늘 PM'], ['기각 이유', '오류 수정은 기존 계약 범위예요'], ['금액', '미산정'], ['출처', 'AI 후보']] },
+      { title: '발견 근거 1건', rows: [['근거', 'CR-039 · 쿠폰 중복 적용 오류 확인 요청'], ['요청 연결 뒤', '기회 상태는 그대로예요']] },
+    ], links: [{ label: '근거 요청 보기', requestId: 'CR-039' }] } },
 ]
 
-export type AgreementDoc = {
-  id: string; title: string; sub: string; version: string; status: string; statusNote: string; request: string; requestId?: string; itemId?: string; amount: string
-  desc: string; cards: [InfoCard, InfoCard]; links?: DetailLink[]
+/** 제안·합의와 문서·기준선의 읽기 전용 문서. section·sectionDesc는 상세 화면의 구역 제목과 설명 */
+type ReadOnlyDoc = { section: string; sectionDesc: string; cards: [InfoCard, InfoCard]; links: DetailLink[] }
+export type AgreementDoc = ReadOnlyDoc & {
+  id: string; title: string; sub: string; version: string; status: string; statusNote: string; request: string; requestId?: string; itemId?: string; amount: string; desc: string
 }
 export const AGREEMENTS: AgreementDoc[] = [
   { id: 'EST-042-v2', title: '결제 실패 추가 발송 견적', sub: '추가 합의 · 2회 연속 결제 실패 시 추가 발송', version: 'v2', status: '합의 확인 필요', statusNote: '고객 동의 응답 기록됨 (12. 10.)', request: 'CR-042 R-3', requestId: 'CR-042', itemId: 'R-3', amount: '견적 원본에서 확인',
-    desc: 'v2 · 합의 확인 필요 · CR-042 R-3', cards: [
+    desc: 'v2 · 합의 확인 필요 · CR-042 R-3', section: '현재 버전', sectionDesc: '조회만 해요 · 작성·전달·합의 기록은 요청 분석과 견적에서 해요', cards: [
       { title: '문서', rows: [['현재 버전', 'v2 (v1은 대체됨)'], ['대상', 'CR-042 R-3 · 2회 연속 결제 실패 시 추가 발송'], ['합의 상태', '합의 확인 필요'], ['고객 응답', '동의 응답 기록됨 (12. 10.)'], ['금액·VAT', '견적 원본에서 확인']], note: '금액과 VAT를 이 화면에서 계산하거나 0으로 두지 않아요' },
       { title: '근거와 연결', rows: [['판단', 'CR-042 R-3 판단 v1'], ['근거 조항', '기능명세서 v1.0 14쪽'], ['기준선', '프로젝트 기준선 v1.0'], ['처리할 일', '합의 확인 · 개요']] },
-    ], links: [{ label: 'CR-042 R-3 요청 열기', requestId: 'CR-042', itemId: 'R-3' }, { label: '기능명세서 14쪽 보기', tab: 'docs', itemKey: 'DOC-SPEC' }] },
+    ], links: [{ label: '이전 버전 v1 보기', tab: 'proposal', itemKey: 'EST-042-v1' }, { label: '근거 조항 보기', tab: 'docs', itemKey: 'DOC-SPEC' }] },
   { id: 'EST-042-v1', title: '결제 실패 추가 발송 견적', sub: 'v2로 대체된 이전 버전 · 조회만', version: 'v1', status: '대체됨', statusNote: 'v2 전달 후 효력 없음', request: 'CR-042 R-3', requestId: 'CR-042', itemId: 'R-3', amount: '견적 원본에서 확인',
-    desc: 'v1 · 대체됨 · CR-042 R-3', cards: [
-      { title: '문서', rows: [['버전', 'v1 (v2로 대체됨)'], ['대상', 'CR-042 R-2·R-3를 한 건으로 묶은 제안'], ['합의 상태', '대체됨 · 효력 없음'], ['금액·VAT', '견적 원본에서 확인']], note: '이전 버전은 조회만 해요' },
-      { title: '바뀐 점', rows: [['v2에서', 'R-3만 추가 합의 후보로 분리'], ['이유', '고객 요청 (12. 9. 메일)'], ['현재 기준', 'v2']] },
-    ], links: [{ label: '현재 버전 v2 보기', tab: 'proposal', itemKey: 'EST-042-v2' }] },
+    desc: 'v1 · 대체됨 · CR-042 R-3', section: '이전 버전', sectionDesc: '조회만 해요 · v2를 전달한 뒤로 효력이 없어요', cards: [
+      { title: '문서', rows: [['버전', 'v1 (대체됨)'], ['현재 버전', 'v2'], ['대상', 'CR-042 R-3 · 2회 연속 결제 실패 시 추가 발송'], ['합의 상태', '대체됨'], ['금액·VAT', '견적 원본에서 확인']], note: '금액과 VAT를 이 화면에서 계산하거나 0으로 두지 않아요' },
+      { title: '근거와 연결', rows: [['판단', 'CR-042 R-3 판단 v1'], ['근거 조항', '기능명세서 v1.0 14쪽'], ['기준선', '프로젝트 기준선 v1.0']] },
+    ], links: [{ label: '현재 버전 v2 보기', tab: 'proposal', itemKey: 'EST-042-v2' }, { label: '근거 조항 보기', tab: 'docs', itemKey: 'DOC-SPEC' }] },
   { id: 'CONTRACT-v1', title: '정기결제 플랫폼 운영·고도화 계약', sub: '기본 계약 · 26. 7. 1. – 27. 6. 30.', version: 'v1.0', status: '적용 중', statusNote: '프로젝트 기준선 v1.0의 근거', request: '없음', amount: '계약 원본에서 확인',
-    desc: 'v1.0 · 적용 중 · 기본 계약', cards: [
-      { title: '문서', rows: [['버전', 'v1.0 (적용 중)'], ['기간', '26. 7. 1. – 27. 6. 30.'], ['기준 범위', '운영·고도화 480h'], ['금액·VAT', '계약 원본에서 확인']] },
-      { title: '근거와 연결', rows: [['기준선', '프로젝트 기준선 v1.0'], ['산정 조건', '계약·산정 조건 v1.0'], ['변경 요청', '범위 판단 뒤 추가 합의로 처리']] },
-    ], links: [{ label: '계약·산정 조건 보기', tab: 'docs', itemKey: 'DOC-TERMS' }] },
+    desc: 'v1.0 · 적용 중 · 기본 계약', section: '기본 계약', sectionDesc: '조회만 해요 · 계약 변경은 추가 합의로만 다뤄요', cards: [
+      { title: '계약', rows: [['버전', 'v1.0 (적용 중)'], ['고객', '베리온 커머스'], ['계약 기간', '26. 7. 1. – 27. 6. 30.'], ['담당', '김하늘 PM'], ['금액·VAT', '계약 원본에서 확인']] },
+      { title: '기준과 연결', rows: [['기준선', '프로젝트 기준선 v1.0'], ['기준 문서', '기능명세서 v1.0'], ['추가 합의', '견적 v2 · 합의 확인 필요']], note: '범위 밖 요청은 이 계약을 고치지 않고 추가 합의로 이어져요' },
+    ], links: [{ label: '기준선과 문서 보기', tab: 'docs', itemKey: 'DOC-BASELINE' }] },
 ]
 
-export type BaselineDoc = { id: string; title: string; sub: string; version: string; status: string; usedFor: string; usedNote: string; pageTitle: string; desc: string; cards: [InfoCard, InfoCard] }
+export type BaselineDoc = ReadOnlyDoc & { id: string; title: string; sub: string; version: string; status: string; usedFor: string; usedNote: string; pageTitle: string; desc: string }
 export const DOCUMENTS: BaselineDoc[] = [
   { id: 'DOC-BASELINE', title: '프로젝트 기준선', sub: '범위·일정·계획 공수 480h의 기준', version: 'v1.0', status: '현재 적용', usedFor: '요청 판단·산정', usedNote: 'R-2·R-3 판단 v1 당시 버전',
-    pageTitle: '프로젝트 기준선 v1.0', desc: '범위·일정·계획 공수 · 현재 적용 · 읽기 전용', cards: [
-      { title: '문서', rows: [['문서', '프로젝트 기준선'], ['버전', 'v1.0 (현재 적용)'], ['적용', '26. 7. 1.부터'], ['계획 공수', '기준 범위 480h']] },
-      { title: '쓰인 곳', rows: [['요청 판단', 'CR-042 R-2 · R-3 판단 v1'], ['산정', '결제 실패 추가 발송 견적 v2'], ['예산·정산', '기준 범위 계획 480h']], note: '판단 당시 버전은 요청 분석에 따로 보관돼요' },
-    ] },
+    pageTitle: '프로젝트 기준선 v1.0', desc: '현재 적용 · 읽기 전용', section: '기준선 요약', sectionDesc: '고칠 수 없어요 · 판단과 산정은 각 기록 당시 버전을 따로 보관해요', cards: [
+      { title: '기준선', rows: [['버전', 'v1.0 (현재 적용)'], ['범위', '정기결제 플랫폼 운영·고도화 기준 범위'], ['계획 공수', '480h'], ['기간', '26. 7. 1. – 27. 6. 30.']] },
+      { title: '구성 문서', rows: [['기준 문서', '기능명세서 v1.0'], ['계약', '기본 계약 v1.0'], ['쓰인 판단', 'CR-042 R-2 · R-3 판단 v1']], note: '계획 480h는 예산·정산의 기준 범위 계획과 같은 값이에요' },
+    ], links: [{ label: '기능명세서 14쪽 보기', tab: 'docs', itemKey: 'DOC-SPEC' }] },
   { id: 'DOC-SPEC', title: '기능명세서', sub: '기준 문서 · 14쪽 결제 실패 안내 포함', version: 'v1.0', status: '현재 적용', usedFor: '범위 판단 근거', usedNote: '14쪽 조항 2개',
-    pageTitle: '기능명세서 v1.0 · 14쪽', desc: '결제 실패 안내 · 현재 적용 · 읽기 전용', cards: [
+    pageTitle: '기능명세서 v1.0 · 14쪽', desc: '결제 실패 안내 · 현재 적용 · 읽기 전용', section: '읽기 전용 조항', sectionDesc: '고칠 수 없어요 · 판단 당시 버전은 요청 분석에 따로 보관돼요', cards: [
       { title: '문서', rows: [['문서', '기능명세서'], ['버전', 'v1.0 (현재 적용)'], ['위치', '14쪽 · 결제 실패 안내'], ['기준선', '프로젝트 기준선 v1.0']] },
       { title: '조항 2개', rows: [['조항 1', '결제 실패 횟수 누적 집계 · 범위 제외'], ['조항 2', '회원 등급별 분기 처리 · 범위 제외'], ['추가할 때', '별도 변경 합의 필요'], ['쓰인 판단', 'CR-042 R-2 · R-3 판단 v1']], note: '요청 분석의 조항 보기에서 열면 이 화면으로 와요' },
-    ] },
+    ], links: [{ label: '이 조항을 쓴 요청 보기', requestId: 'CR-042', itemId: 'R-2' }] },
   { id: 'DOC-TERMS', title: '계약·산정 조건', sub: '계약 기간 26. 7. 1. – 27. 6. 30.', version: 'v1.0', status: '현재 적용', usedFor: '견적·청구', usedNote: '금액·VAT는 원본에서 확인',
-    pageTitle: '계약·산정 조건 v1.0', desc: '계약 기간 · 현재 적용 · 읽기 전용', cards: [
-      { title: '문서', rows: [['문서', '계약·산정 조건'], ['버전', 'v1.0 (현재 적용)'], ['기간', '26. 7. 1. – 27. 6. 30.'], ['금액·VAT', '계약 원본에서 확인']] },
-      { title: '조건', rows: [['추가 합의', '서면 동의 후 착수'], ['무상 지원', '기준 범위와 따로 기록'], ['투입 기록', '작업일 기준 한 번만 기록']], note: '금액과 VAT를 이 화면에서 계산하거나 0으로 두지 않아요' },
-    ] },
+    pageTitle: '계약·산정 조건 v1.0', desc: '현재 적용 · 읽기 전용', section: '조건 요약', sectionDesc: '고칠 수 없어요 · 금액·VAT 같은 원본에서만 확인해요', cards: [
+      { title: '조건', rows: [['버전', 'v1.0 (현재 적용)'], ['계약 기간', '26. 7. 1. – 27. 6. 30.'], ['단가 기준', '조직 표준 단가표 (설정)'], ['금액·VAT', '계약 원본에서 확인']] },
+      { title: '쓰이는 곳', rows: [['견적', '결제 실패 추가 발송 견적 v2'], ['청구', `청구 전 ${BILLING.pending}건 · ${BILLING.asOf} 기준`]], note: '단가 값은 원가 권한이 있는 사람만 설정에서 봐요' },
+    ], links: [{ label: '기본 계약 보기', tab: 'proposal', itemKey: 'CONTRACT-v1' }] },
   { id: 'DOC-RATES', title: '조직 표준 단가표', sub: '원본은 설정에 있어요', version: '설정', status: '참조', usedFor: '산정', usedNote: '이 프로젝트에서 고치지 않아요',
-    pageTitle: '조직 표준 단가표', desc: '설정 원본 · 참조 · 읽기 전용', cards: [
-      { title: '문서', rows: [['문서', '조직 표준 단가표'], ['버전', '설정의 현재 값'], ['상태', '참조']] },
-      { title: '쓰인 곳', rows: [['산정', '견적 작성 시 참조'], ['고치는 곳', '설정 (이 UT에서는 열지 않아요)']], limited: '단가 값은 이 화면에 보이지 않아요' },
-    ] },
+    pageTitle: '조직 표준 단가표', desc: '설정 원본 · 참조만', section: '참조 정보', sectionDesc: '이 프로젝트에서 고치지 않아요 · 단가 값은 원가 권한이 있어야 볼 수 있어요', cards: [
+      { title: '단가표', rows: [['원본 위치', '설정 · 조직 표준'], ['적용', '이 프로젝트 산정'], ['단가 값', '원가 권한 필요 · 여기서 보여 주지 않아요']] },
+      { title: '쓰이는 곳', rows: [['산정', '결제 실패 추가 발송 견적 v2'], ['조건', '계약·산정 조건 v1.0']] },
+    ], links: [] },
 ]
 
 export type WorkScope = 'base' | 'extra' | 'free'
@@ -170,4 +185,3 @@ export const WORK_RECORDS: WorkRecord[] = [
   { id: 'SUP-009', key: 'SUP-009', title: '11월 정산 데이터 수동 추출 지원', date: '2026-12-04', hours: 2.5, author: '개발 담당', scope: 'free', taskStatus: '완료', due: null, dueNote: '마감 없음', related: 'CR-041 · 무상 지원 결정', requestId: 'CR-041' },
 ]
 
-export const BILLING = { pending: 1, unpaid: 0, asOf: '12. 20.' }
