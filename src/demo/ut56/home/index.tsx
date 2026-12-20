@@ -11,7 +11,7 @@ type HomeView = { scope: HomeScope; projectId: string; tab: HomeTab; period: Hom
 const defaultView: HomeView = { scope: 'mine', projectId: '', tab: 'today', period: 'month', sort: 'due', type: 'all', waitingOpen: false }
 const VIEW_KEY = 'home.view'
 
-const typeTone: Record<HomeTaskType, UtTone> = { '검토 결정': 'neutral', '결과 확인': 'neutral', '요청 판단': 'brand', '요청 재판단': 'neutral', '제안 준비': 'neutral', '응답 대기': 'neutral' }
+const typeTone: Record<HomeTaskType, UtTone> = { '검토 결정': 'neutral', '결과 확인': 'neutral', '요청 판단': 'brand', '요청 재판단': 'neutral', '제안 준비': 'neutral', '응답 대기': 'neutral', '담당 지정': 'neutral', '연동 업무 연결': 'neutral' }
 const today = UT_NOW.slice(0, 10)
 const dueLabel = (due: string) => `${Number(due.slice(5, 7))}. ${Number(due.slice(8, 10))}.`
 const dueBadge = (due: string) => {
