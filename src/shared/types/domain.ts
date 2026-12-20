@@ -20,8 +20,13 @@ export type ChangeRequest = {
   favorite?: boolean
   /** 로그인 사용자에게 신규 (아직 열지 않은 새 요청). 수신함 카드에 NEW로 표시 */
   isNew?: boolean
-  /** 요청 항목 내용과 판단 문구 (수신함 카드 R-1~ 행, 항목 순서). 비면 항목 분석 전 */
-  itemRows?: { content: string; judgment: string }[]
+  /** 첫 원문의 AI(Agent 1) 요약. 분석 전이면 null (실제 연동일 때만) */
+  summary?: string | null
+  /** 기준 문서가 바뀌어 재분석이 필요한지 (실제 연동일 때만) */
+  needsReanalysis?: boolean | null
+  /** 요청 항목 내용과 판단 문구 (수신함 카드 R1~ 행, 항목 순서). 비면 항목 분석 전 */
+  /** displayNo: AI 화면과 같은 항목 번호. 없으면 화면에서 순서 번호 */
+  itemRows?: { requestItemId?: string; displayNo?: string | null; content: string; judgment: string }[]
   /** 현재 검토 버전 (분해 요청용) */
   reviewVersionId?: string | null
   /** 수집 메일 분류: 사람이 변경요청 여부를 판단해야 함 / 분류 결과가 있는 자동 수집 요청 / 분류 사유 */

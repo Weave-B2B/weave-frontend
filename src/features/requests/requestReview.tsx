@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, Link } from 'lucide-react'
 import { RequestAttachments } from './requestAttachments'
 import type { ChangeRequest } from '../../shared/types/domain'
-import { ContentState, Tip, UNJUDGED, analysisBadge, senderName, useDemoKeys, type ViewState } from './projectRequests'
+import { ContentState, Tip, UNJUDGED, analysisBadge, itemLabel, senderName, sortByDisplayNo, useDemoKeys, type ViewState } from './projectRequests'
 import { StatusBadge, type BadgeTone } from '../../components/Badge'
 import { ApiError } from '../../shared/api/client'
 import { getJudgments, getRequest, getScopeAnalysis, type ReviewDto, type ScopeAnalysisDto, type SourceDto } from '../ai-workspace/api/workflow'
@@ -71,11 +71,12 @@ function liveView(request: ChangeRequest, data: Loaded | null, loading: boolean,
   const running = !!analysis && RUNNING.includes(analysis)
   const dash = loading ? '-' : null
   const noSource = !loading && (!first || !first.requester)
-  const rows: Row[] = (data?.review?.items || []).map((item, index, items) => {
+  const displayNos = new Map((request.itemRows || []).map((row) => [row.requestItemId, row.displayNo]))
+  const rows: Row[] = sortByDisplayNo(data?.review?.items || [], (item) => displayNos.get(item.requestItemId)).map((item, index, items) => {
     const source = sources.find((value) => value.requestSourceId === item.requestSourceId) || first
     const judged = data?.judgments[item.requestItemId]
     return {
-      key: item.requestItemId, label: items.length === 1 ? '요청' : `R-${index + 1}`, content: item.content,
+      key: item.requestItemId, label: itemLabel(displayNos.get(item.requestItemId), index, items.length), content: item.content,
       quote: quoteOf(source?.originalText || '', item.sourceStart, item.sourceEnd) || '원문에 명시 없음',
       badge: judged ? judgmentBadge[judged] : running ? { label: 'AI 분석 중', tone: 'ai' } : { label: UNJUDGED, tone: 'neutral' },
     }

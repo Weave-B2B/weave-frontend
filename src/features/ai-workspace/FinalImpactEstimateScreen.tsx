@@ -1,10 +1,10 @@
 import { rateCardIssueText, rateCardNeedsAttention } from '../billing/rateCardIssue'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { listChangeRequests } from '../requests/api/changeRequests'
 import { pmJudgmentBlockReason, useItemJudgments } from './pmJudgmentGate'
 import { ProjectMarginMetric } from '../billing/ProjectMarginMetric'
 import { EstimateBasisEvidence, extractAssumptionSummary } from './EstimateBasisEvidence'
-import { Plus, ChevronRight, Clock3, Bell, Search, Share2, Link2, Star, MoreHorizontal, Users, Info } from 'lucide-react'
+import { Plus, Share2, Link2, Star, MoreHorizontal, Users, Info } from 'lucide-react'
 import { addEstimateLine, updateEstimateLine } from '../agreements/api/estimateAgreement'
 import { Modal } from '../../components/Modal'
 import type { EstimateLineResponse, EstimateSummaryResponse } from '../agreements/api/estimateAgreement'
@@ -20,6 +20,7 @@ import {
 import { ImpactCommercialTerms, ImpactProposalDraft, ImpactQuestionDraft, ProjectFinancialView, SupervisorReview } from './FinalImpactEstimatePanels'
 import { isSupervisorRunning, useFinalImpactEstimate, type FinalImpactData } from './useFinalImpactEstimate'
 import { AppFrame } from '../../layouts/AppLayout'
+import { AppGnb } from '../../layouts/ProjectLayout'
 import backIcon from '../../shared/assets/icons/navigate-back.svg'
 import { amount, numeric } from './impactFormat'
 import { ImpactMetric } from './ImpactMetric'
@@ -42,7 +43,6 @@ export type FinalImpactEstimateProps = {
   /** 고객 회신 메일 화면으로 (Gmail 임시저장 패널의 전송하기) */
   onOpenReplyMail?: () => void
   onDocuments: () => void
-  onRequestAnalysis: () => void
 }
 
 type View = 'estimate' | 'proposal' | 'budget' | 'settlement'
@@ -136,6 +136,15 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
     top: number
     left: number
   } | null>(null)
+  // 툴팁은 내용 길이만큼 넓어지므로 실제 너비로 화면 안에 들어오게 가로 위치를 맞춘다
+  const effortTipRef = useRef<HTMLDivElement | null>(null)
+  const [effortTipLeft, setEffortTipLeft] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const tip = effortTipRef.current
+    if (!hoveredEffort || !tip) return setEffortTipLeft(null)
+    const half = tip.offsetWidth / 2
+    setEffortTipLeft(Math.max(16 + half, Math.min(window.innerWidth - 16 - half, hoveredEffort.left)))
+  }, [hoveredEffort])
   const hoursPerMd = numeric(snapshot?.pricing?.hours_per_md) || rateCard.data?.hoursPerMd || 8
   const costLabel = showCosts ? null : canViewCosts ? '비공개' : '권한 없음'
   const editableLines = lines.filter((line) => canEdit && line.estimateStatus !== 'CONFIRMED')
@@ -416,11 +425,13 @@ function EstimatesTable({ data, showCosts, canEdit, snapshot, canViewCosts }: { 
     )}
     {hoveredEffort && (
       <div
-        className="wv-final-impact__effort-tooltip"
+        ref={effortTipRef}
+        className={`wv-final-impact__effort-tooltip${hoveredEffort.title === '합계 공수 구성 (과업별)' ? ' is-fit' : ''}`}
         role="tooltip"
         style={{
           top: `${Math.max(12, hoveredEffort.top - 10)}px`,
-          left: `${Math.max(236, Math.min(typeof window !== 'undefined' ? window.innerWidth - 236 : 1000, hoveredEffort.left))}px`,
+          left: `${effortTipLeft ?? hoveredEffort.left}px`,
+          visibility: effortTipLeft == null ? 'hidden' : undefined,
         }}
       >
         <div className="wv-final-impact__effort-tooltip-head">
@@ -585,11 +596,8 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
   return <AppFrame sidebar={{ active: view === 'proposal' ? '제안 합의' : view === 'settlement' ? '청구' : '변경 요청', favorite: project.data?.projectName ?? '현재 프로젝트', onFavorite: props.onBack, onRequests: props.onRequestWorkspace,
     onAgreement: () => setView('proposal'), onInvoice: () => setView('settlement') }}><div className="wv-final-impact">
     <div className="wv-final-impact__body">
-      <div className="wv-final-impact__toolbar"><div className="wv-final-impact__actions"><button type="button" aria-label="변경 요청 목록으로" onClick={props.onBack}><img src={backIcon} alt="" /></button>
-        <button type="button" aria-label="앞으로" onClick={() => history.forward()}><ChevronRight size={18} /></button></div><div className="wv-final-impact__actions"><button type="button" className="wv-final-impact__ai" aria-label="AI Workspace 질문 보기" onClick={() => setQuestionsOpen(true)}>AI</button><button type="button" onClick={() => setQuestionsOpen(true)}><Plus size={14} />빠른 생성</button>
-        <button type="button" aria-label="실행 이력" onClick={props.onRequestAnalysis}><Clock3 size={17} /></button>
-        <button type="button" aria-label="확인 질문 알림" onClick={() => setQuestionsOpen(true)}><Bell size={17} /></button>
-        <button type="button" aria-label="변경 요청 검색" onClick={props.onBack}><Search size={17} /></button></div></div>
+      {/* 상단 바: 전 화면 공통 GNB ([AI] = 이 요청의 AI 대화, [검색] = 이 요청의 실행 기록) */}
+      <AppGnb onBack={props.onBack} projectId={props.projectId} requestId={props.requestId} />
       <div className="wv-final-impact__project-bar"><span><span className="wv-final-impact__project-avatar" aria-hidden="true">W</span>{project.data?.projectName ?? '프로젝트'}{project.data?.customerName && ` · ${project.data.customerName}`}</span>
         <div className="wv-final-impact__actions"><Users size={18} /><button type="button" className="is-plain" onClick={() => { void navigator.clipboard.writeText(location.href) }}><Share2 size={16} />공유</button>
         <button type="button" aria-label="링크 복사" onClick={() => { void navigator.clipboard.writeText(location.href) }}><Link2 size={16} /></button>
@@ -651,7 +659,7 @@ function ImpactEstimateContent({ props }: { props: FinalImpactEstimateProps }) {
           <EstimatesTable data={data} showCosts={visibleCosts} canEdit={canEdit} snapshot={snapshot} canViewCosts={canViewCosts} />
           <div className="wv-final-impact__detail-grid">
             <section className="wv-final-impact__panel"><div className="wv-final-impact__section-head">
-              <div className="wv-final-impact__actions"><h2>Agent 3 산정 근거</h2>
+              <div className="wv-final-impact__actions"><h2>산정 근거</h2>
                 {(hasLines || state.impact?.analysisStatus === 'FAILED' || supervisorFailed) && <span className="wv-final-impact__badge is-basis">
                   {supervisorFailed ? (failedStage === 'agent3' ? '산정 실패' : hasLines ? '이전 견적' : '분석 실패') : state.impact?.analysisStatus === 'FAILED' ? '산정 실패' : previous ? '이전 견적' : state.lines?.every((line) => line.estimateStatus === 'CONFIRMED') ? '확정 견적'
                     : state.lines?.some((line) => line.estimateEditReason) ? 'PM 수정 반영' : 'AI 제안 · 잠정'}

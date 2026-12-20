@@ -13,9 +13,9 @@ const cr042: ChangeRequest = {
     crumbs: ['달빛구독', 'P-03', '도급 계약'],
     original: ['결제 실패 시 고객에게 재결제 방법을 안내해 주세요.'],
     rows: [
-      { label: 'R-1', content: '결제 실패 SMS 문구 유지', quote: '“결제 실패 시 고객에게 재결제 방법을…”', judgment: '기승인 변경', tone: 'ai' },
-      { label: 'R-2', content: 'VIP 고객용 SMS 추가', quote: '원문에 명시 없음', judgment: '고객 질문 필요', tone: 'warn' },
-      { label: 'R-3', content: '2회 연속 결제 실패 SMS 추가', quote: '원문에 명시 없음', judgment: '판단 불가', tone: 'neutral' },
+      { label: 'R1', content: '결제 실패 SMS 문구 유지', quote: '“결제 실패 시 고객에게 재결제 방법을…”', judgment: '기승인 변경', tone: 'ai' },
+      { label: 'R2', content: 'VIP 고객용 SMS 추가', quote: '원문에 명시 없음', judgment: '고객 질문 필요', tone: 'warn' },
+      { label: 'R3', content: '2회 연속 결제 실패 SMS 추가', quote: '원문에 명시 없음', judgment: '판단 불가', tone: 'neutral' },
     ],
     checks: ['VIP 고객 분류 기준', '결제 실패 후 발송 시점 및 최종 문구', '‘2회 연속 실패’ 판단 기간 기준', '정기 결제 자동 재시도 실패 포함 여부'],
     evidence: { linked: true, badge: '확인 필요', tone: 'warn', doc: '계약서 v1.4 · 알림 범위 확인 필요', quote: '기본 결제 알림에 추가 안내가 포함되는지 검토합니다.', preview: false },
@@ -35,11 +35,11 @@ const cr043: ChangeRequest = {
     original: ['구매한 고객이 상품에 별점과 텍스트 리뷰를 남길 수 있도록 추가해 주세요.', '관리자가 부적절한 리뷰를 숨길 수 있으면 좋겠어요.', '기존 상품 상세 화면과 같은 스타일로 맞춰 주세요.'],
     attachment: '고객요청_1028.eml · 124 KB',
     rows: [
-      { label: 'R-1', content: '별점·텍스트 리뷰', quote: '“구매한 고객이 상품에 별점과 텍스트 리뷰를…”', judgment: unjudged, tone: 'neutral' },
-      { label: 'R-2', content: '관리자 리뷰 숨김', quote: '“관리자가 부적절한 리뷰를 숨길 수…”', judgment: unjudged, tone: 'neutral' },
-      { label: 'R-3', content: '기존 스타일 적용', quote: '“기존 상품 상세 화면과 같은 스타일로…”', judgment: unjudged, tone: 'neutral' },
+      { label: 'R1', content: '별점·텍스트 리뷰', quote: '“구매한 고객이 상품에 별점과 텍스트 리뷰를…”', judgment: unjudged, tone: 'neutral' },
+      { label: 'R2', content: '관리자 리뷰 숨김', quote: '“관리자가 부적절한 리뷰를 숨길 수…”', judgment: unjudged, tone: 'neutral' },
+      { label: 'R3', content: '기존 스타일 적용', quote: '“기존 상품 상세 화면과 같은 스타일로…”', judgment: unjudged, tone: 'neutral' },
     ],
-    checks: ['기능명세서 v1.0 8쪽의 구축 범위 제외 조항과 대조해야 합니다.', 'R-1~R-3 항목별 담당자 판단이 필요합니다.'],
+    checks: ['기능명세서 v1.0 8쪽의 구축 범위 제외 조항과 대조해야 합니다.', 'R1~R3 항목별 담당자 판단이 필요합니다.'],
     evidence: { linked: true, badge: '근거 연결', tone: 'ai', doc: '기능명세서 v1.0 · 8쪽', quote: '상품 리뷰 및 평점 기능은 본 구축 범위에서 제외한다.', preview: true },
     ai: { result: '범위 밖 가능성 · 근거 확인', impact: '공수·일정은 적용 범위 확인 후 산정' },
     list: { stage: '담당자 검토', judgment: `R1\n${unjudged}`, impact: '정보 부족', extra: '기능명세서 v1.0 · 8쪽 대조', requester: '모노마켓 · 고객사 PM 이하늘', aiBadge: { label: '진행 중', tone: 'ai' } },
@@ -64,7 +64,7 @@ const cr044: ChangeRequest = {
   },
 }
 
-// 카드 R-1~ 행은 원문 검토 항목과 같은 값을 쓴다
+// 카드 R1~ 행은 원문 검토 항목과 같은 값을 쓴다
 for (const request of [cr042, cr043, cr044]) request.itemRows = request.demo!.rows.map((row) => ({ content: row.content, judgment: row.judgment }))
 
 /** 프로젝트별 예시 요청. 호출할 때마다 새 객체를 돌려준다 */

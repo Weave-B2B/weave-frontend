@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { ApiError, errorMessage } from '../../../shared/api/client'
 import { getChangeRequest, listChangeRequests, type ChangeRequestListItem } from '../../requests/api/changeRequests'
 import { getCurrentBaseline, listDocuments, type BaselineDetail, type DocumentSummary } from '../../documents/api/documents'
-import { getEstimateSummary, type EstimateSummaryResponse } from '../../agreements/api/estimateAgreement'
+import { getEstimateSummary, updateEstimateLine, type EstimateSummaryResponse } from '../../agreements/api/estimateAgreement'
 import { getProjectDetail, type ProjectDetailData } from '../../projects/api/projects'
 import {
   getJudgments,
@@ -28,6 +28,7 @@ import {
   StrategyComparisonOverlay,
   type PmScopeChoice,
   type ProjectRunSummaryRow,
+  type StrategyId,
 } from './AiTaskOverlays'
 import { AiTaskSharedShell, type AiTaskToastState } from './AiTaskSharedShell'
 import { type AiTaskSubview } from './aiTaskStatus'
@@ -100,7 +101,6 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
   const [selectedRequestId, setSelectedRequestId] = useState<string>(requestId)
   const [selectErrorLogOnOpen, setSelectErrorLogOnOpen] = useState(false)
   const [expandOriginalSignal, setExpandOriginalSignal] = useState(0)
-  const [openHistorySignal, setOpenHistorySignal] = useState(0)
   const [spotlight, setSpotlight] = useState<SpotlightConfig | null>(null)
 
   const handleFocusPendingJudgment = useCallback(() => {
@@ -358,12 +358,11 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
   const navigateSubview = useCallback(
     (
       nextSubview: AiTaskSubview,
-      options?: { selectErrorLog?: boolean; expandOriginal?: boolean; openHistory?: boolean },
+      options?: { selectErrorLog?: boolean; expandOriginal?: boolean },
     ) => {
       setSubview(nextSubview)
       setSelectErrorLogOnOpen(Boolean(options?.selectErrorLog))
       if (options?.expandOriginal) setExpandOriginalSignal((n) => n + 1)
-      if (options?.openHistory) setOpenHistorySignal((n) => n + 1)
       onSelectRequest?.(projectId, selectedRequestId, nextSubview)
     },
     [onSelectRequest, projectId, selectedRequestId],
@@ -380,10 +379,12 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
 
   const handleStartOrOpenOrchestration = useCallback(
     (autoStart: boolean) => {
-      navigateSubview('orchestration')
+      const reanalyze = analysisCommand(runnerSnapshot.view) === 'reanalyze'
+      // 'AI 재분석 시작'은 지금 화면에 머문다 (진행은 사이드바 단계에서 본다). 처음 시작·열기는 실행 화면으로 이동
+      if (!(autoStart && reanalyze)) navigateSubview('orchestration')
       if (autoStart && canAnalyze && !runnerSnapshot.busy) {
         // 서버 실행이 있으면 'AI 재분석'(PM 수정 반영, 영향 산정부터 다시), 없거나 임시 실행이면 처음 시작 (#108)
-        void (analysisCommand(runnerSnapshot.view) === 'reanalyze' ? runner.reanalyze() : runner.start())
+        void (reanalyze ? runner.reanalyze() : runner.start())
       }
     },
     [canAnalyze, navigateSubview, runner, runnerSnapshot.busy, runnerSnapshot.view],
@@ -463,13 +464,13 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
   )
 
   const handleSubmitFinalReview = useCallback(
-    async (decision: 'approve' | 'hold' | 'reject') => {
+    async (decision: 'approve' | 'hold' | 'reject', latest = false) => {
       if (reviewSubmitting) return
       clearToastTimer()
       setReviewSubmitting(true)
       setToast({ kind: 'saving', message: 'Supervisor 최종 검토 결정을 저장하고 있습니다…' })
       try {
-        await runner.submitFinalReview(decision)
+        await runner.submitFinalReview(decision, { latest })
         await loadSelectedRequestData()
         void refreshRequestList()
         setToast({
@@ -482,7 +483,7 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           kind: 'notice',
           isError: true,
           message: errorMessage(error),
-          onRetry: () => void handleSubmitFinalReview(decision),
+          onRetry: () => void handleSubmitFinalReview(decision, latest),
         })
       } finally {
         setReviewSubmitting(false)
@@ -490,6 +491,28 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
     },
     [loadSelectedRequestData, refreshRequestList, reviewSubmitting, runner],
   )
+
+  /** 대응 전략 확정. 무상 지원은 산정 줄을 모두 비청구로 바꾼 뒤(영향 산정 화면과 같은 API) 승인한다. 유상·맞교환은 기존 승인 그대로 */
+  const handleConfirmStrategy = async (strategy: StrategyId) => {
+    if (strategy === 'absorb_free') {
+      const reviewVersionId = requestDetail?.reviewVersionId
+      try {
+        setToast({ kind: 'saving', message: '산정 항목을 비청구로 바꾸고 있습니다…' })
+        const summary = reviewVersionId ? await getEstimateSummary(reviewVersionId) : null
+        for (const line of summary?.lines ?? []) {
+          if (line.billable === false) continue
+          await updateEstimateLine(line.estimateLineId, {
+            task: line.task, jobRoleId: line.jobRoleId, roleRateId: line.roleRateId, estimatedMd: line.estimatedMd,
+            assumptions: line.assumptions, estimateEditReason: '대응 전략 무상 지원', billable: false,
+          })
+        }
+      } catch (error) {
+        setToast({ kind: 'notice', isError: true, message: errorMessage(error), onRetry: () => void handleConfirmStrategy(strategy) })
+        return
+      }
+    }
+    await handleSubmitFinalReview('approve', strategy === 'absorb_free')
+  }
 
   const runSummaryRows: ProjectRunSummaryRow[] = useMemo(
     () =>
@@ -598,7 +621,6 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           companyRole={companyRole}
           projectRole={projectRole}
           expandOriginalSignal={expandOriginalSignal}
-          openHistorySignal={openHistorySignal}
           onSelectRequest={(nextId) => handleSelectRequest(nextId, 'workspace')}
           onStartOrOpenOrchestration={handleStartOrOpenOrchestration}
           onNavigateSubview={navigateSubview}
@@ -609,11 +631,10 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
           onOpenEvidenceOverlay={(ev) => setEvidenceOverlay(ev)}
           onInspectContextCitation={handleInspectContextCitation}
           onFocusPendingJudgment={handleFocusPendingJudgment}
-          onOpenStrategyOverlay={() => setStrategyOverlayOpen(true)}
           draftChoices={draftChoices}
           savingItemId={savingItemId}
           onConfirmItemJudgment={(item, choice) => void handleConfirmItemJudgment(item, choice)}
-          onSubmitFinalReview={(decision) => void handleSubmitFinalReview(decision)}
+          onSubmitFinalReview={(decision) => decision === 'approve' ? setStrategyOverlayOpen(true) : void handleSubmitFinalReview(decision)}
           reviewSubmitting={reviewSubmitting}
           onAnswerQuestion={handleAnswerQuestion}
         />
@@ -689,7 +710,8 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
       {/* 오버레이 & 모달 & Drawer */}
       {strategyOverlayOpen && (
         <StrategyComparisonOverlay
-          requestHeader={`${crNumber} · ${customerName || projectName}`}
+          confirming={reviewSubmitting}
+          onConfirm={(strategy) => { setStrategyOverlayOpen(false); void handleConfirmStrategy(strategy) }}
           onClose={() => setStrategyOverlayOpen(false)}
         />
       )}

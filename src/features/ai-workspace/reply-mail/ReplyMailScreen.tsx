@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Check, Copy, ExternalLink, FileText, Mail, RefreshCw, Send } from 'lucide-react'
 import { ProposalPdfPanel } from '../../agreements/ProposalPdfPanel'
 import { AppFrame } from '../../../layouts/AppLayout'
+import { AppGnb } from '../../../layouts/ProjectLayout'
 import { errorMessage } from '../../../shared/api/client'
 import { getProjectDetail, type ProjectDetailData } from '../../projects/api/projects'
 import {
@@ -29,7 +30,9 @@ import {
   validateReplyForm,
   type ReplyFormErrors,
 } from './replyMailModel'
-import { TODO_OWNER_LABELS, remainingTodos } from '../ai-task/runTodos'
+import { TODO_OWNER_LABELS, TODO_STATUS_LABELS, remainingTodos } from '../ai-task/runTodos'
+import { senderName } from '../../requests/projectRequests'
+import { channelLabel } from '../../requests/api/changeRequests'
 
 export interface ReplyMailScreenProps {
   projectId: string
@@ -117,6 +120,10 @@ export function ReplyMailScreen({
     if (projRes.status === 'fulfilled') setProject(projRes.value)
     if (reqRes.status === 'fulfilled') {
       setRequestDetail(reqRes.value.value)
+      // 메일 자동 수신(GMAIL_AUTO) 요청만 원문 발신자 주소로 받는 사람을 채운다 (사용자가 고친 값은 덮어쓰지 않는다)
+      const autoSource = reqRes.value.value.sources?.find((source) => (source.channel || '').toUpperCase() === 'GMAIL_AUTO')
+      const autoTo = extractEmailAddress(autoSource?.requester)
+      if (autoTo && !toEdited.current) setTo((prev) => prev || autoTo)
       if (!toEdited.current) {
         const sources = reqRes.value.value.sources ?? []
         const gmailSource = sources.find((s) => (s.channel || '').toUpperCase() === 'GMAIL_AUTO' && extractEmailAddress(s.requester))
@@ -143,7 +150,10 @@ export function ReplyMailScreen({
 
     if (historyRes.status === 'fulfilled') {
       setReplyHistory(historyRes.value)
-      if (!toEdited.current) {
+      // 메일 자동 수신 요청은 원문 발신자 주소가 우선. 이력 주소는 그 외 채널에서만 채운다
+      const isAutoMail = reqRes.status === 'fulfilled'
+        && reqRes.value.value.sources?.some((source) => (source.channel || '').toUpperCase() === 'GMAIL_AUTO')
+      if (!toEdited.current && !isAutoMail) {
         const historyTo = extractEmailAddress(historyRes.value.find((h) => h.recipientEmail)?.recipientEmail)
         if (historyTo) setTo((prev) => prev || historyTo)
       }
@@ -196,7 +206,7 @@ export function ReplyMailScreen({
       replyHistory.some((h) => Boolean(h.gmailThreadId)),
     [requestDetail?.sources, replyHistory],
   )
-  // 끝나지 않은 할 일은 이번 답장에서 모두 뺀다 (#208, 할 일 카드에서 확인받고 들어온다). 서버는 빼지 않은 할 일이 있으면 발송을 막는다
+  // 끝나지 않은 할 일은 이번 답장에서 모두 뺀다 (#208, 우측 하단 할 일 목록에서 확인). 서버는 빼지 않은 할 일이 있으면 발송을 막는다
   const openTodos = useMemo(() => remainingTodos(orchestration?.todos), [orchestration?.todos])
   const sendDisabledReason = !authState.ready
     ? 'Gmail 발송·임시저장 권한 연결 후 사용할 수 있습니다.'
@@ -360,6 +370,7 @@ export function ReplyMailScreen({
     >
       <div className="wv-reply-mail">
         <div className="wv-reply-mail__body">
+          <AppGnb onBack={() => onBackToAnalysis(projectId, requestId)} projectId={projectId} requestId={requestId} />
           <div className="wv-reply-mail__project-bar">
             <span>
               {project?.projectName || '프로젝트'} · {project?.customerName || '고객사 미지정'}
@@ -845,46 +856,32 @@ export function ReplyMailScreen({
               <section className="wv-reply-mail__card" aria-label="관련 요청 원문 및 발송 이력">
               <div className="wv-reply-mail__card-head">
                 <h2>관련 요청 정보</h2>
-                <button
-                  type="button"
-                  className="wv-reply-mail__btn"
-                  onClick={() => onBackToAnalysis(projectId, requestId)}
-                >
-                  원문 · 분석 보기
-                </button>
+                <span className="wv-reply-mail__req-no">{requestDetail?.crNumber || '—'}</span>
               </div>
 
-              <dl className="wv-reply-mail__meta-list">
-                <div className="wv-reply-mail__meta-row">
-                  <dt>요청 번호</dt>
-                  <dd>{requestDetail?.crNumber || '—'}</dd>
-                </div>
-                <div className="wv-reply-mail__meta-row">
-                  <dt>요청 제목</dt>
-                  <dd>{requestDetail?.aiTitle || requestDetail?.title || '—'}</dd>
-                </div>
-                <div className="wv-reply-mail__meta-row">
+              <div className="wv-reply-mail__req">
+                <strong className="wv-reply-mail__req-title">{requestDetail?.aiTitle || requestDetail?.title || '—'}</strong>
+                {primarySource?.originalText && <pre className="wv-reply-mail__req-text">{primarySource.originalText}</pre>}
+              </div>
+              <dl className="wv-reply-mail__req-meta">
+                <div>
                   <dt>요청자</dt>
-                  <dd>{requesterRaw || '정보 없음'}</dd>
+                  <dd>
+                    {requesterRaw ? senderName(requesterRaw) : '정보 없음'}
+                    {requesterRaw && senderName(requesterRaw) !== requesterRaw && (
+                      <small>{requesterRaw.match(/<([^>]+)>/)?.[1] ?? ''}</small>
+                    )}
+                  </dd>
                 </div>
-                <div className="wv-reply-mail__meta-row">
-                  <dt>수신 채널</dt>
-                  <dd>{primarySource?.channel || '—'}</dd>
-                </div>
-                <div className="wv-reply-mail__meta-row">
-                  <dt>수신 일시</dt>
-                  <dd>{primarySource?.receivedAt ? primarySource.receivedAt.slice(0, 16).replace('T', ' ') : '—'}</dd>
+                <div>
+                  <dt>수신</dt>
+                  <dd>
+                    {channelLabel(primarySource?.channel) || '—'}
+                    {primarySource?.receivedAt && <small>{primarySource.receivedAt.slice(0, 16).replace('T', ' ')}</small>}
+                  </dd>
                 </div>
               </dl>
 
-              {primarySource?.originalText && (
-                <div>
-                  <div className="wv-reply-mail__field-label" style={{ marginBottom: 6 }}>
-                    <span>요청 원문</span>
-                  </div>
-                  <pre className="wv-reply-mail__source-text">{primarySource.originalText}</pre>
-                </div>
-              )}
 
               {replyHistory.length > 0 && (
                 <div>
@@ -906,6 +903,21 @@ export function ReplyMailScreen({
                 </div>
               )}
               </section>
+              {/* 할 일 체크리스트 (AI 작업 화면에서 옮겨 옴, #208) */}
+              {(orchestration?.todos?.length ?? 0) > 0 && (
+                <section className="wv-reply-mail__card wv-reply-mail__todos" aria-label="할 일">
+                  <strong>할 일 {(orchestration?.todos?.length ?? 0) - openTodos.length}/{orchestration?.todos?.length ?? 0}</strong>
+                  <ul>
+                    {orchestration?.todos?.map((todo) => (
+                      <li key={todo.todo_id} className={`is-${todo.status}`}>
+                        <span className="status">{TODO_STATUS_LABELS[todo.status] ?? todo.status}</span>
+                        <span className="title">{todo.title}</span>
+                        <span className="owner">{TODO_OWNER_LABELS[todo.owner] ?? todo.owner}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
             </aside>
           </div>
         </main>

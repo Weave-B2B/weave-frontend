@@ -47,11 +47,12 @@ export function ProjectCreationFlow({ managers = [], customers = [], onClose, on
     finally { sending.current = false }
   }
   const followUp = <><li>기준선은 관련 문서를 등록한 뒤 담당자가 작성·적용합니다.</li><li>외부 연동·요청 수집은 설정 › 외부 연동에서 연결합니다.</li></>
-  return <AppFrame sidebar={{ active: '프로젝트' }}><main className="pc-page">
+  // 생성 화면은 프로젝트 홈 안에서 열리므로(주소가 같다) 사이드바 '프로젝트'는 이 화면을 닫아 홈으로 돌아간다
+  return <AppFrame sidebar={{ active: '프로젝트', onProjects: leave }}><main className="pc-page">
     <AppGnb onBack={leave} />
     {phase === 'create' ? <div className="pc-content">
-      <button type="button" className="pc-back" onClick={leave}>← 프로젝트 목록</button>
-      <h1 ref={title} tabIndex={-1}>새 프로젝트</h1>
+      <div className="pc-head"><button type="button" className="pc-back" onClick={leave}>← 프로젝트 목록</button>
+        <h1 ref={title} tabIndex={-1}>새 프로젝트</h1></div>
       <p className="pc-intro">프로젝트 기본정보를 입력합니다. 생성 후 문서 등록·기준선 작성·외부 연동은 각각 따로 진행합니다.</p>
       <div className="pc-grid"><form className="pc-card pc-form" onSubmit={submit}>
         <p className="pc-hint">* 표시 항목은 필수입니다.</p>

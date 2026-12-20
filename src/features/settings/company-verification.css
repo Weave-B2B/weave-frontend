@@ -70,7 +70,6 @@
 
 /* Settings and company verification only: comfortable desktop sizing; A-F screens unchanged. */
 .wv-settings.wv-page { max-width:1680px; padding:48px 64px 80px; }
-.wv-settings .wv-back { font-size:14px; }
 .wv-settings .wv-settings-title { font-size:28px; margin:24px 0 28px; padding:0; }
 .wv-settings .wv-settings-grid { grid-template-columns:300px minmax(0,1fr); gap:40px; }
 .wv-settings .wv-settings-side { gap:20px; }

@@ -533,13 +533,6 @@
 }
 
 .wv-aitask-ws__compare-bar,
-.wv-aitask-ws__req-judgment-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
 .wv-aitask-ws__compare-info {
   display: flex;
   flex-direction: column;
@@ -563,34 +556,6 @@
   display: flex;
   flex-direction: column;
   text-align: right;
-}
-
-.wv-aitask-ws__history-card {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.wv-aitask-ws__req-judgment-bar h2 {
-  font-size: 17px;
-  font-weight: 600;
-}
-
-.wv-aitask-ws__history-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.wv-aitask-ws__history-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 6px;
-  background: var(--ait-bg-subtle);
-  font-size: 13px;
 }
 
 .wv-aitask-ws__right {

@@ -13,10 +13,17 @@ import { deadlineLabel, projectSchedule } from './projectSchedule'
 import { attentionKinds, overviewModel, requestReviewCount, type AttentionKind, type OverviewAiState } from './projectOverviewModel'
 
 import { loadOverviewAiStates } from './projectOverviewAi'
+import { kindOf } from '../requests/requestKind'
 
 const statusText: Record<ProjectStatus, string> = { PREPARING: '준비 중', IN_PROGRESS: '진행 중', COMPLETED: '완료', CANCELLED: '취소' }
 const date = (value: string | null | undefined) => value ? value.slice(0, 10).replace(/-/g, '.') : '미정'
-const runLabels: Record<string, string> = { QUEUED: '대기 중', RUNNING: '진행 중', COMPLETED: '완료', FAILED: '실패', CANCELLED: '취소', WAITING_INPUT: '확인 질문 대기', WAITING_PM_REVIEW: '담당자 검토 대기' }
+const runLabels: Record<string, string> = { QUEUED: '대기 중', RUNNING: '진행 중', COMPLETED: '완료', FAILED: '실패', CANCELLED: '취소', WAITING_INPUT: '확인 질문 대기', WAITING_PM_REVIEW: '담당자 검토 대기', HELD: '담당자 확인 대기' }
+/** 문의·일정 요청은 판단 확정이 없어 담당자 대기 상태를 회신 대기로 보인다 */
+const runLabel = (item: ChangeRequestListItem) => {
+  const status = item.analysisRunStatus || ''
+  if (kindOf(item.requestKind) === 'INQUIRY' && (status === 'HELD' || status === 'WAITING_PM_REVIEW')) return '회신 대기'
+  return runLabels[status] || item.analysisRunStatus
+}
 const count = (n: number | null | undefined, unit = '건') => n == null ? '확인 불가' : `${n}${unit}`
 const title = (item: ChangeRequestListItem) => item.aiTitle || item.title
 const attentionLabels: Record<AttentionKind, string> = { review: '검토 대기', reanalysis: '문서 변경 후 재검토', ai: 'AI 결과 확인', evidence: '근거 부족', questions: '확인 질문 대기' }
@@ -143,7 +150,7 @@ export function OverviewTab({ projectId, live, onDetail, onRequests, onAnalysis,
         {data.baselineError ? <ReadFailure label={`기준선을 불러오지 못했습니다. ${data.baselineError}`} onRetry={reload} /> : !baseline ? <p className="wv-overview-empty">적용된 기준선이 없습니다.</p> : <ul className="wv-overview-documents">{baseline.documents.map(doc => <li key={doc.documentVersionId}><div><strong>{doc.documentTitle}</strong><small>V{doc.documentVersionNo} · {doc.judgmentRole === 'REFERENCE' ? '참고용' : '판단 기준'}</small></div><StatusBadge tone="neutral">포함</StatusBadge></li>)}</ul>}
       </section>
       <section className="wv-ov-card" aria-labelledby="overview-ai"><header><h2 id="overview-ai">AI 작업</h2><button className="wv-pd-button" onClick={() => setActivityOpen(true)}>AI 작업 현황</button></header><p className="wv-overview-hint">이 프로젝트의 요청별 최신 실행 상태입니다. 전체 실행 이력은 AI 작업 현황에서 확인합니다.</p>
-        {requests === null ? <ReadFailure label="AI 작업 상태를 불러오지 못했습니다." onRetry={reload} /> : !model.aiRuns.length ? <p className="wv-overview-empty">조회된 요청에 AI 실행 상태가 없습니다.</p> : <ul className="wv-overview-documents">{model.aiRuns.slice(0, 5).map(item => <li key={item.changeRequestId}><div><strong>{item.crNumber} · {title(item)}</strong><small>{runLabels[item.analysisRunStatus || ''] || item.analysisRunStatus}</small></div><button className="wv-pd-button" onClick={() => showRun(item)}>실행 보기</button></li>)}</ul>}
+        {requests === null ? <ReadFailure label="AI 작업 상태를 불러오지 못했습니다." onRetry={reload} /> : !model.aiRuns.length ? <p className="wv-overview-empty">조회된 요청에 AI 실행 상태가 없습니다.</p> : <ul className="wv-overview-documents">{model.aiRuns.slice(0, 5).map(item => <li key={item.changeRequestId}><div><strong>{item.crNumber} · {title(item)}</strong><small>{runLabel(item)}</small></div><button className="wv-pd-button" onClick={() => showRun(item)}>실행 보기</button></li>)}</ul>}
       </section>
       <section className="wv-ov-card" aria-labelledby="overview-work"><header><h2 id="overview-work">관련 업무 · Jira 연동</h2><button className="wv-pd-button" onClick={() => go('settings-integration')}>연동 설정</button></header><p className="wv-overview-hint">외부 업무의 상태·담당자는 Jira에서 관리합니다.</p><p className="wv-overview-empty">개요의 연동 업무 목록은 아직 제공되지 않습니다. 연결 상태는 외부 연동 설정에서 확인해 주세요.</p></section>
       <section className="wv-ov-card" aria-labelledby="overview-decisions"><header><h2 id="overview-decisions">최근 결정·판단</h2><button className="wv-pd-button" onClick={onRequests}>검토할 요청 보기</button></header><p className="wv-overview-hint">담당자가 확정한 판단과 근거를 확인하는 영역입니다.</p><p className="wv-overview-empty">프로젝트 전체 결정 이력은 아직 제공되지 않습니다. 요청별 AI 상세 검토에서 판단과 근거를 확인해 주세요.</p></section>

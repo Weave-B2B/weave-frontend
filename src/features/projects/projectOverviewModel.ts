@@ -13,7 +13,7 @@ export function attentionKinds(item: ChangeRequestListItem, state?: OverviewAiSt
   if (!isOpenItem(item)) return []
   const kinds: AttentionKind[] = []
   if (item.needsReanalysis) kinds.push('reanalysis')
-  if ((requestReviewCount(item) ?? 0) > 0 || ['RECEIVED', 'IN_REVIEW', 'REVIEWING'].includes(item.progressStatus.toUpperCase()) || item.analysisRunStatus === 'WAITING_PM_REVIEW') kinds.push('review')
+  if ((requestReviewCount(item) ?? 0) > 0 || ['RECEIVED', 'IN_REVIEW', 'REVIEWING'].includes(item.progressStatus.toUpperCase()) || item.analysisRunStatus === 'WAITING_PM_REVIEW' || item.analysisRunStatus === 'HELD') kinds.push('review')
   if ((requestReviewCount(item) ?? 0) > 0 && item.scopeSummary?.analysisStatus === 'COMPLETED') kinds.push('ai')
   if ((state?.evidenceCount ?? 0) > 0) kinds.push('evidence')
   if ((state?.questionCount ?? 0) > 0 || (state?.questionCount == null && item.analysisRunStatus === 'WAITING_INPUT')) kinds.push('questions')

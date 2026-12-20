@@ -155,6 +155,11 @@
   padding: 0;
 }
 
+/* 클릭할 수 없는 단계(작업 요청 접수 등)도 버튼 단계와 같은 좌우 여백으로 도형·글자 위치를 맞춘다 */
+.wv-aitask__step-row:not(.is-clickable) {
+  padding-inline: 4px;
+}
+
 .wv-aitask__step-btn {
   width: 100%;
   display: flex;

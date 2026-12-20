@@ -12,11 +12,11 @@ export const toRequest = (item: ChangeRequestListItem, sources?: ChangeRequestSo
   return {
     id: item.changeRequestId, number: item.crNumber, title: item.aiTitle || item.title, status: item.progressStatus,
     channel: channelLabel(source?.channel || item.channel || undefined), owner: source?.requester || item.requester || '미지정',
-    createdAt: item.createdAt, originalText: source?.originalText, analysis: item.scopeSummary?.analysisStatus ?? null, runStatus: item.analysisRunStatus ?? null, favorite: item.favorite ?? false, isNew: item.isNew ?? false,
+    createdAt: item.createdAt, originalText: source?.originalText, analysis: item.scopeSummary?.analysisStatus ?? null, runStatus: item.analysisRunStatus ?? null, favorite: item.favorite ?? false, isNew: item.isNew ?? false, needsReanalysis: item.needsReanalysis ?? null, summary: item.summary ?? null,
     sources: list.map((value) => ({ channel: channelLabel(value.channel), receivedAt: value.receivedAt })),
     date: monthDay(receivedAt || item.createdAt), items: [], itemCount: item.scopeSummary?.totalItems ?? 0,
     reviewCount: item.scopeSummary?.pm ? item.scopeSummary.pm.unclear + item.scopeSummary.pm.unjudged : 0,
-    itemRows: item.items?.map((value) => ({ content: value.content, judgment: itemJudgmentLabel(value.pmStatus) })),
+    itemRows: item.items?.map((value) => ({ requestItemId: value.requestItemId, displayNo: value.displayNo ?? null, content: value.content, judgment: itemJudgmentLabel(value.pmStatus) })),
     reviewVersionId: item.reviewVersionId,
     intakeReview: item.intake?.reviewRequired ?? false, intakeClassified: !!item.intake, intakeReason: item.intake?.reason ?? null,
     intakeMaskingStatus: item.intake?.maskingStatus, intakeIntent: item.intake?.intent ?? null,

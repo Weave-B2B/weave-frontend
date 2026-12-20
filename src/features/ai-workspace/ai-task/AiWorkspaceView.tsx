@@ -26,9 +26,9 @@ import {
 import { WorkspaceQueueSidebar } from './WorkspaceQueueSidebar'
 import { WorkspaceAnalysisBanner } from './WorkspaceAnalysisBanner'
 import { WorkspaceSourceCard } from './WorkspaceSourceCard'
-import { WorkspaceTodoCard } from './WorkspaceTodoCard'
+import { hasReplyDraft } from './runTodos'
+import { kindOf } from '../../requests/requestKind'
 import { WorkspaceItemsEvidenceSplit } from './WorkspaceItemsEvidenceSplit'
-import { WorkspaceJudgmentHistory } from './WorkspaceJudgmentHistory'
 import { WorkspaceImpactSidebar } from './WorkspaceImpactSidebar'
 import { pmJudgmentBlockReason } from '../pmJudgmentGate'
 import { WorkspaceImpactResult } from './WorkspaceImpactResult'
@@ -51,7 +51,6 @@ export interface AiWorkspaceViewProps {
   companyRole: string
   projectRole: string | null
   expandOriginalSignal: number
-  openHistorySignal: number
   onSelectRequest: (requestId: string) => void
   onStartOrOpenOrchestration: (autoStart: boolean) => void
   onNavigateSubview: (subview: AiTaskSubview, options?: { selectErrorLog?: boolean }) => void
@@ -60,7 +59,6 @@ export interface AiWorkspaceViewProps {
   onOpenEvidenceOverlay: (evidence: ResolvedContractEvidence) => void
   onInspectContextCitation?: (selection: ContextCitationSelection) => void
   onFocusPendingJudgment?: () => void
-  onOpenStrategyOverlay: () => void
   draftChoices: Record<string, PmScopeChoice>
   savingItemId: string | null
   onConfirmItemJudgment: (item: MergedWorkspaceItem, choice: PmScopeChoice) => void
@@ -87,7 +85,6 @@ export function AiWorkspaceView({
   companyRole,
   projectRole,
   expandOriginalSignal,
-  openHistorySignal,
   onSelectRequest,
   onStartOrOpenOrchestration,
   onNavigateSubview,
@@ -96,7 +93,6 @@ export function AiWorkspaceView({
   onOpenEvidenceOverlay,
   onInspectContextCitation,
   onFocusPendingJudgment,
-  onOpenStrategyOverlay,
   draftChoices,
   savingItemId,
   onConfirmItemJudgment,
@@ -126,6 +122,8 @@ export function AiWorkspaceView({
 
   const activeCrItem = requests.find((r) => r.changeRequestId === selectedRequestId)
   const crNumber = requestDetail?.crNumber || activeCrItem?.crNumber || 'CR'
+  const isChangeRequest = kindOf(activeCrItem?.requestKind) === 'CHANGE'
+  const hasRun = Boolean(view && !isSyntheticRunView(view))
   const crTitle = activeCrItem?.aiTitle || requestDetail?.aiTitle || requestDetail?.title || activeCrItem?.title || '변경 요청'
   const primarySource = requestDetail?.sources?.[0]
   // 가독성: 문장 끝(. ! ? 뒤 공백)마다 줄바꿈. 저장된 요약은 그대로 둔다
@@ -184,11 +182,18 @@ export function AiWorkspaceView({
                       ? 'AI 재분석 시작'
                       : 'AI 분석 시작'}
               </button>
-              {onOpenImpactEstimate && (
-                <button type="button" className="wv-aitask__btn is-primary" onClick={onOpenImpactEstimate}>
-                  영향 산정 및 견적
-                </button>
-              )}
+              {/* 변경 요청은 영향 산정 및 견적, 그 외(문의·일정)는 고객 회신 메일 작성 */}
+              {isChangeRequest
+                ? onOpenImpactEstimate && (
+                  <button type="button" className="wv-aitask__btn is-primary" onClick={onOpenImpactEstimate}>
+                    영향 산정 및 견적
+                  </button>
+                )
+                : onOpenReplyMail && (
+                  <button type="button" className="wv-aitask__btn is-primary" disabled={!hasReplyDraft(view)} onClick={onOpenReplyMail}>
+                    고객 회신 메일 작성
+                  </button>
+                )}
             </div>
           </div>
 
@@ -210,8 +215,8 @@ export function AiWorkspaceView({
             expandOriginalSignal={expandOriginalSignal}
           />
 
-          <WorkspaceTodoCard view={view} onOpenReplyMail={onOpenReplyMail} />
-
+          {/* 요청 항목·영향 분석 결과는 AI 분석을 실행한 뒤에만 보인다 */}
+          {hasRun && (<>
           <WorkspaceItemsEvidenceSplit
             mergedItems={mergedItems}
             baseline={baseline}
@@ -223,32 +228,17 @@ export function AiWorkspaceView({
             onSelectJudgment={onConfirmItemJudgment}
           />
 
+          {/* 문의·일정 요청은 영향 산정이 없어 영향 분석 결과를 두지 않는다 */}
+          {isChangeRequest && (
           <WorkspaceImpactResult
             view={view}
             overallScopeStatus={overallScopeStatus}
             impact={impact}
             onOpenImpactEstimate={onOpenImpactEstimate}
           />
+          )}
+          </>)}
 
-          <WorkspaceJudgmentHistory
-            mergedItems={mergedItems}
-            judgmentsByItem={judgmentsByItem}
-            openHistorySignal={openHistorySignal}
-          />
-
-          {/* 요청 단위 판단·전략 비교 진입 카드 (2184:22332) */}
-          <section className="wv-aitask__card wv-aitask-ws__req-judgment-bar" aria-label="요청 단위 판단 및 전략 비교">
-            <div>
-              <h2 className="wv-aitask-ws__strategy-title">
-                {crNumber} · 대응 전략 비교
-                <span className="wv-aitask-ws__preview-tag">준비 중</span>
-              </h2>
-              <p className="wv-aitask__muted-caption">참고용 시안이며 영향 산정에는 아직 반영되지 않습니다.</p>
-            </div>
-            <button type="button" className="wv-aitask__btn is-secondary" onClick={onOpenStrategyOverlay}>
-              전략 비교 열기
-            </button>
-          </section>
         </main>
       </div>
 
@@ -273,6 +263,7 @@ export function AiWorkspaceView({
         onFocusPendingJudgment={onFocusPendingJudgment}
         onAnswerQuestion={onAnswerQuestion}
         onSubmitFinalReview={onSubmitFinalReview}
+        hideFinalReview={!isChangeRequest}
         onOpenOrchestration={() => onStartOrOpenOrchestration(false)}
         onOpenChat={() => onNavigateSubview('chat')}
       />

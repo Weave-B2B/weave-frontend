@@ -18,7 +18,8 @@ export type ChangeRequestListItem = {
   requester?: string | null; channel?: string | null; receivedAt?: string | null; summary?: string | null
   sources?: { channel: string; receivedAt: string }[]
   /** 현재 검토 버전의 요청 항목(항목 순서)과 최근 담당자 판단 (목록 응답에만 있다) */
-  items?: { requestItemId: string; content: string; pmStatus: string | null; aiLabel: string | null }[]
+  /** displayNo: AI 화면과 같은 항목 번호(R1~). AI 결과에 짝이 없으면 null */
+  items?: { requestItemId: string; content: string; pmStatus: string | null; aiLabel: string | null; displayNo?: string | null }[]
   /** AI 분석 실행 상태 (QUEUED·RUNNING이면 진행 중). 실행이 없거나 구 백엔드면 null·없음 */
   analysisRunStatus?: string | null
   /** 로그인 사용자의 즐겨찾기 여부 */

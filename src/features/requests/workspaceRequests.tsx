@@ -1,7 +1,7 @@
 /* Figma "요청 / 통합 수신함" — 사이드바 "변경 요청": 참여 중인 프로젝트의 요청을 한 곳에서 본다.
  * "요청 등록 전 수집 메시지"는 백엔드가 아직 없어(후속 과제) 데모 화면에서만 예시로 보여 준다 */
-import { useEffect, useMemo, useState } from 'react'
-import { Search, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronDown, Search, X } from 'lucide-react'
 import type { ChangeRequest, Project } from '../../shared/types/domain'
 import { AppFrame } from '../../layouts/AppLayout'
 import { AppGnb, ProjectLnb } from '../../layouts/ProjectLayout'
@@ -17,24 +17,34 @@ import { REQUEST_KIND_LABELS, countKinds, matchesKind, splitNewCount, type Reque
 type Row = { request: ChangeRequest; projectId: string }
 const SCOPE = '전체 담당 프로젝트'
 
-export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject, newRequestCounts = {}, newInquiryCounts = {} }: {
+/** 검토가 끝나지 않은 요청: 접수·검토 중, 담당자 판단 없음·보류 항목, 재분석 필요 (홈 '확인 필요'와 같은 기준) */
+const needsReview = (request: ChangeRequest) => ['RECEIVED', 'IN_REVIEW', 'REVIEWING'].includes((request.status || '').toUpperCase())
+  || request.reviewCount > 0 || !!request.needsReanalysis
+/** "변경 요청 2건, 문의·일정 1건" (0은 생략) */
+const kindPhrase = (change: number, inquiry: number) =>
+  [change > 0 && `${REQUEST_KIND_LABELS.CHANGE} ${change}건`, inquiry > 0 && `${REQUEST_KIND_LABELS.INQUIRY} ${inquiry}건`].filter(Boolean).join(', ')
+
+export function WorkspaceRequests({ projects, live, onHome, onOpen, newRequestCounts = {}, newInquiryCounts = {} }: {
   projects: Project[]; live: boolean
   /** 프로젝트 ID별 신규 변경 요청 수 (머리말 안내 문장) */
   newRequestCounts?: Record<string, number>
   /** 프로젝트 ID별 신규 중 문의·일정 수 (#147) */
   newInquiryCounts?: Record<string, number>
   onHome: () => void; onOpen: (projectId: string, requestId: string) => void
-  /** 프로젝트 범위 칩: 그 프로젝트의 수신함으로 */ onProject: (projectId: string) => void
 }) {
   const [keyword, setKeyword] = useState('')
   const [query, setQuery] = useState('')
   const [newest, setNewest] = useState(true)
   const [kind, setKind] = useState<RequestKindFilter>('ALL')
+  /** 프로젝트 필터: null = 전체 담당 프로젝트 */
+  const [projectFilter, setProjectFilter] = useState<string | null>(null)
   const [rows, setRows] = useState<Row[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [reload, setReload] = useState(0)
   /** 프로젝트별 요청 수: 검색어 없이 불러온 결과로 센다 */
   const [counts, setCounts] = useState<Record<string, number>>({})
+  /** 검색어 없이 불러온 전체 요청 (머리말의 검토 미완료 수) */
+  const [allRows, setAllRows] = useState<Row[]>([])
   const [checked, setChecked] = useState<string[]>([])
   const [message, setMessage] = useState(false)
   const [override, setOverride] = useState<{ state: ViewState | null; banner: boolean }>({ state: null, banner: false })
@@ -54,7 +64,10 @@ export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject, n
         const next = items.filter((item) => isOpenRequest(item.request.progressStatus))
           .map((item) => ({ request: toRequest(item.request), projectId: item.request.projectId }))
         setRows(next)
-        if (!query.trim()) setCounts(next.reduce<Record<string, number>>((sum, row) => ({ ...sum, [row.projectId]: (sum[row.projectId] || 0) + 1 }), {}))
+        if (!query.trim()) {
+          setCounts(next.reduce<Record<string, number>>((sum, row) => ({ ...sum, [row.projectId]: (sum[row.projectId] || 0) + 1 }), {}))
+          setAllRows(next)
+        }
       })
       .catch(() => { if (!controller.signal.aborted) { setRows([]); setFailed(true) } })
     return () => controller.abort()
@@ -73,11 +86,26 @@ export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject, n
   const overrides = useFavoriteOverrides()
   /** 즐겨찾기를 앞으로, 각 그룹 안은 수신순 정렬을 따른다 */
   const loaded = live ? rows || [] : demo
-  const kindCounts = useMemo(() => countKinds(loaded.map((row) => row.request.requestKind)), [loaded])
-  const shown = useMemo(() => favoritesFirst(loaded.filter((row) => matchesKind(row.request.requestKind, kind)),
-    (row) => isFavorite(overrides, row.projectId, row.request)), [loaded, kind, overrides])
+  const inProject = useMemo(() => projectFilter ? loaded.filter((row) => row.projectId === projectFilter) : loaded, [loaded, projectFilter])
+  const kindCounts = useMemo(() => countKinds(inProject.map((row) => row.request.requestKind)), [inProject])
+  const shown = useMemo(() => favoritesFirst(inProject.filter((row) => matchesKind(row.request.requestKind, kind)),
+    (row) => isFavorite(overrides, row.projectId, row.request)), [inProject, kind, overrides])
   const scopeCounts = live ? counts : demoCounts
+  /** 프로젝트별 검토 미완료 요청 수 (종류별) — 홈 '확인 필요'와 같은 기준 */
+  const pendingByProject = useMemo(() => {
+    const source = live ? allRows : projects.flatMap((project) => project.requests.map((request) => ({ request, projectId: project.id })))
+      .filter(({ request, projectId }) => !removed.includes(`${projectId}:${request.id}`))
+    const result: Record<string, ReturnType<typeof countKinds>> = {}
+    for (const { request, projectId } of source) {
+      if (!needsReview(request)) continue
+      const kinds = countKinds([request.requestKind])
+      const sum = result[projectId] || { CHANGE: 0, INQUIRY: 0 }
+      result[projectId] = { CHANGE: sum.CHANGE + kinds.CHANGE, INQUIRY: sum.INQUIRY + kinds.INQUIRY }
+    }
+    return result
+  }, [live, allRows, projects, removed])
   const chips = projects.filter((project) => scopeCounts[project.id])
+  const projectLabel = projects.find((project) => project.id === projectFilter)?.name || SCOPE
 
   const show = (state: ViewState) => () => setOverride({ state, banner: false })
   useDemoKeys(!live, {
@@ -95,6 +123,7 @@ export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject, n
       try { await deleteChangeRequest(projectId, request.id) } catch { flash('휴지통으로 옮기지 못했어요.'); return }
       setRows((current) => current?.filter((row) => !(row.projectId === projectId && row.request.id === request.id)) ?? current)
       setCounts((current) => ({ ...current, [projectId]: Math.max(0, (current[projectId] || 1) - 1) }))
+      setAllRows((current) => current.filter((row) => !(row.projectId === projectId && row.request.id === request.id)))
     } else setRemoved((current) => [...current, key])
     setChecked((current) => current.filter((item) => item !== key))
     flash('요청 1건을 휴지통으로 옮겼어요.')
@@ -104,13 +133,15 @@ export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject, n
   return <AppFrame sidebar={{ active: '변경 요청' }}><div className="wv-pd">
     <main className="wv-pd-main">
       <AppGnb onBack={onHome} />
-      <ProjectLnb plain path={['변경 요청', SCOPE]} />
+      <ProjectLnb plain path={['변경 요청', projectLabel]} />
       <header className="wv-ws-head">
         <h1>변경 요청</h1>
+        {/* 신규 요청이 있는 프로젝트마다: 새로 들어온 요청과 검토가 남은 요청을 종류별로 알린다 (0은 생략) */}
         {projects.filter((project) => (newRequestCounts[project.id] ?? 0) > 0).map((project) => {
           const { change, inquiry } = splitNewCount(newRequestCounts[project.id], newInquiryCounts[project.id] ?? 0)
-          const parts = [change && `${REQUEST_KIND_LABELS.CHANGE} ${change}개`, inquiry && `${REQUEST_KIND_LABELS.INQUIRY} ${inquiry}개`].filter(Boolean)
-          return <p key={project.id}>{project.name}에 신규 {parts.join(', ')}가 들어왔어요.</p>
+          const pending = pendingByProject[project.id] || { CHANGE: 0, INQUIRY: 0 }
+          return <p key={project.id}>{project.name}에 {kindPhrase(change, inquiry)}이 새로 들어왔어요.
+            {pending.CHANGE + pending.INQUIRY > 0 && <> 아직 검토가 끝나지 않은 요청이 {kindPhrase(pending.CHANGE, pending.INQUIRY)} 남아 있어요.</>}</p>
         })}
       </header>
       <section className="wv-pd-content">
@@ -118,13 +149,11 @@ export function WorkspaceRequests({ projects, live, onHome, onOpen, onProject, n
 
         <div className="wv-pd-section"><h2>요청</h2></div>
         <div className="wv-ws-toolbar">
-          <span className="wv-ws-chip on" aria-current="true">{SCOPE}</span>
-          {chips.map((project) => <button type="button" key={project.id} className="wv-ws-chip" onClick={() => onProject(project.id)}>{project.name} · {scopeCounts[project.id]}</button>)}
+          <FilterDropdown label="프로젝트" value={projectFilter ?? ''} onChange={(value) => setProjectFilter(value || null)}
+            options={[{ value: '', label: SCOPE }, ...chips.map((project) => ({ value: project.id, label: `${project.name} · ${scopeCounts[project.id]}` }))]} />
+          <FilterDropdown label="요청 종류" value={kind} onChange={(value) => setKind(value as RequestKindFilter)}
+            options={(['ALL', 'CHANGE', 'INQUIRY'] as const).map((value) => ({ value, label: value === 'ALL' ? '전체 요청' : `${REQUEST_KIND_LABELS[value]} · ${kindCounts[value]}` }))} />
           <span className="wv-rv-spacer" />
-          <span className="wv-pd-view" role="group" aria-label="요청 종류">
-            {(['ALL', 'CHANGE', 'INQUIRY'] as const).map((value) => <button type="button" key={value} className="wv-pd-button" aria-pressed={kind === value} onClick={() => setKind(value)}>
-              {value === 'ALL' ? '전체' : `${REQUEST_KIND_LABELS[value]} ${kindCounts[value]}`}</button>)}
-          </span>
           <label className="wv-ws-search"><Search size={14} strokeWidth={1.5} aria-hidden="true" />
             <input type="search" placeholder="요청 ID·제목·원문 검색" value={keyword} onChange={(event) => setKeyword(event.target.value)} /></label>
           <button type="button" className="wv-pd-button" onClick={() => setNewest((value) => !value)}>{newest ? '최근 수신순' : '오래된 수신순'}</button>
@@ -187,4 +216,24 @@ function MessageDrawer({ onClose }: { onClose: () => void }) {
       <footer><button type="button" className="wv-pd-button" onClick={onClose}>닫기</button><button type="button" className="wv-pd-button accent" disabled>프로젝트 지정</button></footer>
     </aside>
   </div>
+}
+
+/** 요청 목록 필터 드롭다운 — 버튼은 '전체 담당 프로젝트' 칩 모양, 누르면 목록에서 하나를 고른다 */
+function FilterDropdown({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(false) }
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    document.addEventListener('pointerdown', onDown); document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [open])
+  const current = options.find((option) => option.value === value) || options[0]
+  return <span className="wv-dropdown" ref={box}>
+    <button type="button" className="wv-ws-chip on wv-ws-filter" aria-haspopup="menu" aria-expanded={open} aria-label={`${label}: ${current.label}`} onClick={() => setOpen((next) => !next)}>
+      {current.label}<ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" /></button>
+    {open && <div className="wv-dropdown-menu wv-ws-filter-menu" role="menu" aria-label={label}>{options.map((option) => <button type="button" role="menuitemradio" key={option.value}
+      aria-checked={option.value === current.value} className={option.value === current.value ? 'selected' : ''} onClick={() => { onChange(option.value); setOpen(false) }}>{option.label}</button>)}</div>}
+  </span>
 }
