@@ -97,14 +97,14 @@ export function ProjectList() {
     {route.from === 'home' && <div className="utp-origin" role="status"><Info size={16} strokeWidth={1.5} aria-hidden="true" /><strong>업무 현황에서 열었어요</strong>
       <button type="button" className="utp-link" onClick={back}>오늘로 돌아가기</button></div>}
     <section className="utp-section">
-      <div className="utp-row">
-        <UtSegment label="보기" value={view} options={[{ id: 'basic', label: '기본' }, { id: 'revenue', label: '수익·투입' }] as { id: ListView; label: string }[]} onChange={(next) => setList({ view: next })} />
-        <label className="utp-switch"><input type="checkbox" role="switch" checked={filter.mine} onChange={(event) => setFilter({ ...filter, mine: event.target.checked })} />내 담당</label>
-        <label className="utp-search"><Search size={16} strokeWidth={1.5} aria-hidden="true" />
+      <div className="utp-row utp-toolbar">
+        <div className="utp-row"><UtSegment label="보기" value={view} options={[{ id: 'basic', label: '기본' }, { id: 'revenue', label: '수익·투입' }] as { id: ListView; label: string }[]} onChange={(next) => setList({ view: next })} />
+        <label className="utp-switch"><input type="checkbox" role="switch" checked={filter.mine} onChange={(event) => setFilter({ ...filter, mine: event.target.checked })} />내 담당</label></div>
+        <div className="utp-row"><label className="utp-search"><Search size={16} strokeWidth={1.5} aria-hidden="true" />
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="고객·프로젝트 검색" aria-label="고객·프로젝트 검색" />
           {query && <button type="button" aria-label="검색어 지우기" onClick={() => { setQuery(''); setFilter({ ...filter, query: '' }) }}><X size={14} strokeWidth={1.5} /></button>}
         </label>
-        <FilterMenu filter={filter} groups={groups} onChange={setFilter} />
+        <FilterMenu filter={filter} groups={groups} onChange={setFilter} /></div>
         <span className="utp-grow" />
         <SortMenu value={sort} options={LIST_SORTS} onChange={(next) => setList({ sort: next })} />
       </div>
