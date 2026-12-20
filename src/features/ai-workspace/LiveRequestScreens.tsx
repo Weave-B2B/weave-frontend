@@ -206,11 +206,14 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack, o
   const needScope = !hasResults || scopeStale || scopeStatus === 'FAILED'
   const upToDate = !needItems && !needScope && impactDone && !impactStale
   const canRunStep = editable && !busy && !dirty && !scopeBusy && !impactBusy
+  // AI 분석 실행(Run)으로 끝난 요청은 범위 결과가 단계별 분석 결과에 없어도 다시 분석하라고 안내하지 않는다
+  const runDone = orchestration?.status === 'completed' && !hasResults
   // 요청 분석 패널 안내 — 진행 중 단계, 편집 상태, DB의 단계별 분석 상태 순으로 판단한다
   const panelText: [string, string] =
     stage === 'items' ? ['요청 원문을 항목별로 분류하고 있습니다', '화면을 벗어나도 분석은 계속 진행됩니다.']
     : stage === 'scope' || scopeBusy ? ['기준선 문서에서 근거를 검색하고 판단하고 있습니다', '화면을 벗어나도 분석은 계속 진행됩니다.']
     : stage === 'impact' || impactBusy ? ['영향 산정을 진행하고 있습니다', '화면을 벗어나도 분석은 계속 진행됩니다.']
+    : runDone && !dirty ? ['AI 분석이 끝난 요청입니다', '분석 결과는 AI 작업 및 판단 화면에서 확인해 주십시오.']
     : dirty ? ['항목을 편집하고 있습니다', '편집 중인 항목을 저장하거나 취소한 후 분석해 주십시오.']
     : needItems ? ['요청 분석을 시작하시겠습니까?', '요청 항목 분류, 근거 검색 및 판단, 영향 산정을 순서대로 진행합니다.']
     : !functionIds.length ? ['요청 항목 분류가 완료되었습니다', '기능 항목이 없어 근거 검색 및 판단, 영향 산정 대상이 없습니다.']
@@ -310,7 +313,7 @@ export function LiveRequestDetail({ projectId, projectName, requestId, onBack, o
                 <li className={stepClass(impactDone && !impactStale && stage !== 'impact', stage === 'impact' || impactBusy)}> 영향 산정 {impact?.analysisStatus === 'FAILED' ? '실패' : impactStale ? '(이전 결과)' : impactDone && <b>{estimate?.lines.length || 0}건</b>}</li>
               </ol>
               <div className="wv-ai-buttons">
-                {(!review || editable) && <button type="button" className="wv-black" disabled={busy || dirty || scopeBusy || impactBusy || upToDate || (!needItems && !functionIds.length)} onClick={analyzeAll}>{upToDate ? '최신 상태' : '분석'}</button>}
+                {(!review || editable) && !(runDone && !dirty) && <button type="button" className="wv-black" disabled={busy || dirty || scopeBusy || impactBusy || upToDate || (!needItems && !functionIds.length)} onClick={analyzeAll}>{upToDate ? '최신 상태' : '분석'}</button>}
               </div>
             </div>
           </div>
