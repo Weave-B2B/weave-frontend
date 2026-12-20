@@ -25,8 +25,6 @@ export const DELIVERY_METHODS: { id: DeliveryMethod; description: string }[] = [
 ]
 export type DeliveryInput = { quoteVersion: number; method: DeliveryMethod; to: string; at: string; note?: string }
 export type Delivery = DeliveryInput & { savedAt: string; by: string }
-/** 합의 금액을 프로젝트 예산·정산에 기록한 것. 청구·발송은 아니다 */
-export type BudgetRecord = { quoteVersion: number; amount: number; savedAt: string; by: string }
 export type ExecutionStatus = '담당 지정 대기' | '연동 업무 연결 대기' | '연결됨'
 
 export type EstimateCase = {
@@ -48,9 +46,6 @@ export type EstimateCase = {
   agreement?: UtAgreementRecord
   execution?: ExecutionStatus
   deliveries: Delivery[]
-  /** 대외 금액 (VAT 포함). 통화·VAT·산식이 정해지기 전이면 null */
-  quoteAmount: number | null
-  budget?: BudgetRecord
 }
 
 /** conflict: 다른 곳에서 먼저 저장한 버전이 있어 저장하지 않았다 */
@@ -62,7 +57,6 @@ export type EstimateRepository = {
   saveReview: (input: { requestId: string; itemId: string }, ctx: Ctx) => Promise<SaveResult>
   saveQuote: (input: { requestId: string; itemId: string; fields: QuoteFields }, ctx: Ctx) => Promise<SaveResult>
   recordDelivery: (input: { requestId: string; itemId: string } & DeliveryInput, ctx: Ctx) => Promise<SaveResult>
-  recordBudget: (input: { requestId: string; itemId: string; quoteVersion: number; amount: number }, ctx: Ctx) => Promise<SaveResult>
   recordAgreement: (input: { docId: string; projectId: string; result: UtAgreementResult; evidence: string; note?: string; eventId: string }, ctx: Ctx) => Promise<SaveResult>
 }
 
