@@ -45,7 +45,7 @@ const providerStore = {
 }
 /** 백엔드 프로젝트 목록 항목 → 화면 모델. 기준 문서·변경 요청은 상세 화면에서 불러온다 */
 /** 새 디자인 공통 틀: 스위치 shell 을 켠 브라우저에서만 html 에 표시를 붙인다 (shared/styles/zr-shell.css) */
-const applyShellClass = () => document.documentElement.classList.toggle('zr-on', flagOn('shell'))
+const applyShellClass = () => { document.documentElement.classList.toggle('zr-on', flagOn('shell')); document.documentElement.classList.toggle('zr-auth', flagOn('auth')) }
 
 const toProject = (item: ProjectListItem): Project => {
   const impact = item.cumulativeImpact
