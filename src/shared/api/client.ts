@@ -21,6 +21,9 @@ export function setDevelopmentContext(value: DevelopmentContext | null) {
 /** 로그인 상태에서 401이 오면 access token을 한 번 재발급하고 다시 요청한다 (api/auth.ts가 등록) */
 let refreshHandler: (() => Promise<string | null>) | null = null
 export function setRefreshHandler(handler: (() => Promise<string | null>) | null) { refreshHandler = handler }
+/** 로그인 상태였는데 재발급까지 거절되면(세션 만료) 알린다. 앱이 로그인 만료 화면(E4)을 띄운다 */
+let sessionExpiredHandler: (() => void) | null = null
+export function setSessionExpiredHandler(handler: (() => void) | null) { sessionExpiredHandler = handler }
 
 export type RequestOptions = RequestInit & { timeoutMs?: number }
 
@@ -30,7 +33,9 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   } catch (error) {
     // auth API 자체(로그인·재발급 등)는 재시도하지 않는다. 로그인 전(토큰 없음)이면 그대로 401
     if (!(error instanceof ApiError) || error.status !== 401 || !accessToken || !refreshHandler || path.startsWith('/api/v1/auth/')) throw error
-    const token = await refreshHandler().catch(() => null)
+    // 재발급이 거절(null)되면 세션 만료. 네트워크 실패(reject)는 만료로 보지 않는다
+    const token = await refreshHandler().catch(() => undefined)
+    if (token === null) sessionExpiredHandler?.()
     if (!token) throw error
     return request<T>(path, options)
   }

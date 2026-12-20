@@ -4,7 +4,7 @@ import { hasInvitationEntry } from '../features/auth/invitationEntry'
  * 로그인 전 왼쪽 아래 '화면 목록'으로 여는 화면은 Figma 확인용 데모 데이터를 보여 준다.
  * AI 분석: #/ai-analysis?project=<프로젝트 ID>&request=<변경 요청 ID>[&view=impact] (새로고침해도 같은 요청을 연다) */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ApiError, errorMessage, saveFile } from '../shared/api/client'
+import { ApiError, errorMessage, saveFile, setSessionExpiredHandler } from '../shared/api/client'
 import { today } from '../shared/lib/format'
 import { type CompanyMembership, type Invitation, type LoginResponse, type MyProfile, acceptInvitation, activeCompaniesOf, getMe, confirmEmailVerification, createWorkspace, getSavedCompanyId, inviteMember, listInvitations, listMembers, confirmPasswordReset, disableGoogleAutoSelect, loginWithGoogle, loginWithPassword, logout as apiLogout, registerWithPassword, requestEmailVerification, requestPasswordReset, resolveActiveCompany, restoreSession, selectCompany } from '../features/auth'
 import { createProject, exportProjects, listProjects, type ProjectListItem, type ProjectListQuery } from '../features/projects'
@@ -27,16 +27,20 @@ import { BaselineDocsScreen } from '../features/documents'
 import { Providers } from './providers/Providers'
 import { CompanyEmailVerification } from '../features/settings'
 import { ProjectAccessNotice } from '../features/projects'
-import { readHash, readQuery, readTarget, readAiSubview, readReplyDraftKind, readImpactEstimateTab, readImpactGuide, readStep, readResetToken, type AnalysisTarget } from './routes'
+import { readHash, readHashOf, readQuery, readTarget, readAiSubview, readReplyDraftKind, readImpactEstimateTab, readImpactGuide, readStep, readResetToken, type AnalysisTarget } from './routes'
 import { ScreenCatalog, screens } from '../demo/ScreenCatalog'
 import { UtApp } from '../demo/ut56/UtApp'
 import { AppFrame } from '../layouts/AppLayout'
 import { NotFound } from './NotFound'
+import { ErrorScreen } from './ErrorScreen'
+
+/** 로그인 만료(E4) 때 보던 화면 주소 (같은 탭 sessionStorage) */
+const RETURN_KEY = 'zr.returnHash.v1'
 import type { SidebarMenu } from '../components/Sidebar'
 import { isUtHash } from '../demo/ut56/route'
 import { flagOn, syncFlagsFromHash } from '../shared/lib/featureFlags'
 import { refreshAnalytics, track } from '../shared/lib/analytics'
-import { ZrRequestDetail } from '../features/zr-request-analysis'
+import { ZrRequestDetail, ZrRequestList } from '../features/zr-request-analysis'
 import { ZrProjectDetail, ZrProjectList } from '../features/zr-projects'
 import { ZrHome } from '../features/zr-home'
 import { ZrBilling } from '../features/zr-billing'
@@ -87,6 +91,8 @@ export default function App() {
 function MainApp() {
   /** 스위치가 켜진 상태에서 기존 요청 상세로 보기로 한 요청 (그 요청에 한해 기존 화면을 그린다) */
   const [legacyRequestId, setLegacyRequestId] = useState<string | null>(null)
+  /** 요청 분석 목록: 기존 통합 수신함으로 보기 (유형 필터·여러 건 삭제). 사이드바로 다시 들어오면 새 목록 */
+  const [legacyRequestList, setLegacyRequestList] = useState(false)
   const [screen, setScreen] = useState<Screen>(readHash)
   const [projects, setProjects] = useState<Project[]>(initialProjects)
   const [projectId, setProjectId] = useState('p1')
@@ -111,6 +117,8 @@ function MainApp() {
   const [restoring, setRestoring] = useState(true)
   // 서버에 닿지 못해 로그인 상태를 확인하지 못함 — 이때 예시(데모) 화면을 보여 주면 실제 데이터가 사라진 것처럼 보인다 (QA G-1)
   const [serverDown, setServerDown] = useState(false)
+  /** 로그인 만료 (E4): 로그인 상태에서 토큰 재발급이 거절되면 켠다. 돌아올 화면 주소는 sessionStorage 에 둔다 */
+  const [sessionExpired, setSessionExpired] = useState(false)
   // 이메일 가입 진행 중 정보. 인증 토큰은 화면에 그릴 필요가 없어 ref로 둔다
   const [pending, setPending] = useState<{ name: string; email: string } | null>(null)
   const verificationToken = useRef('')
@@ -189,6 +197,10 @@ function MainApp() {
     selectCompany(nextCompanyId)
     const fromInvitation = hasInvitationEntry(window.location.search)
     const next = fromInvitation ? 'onboarding-invitation' : target || (resolved ? 'home' : 'onboarding')
+    // 로그인 만료(E4) 뒤 다시 로그인하면 보던 화면으로 돌아간다 (같은 탭에서 저장한 주소만)
+    let back: string | null = null
+    try { back = window.sessionStorage.getItem(RETURN_KEY); window.sessionStorage.removeItem(RETURN_KEY) } catch { back = null }
+    if (back && resolved && !fromInvitation && !target && back.startsWith('#/') && !publicScreens.includes(readHashOf(back))) { window.location.hash = back.slice(1); return }
     if (fromInvitation) {
       const url = new URL(window.location.href)
       url.searchParams.delete('invitation')
@@ -252,6 +264,21 @@ function MainApp() {
     setManagers([])
     setProjectVisit((value) => value + 1)
   }, [])
+  useEffect(() => {
+    if (!user) return
+    setSessionExpiredHandler(() => {
+      try { window.sessionStorage.setItem(RETURN_KEY, window.location.hash) } catch { /* 저장소를 못 써도 만료 안내는 띄운다 */ }
+      setSessionExpired(true)
+    })
+    return () => setSessionExpiredHandler(null)
+  }, [user])
+  /** E4 '다시 로그인': 남은 화면 상태를 비우고 로그인 화면으로. 로그인하면 저장해 둔 주소로 돌아간다 */
+  const relogin = () => {
+    disableGoogleAutoSelect()
+    resetWorkspaceState()
+    setSelectedCompanyId(null)
+    setUser(null); setCompanies([]); setSessionExpired(false); go('login')
+  }
   const logout = async () => {
     try { await apiLogout() } catch { /* 서버 세션이 이미 없어도 화면은 로그아웃 */ }
     track('logout_completed')
@@ -523,6 +550,7 @@ function MainApp() {
   const zrHome = flagOn('home') && !!user && !!companyId
   const zrBilling = flagOn('billing') && !!user && !!companyId
   const zrOpportunities = flagOn('opportunities') && !!user && !!companyId
+  const zrRequestList = flagOn('shell') && flagOn('requestAnalysis') && !!user && !!companyId && !legacyRequestList
   const zrAgreements = flagOn('shell') && flagOn('agreements') && !!user && !!companyId
   /** 새 디자인 셸에서는 아직 전환하지 않은 메뉴도 목적지(준비 안내·기존 경로)를 갖는다 */
   const shellMenus = flagOn('shell') && !!user
@@ -547,7 +575,7 @@ function MainApp() {
     onOpportunities: zrOpportunities || shellMenus ? () => { setScreen('opportunities'); window.location.hash = '/opportunities' } : undefined,
     onInvoice: zrBilling || shellMenus ? () => { setScreen('billing'); window.location.hash = '/billing' } : undefined,
     onHome: zrHome ? () => { setScreen('home'); window.location.hash = '/home' } : undefined,
-    onProjects: zrHome ? openProjectList : () => go('home'), onRequests: () => go('requests'), onSettings: () => go('settings-profile'),
+    onProjects: zrHome ? openProjectList : () => go('home'), onRequests: () => { setLegacyRequestList(false); go('requests') }, onSettings: () => go('settings-profile'),
     favorites: favoriteProjects, onOpenFavorite: openProject, newRequestCount: companyId ? newRequestCount : undefined,
   }), [workspace, company, userName, sidebarWorkspaces, user, switchWorkspace, go, zrHome, zrBilling, zrOpportunities, zrAgreements, shellMenus, openProjectList, favoriteProjects, openProject, companyId, newRequestCount])
 
@@ -607,7 +635,9 @@ function MainApp() {
   return <Providers nav={nav} sidebar={sidebar} aiActivity={aiActivity}><div className="wv-app">
     <CompanyEmailVerification companyId={!restoring && user ? (companyId ?? null) : null} userName={userName} workspace={workspace} onLogout={logout}>
     <ProjectAccessNotice key={companyId || 'anon'} inline={screen === 'project'} projectId={accessProjectId}>
-    {serverDown && !user && !publicScreens.includes(screen) ? <main className="wv-auth-page"><h1>서버에 연결하지 못했어요</h1>
+    {sessionExpired && user ? <ErrorScreen kind="expired" shell={flagOn('shell')} signedIn onAction={relogin} />
+    : serverDown && !user && !publicScreens.includes(screen) && flagOn('shell') ? <ErrorScreen kind="server" shell={false} signedIn={false} onAction={() => window.location.reload()} />
+    : serverDown && !user && !publicScreens.includes(screen) ? <main className="wv-auth-page"><h1>서버에 연결하지 못했어요</h1>
       <p className="wv-notice" role="alert">지금 서버에 닿지 않아 로그인 상태와 데이터를 불러오지 못했어요. 데이터는 그대로 있어요. 잠시 뒤 다시 시도해 주세요.</p>
       <button type="button" className="wv-primary" onClick={() => window.location.reload()}>다시 시도</button></main>
     : restoring && !publicScreens.includes(screen) ? <main className="wv-auth-page"><p className="wv-notice" role="status">로그인 상태를 확인하고 있어요…</p></main> : <>
@@ -640,7 +670,10 @@ function MainApp() {
       /* 로그인 전(화면 목록 미리보기)은 예시 데이터로 그린 기존 화면 */
       : <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={openProject} managers={managers} onCreate={(created) => setProjects((current) => [created, ...current])} onDownload={downloadProjects} />)}
     {screen === 'project' && !projectsReady && <main className="wv-page"><p className="wv-empty">프로젝트를 불러오는 중…</p></main>}
-    {screen === 'project' && projectsReady && companyId && !selectedProject && <main className="wv-page"><h1>프로젝트를 열 수 없습니다</h1><p className="wv-empty" role="alert">{projectsError || '프로젝트가 없거나 조회 권한이 없습니다. 프로젝트 홈에서 다시 선택해 주세요.'}</p><button className="wv-text" onClick={() => void reloadProjects().catch(error => setProjectsError(errorMessage(error)))}>다시 시도</button><button className="wv-text" onClick={() => go('home')}>프로젝트 홈으로</button></main>}
+    {screen === 'project' && projectsReady && companyId && !selectedProject && (flagOn('shell') && user
+      ? (projectsError ? <ErrorScreen kind="server" shell signedIn active="프로젝트" detail={projectsError} onAction={() => void reloadProjects().then(() => setProjectsError('')).catch(error => setProjectsError(errorMessage(error)))} />
+        : <ErrorScreen kind="forbidden" shell signedIn active="프로젝트" onAction={openProjectList} />)
+      : <main className="wv-page"><h1>프로젝트를 열 수 없습니다</h1><p className="wv-empty" role="alert">{projectsError || '프로젝트가 없거나 조회 권한이 없습니다. 프로젝트 홈에서 다시 선택해 주세요.'}</p><button className="wv-text" onClick={() => void reloadProjects().catch(error => setProjectsError(errorMessage(error)))}>다시 시도</button><button className="wv-text" onClick={() => go('home')}>프로젝트 홈으로</button></main>)}
     {/* 새 디자인 프로젝트 상세 (스위치 projects). legacy=1 이면 스위치와 상관없이 기존 상세를 연다 (새 화면에 없는 요청 휴지통·제외 메일·직접 등록) */}
     {screen === 'project' && projectsReady && !!companyId && !!selectedProject && zrProjectDetail && <ZrProjectDetail project={project} company={company || undefined}
       canManage={!!company && (['OWNER', 'ADMIN'].includes(company.memberRole) || company.projects?.find((item) => item.projectId === project.id)?.projectRole === 'PM')}
@@ -668,11 +701,13 @@ function MainApp() {
       ? <ZrBilling ready={projectsReady && !!user} projects={liveProjects.map((item) => ({ id: item.id, name: item.name, customer: item.client }))} onHome={() => go('home')}
           onOpenProject={(id, tab) => { window.location.hash = `/project?project=${encodeURIComponent(id)}&tab=${tab}` }} />
       : framed('청구', <main className="wv-page"><h1>청구</h1><p className="wv-empty">청구 목록은 아직 새 화면으로 전환하지 않았어요. 프로젝트 상세의 예산·정산에서 볼 수 있어요.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로</button></main>))}
-    {screen === 'requests' && <WorkspaceRequests key={companyId || 'anon'} projects={projects} live={!!companyId} newRequestCounts={newRequestByProject} newInquiryCounts={newInquiryByProject} onHome={() => go('home')}
+    {screen === 'requests' && zrRequestList && <ZrRequestList onOpenRequest={openFromWorkspace} onUseLegacy={() => setLegacyRequestList(true)} onHome={() => go('home')} />}
+    {screen === 'requests' && !zrRequestList && <WorkspaceRequests key={companyId || 'anon'} projects={projects} live={!!companyId} newRequestCounts={newRequestByProject} newInquiryCounts={newInquiryByProject} onHome={() => go('home')}
       onOpen={openFromWorkspace} />}
     {screen === 'ai-analysis' && (!user ? <AiAnalysis key={`${activeRequest.id}-${aiStep}`} project={project} request={activeRequest} userName={userName.slice(1)} initialStep={aiStep} onChangeBaseline={() => go('project')} />
       : !target ? <main className="wv-page"><p className="wv-empty">분석할 변경 요청을 고르지 않았어요. 프로젝트 상세의 요청 목록에서 'AI 분석 화면에서 보기'를 눌러 주세요.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
       : !projectsReady ? <main className="wv-page"><p className="wv-empty">프로젝트를 불러오는 중…</p></main>
+      : !targetProjectValid && flagOn('shell') ? <ErrorScreen kind="forbidden" shell signedIn active="변경 요청" onAction={openProjectList} />
       : !targetProjectValid ? <main className="wv-page"><h1>프로젝트를 열 수 없습니다</h1><p className="wv-empty" role="alert">현재 워크스페이스에 없는 프로젝트이거나 조회 권한이 없습니다.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
       : target.impact ? <LiveImpactProposalScreen key={`${companyId || 'anon'}:${target.requestId}-impact`} projectId={target.projectId} requestId={target.requestId}
           requestTitle={(request?.id === target.requestId && request.title) || projects.find((item) => item.id === target.projectId)?.name || ''} onBack={() => goAnalysis({ ...target, impact: false })} />
@@ -684,6 +719,7 @@ function MainApp() {
           onBack={() => backToProject(target.projectId)} onOpenImpact={() => goAnalysis({ ...target, impact: true })} />)}
     {screen === 'impact-estimate' && (user && company && target
       ? (!projectsReady ? <main className="wv-page"><p className="wv-empty">프로젝트를 불러오는 중…</p></main>
+        : !targetProjectValid && flagOn('shell') ? <ErrorScreen kind="forbidden" shell signedIn active="변경 요청" onAction={openProjectList} />
         : !targetProjectValid ? <main className="wv-page"><h1>영향·견적</h1><p className="wv-empty" role="alert">현재 워크스페이스에 없는 프로젝트이거나 조회 권한이 없습니다.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
         : <FinalImpactEstimateScreen
       key={`${company.companyId}:${target.projectId}:${target.requestId}:${readImpactEstimateTab()}:${readImpactGuide() ?? ''}`} projectId={target.projectId} requestId={target.requestId}

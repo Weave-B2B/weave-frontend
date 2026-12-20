@@ -111,6 +111,12 @@
 .lra-fav.on{color:#ffb331}
 .lra-fav.on svg{fill:currentColor}
 .lra-fav:focus-visible{outline:2px solid #3182f6;outline-offset:1px}
+
+/* 요청 분석 목록 (요청을 고르기 전): 본문 가운데 안내 */
+.lra-list .lra-list-empty{display:flex;align-items:center;justify-content:center;flex:1;min-width:0}
+.lra-list .lra-list-empty .ut-state{max-width:420px;text-align:center}
+.lra-list-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding-top:12px}
+.lra-list-actions .ut-button{margin-top:0}
 .lra-edit-list{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
 .lra-edit-list li{display:grid;grid-template-columns:32px minmax(0,1fr) 160px 32px;align-items:start;gap:8px}
 .lra-edit-no{padding-top:10px;font:500 13px/18px var(--zr-font-family);color:var(--zr-fg-tertiary)}

@@ -120,6 +120,8 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
   const openFavorite = (id: string) => account.favorites ? account.onOpenFavorite?.(id) : onFavorite?.()
   // 접힘 상태 즐겨찾기: 별 아이콘 하나만 두고, 누르면 오른쪽 보조창에서 프로젝트를 고른다
   const [favMenu, setFavMenu] = useState<{ top: number } | null>(null)
+  // 도움말: 도움말 문서가 아직 없어 설정으로 보내지 않고 GNB 도움말과 같은 안내를 연다
+  const [helpOpen, setHelpOpen] = useState(false)
   const favRef = useRef<HTMLDivElement>(null)
   useEffect(() => { setFavMenu(null) }, [collapsed])
   useEffect(() => {
@@ -185,7 +187,11 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
       </>}
     </nav>
     <div className="wv-sb-group utility">
-      <Item icon={zr ? ZrQuestionMark : CircleHelp} label="도움말" onClick={account.onSettings} />
+      <Item icon={zr ? ZrQuestionMark : CircleHelp} label="도움말" active={helpOpen} onClick={() => setHelpOpen((open) => !open)} />
+      {helpOpen && <div className="wv-sb-help" role="dialog" aria-label="도움말">
+        <p>도움말 문서는 준비 중이에요.</p>
+        <button type="button" className="wv-sb-help-close" onClick={() => setHelpOpen(false)}>닫기</button>
+      </div>}
       <Item icon={zr ? Settings : settingsIcon} label="설정" active={active === '설정'} onClick={account.onSettings} />
     </div>
     {/* 새 디자인: 워크스페이스 전환은 GNB 계정 메뉴(아바타)로 옮긴다 */}
