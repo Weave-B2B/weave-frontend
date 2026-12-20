@@ -45,6 +45,9 @@ export function reduce(snapshot: UtSnapshot, action: UtAction): UtSnapshot {
       }
       return { ...snapshot, requests: result.requests, history: [entry, ...snapshot.history], appliedEvents: [...snapshot.appliedEvents, action.eventId] }
     }
+    case 'linkOpportunity':
+      if (snapshot.appliedEvents.includes(action.eventId) || snapshot.requests.some((request) => request.id === action.request.id)) return snapshot
+      return { ...snapshot, requests: [action.request, ...snapshot.requests], appliedEvents: [...snapshot.appliedEvents, action.eventId] }
     case 'markRead':
       return snapshot.requests.some((request) => request.id === action.requestId && request.unread)
         ? { ...snapshot, requests: snapshot.requests.map((request) => request.id === action.requestId ? { ...request, unread: false } : request) } : snapshot

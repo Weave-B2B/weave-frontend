@@ -7,7 +7,7 @@ export const UT_PROJECT_ID = 'P-01'
 export const UT_REQUEST_ID = 'CR-042'
 export const UT_ME = '김하늘'
 
-export type UtScreen = 'home' | 'projects' | 'requests'
+export type UtScreen = 'home' | 'projects' | 'requests' | 'opportunities'
 /** 프로젝트 상세 탭 (#/ut/projects?projectId=…&tab=…) */
 export type UtProjectTab = 'overview' | 'requests' | 'opportunities' | 'proposal' | 'budget' | 'docs' | 'work'
 export const UT_PROJECT_TABS: { id: UtProjectTab; label: string }[] = [
@@ -15,11 +15,11 @@ export const UT_PROJECT_TABS: { id: UtProjectTab; label: string }[] = [
   { id: 'budget', label: '예산·정산' }, { id: 'docs', label: '문서·기준선' }, { id: 'work', label: '작업·일정' },
 ]
 /** 어느 화면에서 들어왔는지. 주소에는 이 키만 쓴다 (돌아갈 곳을 고르는 데 쓴다) */
-export type UtFrom = 'home' | 'projects' | 'project-overview' | 'project-requests' | 'project-work' | 'requests'
-export const UT_FROM_KEYS: UtFrom[] = ['home', 'projects', 'project-overview', 'project-requests', 'project-work', 'requests']
+export type UtFrom = 'home' | 'projects' | 'project-overview' | 'project-requests' | 'project-work' | 'requests' | 'opportunities'
+export const UT_FROM_KEYS: UtFrom[] = ['home', 'projects', 'project-overview', 'project-requests', 'project-work', 'requests', 'opportunities']
 
-/** 주소 한 곳. 해시는 #/ut/<screen>?projectId=&requestId=&itemId=&tab=&from= */
-export type UtRoute = { screen: UtScreen; projectId?: string; requestId?: string; itemId?: string; tab?: string; from?: UtFrom }
+/** 주소 한 곳. 해시는 #/ut/<screen>?projectId=&requestId=&itemId=&opportunityId=&tab=&from= */
+export type UtRoute = { screen: UtScreen; projectId?: string; requestId?: string; itemId?: string; opportunityId?: string; tab?: string; from?: UtFrom }
 
 export type UtItemStatus = 'needs-judgment' | 'reviewed' | 'decided' | 'held'
 /** 담당자 판단. response는 요청 분석 화면이 정한 대응 키, label은 목록·이력에 그대로 보일 문구 */
@@ -101,6 +101,8 @@ export type UtAction =
   | { type: 'judgeItems'; eventId: string; requestId: string; itemIds: string[]; judgment: UtJudgment }
   | { type: 'holdItems'; eventId: string; requestId: string; itemIds: string[]; reason: string }
   | { type: 'cancelHold'; eventId: string; requestId: string; itemIds: string[] }
+  /** 기회를 고객 요청으로 연결한다. 같은 ID의 요청이 이미 있으면 바꾸지 않는다 */
+  | { type: 'linkOpportunity'; eventId: string; opportunityId: string; request: UtRequest }
   | { type: 'markRead'; requestId: string }
   | { type: 'setFavorite'; projectId: string; favorite: boolean }
   | { type: 'saveReturn'; key: string; state: UtReturnState }
