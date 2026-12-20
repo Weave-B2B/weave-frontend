@@ -24,6 +24,7 @@ const client = await server.ssrLoadModule('/src/shared/api/client.ts')
 const projectsApi = await server.ssrLoadModule('/src/features/projects/api/projects.ts')
 const requestsApi = await server.ssrLoadModule('/src/features/requests/api/changeRequests.ts')
 const mailApi = await server.ssrLoadModule('/src/features/settings/api/mail.ts')
+const flags = await server.ssrLoadModule('/src/shared/lib/featureFlags.ts')
 const jiraApi = await server.ssrLoadModule('/src/features/settings/api/jira.ts')
 const { AppSidebar, SidebarContext } = await server.ssrLoadModule('/src/components/Sidebar/Sidebar.tsx')
 
@@ -318,6 +319,8 @@ test('Sidebar 워크스페이스 전환 버튼 렌더링 확인', () => {
       React.createElement(AppSidebar, { active: '프로젝트' }),
     ),
   )
+  // 새 셸(shell)에서는 회사 전환·역할 표시가 GNB 내 정보 메뉴로 옮겨 간다 (사이드바에는 없다)
+  if (flags.flagOn('shell')) { assert.doesNotMatch(html, /wv-sb-workspace-btn/); return }
   assert.match(html, /wv-sb-workspace-btn/)
   assert.match(html, /공용 테스트/)
   assert.match(html, /멤버/)

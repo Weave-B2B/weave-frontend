@@ -168,8 +168,8 @@ html.zr-on .zr-settings-frame>.wv-settings{flex:1}
 .zr-on .wv-sb-brand-name .wv-sb-label{font-size:16px;line-height:22px;font-weight:600;color:#191f28}
 .zr-on .wv-sb-toggle{width:32px;height:32px;border-radius:8px}
 .zr-on .wv-sb-toggle img{width:20px;height:20px}
-.zr-on .wv-sb-nav{padding-top:28px}
-@media (max-width:1439px){.zr-on .wv-sb-nav{padding-top:20px}}
+.zr-on .wv-sb-nav{padding-top:31px}
+@media (max-width:1439px){.zr-on .wv-sb-nav{padding-top:23px}}
 .zr-on .wv-sb-group.utility{gap:2px;padding:0 12px 12px}
 .zr-on .wv-sb-item{height:40px;font-weight:500}
 .zr-on .wv-sb-count{width:28px;text-align:right;font-size:12px;line-height:16px;font-weight:500;color:#6b7684;background:none}
@@ -193,5 +193,13 @@ html.zr-on .zr-settings-frame>.wv-settings{flex:1}
 /* 접힘(레일): 브랜드 줄은 로고만, 펼치기 토글은 메뉴 맨 위 칸. 본문은 작업면 폭을 채우되 최대 1136(1440 기준) */
 .zr-on .wv-sb.collapsed .wv-sb-brand .wv-sb-toggle{display:none}
 .zr-on .wv-sb.collapsed .wv-sb-brand-name{opacity:1}
-.zr-on .wv-frame.collapsed .ut56{--zr-content-max-width:1136px}
 .zr-on .wv-sb.collapsed .wv-sb-brand .wv-sb-brand-name{visibility:visible}
+/* 오류 안내 E1~E4 (ZR 04 2115:54204): 흰 본문 가운데, 아이콘 32, 제목 24/32, 설명 14/20 두 줄, 버튼 M 사이 8 (위 12), 아래 120 */
+.zr-error-surface{justify-content:center;align-items:center;padding:var(--surface-workspace-padding-top) var(--surface-workspace-padding-x) 120px}
+.ut-state.zr-error-state{gap:8px;padding:0}
+.zr-error-state svg{color:var(--zr-icon-default)}
+.zr-error-state h1{font:600 24px/32px var(--zr-font-family);color:var(--zr-fg-primary)}
+.ut-state.zr-error-state p{max-width:none;font:400 14px/20px var(--zr-font-family);color:var(--zr-fg-secondary)}
+.zr-error-actions{display:flex;gap:8px;padding-top:12px}
+.zr-error-state .zr-error-actions .ut-button{margin-top:0}
+.ut56.zr-error-page{position:relative;display:flex;min-height:100vh;flex:1}

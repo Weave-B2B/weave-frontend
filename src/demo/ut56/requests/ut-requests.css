@@ -101,7 +101,7 @@
 
 /* 항목 표 */
 .utr-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
-.utr-table .c-check{width:44px}.utr-table .c-expand{width:36px}.utr-table .c-no{width:56px}.utr-table .c-status{width:148px}.utr-table .c-process{width:96px}
+.utr-table .c-check{width:44px}.utr-table .c-expand{width:36px}.utr-table .c-no{width:var(--zr-table-col-no)}.utr-table .c-status{width:148px}.utr-table .c-process{width:96px}
 .utr-table th{height:var(--zr-table-header-min-height);padding:0 8px;background:var(--zr-bg-surface-subtle);color:var(--zr-fg-tertiary);font:500 13px/18px var(--zr-font-family);text-align:left;white-space:nowrap}
 .utr-table td{height:61px;padding:8px;border-top:var(--zr-border-default) solid var(--zr-stroke-divider);vertical-align:middle}
 .utr-table th:first-child,.utr-table td:first-child{padding-left:16px}
