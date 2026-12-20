@@ -2,7 +2,7 @@
  * 저장·조회는 기존 구성 요소와 API를 그대로 쓴다: 비밀번호 변경, Google 로그인 연결, 회사 이메일 인증,
  * 회원 탈퇴·회사 나가기·소유권 이전, 팀원 초대, 역할 권한 조회, 원가 열람 권한, 외부 연동, 단가표.
  * 저장할 서버 기능이 없는 칸(이름·연락처·회사 정보·사진)은 입력을 막고 그 사실을 적는다. 저장한 것처럼 보이지 않게 한다 */
-import { Info } from 'lucide-react'
+import { Info, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { ZrPage } from '../../layouts/ZrPage'
 import { useNav, type Screen } from '../../shared/navigation'
@@ -93,16 +93,20 @@ function ProfileTab({ userName, email, company, onLogout, onPasswordChanged, onM
     <div className="zs-actions">
       {verification?.status && <UtButton size="sm" onClick={verification.open}>회사 인증 관리</UtButton>}
       {email && <UtButton size="sm" onClick={() => setEmailChange(true)}>이메일 변경</UtButton>}
-      <div className="zs-inline"><AccountPasswordSettings state={password} onChanged={onPasswordChanged} /></div>
+      {!password.error && <div className="zs-inline"><AccountPasswordSettings state={password} onChanged={onPasswordChanged} /></div>}
       {password.settings?.passwordChangeAllowed && <div className="zs-inline"><GoogleAccountLink /></div>}
     </div>
+    {/* 10-5-17: 로그인 방식 확인 실패는 버튼 줄 아래 Inline Danger + 다시 확인 */}
+    {password.error && <p className="zr-inline-note danger" role="alert"><XCircle size={16} strokeWidth={1.5} aria-hidden="true" />로그인 방식을 확인하지 못했어요.<button type="button" className="utp-text-button" onClick={password.reload}>다시 확인</button></p>}
     {emailChange && <UtModal title="로그인 이메일 변경" onClose={() => setEmailChange(false)} width={480}
-      footer={<><UtButton onClick={() => setEmailChange(false)}>닫기</UtButton><UtButton variant="primary" disabled title="로그인 이메일을 바꾸는 서버 기능이 아직 없어요">이메일 변경</UtButton></>}>
-      {/* 10-5-22: 서버 API가 없어 화면만 두고 저장은 하지 않는다 */}
+      footer={<><UtButton onClick={() => setEmailChange(false)}>취소</UtButton><UtButton variant="primary" disabled title="로그인 이메일을 바꾸는 서버 기능이 아직 없어요">인증번호 보내기</UtButton></>}>
+      {/* 10-5-22: 서버 API가 없어 화면만 두고 보내기·저장은 하지 않는다 */}
       <div className="utp-modal-stack">
+        <p className="utp-muted">새 이메일로 인증번호를 보내요. 인증을 마쳐야 바뀌어요.</p>
+        <label className="utp-field"><span>현재 로그인 이메일</span><input className="utp-select-field" value={email} disabled /></label>
+        <label className="utp-field"><span>새 이메일</span><input className="utp-select-field" type="email" placeholder="name@company.com" /></label>
+        <label className="utp-field"><span>현재 비밀번호</span><input className="utp-select-field" type="password" autoComplete="off" /><small>본인 확인용이에요.</small></label>
         <p className="zr-inline-note info"><Info size={16} strokeWidth={1.5} aria-hidden="true" />로그인 이메일 변경은 아직 지원하지 않아요. 진행해도 이메일은 바뀌지 않아요.</p>
-        <label className="utp-field"><span>현재 이메일</span><input className="utp-select-field" value={email} readOnly /></label>
-        <label className="utp-field"><span>새 이메일</span><input className="utp-select-field" type="email" disabled placeholder="name@company.com" /></label>
       </div>
     </UtModal>}
     <Row label="회사 권한">{role || '소속 회사 없음'}</Row>

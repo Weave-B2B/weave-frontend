@@ -164,7 +164,11 @@ let credentialHandler: ((idToken: string) => void) | null = null
 
 /** GIS 스크립트를 한 번만 불러와 초기화한다. 버튼을 누르면 지금 등록된 handler로 ID Token이 전달된다 */
 export function loadGoogleIdentity(): Promise<GoogleId> {
-  if (!googleClientId) return Promise.reject(new Error('Google 로그인 설정(VITE_GOOGLE_CLIENT_ID)이 없습니다. 로컬은 .env.local을 확인해 주세요.'))
+  if (!googleClientId) {
+    // 설정 이름 같은 개발 안내는 개발 환경 콘솔에만 남기고 화면에는 운영 문구만 보인다
+    if (import.meta.env.DEV) console.warn('Google client id is not configured (see .env.local)')
+    return Promise.reject(new Error('Google 확인을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'))
+  }
   gisLoading ??= new Promise<GoogleId>((resolve, reject) => {
     const ready = () => {
       const id = window.google?.accounts?.id

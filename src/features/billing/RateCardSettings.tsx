@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { errorMessage } from '../../shared/api/client'
 import { getEstimateRateCard, listRateCards, listProjects, type ProjectListItem, type EstimateRateCard, type RateCardSummary } from '../projects/api/projects'
 import { RateCardViews, type RateCardListItem, type RateCardRow } from './RateCardViews'
+import { Info } from 'lucide-react'
 import { CompanyRateImport } from './CompanyRateImport'
 import { getCompanyRateCurrent, type CompanyRateCurrent } from './api/companyRateCard'
 import { Modal } from '../../components/Modal'
@@ -110,7 +111,7 @@ export function RateCardSettings({ project: initialProject, canEdit, zr = false 
     }
   }
 
-  const noticeBanner = <><strong>단가 적용 순서</strong><p>프로젝트 특약 단가를 먼저 적용하고, 특약에 없는 직군·등급은 조직 표준 단가를 사용합니다.</p></>
+  const noticeBanner = <>{zr && <Info size={16} strokeWidth={1.5} aria-hidden="true" className="wv-rate-card__notice-icon" />}<strong>단가 적용 순서</strong><p>프로젝트 특약 단가를 먼저 적용하고, 특약에 없는 직군·등급은 조직 표준 단가를 사용합니다.</p></>
   const projectToolbar = <div className="wv-rate-card__toolbar">
     <label>조회 프로젝트
       <select value={project?.id ?? ''} onChange={e => { const hit = projects.find(p => p.projectId === e.target.value); if (hit) setProject({ id: hit.projectId, name: hit.projectName }) }}>
@@ -121,11 +122,18 @@ export function RateCardSettings({ project: initialProject, canEdit, zr = false 
     {canEdit && !companyLoading && !companyCurrent && !companyError && <span>조직 표준 단가표가 아직 등록되지 않았어요.</span>}
   </div>
 
+  // 10-8-23: 새 디자인에서는 조회 실패를 표 안에만 두어 머리말·'새 단가표'·작은 탭이 그대로 보이게 한다 (코드 원문은 화면에 두지 않음)
+  const zrListError = zr && !selected && (companyError || error) ? <div className="wv-table-state is-error" role="alert">
+    <strong>단가표를 불러오지 못했어요</strong><span>등록된 단가표가 없다는 뜻은 아니에요. 다시 시도해 주세요.</span>
+    <button type="button" className="utp-text-button" onClick={() => { if (companyError) setCompanyRetry(v => v + 1); if (error) reload() }}>다시 시도</button>
+  </div> : null
   return <>
-    {companyError && <div className="wv-rate-card__alert" role="alert"><span><strong>조직 표준 단가표를 불러오지 못했어요</strong>등록된 단가표가 없다는 뜻은 아니에요. 다시 시도해 주세요.<small>{companyError}</small></span><button type="button" onClick={() => setCompanyRetry(v => v + 1)}>다시 시도</button></div>}
-    {error && <div className="wv-rate-card__alert" role="alert"><span><strong>프로젝트 단가표를 불러오지 못했어요</strong>등록된 단가표가 없다는 뜻은 아니에요. 다시 시도해 주세요.<small>{error}</small></span><button type="button" onClick={reload}>다시 시도</button></div>}
+    {!zr && companyError && <div className="wv-rate-card__alert" role="alert"><span><strong>조직 표준 단가표를 불러오지 못했어요</strong>등록된 단가표가 없다는 뜻은 아니에요. 다시 시도해 주세요.<small>{companyError}</small></span><button type="button" onClick={() => setCompanyRetry(v => v + 1)}>다시 시도</button></div>}
+    {!zr && error && <div className="wv-rate-card__alert" role="alert"><span><strong>프로젝트 단가표를 불러오지 못했어요</strong>등록된 단가표가 없다는 뜻은 아니에요. 다시 시도해 주세요.<small>{error}</small></span><button type="button" onClick={reload}>다시 시도</button></div>}
     {loading && <p role="status">단가표를 불러오는 중이에요…</p>}
-    {(!loading || uploadOpen || !selected) && !error && <RateCardViews
+    {(!loading || uploadOpen || !selected) && (!error || !!zrListError) && <RateCardViews
+      zr={zr}
+      listState={zrListError}
       view={editing ? 'edit' : selected ? 'detail' : 'list'}
       title={viewingCompany ? `조직 표준 단가 v${companyCurrent.versionNo}` : `${project?.name ?? '프로젝트'} 특약 단가 v${detail?.rateCardVersionNo ?? ''}`}
       status={viewingCompany ? '적용 중' : list?.find(item => item.rateCardVersionId === selected)?.isCurrent ? '적용 중' : undefined}
