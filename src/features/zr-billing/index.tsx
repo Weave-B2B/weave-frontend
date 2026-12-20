@@ -70,7 +70,7 @@ export function ZrBilling(props: ZrBillingProps) {
   const record = query.item && load.state === 'ready' ? load.data.records.find((item) => item.id === query.item) : undefined
   return <ZrPage active="청구" onBack={() => window.history.back()}>
         {query.item
-          ? <BillingDetail {...props} query={query} load={load} record={record} onList={() => go({ ...query, item: null })} />
+          ? <BillingDetail {...props} query={query} load={load} record={record} onList={() => go({ ...query, item: null, from: null })} />
           : <BillingList {...props} query={query} load={load} onRetry={() => setRetry((count) => count + 1)} onTab={(tab) => go({ ...query, tab, item: null }, true)} onOpen={(item) => go({ ...query, item })} />}
   </ZrPage>
 }
@@ -179,19 +179,22 @@ function SortTh({ sort, children }: { sort: BillingSort; children: ReactNode }) 
 
 function BillingDetail({ projects, query, load, record, onList, onOpenProject }: ZrBillingProps & { query: Query; load: Load; record?: LiveBillingRecord; onList: () => void }) {
   const tabLabel = BILLING_TABS.find((item) => item.id === query.tab)!.label
-  const backLabel = `${tabLabel}으로 돌아가기`
+  // 프로젝트 예산·정산에서 열었으면 그쪽으로 돌아간다
+  const fromProject = query.from === 'project'
+  const back = fromProject ? () => window.history.back() : onList
+  const backLabel = fromProject ? '예산·정산으로 돌아가기' : `${tabLabel}으로 돌아가기`
   const crumbs = [{ label: '청구', onClick: onList }, { label: tabLabel, onClick: onList }]
   if (load.state === 'loading') return <StateBox kind="loading" title="청구 기록을 불러오고 있어요" />
   if (!record) return <>
-    <PageHeader crumbs={crumbs} title="정산 대상을 찾을 수 없어요" action={<button type="button" className="utp-link" onClick={onList}>{backLabel}</button>} />
-    <div className="ut-table-wrap"><StateBox kind="empty" title={load.state === 'error' ? '청구 기록을 불러오지 못했어요' : '주소의 정산 대상이 없거나 볼 수 없는 건이에요'} desc="목록에서 다시 골라 주세요." action={backLabel} onAction={onList} /></div>
+    <PageHeader crumbs={crumbs} title="정산 대상을 찾을 수 없어요" action={<button type="button" className="utp-link" onClick={back}>{backLabel}</button>} />
+    <div className="ut-table-wrap"><StateBox kind="empty" title={load.state === 'error' ? '청구 기록을 불러오지 못했어요' : '주소의 정산 대상이 없거나 볼 수 없는 건이에요'} desc="목록에서 다시 골라 주세요." action={backLabel} onAction={back} /></div>
   </>
   const project = projects.find((item) => item.id === record.projectId)
   const stage = liveStage(record), invoice = record.invoice
   const status = { pending: '청구 전', draft: '청구서 초안 · 발행 전', unpaid: '청구됨 · 미입금', paid: '청구됨 · 입금 확인' }[stage]
   return <>
     <PageHeader crumbs={crumbs} title={record.title} desc={`${project?.name || record.projectId} · ${project?.customer || ''} · ${status}`}
-      action={<><button type="button" className="utp-link" onClick={onList}>{backLabel}</button>
+      action={<><button type="button" className="utp-link" onClick={back}>{backLabel}</button>
         <UtButton size="sm" onClick={() => onOpenProject(record.projectId, 'budget')}><ExternalLink size={14} strokeWidth={1.5} aria-hidden="true" />예산·정산에서 처리</UtButton></>} />
     <section className="ut-section utp-section utp-even-cards" aria-label="상태와 이력">
       <SectionHead title="상태와 이력" desc="이 화면은 조회만 해요 · 청구서 발행과 입금 기록은 프로젝트 예산·정산에서 해요" />

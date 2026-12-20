@@ -43,7 +43,7 @@ function HoursSummary({ start }: { start: string | null }) {
 }
 
 /* 08-6 예산·정산 */
-export function BudgetLive({ projectId, start, onBilling }: { projectId: string; start: string | null; onBilling: (recordId: string) => void }) {
+export function BudgetLive({ projectId, start, onBilling }: { projectId: string; start: string | null; onBilling: (recordId: string, tab: 'records' | 'pending' | 'unpaid') => void }) {
   const [margin, retryMargin] = useLoad((signal) => getProjectBudget(projectId, signal), [projectId])
   const [settle, retrySettle] = useLoad(async (signal) => {
     const [plan, invoices] = await Promise.all([getSettlementPlan(projectId, signal), api<LiveInvoice[]>(`/api/v1/billing/projects/${encodeURIComponent(projectId)}/invoices`, { signal })])
@@ -90,7 +90,9 @@ function MarginMetrics({ margin }: { margin: MarginPreview }) {
 }
 
 const STAGE: Record<ReturnType<typeof liveStage>, [string, 'warning' | 'success' | 'neutral']> = { pending: ['청구 전', 'neutral'], draft: ['청구서 초안', 'neutral'], unpaid: ['미입금', 'warning'], paid: ['입금 확인', 'success'] }
-function SettlementBlock({ plan, records, onBilling }: { plan: SettlementPlan; records: LiveBillingRecord[]; onBilling: (id: string) => void }) {
+function SettlementBlock({ plan, records, onBilling: open }: { plan: SettlementPlan; records: LiveBillingRecord[]; onBilling: (id: string, tab: 'records' | 'pending' | 'unpaid') => void }) {
+  // 청구 화면에서 그 건이 들어 있는 탭으로 연다 (청구 전·초안 → 청구 전, 미입금 → 미입금, 입금 확인 → 청구 기록)
+  const onBilling = (id: string) => { const row = records.find((item) => item.id === id)!; const stage = liveStage(row); open(id, stage === 'unpaid' ? 'unpaid' : stage === 'paid' ? 'records' : 'pending') }
   const amount = (value: number | null | undefined) => money(value ?? null, plan.currency) || '확인 못 함'
   return <>
     <div className="utp-metrics">
