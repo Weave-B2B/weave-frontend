@@ -17,8 +17,8 @@ import { useLiveRequestAnalysis, type Judgments } from './useLiveRequestAnalysis
 type Props = {
   projectId: string
   requestId: string
-  onHome: () => void
-  onRequests: () => void
+  onHome?: () => void
+  onRequests?: () => void
   onBack: () => void
   onUseLegacy: () => void
   onOpenWorkspace?: () => void

@@ -612,7 +612,7 @@ function MainApp() {
           requestTitle={(request?.id === target.requestId && request.title) || projects.find((item) => item.id === target.projectId)?.name || ''} onBack={() => goAnalysis({ ...target, impact: false })} />
       : flagOn('requestAnalysis') && legacyRequestId !== target.requestId ? <ZrRequestDetail key={`zr:${companyId || 'anon'}:${target.requestId}`} projectId={target.projectId} requestId={target.requestId} projectName={projects.find((item) => item.id === target.projectId)?.name || ''}
           onBack={() => backToProject(target.projectId)} onOpenImpact={() => goAnalysis({ ...target, impact: true })} onOpenWorkspace={() => goAiTaskJudgment(target.projectId, target.requestId)}
-          onUseLegacy={() => setLegacyRequestId(target.requestId)} onHome={() => go('home')} onRequests={() => go('requests')} onSettings={() => go('settings-profile')} />
+          onUseLegacy={() => setLegacyRequestId(target.requestId)} onSettings={() => go('settings-profile')} />
       : <LiveRequestDetail key={`${companyId || 'anon'}:${target.requestId}`} projectId={target.projectId} requestId={target.requestId} projectName={projects.find((item) => item.id === target.projectId)?.name || ''}
           onBack={() => backToProject(target.projectId)} onOpenImpact={() => goAnalysis({ ...target, impact: true })} />)}
     {screen === 'impact-estimate' && (user && company && target
