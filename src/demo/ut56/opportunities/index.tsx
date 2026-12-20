@@ -50,7 +50,7 @@ function OpportunityList({ snapshot, navigate, rows, ui, setUi }: ViewProps & { 
         <header className="ut-page-header">
           <div>
             <h1 className="ut-page-title">제안 기회</h1>
-            <p className="ut-page-desc">볼 수 있는 후보 {rows.length}개 · 후보는 고객 요청이나 확정 매출이 아니에요 · 기준 12. 21. 11:05</p>
+            <p className="ut-page-desc">{filtered ? `검색 결과 ${visible.length}개` : `볼 수 있는 후보 ${rows.length}개`} · 후보는 고객 요청이나 확정 매출이 아니에요 · 기준 12. 21. 11:05</p>
           </div>
         </header>
         <div className="uto-toolbar">
@@ -64,7 +64,7 @@ function OpportunityList({ snapshot, navigate, rows, ui, setUi }: ViewProps & { 
             options={[{ id: 'all', label: '프로젝트' }, ...projectIds.map((id) => ({ id, label: projectName(id) }))]} />
           {filtered && <UtButton variant="ghost" size="sm" onClick={clearFilters}>필터 지우기</UtButton>}
         </div>
-        {visible.length ? <div className="ut-table-wrap"><table className="ut-table uto-table">
+        <div className="ut-table-wrap"><table className="ut-table uto-table">
           <colgroup><col className="c-title" /><col className="c-project" /><col className="c-evidence" /><col className="c-status" /><col className="c-amount" /><col className="c-owner" /></colgroup>
           <thead><tr><th>기회</th><th>프로젝트</th><th>발견 근거</th><th>검토 상태</th><th>금액</th><th>담당·갱신</th></tr></thead>
           <tbody>{visible.map((row) => <tr key={row.id} className="clickable" onClick={() => open(row.id)}>
@@ -76,10 +76,11 @@ function OpportunityList({ snapshot, navigate, rows, ui, setUi }: ViewProps & { 
             <td><span className={`ut-badge ${STATUS_TONE[row.status]}`}>{STATUS_LABEL[row.status]}</span></td>
             <td>미산정</td>
             <td><span className="ut-cell-title">{row.owner || '담당 미지정'}</span><span className="ut-cell-sub">{stamp(row.updatedAt)}{row.updatedNote ? ` · ${row.updatedNote}` : ''}</span></td>
-          </tr>)}</tbody>
+          </tr>)}
+          {!visible.length && <tr><td colSpan={6}><UtState kind="empty" title={filtered ? '조건에 맞는 후보가 없어요' : '아직 찾은 후보가 없어요'} description={filtered ? '검색어나 필터를 바꿔 보세요.' : undefined}
+            action={filtered ? <UtButton variant="secondary" size="sm" onClick={clearFilters}>필터 지우기</UtButton> : undefined} /></td></tr>}
+          </tbody>
         </table></div>
-          : <UtState kind="empty" title={filtered ? '조건에 맞는 후보가 없어요' : '아직 찾은 후보가 없어요'} description={filtered ? '검색어나 필터를 바꿔 보세요.' : undefined}
-            action={filtered ? <UtButton variant="secondary" size="sm" onClick={clearFilters}>필터 지우기</UtButton> : undefined} />}
       </div>
     </div>
   </section>
@@ -239,7 +240,7 @@ function ReviewDialog({ opportunity, saving, failed, onClose, onSubmit }: { oppo
     </fieldset>
     <label className="uto-field">
       <span>결정 이유</span>
-      <textarea rows={4} value={reason} disabled={saving} onChange={(e) => setReason(e.target.value)} aria-invalid={reasonMissing || undefined} />
+      <textarea rows={4} value={reason} disabled={saving} placeholder="보류·기각은 이유를 꼭 적어요. 채택은 선택이에요." onChange={(e) => setReason(e.target.value)} aria-invalid={reasonMissing || undefined} />
       <small>{reasonMissing ? `${STATUS_LABEL[status!]}은 이유를 적어야 저장할 수 있어요.` : '이유는 상태 이력에 남아요.'}</small>
     </label>
     <div className="uto-unchanged"><strong>바뀌지 않는 것</strong><p>제안 · 견적 · 청구는 그대로예요. 고객에게 아무것도 보내지 않아요. 결정은 나중에 다시 바꿀 수 있어요.</p></div>
