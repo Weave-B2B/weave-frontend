@@ -116,7 +116,7 @@ export function ProjectDetailLive(props: ProjectDetailLiveProps) {
   return <>
     <PageHeader crumbs={[{ label: '프로젝트', onClick: onHome }, { label: name }]} title={name}
       desc={detail ? `${detail.customerName} · ${pms ? `PM ${pms}` : '담당 PM 없음'} · ${detail.currentBaseline ? `현재 기준선 v${detail.currentBaseline.baselineVersionNo}` : '기준선 없음'}` : project.client}
-      action={tab === 'budget' ? (canPlan ? <UtButton variant="primary" onClick={() => setPlanRequest((value) => value + 1)}>{planRows > 0 ? '정산 일정 수정' : '정산 일정 등록'}</UtButton> : undefined)
+      action={tab === 'budget' ? (canPlan ? <UtButton onClick={() => setPlanRequest((value) => value + 1)}>{planRows > 0 ? '정산 일정 수정' : '정산 일정 등록'}</UtButton> : undefined)
         : tab === 'docs' ? <><UtButton onClick={() => openDocsView('archive')}>문서함</UtButton><UtButton variant="primary" onClick={() => openDocsView('archive')}>문서 등록</UtButton></>
         : tab === 'tasks' ? <UtButton onClick={() => { window.location.hash = '/settings-integration' }}>연동 설정</UtButton>
         : tab === 'overview' && editBasics ? <UtButton onClick={editBasics}>기본 정보 수정</UtButton> : undefined} />
@@ -128,7 +128,7 @@ export function ProjectDetailLive(props: ProjectDetailLiveProps) {
       {tab === 'opportunities' && <NotReady title="제안 기회" desc="제안 기회를 저장·조회하는 서버 기능이 아직 없어요. 요청 분석에서 AI가 짚은 후보는 요청 화면에서 확인해요." />}
       {tab === 'proposal' && <ProjectAgreements projectId={project.id} onOpenRequest={(id) => props.onOpenRequest(project.id, id)} onDocs={() => selectTab('docs')} />}
       {tab === 'docs' && <DocsLive projectId={project.id} canManage={props.canManage} manage={docsManage} />}
-      {tab === 'budget' && <BudgetLive projectId={project.id} start={detail?.startDate || null} live={live} canManage={props.canManage} onTab={selectTab} onDocs={props.onDocs} onEditBasics={editBasics} planRequest={planRequest} canPlan={canPlan} onPlanRows={setPlanRows} onBilling={(id, billingTab) => { window.location.hash = `/billing?${new URLSearchParams({ tab: billingTab, item: id, from: 'project' })}` }} />}
+      {tab === 'budget' && <BudgetLive projectId={project.id} detail={detail} detailError={overview.state === 'error' ? overview.message : undefined} start={detail?.startDate || null} live={live} canManage={props.canManage} onTab={selectTab} onDocs={props.onDocs} onEditBasics={editBasics} planRequest={planRequest} canPlan={canPlan} onPlanRows={setPlanRows} onBilling={(id, billingTab) => { window.location.hash = `/billing?${new URLSearchParams({ tab: billingTab, item: id, from: 'project' })}` }} />}
       {tab === 'tasks' && <WorkLive project={{ ...project, name, start: detail?.startDate || project.start, end: detail?.endDate || project.end }} start={detail?.startDate || null} live={live} canEditSchedule={live && props.isProjectPm} />}
       {tab === 'members' && <MembersLive projectId={project.id} live={live} company={props.company} />}
     </div>

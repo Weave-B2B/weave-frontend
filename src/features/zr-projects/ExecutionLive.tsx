@@ -1,7 +1,8 @@
 /* 프로젝트 상세 · 예산·정산(08-6)과 작업·일정(08-10) 새 디자인 (실서비스).
  * 실제 투입 시간·계획 공수·귀속별 기록과 실행 담당 지정은 서버 기능이 없어(N6 등) '확인 불가'·'준비 중'으로 둔다. 0h로 채우지 않는다.
- * 있는 값만 읽는다: 원가 기준(margin-basis), 정산 계획·청구서(billing), 연동 업무(Jira). 쓰기(원가 기준·정산 일정·입금 기록·일정 등록)는
- * 기존 예산·정산, 작업·일정 화면(legacy=1)에 그대로 있다 */
+ * 있는 값만 읽는다: 원가 기준(margin-basis), 정산 계획·청구서(billing), 연동 업무(Jira).
+ * 예산·정산 쓰기(예산 기준·정산 일정·입금 기록)는 작은 탭 예산·정산(FinancialLive, 08-6-7~10)에서 기존과 같은 API로 한다.
+ * 일정 등록은 기존 작업·일정 화면(legacy=1)에 그대로 있다 */
 import { useEffect, useState } from 'react'
 import { Filter, Lock, X } from 'lucide-react'
 import { ApiError, errorMessage } from '../../shared/api/client'
@@ -10,9 +11,10 @@ import { getSettlementPlan, type SettlementPlan } from '../billing/api/settlemen
 import { api } from '../../shared/api/client'
 import { getLinkedWork, getWorkDetail, workLink, type WorkItem, type WorkPage } from '../projects/api/linkedWork'
 import { liveStage, toRecords, type LiveInvoice, type LiveBillingRecord } from '../zr-billing/source'
-import { UtButton } from '../../demo/ut56/ui'
+import { UtButton, UtTabs } from '../../demo/ut56/ui'
 import { SettlementPlanLive } from './SettlementPlanDialog'
-import { ProjectBudgetTab } from '../projects/ProjectBudgetTab'
+import { FinancialLive } from './FinancialLive'
+import type { ProjectOverviewDetail } from '../projects/api/projects'
 import { ProjectWorkTab } from '../projects/ProjectWorkTab'
 import type { Project } from '../../shared/types/domain'
 import { Metric, SectionHead, StateBox, Tag } from '../../demo/ut56/projects/ui'
@@ -45,7 +47,7 @@ function HoursSummary({ start }: { start: string | null }) {
 }
 
 /* 08-6 예산·정산 */
-export function BudgetLive({ projectId, start, live, canManage, onBilling, onTab, onDocs, onEditBasics, planRequest = 0, canPlan = false, onPlanRows }: { projectId: string; start: string | null; live: boolean; canManage: boolean; onEditBasics?: () => void; planRequest?: number; canPlan?: boolean; onPlanRows?: (count: number) => void; onBilling: (recordId: string, tab: 'records' | 'pending' | 'unpaid') => void; onTab: (tab: 'overview' | 'requests') => void; onDocs: () => void }) {
+export function BudgetLive({ projectId, start, live, onBilling, onTab, onDocs, onEditBasics, planRequest = 0, canPlan = false, onPlanRows, detail = null, detailError }: { projectId: string; start: string | null; live: boolean; canManage: boolean; detail?: ProjectOverviewDetail | null; detailError?: string; onEditBasics?: () => void; planRequest?: number; canPlan?: boolean; onPlanRows?: (count: number) => void; onBilling: (recordId: string, tab: 'records' | 'pending' | 'unpaid') => void; onTab: (tab: 'overview' | 'requests') => void; onDocs: () => void }) {
   const [margin, retryMargin] = useLoad((signal) => getProjectBudget(projectId, signal), [projectId])
   const [settle, retrySettle] = useLoad(async (signal) => {
     const [plan, invoices] = await Promise.all([getSettlementPlan(projectId, signal), api<LiveInvoice[]>(`/api/v1/billing/projects/${encodeURIComponent(projectId)}/invoices`, { signal })])
@@ -53,11 +55,15 @@ export function BudgetLive({ projectId, start, live, canManage, onBilling, onTab
   }, [projectId])
   // 페이지 머리 '정산 일정 등록·수정'(08-6-1·3) → 08-6-5 창. 저장하면 위 요약과 아래 기존 예산·정산을 함께 다시 불러온다
   const [planOpen, setPlanOpen] = useState(false)
-  const [legacyKey, setLegacyKey] = useState(0)
+  const [finKey, setFinKey] = useState(0)
+  // 08-6 작은 탭: 공수(08-6-1·3·4) · 예산(08-6-7·8) · 정산(08-6-9·10)
+  const [sub, setSub] = useState<'hours' | 'budget' | 'settlement'>('hours')
   useEffect(() => { if (planRequest > 0) setPlanOpen(true) }, [planRequest])
   const planRows = settle.state === 'ready' ? settle.data.plan.rows.length : -1
   useEffect(() => { if (planRows >= 0) onPlanRows?.(planRows) }, [planRows]) // eslint-disable-line react-hooks/exhaustive-deps
   return <>
+    <div className="utp-subtabs"><UtTabs label="예산·정산 보기" value={sub} tabs={[{ id: 'hours', label: '공수' }, { id: 'budget', label: '예산' }, { id: 'settlement', label: '정산' }]} onChange={setSub} /></div>
+    {sub === 'hours' ? <>
     <section className="ut-section utp-section">
       <SectionHead title="기준 범위 요약" desc="기준 범위 · 작업·일정과 프로젝트 목록 수익·투입과 같은 값이에요" />
       <HoursSummary start={start} />
@@ -83,11 +89,10 @@ export function BudgetLive({ projectId, start, live, canManage, onBilling, onTab
         : <div className="ut-table-wrap"><StateBox kind="error" title="정산 기록을 불러오지 못했어요" desc={`다시 불러오기 전에는 청구가 없다고 보지 않아요. ${settle.message}`} action="다시 불러오기" onAction={retrySettle} /></div>)}
       {settle.state === 'ready' && <SettlementBlock plan={settle.data.plan} records={settle.data.records} onBilling={onBilling} />}
     </section>
-    <section className="ut-section utp-section" aria-label="예산·정산 관리">
-      <SectionHead title="예산·정산 관리" desc="원가 기준 등록, 변경 요청별 예산 영향, 정산 일정 등록·입금 기록이에요 · 저장하면 위 값도 다시 불러와 주세요" />
-      <div className="utp-legacy"><ProjectBudgetTab key={legacyKey} PlanDialog={SettlementPlanLive} projectId={projectId} live={live} canManage={canManage} onOverview={onEditBasics || (() => onTab('overview'))} onRequests={() => onTab('requests')} onDocs={onDocs} /></div>
-    </section>
-    {planOpen && canPlan && settle.state === 'ready' && <SettlementPlanLive projectId={projectId} current={settle.data.plan} invoices={settle.data.invoices} onClose={() => setPlanOpen(false)} onSaved={() => { setPlanOpen(false); retrySettle(); setLegacyKey((value) => value + 1) }} />}
+    </> : !live ? <div className="ut-table-wrap"><StateBox kind="empty" title="로그인한 프로젝트에서 예산과 정산을 볼 수 있어요" /></div>
+      : <FinancialLive key={sub} projectId={projectId} project={detail} projectError={detailError} view={sub} canManage={canPlan} reloadKey={finKey}
+        onEditBasics={onEditBasics || (() => onTab('overview'))} onDocs={onDocs} onPlanSaved={retrySettle} />}
+    {planOpen && canPlan && settle.state === 'ready' && <SettlementPlanLive projectId={projectId} current={settle.data.plan} invoices={settle.data.invoices} onClose={() => setPlanOpen(false)} onSaved={() => { setPlanOpen(false); retrySettle(); setFinKey((value) => value + 1) }} />}
   </>
 }
 
