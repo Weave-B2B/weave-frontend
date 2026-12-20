@@ -4,7 +4,7 @@ import { Download, Filter, Plus, RotateCcw, Search, Star, X } from 'lucide-react
 import { errorMessage } from '../../shared/api/client'
 import type { ProjectContractType, ProjectListItem, ProjectListResponse } from '../projects/api/projects'
 import type { ProjectCreationResult } from '../projects/ProjectCreationFlow'
-import { CreateProjectModal } from '../projects/projects'
+import { ProjectCreateLive } from './ProjectCreateLive'
 import { UtButton, UtSegment, UtToast } from '../../demo/ut56/ui'
 import { PageHeader, Pager, SortMenu, StateBox, Tag, usePopover } from '../../demo/ut56/projects/ui'
 import { initialListQuery, LIST_PAGE_SIZE, liveProjectSource, type LiveListQuery } from './source'
@@ -116,8 +116,8 @@ export function ProjectListLive({ onOpen, onCreate, onFavoriteChange, managers, 
     ...(query.customer ? [{ label: `고객: ${query.customer}`, clear: () => setQuery({ customer: '' }) }] : []),
   ]
 
-  if (creating) return <CreateProjectModal managers={managers} customers={customers || []} onClose={() => { setCreating(false); setReload((value) => value + 1) }}
-    onCreate={(project, pm) => onCreate({ name: project.name, client: project.client, start: project.start, end: project.end, contractType: project.contractType, projectDescription: project.projectDescription }, pm)} />
+  if (creating) return <ProjectCreateLive managers={managers} customers={customers || []} onClose={() => { setCreating(false); setReload((value) => value + 1) }}
+    onCreate={(values, pm) => onCreate({ name: values.name, client: values.client, start: values.start, end: values.end, contractType: values.contractType, projectDescription: values.projectDescription }, pm)} />
   return <>
     <PageHeader title="프로젝트" desc={load.state === 'ready'
       ? `${filtered ? `${load.data.totalElements}개 (볼 수 있는 ${total}개 중)` : `볼 수 있는 프로젝트 ${total}개`} · ${time} 조회`

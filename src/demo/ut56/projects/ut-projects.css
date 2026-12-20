@@ -272,3 +272,48 @@
 .zs .zs-legacy .wv-modal label{display:flex;flex-direction:column;gap:8px;font-size:14px;font-weight:500;color:var(--zr-fg-primary)}
 .zs .zs-legacy .wv-modal footer{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
 .zs .zs-legacy .wv-modal footer button{height:40px !important;padding:0 16px !important;font-size:15px !important;border-radius:var(--zr-radius-lg) !important}
+/* 08-13-1 프로젝트 기본 정보 수정 Dialog M */
+.utp-fieldset{display:flex;flex-direction:column;gap:16px;margin:0;padding:0;border:0;min-width:0}
+.utp-pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.utp-field input.utp-select-field,.utp-field select.utp-select-field{width:100%;box-sizing:border-box}
+.utp-select-field:disabled{background:var(--zr-bg-disabled,#f2f4f6);color:var(--zr-fg-tertiary,#8b95a1);cursor:not-allowed}
+/* 08-6-5 정산 일정 등록 Dialog L: 스크롤 본문, 회차 묶음 간격 24 */
+.utp-plan{display:flex;flex-direction:column;gap:24px;max-height:min(520px,calc(100vh - 240px));overflow:auto;padding-right:4px}
+.utp-plan>p{margin:0}
+.utp-plan-row{margin:0;padding:0;border:0;min-width:0;display:flex;flex-direction:column;gap:12px}
+.utp-plan-head{display:flex;align-items:center;justify-content:space-between}
+.utp-plan-head legend{float:left;padding:0;font:600 15px/22px var(--wv-font-sans);color:var(--zr-fg-primary)}
+.utp-plan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px}
+.utp-link:disabled{color:var(--zr-fg-tertiary,#8b95a1);cursor:not-allowed;text-decoration:none}
+/* 08-12 새 프로젝트 (입력 카드 752 + 안내 열, 만드는 중·생성 완료 카드 752) */
+.utp-create-grid{display:grid;grid-template-columns:minmax(0,752px) minmax(240px,360px);gap:24px;align-items:start;margin-top:24px}
+.utp-create-card{background:var(--zr-bg-surface,#fff);border:var(--zr-border-default) solid var(--zr-stroke-default);border-radius:12px;padding:24px;box-sizing:border-box}
+.utp-create-form{display:flex;flex-direction:column;gap:20px}
+.utp-create-form>p{margin:0}
+.utp-create-form textarea{width:100%;box-sizing:border-box;font-family:inherit}
+.utp-create-form .utp-select-field[aria-invalid="true"]{border-color:var(--zr-fg-danger,#d22030)}
+.utp-create-radio{margin:0;padding:0;border:0;display:flex;flex-wrap:wrap;gap:8px 20px}
+.utp-create-radio legend{width:100%;margin-bottom:8px;padding:0;font:600 14px/20px var(--wv-font-sans);color:var(--zr-fg-primary)}
+.utp-create-radio label{display:inline-flex;align-items:center;gap:8px;font:400 14px/20px var(--wv-font-sans);cursor:pointer}
+.utp-create-radio input{width:20px;height:20px;margin:0;accent-color:var(--zr-bg-brand,#3182f6)}
+.utp-create-three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.utp-create-note{font:400 13px/20px var(--wv-font-sans);color:var(--zr-fg-secondary)}
+.utp-create-note strong{display:block;font-weight:600;color:var(--zr-fg-primary);margin-bottom:4px}
+.utp-create-note p{margin:0}
+.utp-create-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.utp-create-actions.start{justify-content:flex-start}
+.utp-create-help{background:var(--zr-bg-subtle,#f7f8fa);border-radius:12px;padding:24px;font:400 13px/20px var(--wv-font-sans);color:var(--zr-fg-secondary)}
+.utp-create-help h2{margin:0 0 8px;font:600 14px/20px var(--wv-font-sans);color:var(--zr-fg-primary)}
+.utp-create-help h2:not(:first-child){margin-top:20px}
+.utp-create-help ul,.utp-create-follow ul{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:8px}
+.utp-create-result{max-width:752px;margin-top:24px;display:flex;flex-direction:column;gap:16px}
+.utp-create-result header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.utp-create-result h2{margin:0;font:700 20px/28px var(--wv-font-sans);outline:none}
+.utp-create-result>p{margin:0}
+.utp-create-step{display:flex;justify-content:space-between;align-items:center;font:400 14px/20px var(--wv-font-sans)}
+.utp-create-dl{display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px 16px;margin:0;font:400 13px/20px var(--wv-font-sans)}
+.utp-create-dl dt{color:var(--zr-fg-secondary)}
+.utp-create-dl dd{margin:0;color:var(--zr-fg-primary);overflow-wrap:anywhere}
+.utp-create-follow{font:400 13px/20px var(--wv-font-sans);color:var(--zr-fg-secondary)}
+.utp-create-follow strong{display:block;margin-bottom:8px;color:var(--zr-fg-primary)}
+@media (max-width:1100px){.utp-create-grid{grid-template-columns:minmax(0,1fr)}}

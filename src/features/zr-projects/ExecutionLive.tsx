@@ -11,6 +11,7 @@ import { api } from '../../shared/api/client'
 import { getLinkedWork, getWorkDetail, workLink, type WorkItem, type WorkPage } from '../projects/api/linkedWork'
 import { liveStage, toRecords, type LiveInvoice, type LiveBillingRecord } from '../zr-billing/source'
 import { UtButton } from '../../demo/ut56/ui'
+import { SettlementPlanLive } from './SettlementPlanDialog'
 import { ProjectBudgetTab } from '../projects/ProjectBudgetTab'
 import { ProjectWorkTab } from '../projects/ProjectWorkTab'
 import type { Project } from '../../shared/types/domain'
@@ -44,12 +45,18 @@ function HoursSummary({ start }: { start: string | null }) {
 }
 
 /* 08-6 예산·정산 */
-export function BudgetLive({ projectId, start, live, canManage, onBilling, onTab, onDocs }: { projectId: string; start: string | null; live: boolean; canManage: boolean; onBilling: (recordId: string, tab: 'records' | 'pending' | 'unpaid') => void; onTab: (tab: 'overview' | 'requests') => void; onDocs: () => void }) {
+export function BudgetLive({ projectId, start, live, canManage, onBilling, onTab, onDocs, onEditBasics, planRequest = 0, canPlan = false, onPlanRows }: { projectId: string; start: string | null; live: boolean; canManage: boolean; onEditBasics?: () => void; planRequest?: number; canPlan?: boolean; onPlanRows?: (count: number) => void; onBilling: (recordId: string, tab: 'records' | 'pending' | 'unpaid') => void; onTab: (tab: 'overview' | 'requests') => void; onDocs: () => void }) {
   const [margin, retryMargin] = useLoad((signal) => getProjectBudget(projectId, signal), [projectId])
   const [settle, retrySettle] = useLoad(async (signal) => {
     const [plan, invoices] = await Promise.all([getSettlementPlan(projectId, signal), api<LiveInvoice[]>(`/api/v1/billing/projects/${encodeURIComponent(projectId)}/invoices`, { signal })])
-    return { plan, records: toRecords(projectId, plan, invoices) }
+    return { plan, invoices, records: toRecords(projectId, plan, invoices) }
   }, [projectId])
+  // 페이지 머리 '정산 일정 등록·수정'(08-6-1·3) → 08-6-5 창. 저장하면 위 요약과 아래 기존 예산·정산을 함께 다시 불러온다
+  const [planOpen, setPlanOpen] = useState(false)
+  const [legacyKey, setLegacyKey] = useState(0)
+  useEffect(() => { if (planRequest > 0) setPlanOpen(true) }, [planRequest])
+  const planRows = settle.state === 'ready' ? settle.data.plan.rows.length : -1
+  useEffect(() => { if (planRows >= 0) onPlanRows?.(planRows) }, [planRows]) // eslint-disable-line react-hooks/exhaustive-deps
   return <>
     <section className="ut-section utp-section">
       <SectionHead title="기준 범위 요약" desc="기준 범위 · 작업·일정과 프로젝트 목록 수익·투입과 같은 값이에요" />
@@ -78,8 +85,9 @@ export function BudgetLive({ projectId, start, live, canManage, onBilling, onTab
     </section>
     <section className="ut-section utp-section" aria-label="예산·정산 관리">
       <SectionHead title="예산·정산 관리" desc="원가 기준 등록, 변경 요청별 예산 영향, 정산 일정 등록·입금 기록이에요 · 저장하면 위 값도 다시 불러와 주세요" />
-      <div className="utp-legacy"><ProjectBudgetTab projectId={projectId} live={live} canManage={canManage} onOverview={() => onTab('overview')} onRequests={() => onTab('requests')} onDocs={onDocs} /></div>
+      <div className="utp-legacy"><ProjectBudgetTab key={legacyKey} PlanDialog={SettlementPlanLive} projectId={projectId} live={live} canManage={canManage} onOverview={onEditBasics || (() => onTab('overview'))} onRequests={() => onTab('requests')} onDocs={onDocs} /></div>
     </section>
+    {planOpen && canPlan && settle.state === 'ready' && <SettlementPlanLive projectId={projectId} current={settle.data.plan} invoices={settle.data.invoices} onClose={() => setPlanOpen(false)} onSaved={() => { setPlanOpen(false); retrySettle(); setLegacyKey((value) => value + 1) }} />}
   </>
 }
 
