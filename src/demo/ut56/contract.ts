@@ -7,7 +7,7 @@ export const UT_PROJECT_ID = 'P-01'
 export const UT_REQUEST_ID = 'CR-042'
 export const UT_ME = '김하늘'
 
-export type UtScreen = 'home' | 'projects' | 'requests' | 'opportunities'
+export type UtScreen = 'home' | 'projects' | 'requests' | 'opportunities' | 'billing'
 /** 프로젝트 상세 탭 (#/ut/projects?projectId=…&tab=…) */
 export type UtProjectTab = 'overview' | 'requests' | 'opportunities' | 'proposal' | 'budget' | 'docs' | 'work'
 export const UT_PROJECT_TABS: { id: UtProjectTab; label: string }[] = [
@@ -15,8 +15,8 @@ export const UT_PROJECT_TABS: { id: UtProjectTab; label: string }[] = [
   { id: 'budget', label: '예산·정산' }, { id: 'docs', label: '문서·기준선' }, { id: 'work', label: '작업·일정' },
 ]
 /** 어느 화면에서 들어왔는지. 주소에는 이 키만 쓴다 (돌아갈 곳을 고르는 데 쓴다) */
-export type UtFrom = 'home' | 'projects' | 'project-overview' | 'project-requests' | 'project-work' | 'requests' | 'opportunities'
-export const UT_FROM_KEYS: UtFrom[] = ['home', 'projects', 'project-overview', 'project-requests', 'project-work', 'requests', 'opportunities']
+export type UtFrom = 'home' | 'projects' | 'project-overview' | 'project-requests' | 'project-work' | 'requests' | 'opportunities' | 'billing'
+export const UT_FROM_KEYS: UtFrom[] = ['home', 'projects', 'project-overview', 'project-requests', 'project-work', 'requests', 'opportunities', 'billing']
 
 /** 주소 한 곳. 해시는 #/ut/<screen>?projectId=&requestId=&itemId=&opportunityId=&tab=&from= */
 export type UtRoute = { screen: UtScreen; projectId?: string; requestId?: string; itemId?: string; opportunityId?: string; tab?: string; from?: UtFrom }
@@ -85,11 +85,17 @@ export type UtHistoryEntry = {
 /** 화면별 복귀 상태(탭·필터·쪽·스크롤·포커스 등). 값의 모양은 저장한 화면이 정한다 */
 export type UtReturnState = Record<string, unknown>
 
+/** 합의 결과 기록 (견적 화면이 쓰고 프로젝트·업무 현황이 읽는다). 같은 문서의 새 기록은 앞에 쌓인다 */
+export type UtAgreementResult = '합의' | '보류' | '거절'
+export type UtAgreementRecord = { docId: string; projectId: string; result: UtAgreementResult; evidence: string; note?: string; at: string }
+
 export type UtSnapshot = {
   projects: UtProject[]
   requests: UtRequest[]
   history: UtHistoryEntry[]
   returnState: Record<string, UtReturnState>
+  /** 합의 결과 기록. 최신이 앞 */
+  agreements: UtAgreementRecord[]
   /** 화면 전용 임시 값(입력 초안·AI 대화·필터 등). 초기화하면 함께 지워진다 */
   local: Record<string, unknown>
   /** 이미 반영한 판단 이벤트 ID (같은 저장이 두 번 반영되지 않게 한다) */
@@ -102,6 +108,8 @@ export type UtAction =
   | { type: 'holdItems'; eventId: string; requestId: string; itemIds: string[]; reason: string }
   | { type: 'cancelHold'; eventId: string; requestId: string; itemIds: string[] }
   /** 기회를 고객 요청으로 연결한다. 같은 ID의 요청이 이미 있으면 바꾸지 않는다 */
+  /** 합의 결과를 기록한다. eventId가 같으면 한 번만 반영한다 */
+  | { type: 'recordAgreement'; eventId: string; record: UtAgreementRecord }
   | { type: 'linkOpportunity'; eventId: string; opportunityId: string; request: UtRequest }
   | { type: 'markRead'; requestId: string }
   | { type: 'setFavorite'; projectId: string; favorite: boolean }

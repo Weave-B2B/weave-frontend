@@ -115,3 +115,24 @@ test('제안 기회: 주소 왕복, 고객 요청 연결은 한 번만 반영되
   assert.equal(reduce(once, { ...action, eventId: 'ev-other' }), once)
   assert.equal(reduce(once, { type: 'reset' }).requests.length, seed.requests.length)
 })
+
+test('업무 현황: 합의에서 온 실행 항목이 할 일에 들어오고 연결되면 빠진다', () => {
+  const seed = createSeed()
+  const ids = (snapshot) => buildHomeTasks(snapshot, 'all', '').todo.map((task) => task.id)
+  assert.equal(ids(seed).some((id) => id.startsWith('T-EX-')), false)
+  const withState = (state) => ({ ...seed, local: { ...seed.local, 'projects.execution': state } })
+  const agreed = buildHomeTasks(withState({ agreed: true }), 'all', '').todo.find((task) => task.id.startsWith('T-EX-'))
+  assert.equal(agreed.type, '담당 지정')
+  const assigned = buildHomeTasks(withState({ agreed: true, assignee: 'dev' }), 'all', '').todo.find((task) => task.id.startsWith('T-EX-'))
+  assert.equal(assigned.type, '연동 업무 연결')
+  assert.equal(ids(withState({ agreed: true, assignee: 'dev', task: 'X-1' })).some((id) => id.startsWith('T-EX-')), false)
+})
+
+test('합의 기록: 같은 eventId는 한 번만 반영하고 초기화하면 지워진다', () => {
+  const record = { docId: 'EST-v2', projectId: 'P-01', result: '합의', evidence: '고객 회신 메일', at: '2026-12-21T11:05:00+09:00' }
+  const once = reduce(createSeed(), { type: 'recordAgreement', eventId: 'ag-1', record })
+  assert.equal(once.agreements.length, 1)
+  assert.equal(reduce(once, { type: 'recordAgreement', eventId: 'ag-1', record }), once)
+  assert.equal(reduce(once, { type: 'recordAgreement', eventId: 'ag-2', record: { ...record, result: '보류' } }).agreements[0].result, '보류')
+  assert.deepEqual(reduce(once, { type: 'reset' }).agreements, [])
+})

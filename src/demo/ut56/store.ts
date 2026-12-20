@@ -10,7 +10,7 @@ const load = (): UtSnapshot => {
   try {
     const raw = sessionStorage.getItem(KEY)
     const saved = raw ? JSON.parse(raw) as UtSnapshot : null
-    if (saved && Array.isArray(saved.requests) && Array.isArray(saved.projects) && Array.isArray(saved.history)) return saved
+    if (saved && Array.isArray(saved.requests) && Array.isArray(saved.projects) && Array.isArray(saved.history)) return { ...saved, agreements: Array.isArray(saved.agreements) ? saved.agreements : [] }
   } catch { /* 저장값을 읽지 못하면 시드로 시작한다 */ }
   return createSeed()
 }
@@ -45,6 +45,9 @@ export function reduce(snapshot: UtSnapshot, action: UtAction): UtSnapshot {
       }
       return { ...snapshot, requests: result.requests, history: [entry, ...snapshot.history], appliedEvents: [...snapshot.appliedEvents, action.eventId] }
     }
+    case 'recordAgreement':
+      if (snapshot.appliedEvents.includes(action.eventId)) return snapshot
+      return { ...snapshot, agreements: [action.record, ...snapshot.agreements], appliedEvents: [...snapshot.appliedEvents, action.eventId] }
     case 'linkOpportunity':
       if (snapshot.appliedEvents.includes(action.eventId) || snapshot.requests.some((request) => request.id === action.request.id)) return snapshot
       return { ...snapshot, requests: [action.request, ...snapshot.requests], appliedEvents: [...snapshot.appliedEvents, action.eventId] }

@@ -10,14 +10,14 @@ const loadedAt = Date.now()
 /** 기준 시각에 이 화면을 연 뒤 흐른 시간을 더한다 (대화·실행 기록 표시용) */
 export const virtualNow = () => new Date(Date.parse(UT_NOW) + (Date.now() - loadedAt)).toISOString()
 
-/** 진행자 오류 시험: 주소에 ?utFault=save,unknown,history,ai,chat 를 붙이면 각각 한 번씩 실패한다 */
+/** 진행자 오류 시험: 주소에 ?utFault=save,unknown,history,ai,chat,review,link 를 붙이면 각각 한 번씩 실패한다 */
 const faults = new Set<string>()
 export const readFaults = (hash: string) => {
   const raw = new URLSearchParams(hash.split('?')[1] || '').get('utFault')
   raw?.split(',').map((f) => f.trim()).filter(Boolean).forEach((f) => faults.add(f))
 }
 if (typeof window !== 'undefined') readFaults(window.location.hash)
-const takeFault = (name: string) => faults.delete(name)
+export const takeFault = (name: string) => faults.delete(name)
 
 export type Judgment = { requestId: string; itemIds: string[]; response: Response; note?: string; eventId: string }
 export type SaveResult = 'saved' | 'failed' | 'unknown'

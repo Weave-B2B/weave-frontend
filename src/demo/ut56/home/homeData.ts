@@ -1,9 +1,10 @@
 /* 업무 현황의 가상 데이터 — 요청에서 나오는 할 일은 공통 원본(snapshot.requests)에서 계산하고, 그 밖의 할 일·지표만 여기에 둔다 */
 import { utPendingItems, utRequestStatus, type UtHistoryEntry, type UtProjectTab, type UtRoute, type UtSnapshot } from '../contract'
+import { executionState, executionTodo } from '../projects/execution'
 
 export type HomeScope = 'mine' | 'all'
 export type HomePeriod = 'month' | 'total'
-export type HomeTaskType = '검토 결정' | '결과 확인' | '요청 판단' | '요청 재판단' | '제안 준비' | '응답 대기'
+export type HomeTaskType = '검토 결정' | '결과 확인' | '요청 판단' | '요청 재판단' | '제안 준비' | '응답 대기' | '담당 지정' | '연동 업무 연결'
 
 export type HomeTask = {
   id: string
@@ -62,7 +63,13 @@ export function buildHomeTasks(snapshot: UtSnapshot, scope: HomeScope, filterPro
       title: request.items.find((item) => item.status === 'held')?.holdReason || '고객 응답을 기다리고 있어요', target: `${request.id} · ${request.title}` }]
     return []
   })
-  const all = [...fixedTasks, ...fromRequests].filter((task) => inScope(snapshot, task.projectId, scope, filterProjectId))
+  // 합의에서 온 실행 항목 (프로젝트 개요의 처리할 일과 같은 원본)
+  const state = executionState(snapshot)
+  const fromExecution = snapshot.projects.flatMap((project): StatedTask[] => {
+    const todo = executionTodo(project.id, state)
+    return todo ? [todo as StatedTask] : []
+  })
+  const all = [...fixedTasks, ...fromRequests, ...fromExecution].filter((task) => inScope(snapshot, task.projectId, scope, filterProjectId))
   return { todo: all.filter((task) => task.state === 'todo'), doing: all.filter((task) => task.state === 'doing'), waiting: all.filter((task) => task.state === 'waiting') }
 }
 
