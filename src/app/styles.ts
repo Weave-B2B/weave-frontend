@@ -6,6 +6,7 @@ import '../shared/styles/design.css'
 import '../shared/styles/zr-shell.css'
 // 공용 컴포넌트
 import '../components/Sidebar/app-sidebar.css'
+import '../components/HelpMenu/help-menu.css'
 // 기능
 import '../features/projects/project-timeline.css'
 import '../features/settings/company-verification.css'

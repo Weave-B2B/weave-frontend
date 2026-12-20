@@ -8,8 +8,8 @@ import { getProjectOverview, recordProjectView, type ProjectOverviewDetail } fro
 import { listChangeRequests, type ChangeRequestListItem } from '../requests/api/changeRequests'
 import { statusLabel, isOpenRequest } from '../requests/statusLabel'
 import { REQUEST_KIND_LABELS, kindOf } from '../requests/requestKind'
-import { ProjectMembersTab } from '../projects/ProjectMembersTab'
-import { UtButton, UtModal, UtSegment, UtTabs } from '../../demo/ut56/ui'
+import { MembersLive } from './MembersLive'
+import { UtButton, UtModal, UtSelect, UtTabs } from '../../demo/ut56/ui'
 import { Metric, PageHeader, SectionHead, StateBox, Tag } from '../../demo/ut56/projects/ui'
 import { DocsLive } from './DocsLive'
 import { ProjectEditSettings } from '../projects/ProjectEditSettings'
@@ -18,6 +18,9 @@ import { DismissedPanel, moveRequestsToTrash, TrashPanel } from './RequestManage
 import { RequestCreateModal } from '../requests/RequestCreateModal'
 import { BudgetLive, WorkLive } from './ExecutionLive'
 import { AiActivityContext, AiActivityPanel } from '../ai-workspace/aiActivity'
+import { buildLiveTasks } from '../zr-home/homeLive'
+import { hashWithView } from '../documents/baselineDocsModel'
+import { liveBillingSource, liveStage } from '../zr-billing/source'
 import { countLabel, deadlineLabel, money, periodLabel, STATUS_LABEL, yearDate } from './model'
 
 export type LiveTab = 'overview' | 'requests' | 'opportunities' | 'proposal' | 'budget' | 'docs' | 'tasks' | 'members'
@@ -67,6 +70,9 @@ const runLabel = (item: ChangeRequestListItem) => {
   return RUN_LABELS[status] || status
 }
 
+/** 문서·기준선 탭의 작업 공간(문서함 등)을 연다. DocsLive 가 popstate 로 따라온다 */
+const openDocsView = (view: string) => { window.history.pushState(window.history.state, '', hashWithView(view)); window.dispatchEvent(new PopStateEvent('popstate')) }
+
 export function ProjectDetailLive(props: ProjectDetailLiveProps) {
   const { project, live, initialTab, onHome } = props
   const [tab, setTab] = useState<LiveTab>(parseLiveTab(initialTab))
@@ -99,10 +105,13 @@ export function ProjectDetailLive(props: ProjectDetailLiveProps) {
   const pms = detail?.projectManagers?.map((pm) => pm.memberName).join(', ')
   return <>
     <PageHeader crumbs={[{ label: '프로젝트', onClick: onHome }, { label: name }]} title={name}
-      desc={detail ? `${detail.customerName} · ${pms ? `PM ${pms}` : '담당 PM 없음'} · ${detail.currentBaseline ? `현재 기준선 v${detail.currentBaseline.baselineVersionNo}` : '기준선 없음'}` : project.client} />
+      desc={detail ? `${detail.customerName} · ${pms ? `PM ${pms}` : '담당 PM 없음'} · ${detail.currentBaseline ? `현재 기준선 v${detail.currentBaseline.baselineVersionNo}` : '기준선 없음'}` : project.client}
+      action={tab === 'budget' ? <UtButton variant="primary" onClick={() => document.querySelector('[aria-label="예산·정산 관리"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>정산 일정 등록</UtButton>
+        : tab === 'docs' ? <><UtButton onClick={() => openDocsView('archive')}>문서함</UtButton><UtButton variant="primary" onClick={() => openDocsView('archive')}>문서 등록</UtButton></>
+        : tab === 'tasks' ? <UtButton onClick={() => { window.location.hash = '/settings-integration' }}>연동 설정</UtButton> : undefined} />
     <UtTabs label="프로젝트 상세" value={tab} tabs={LIVE_TABS} onChange={selectTab} />
     <div role="tabpanel" aria-label={LIVE_TABS.find((item) => item.id === tab)?.label} className="utp-live-panel">
-      {tab === 'overview' && <OverviewLive overview={overview} requests={requests} onRetry={retryOverview} onSaved={retryOverview} onTab={selectTab} onOpenRequest={(id) => props.onOpenRequest(project.id, id)} />}
+      {tab === 'overview' && <OverviewLive overview={overview} requests={requests} onRetry={retryOverview} onSaved={retryOverview} onTab={selectTab} onOpenRequest={(id) => props.onOpenRequest(project.id, id)} projectId={project.id} />}
       {tab === 'requests' && <RequestsLive projectId={project.id} canManage={props.canManage} requests={requests} onRetry={retryRequests} onOpen={(id) => props.onOpenRequest(project.id, id)} />}
       {tab === 'opportunities' && <NotReady title="제안 기회" desc="제안 기회를 저장·조회하는 서버 기능이 아직 없어요. 요청 분석에서 AI가 짚은 후보는 요청 화면에서 확인해요." />}
       {tab === 'proposal' && <NotReady title="제안·합의" desc="프로젝트 단위로 제안·견적·합의를 모아 보는 서버 기능이 아직 없어요. 요청별 산정·견적·합의는 요청을 열어 진행해요."
@@ -110,30 +119,66 @@ export function ProjectDetailLive(props: ProjectDetailLiveProps) {
       {tab === 'docs' && <DocsLive projectId={project.id} canManage={props.canManage} manage={docsManage} />}
       {tab === 'budget' && <BudgetLive projectId={project.id} start={detail?.startDate || null} live={live} canManage={props.canManage} onTab={selectTab} onDocs={props.onDocs} onBilling={(id, billingTab) => { window.location.hash = `/billing?${new URLSearchParams({ tab: billingTab, item: id, from: 'project' })}` }} />}
       {tab === 'tasks' && <WorkLive project={{ ...project, name, start: detail?.startDate || project.start, end: detail?.endDate || project.end }} start={detail?.startDate || null} live={live} canEditSchedule={live && props.isProjectPm} />}
-      {tab === 'members' && <Legacy><ProjectMembersTab projectId={project.id} live={live} company={props.company} /></Legacy>}
+      {tab === 'members' && <MembersLive projectId={project.id} live={live} company={props.company} />}
     </div>
   </>
 }
 
-/** 새 디자인이 아직 없는 기존 탭 화면. 기능이 빠지지 않도록 그대로 연다 */
-const Legacy = ({ children }: { children: ReactNode }) => <div className="utp-legacy wv-pd-content">{children}</div>
 
 function NotReady({ title, desc, action }: { title: string; desc: string; action?: ReactNode }) {
   return <section className="ut-section utp-section"><SectionHead title={title} />
     <div className="ut-table-wrap"><div className="ut-state restricted" role="status"><strong>준비 중이에요</strong><p>{desc}</p>{action}</div></div></section>
 }
 
-function OverviewLive({ overview, requests, onRetry, onSaved, onTab, onOpenRequest }: { overview: Load<ProjectOverviewDetail>; requests: Load<ChangeRequestListItem[]>; onRetry: () => void; onSaved: () => void; onTab: (tab: LiveTab) => void; onOpenRequest: (id: string) => void }) {
+function OverviewLive({ overview, requests, onRetry, onSaved, onTab, onOpenRequest, projectId }: { overview: Load<ProjectOverviewDetail>; requests: Load<ChangeRequestListItem[]>; onRetry: () => void; onSaved: () => void; onTab: (tab: LiveTab) => void; onOpenRequest: (id: string) => void; projectId: string }) {
+  /* 기존 개요의 'AI 작업' 카드: 요청별 최신 실행 상태와 AI 작업 현황(실행 이력) 패널 */
+  const activity = useContext(AiActivityContext)
+  const [activityOpen, setActivityOpen] = useState(false)
+  /* 08-1 사업 상태 '청구 전 · 미입금': 정산 회차·청구서 조회(읽기)로 센다. undefined 불러오는 중, null 실패·권한 없음 */
+  const [billing, setBilling] = useState<{ before: number; unpaid: number } | null | undefined>(undefined)
+  useEffect(() => {
+    const controller = new AbortController(); setBilling(undefined)
+    liveBillingSource.load([projectId], controller.signal).then((value) => {
+      if (controller.signal.aborted) return
+      if (value.failures.length) { setBilling(null); return }
+      setBilling(value.records.reduce((sum, record) => { const stage = liveStage(record); return stage === 'unpaid' ? { ...sum, unpaid: sum.unpaid + 1 } : stage === 'paid' ? sum : { ...sum, before: sum.before + 1 } }, { before: 0, unpaid: 0 }))
+    }).catch(() => { if (!controller.signal.aborted) setBilling(null) })
+    return () => controller.abort()
+  }, [projectId])
   if (overview.state === 'loading') return <StateBox kind="loading" title="개요를 불러오고 있어요" />
   if (overview.state === 'error') return <div className="ut-table-wrap"><StateBox kind="error" title="개요를 불러오지 못했어요" desc={`다시 불러오기 전에는 값을 0으로 보지 않아요. ${overview.message}`} action="다시 불러오기" onAction={onRetry} /></div>
   const data = overview.data
   const status = data.requestStatus, impact = data.cumulativeImpact, summary = data.summary
-  const open = requests.state === 'ready' ? requests.data.filter((item) => isOpenRequest(item.progressStatus)) : []
-  /* 기존 개요의 'AI 작업' 카드: 요청별 최신 실행 상태와 AI 작업 현황(실행 이력) 패널 */
-  const activity = useContext(AiActivityContext)
-  const [activityOpen, setActivityOpen] = useState(false)
   const aiRuns = requests.state === 'ready' ? requests.data.filter((item) => item.analysisRunStatus != null) : []
+  const todo = requests.state === 'ready' ? buildLiveTasks(requests.data, undefined, '').todo : []
   return <>
+    <section className="ut-section utp-section" aria-label="사업 상태">
+      <SectionHead title="사업 상태" desc={`이 프로젝트 · ${periodLabel(data.startDate, data.endDate)} · 서버 집계`} />
+      <div className="utp-metrics">
+        <Metric label="프로젝트 상태" value={STATUS_LABEL[data.projectStatus]} desc={deadlineLabel(data)} />
+        <Metric label="요청 대응 추가 합의" value={money(summary?.agreedAmount ?? null, data.projectCurrency) || unknown} muted={summary?.agreedAmount == null} desc="합의된 변경 금액 · 서버 집계" onClick={() => onTab('budget')} />
+        <Metric label="무상 지원 실제 부담" value={unknown} muted desc="작업 기록 집계 서버 기능 준비 중" />
+        <Metric label="청구 전 · 미입금" value={billing ? `${billing.before} · ${billing.unpaid}건` : unknown} muted={!billing}
+          desc={billing === undefined ? '정산 회차와 청구서를 불러오는 중' : billing === null ? '청구 기록을 불러오지 못했거나 볼 권한이 없어요' : '정산 회차·청구서 기준'} onClick={() => onTab('budget')} />
+      </div>
+    </section>
+    <section className="ut-section utp-section" aria-label="처리할 일">
+      <SectionHead title="처리할 일" count={requests.state === 'ready' ? todo.length : undefined}>
+        <button type="button" className="utp-link" onClick={() => onTab('requests')}>요청 탭에서 모두 보기</button>
+      </SectionHead>
+      {requests.state === 'ready' ? (todo.length ? <div className="ut-table-wrap"><table className="ut-table utp-table">
+        <thead><tr><th>지금 할 일과 대상</th><th>접수</th><th>영향</th><th aria-label="열기" /></tr></thead>
+        <tbody>{todo.slice(0, 5).map((task) =>
+        <tr key={task.id} className="clickable" onClick={() => onOpenRequest(task.requestId)}>
+          <td><span className="utp-row"><Tag tone={task.type === '요청 재판단' ? 'warning' : task.type === '요청 판단' ? 'brand' : 'neutral'}>{task.type}</Tag>
+            <button type="button" className="utp-row-button" onClick={(event) => { event.stopPropagation(); onOpenRequest(task.requestId) }}>{task.title}</button></span><small>{task.target}</small></td>
+          <td className="nowrap">{shortDay(task.at)}</td>
+          <td className="muted">{task.detail}</td>
+          <td className="nowrap"><UtButton size="sm" variant="ghost" onClick={(event) => { event.stopPropagation(); onOpenRequest(task.requestId) }}>열기</UtButton></td>
+        </tr>)}</tbody></table></div>
+        : <div className="ut-table-wrap"><StateBox kind="empty" title="지금 처리할 일이 없어요" desc="새 요청이 들어오거나 판단할 항목이 생기면 여기에 보여요." /></div>)
+        : requests.state === 'error' ? <div className="ut-table-wrap"><StateBox kind="error" title="처리할 일을 불러오지 못했어요" desc={requests.message} /></div> : <StateBox kind="loading" title="처리할 일을 불러오고 있어요" />}
+    </section>
     <section className="ut-section utp-section">
       <SectionHead title="요청 현황" desc={`서버 집계 · ${STATUS_LABEL[data.projectStatus]} · ${periodLabel(data.startDate, data.endDate)} · ${deadlineLabel(data)}`} />
       <div className="utp-metrics">
@@ -151,19 +196,6 @@ function OverviewLive({ overview, requests, onRetry, onSaved, onTab, onOpenReque
         <Metric label="일정 영향" value={impact?.scheduleImpactDays != null ? `${impact.scheduleImpactDays}일` : unknown} muted={impact?.scheduleImpactDays == null} />
         <Metric label="청구 대기" value={money(summary?.pendingBillingAmount ?? null, data.projectCurrency) || unknown} muted={summary?.pendingBillingAmount == null} desc={`합의 ${money(summary?.agreedAmount ?? null, data.projectCurrency) || unknown} · 청구 ${money(summary?.billedAmount ?? null, data.projectCurrency) || unknown}`} onClick={() => onTab('budget')} />
       </div>
-    </section>
-    <section className="ut-section utp-section">
-      <SectionHead title="최근 열린 요청" count={requests.state === 'ready' ? open.length : undefined}>
-        <button type="button" className="utp-link" onClick={() => onTab('requests')}>요청 탭에서 모두 보기</button>
-      </SectionHead>
-      {requests.state === 'ready' ? (open.length ? <div className="ut-table-wrap"><table className="ut-table utp-table"><tbody>{open.slice(0, 5).map((request) =>
-        <tr key={request.changeRequestId} className="clickable" onClick={() => onOpenRequest(request.changeRequestId)}>
-          <td><button type="button" className="utp-row-button" onClick={(event) => { event.stopPropagation(); onOpenRequest(request.changeRequestId) }}>{reqTitle(request)}</button><small>{request.crNumber} · {REQUEST_KIND_LABELS[kindOf(request.requestKind)]}</small></td>
-          <td className="nowrap"><Tag tone={request.progressStatus === 'RECEIVED' ? 'warning' : 'neutral'}>{statusLabel(request.progressStatus)}</Tag></td>
-          <td className="nowrap muted">{shortDay(request.receivedAt || request.createdAt)} 접수</td>
-        </tr>)}</tbody></table></div>
-        : <div className="ut-table-wrap"><StateBox kind="empty" title="열린 요청이 없어요" desc="끝나지 않은 요청이 0건이에요." /></div>)
-        : requests.state === 'error' ? <div className="ut-table-wrap"><StateBox kind="error" title="요청을 불러오지 못했어요" desc={requests.message} /></div> : <StateBox kind="loading" title="요청을 불러오고 있어요" />}
     </section>
     <section className="ut-section utp-section" aria-label="AI 작업">
       <SectionHead title="AI 작업" count={requests.state === 'ready' ? aiRuns.length : undefined} desc="요청별 최신 실행 상태예요 · 전체 실행 이력은 AI 작업 현황에서 봐요">
@@ -205,16 +237,21 @@ function OverviewLive({ overview, requests, onRetry, onSaved, onTab, onOpenReque
   </>
 }
 
-type RequestFilter = 'open' | 'all'
+type RequestFilter = string
 function RequestsLive({ projectId, canManage, requests, onRetry, onOpen }: { projectId: string; canManage: boolean; requests: Load<ChangeRequestListItem[]>; onRetry: () => void; onOpen: (id: string) => void }) {
   const [filter, setFilter] = useState<RequestFilter>('open')
+  const [order, setOrder] = useState<'newest' | 'oldest'>('newest')
   const [view, setView] = useState<'list' | 'trash' | 'dismissed'>('list')
   const [checked, setChecked] = useState<string[]>([])
   const [creating, setCreating] = useState(false)
   const [moving, setMoving] = useState(false)
   const [notice, setNotice] = useState('')
   const [confirming, setConfirming] = useState(false)
-  const rows = requests.state === 'ready' ? requests.data.filter((item) => filter === 'all' || isOpenRequest(item.progressStatus)) : []
+  const at = (item: ChangeRequestListItem) => item.receivedAt || item.createdAt || ''
+  const rows = requests.state === 'ready' ? requests.data
+    .filter((item) => filter === 'all' || (filter === 'open' ? isOpenRequest(item.progressStatus) : item.progressStatus === filter))
+    .sort((a, b) => order === 'newest' ? at(b).localeCompare(at(a)) : at(a).localeCompare(at(b))) : []
+  const statuses = requests.state === 'ready' ? [...new Set(requests.data.map((item) => item.progressStatus))] : []
   const toggle = (id: string) => setChecked(checked.includes(id) ? checked.filter((item) => item !== id) : [...checked, id])
   const allChecked = rows.length > 0 && rows.every((row) => checked.includes(row.changeRequestId))
   const toTrash = async () => {
@@ -236,22 +273,22 @@ function RequestsLive({ projectId, canManage, requests, onRetry, onOpen }: { pro
     </SectionHead>
     {notice && <div className="utp-origin utp-origin-block" role="status"><span><strong>{notice}</strong></span><button type="button" className="utp-link" onClick={() => setNotice('')}>닫기</button></div>}
     <div className="utp-row">
-      <UtSegment label="요청 범위" size="sm" value={filter} options={[{ id: 'open', label: '열린 요청' }, { id: 'all', label: '전체' }] as { id: RequestFilter; label: string }[]} onChange={(next) => { setFilter(next); setChecked([]) }} />
+      <UtSelect label="상태" prefix="상태" value={filter} align="left" options={[{ id: 'open', label: '열린 요청' }, { id: 'all', label: '전체' }, ...statuses.map((id) => ({ id, label: statusLabel(id) }))]} onChange={(next) => { setFilter(next); setChecked([]) }} />
+      <UtSelect label="정렬" prefix="정렬" value={order} align="left" options={[{ id: 'newest', label: '받은 순 (최근)' }, { id: 'oldest', label: '받은 순 (오래된)' }] as { id: 'newest' | 'oldest'; label: string }[]} onChange={setOrder} />
       <span className="utp-grow" />
       {checked.length > 0 && <><span className="utp-muted">{checked.length}건 선택</span>
         <UtButton size="sm" variant="danger" disabled={moving} onClick={() => setConfirming(true)}>{moving ? '옮기는 중' : '휴지통으로 옮기기'}</UtButton></>}
     </div>
     <div className="ut-table-wrap"><div className="utp-table-scroll"><table className="ut-table utp-table">
-      <thead><tr><th className="utp-check"><input type="checkbox" aria-label="보이는 요청 모두 선택" checked={allChecked} onChange={() => setChecked(allChecked ? [] : rows.map((row) => row.changeRequestId))} /></th><th>요청</th><th>종류</th><th>상태</th><th>담당자 판단</th><th>산정</th><th>접수</th></tr></thead>
+      <thead><tr><th className="utp-check"><input type="checkbox" aria-label="보이는 요청 모두 선택" checked={allChecked} onChange={() => setChecked(allChecked ? [] : rows.map((row) => row.changeRequestId))} /></th><th>요청</th><th>상태</th><th>항목</th><th>받은 때</th></tr></thead>
       {requests.state === 'ready' && <tbody>{rows.map((request) => {
         const pm = request.scopeSummary?.pm
         return <tr key={request.changeRequestId} className="clickable" onClick={() => onOpen(request.changeRequestId)}>
           <td className="utp-check" onClick={(event) => event.stopPropagation()}><input type="checkbox" aria-label={`${reqTitle(request)} 선택`} checked={checked.includes(request.changeRequestId)} onChange={() => toggle(request.changeRequestId)} /></td>
-          <td style={{ minWidth: 240 }}><button type="button" className="utp-row-button" onClick={(event) => { event.stopPropagation(); onOpen(request.changeRequestId) }}>{reqTitle(request)}</button><small>{request.crNumber}{request.requester ? ` · ${request.requester}` : ''}{request.isNew ? ' · 새 요청' : ''}</small></td>
-          <td className="nowrap">{REQUEST_KIND_LABELS[kindOf(request.requestKind)]}</td>
+          <td style={{ minWidth: 240 }}><button type="button" className="utp-row-button" onClick={(event) => { event.stopPropagation(); onOpen(request.changeRequestId) }}>{reqTitle(request)}</button><small>{request.crNumber} · {REQUEST_KIND_LABELS[kindOf(request.requestKind)]}{request.requester ? ` · ${request.requester}` : ''}{request.isNew ? ' · 새 요청' : ''}</small></td>
           <td className="nowrap"><Tag tone={request.progressStatus === 'RECEIVED' ? 'warning' : request.progressStatus === 'CLOSED' ? 'success' : 'neutral'}>{statusLabel(request.progressStatus)}</Tag>{request.needsReanalysis && <small>재분석 필요</small>}</td>
-          <td className="nowrap">{pm ? <><span className="strong">미판단 {pm.unjudged}</span><small>불명확 {pm.unclear} · 항목 {request.scopeSummary!.totalItems}</small></> : <span className="muted">분석 전</span>}</td>
-          <td className="nowrap">{request.estimate ? <><span className="strong">{request.estimate.totalMd} MD</span><small>{request.estimate.confirmed ? '확정' : '초안'}</small></> : <span className="muted">산정 전</span>}</td>
+          <td className="nowrap">{pm ? <><span className="strong">항목 {request.scopeSummary!.totalItems}</span><small>미판단 {pm.unjudged} · 불명확 {pm.unclear}</small></> : <span className="muted">분석 전</span>}
+            <small>{request.estimate ? `산정 ${request.estimate.totalMd} MD · ${request.estimate.confirmed ? '확정' : '초안'}` : '산정 전'}</small></td>
           <td className="nowrap muted">{shortDay(request.receivedAt || request.createdAt)}</td>
         </tr>
       })}</tbody>}
