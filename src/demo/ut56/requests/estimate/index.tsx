@@ -313,11 +313,7 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
     <section className="ut-workspace" aria-label={`${itemLabel} 견적 초안`}>
       <div className="ut-scroll"><div className="ut-page ute-page ute-quote">
         {!draft && recordedNotice}
-        {!draft && stale && <Notice tone="warning" role="status" title="견적 재검토가 필요해요"
-          actions={<>
-            <UtButton variant="secondary" size="sm" aria-haspopup="dialog" onClick={() => setEstimateCompare(true)}>산정 v{usedEstimate.version}{josa(usedEstimate.version, '과', '와')} v{headEstimate.version} 비교</UtButton>
-            <UtButton variant="secondary" size="sm" onClick={() => go('review')}>새 산정으로 다시 검토</UtButton>
-          </>}>
+        {!draft && stale && <Notice tone="warning" role="status" title="견적 재검토가 필요해요">
           이 견적 v{q}는 {data.itemId} 산정 초안 v{usedEstimate.version}({stamp(usedEstimate.savedAt)})를 참조해요. 더 새 산정 초안 v{headEstimate.version}({stamp(headEstimate.savedAt)})가 있어 작업 근거가 달라졌어요. 견적 v{q}는 그대로이고, 다시 검토하면 새 견적 검토가 시작돼요.</Notice>}
         {!draft && deliveries[0] && <Notice tone="info" role="status" title={`고객 전달을 기록했어요 · 견적 v${q}`}>
           {deliveries[0].method} · {deliveries[0].to} · {deliveries[0].at}{deliveries[0].note ? ` · 메모: ${deliveries[0].note}` : ''} · Ziper는 보내지 않았고, 합의는 따로 기록해요.</Notice>}
@@ -361,6 +357,10 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
         : record?.result === '합의' ? <Bar label="견적 초안" target={itemLabel} next={`합의를 기록했어요 · 실행 항목이 생겼어요 · ${data.execution}`}>
           {versionsButton}
           <UtButton variant="secondary" onClick={() => open({ screen: 'projects', projectId: data.projectId, tab: 'work', from: 'requests' })}>실행 항목 보기</UtButton>
+        </Bar>
+        : stale && !record ? <Bar label="견적 초안" target={itemLabel} next="고객 응답 뒤 합의 결과를 기록해요 · 발송 없음">
+          <UtButton variant="secondary" aria-haspopup="dialog" onClick={() => setEstimateCompare(true)}>산정 v{usedEstimate.version}{josa(usedEstimate.version, '과', '와')} v{headEstimate.version} 비교</UtButton>
+          <UtButton variant="primary" onClick={() => go('review')}>새 산정으로 다시 검토</UtButton>
         </Bar>
         : !record && !approval ? <Bar label="견적 초안" target={itemLabel} next="고객에게 전달하기 전에 내부 확인이 필요해요">
           {versionsButton}
