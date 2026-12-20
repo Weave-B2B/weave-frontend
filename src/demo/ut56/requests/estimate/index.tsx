@@ -1,11 +1,12 @@
 /* 산정 → 견적 검토 → 견적 초안 → 합의 결과 기록. 버전은 저장할 때마다 새로 생기고 이전 버전은 이력에 남는다.
  * 견적은 고객에게 보내지 않고, 합의 기록은 청구를 만들지 않는다 */
-import { useCallback, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useState, type ReactNode } from 'react'
 import { Check, ChevronLeft, CircleCheck, Info, TriangleAlert } from 'lucide-react'
 import type { UtAgreementResult, UtRoute, UtScreenProps } from '../../contract'
 import { UtButton, UtModal, UtState } from '../../ui'
 import { newEventId } from '../actions'
 import { mockEstimates } from './mock'
+import { VersionDrawer, compareEstimates, compareQuotes, estimateEntries, quoteEntries } from './versions'
 import { AGREEMENT_RESULTS, assumptions, clock, docVersion, latest, needsNote, quoteDocId, stamp, totalHours, undecided, type EstimateCase, type EstimateRepository, type EstimateTab, type QuoteFields, type QuoteVersion, type WorkRow } from './model'
 
 const repository: EstimateRepository = mockEstimates
@@ -83,7 +84,7 @@ function WorkTable({ work, edit, onChange }: { work: WorkRow[]; edit?: boolean; 
 function Bar({ label, target, next, children }: { label: string; target: string; next: ReactNode; children: ReactNode }) {
   return <div className="ut-action-bar ute-bar">
     <div className="ute-bar-target"><span>{label}</span><strong>{target}</strong></div>
-    <p className="ute-bar-next" role="status">{typeof next === 'string' ? next.split(' · ').map((part, i) => <span key={i}>{i > 0 && ' · '}{part}</span>) : next}</p>
+    <p className="ute-bar-next" role="status">{typeof next === 'string' ? next.split(' · ').map((part, i) => <Fragment key={i}>{i > 0 && ' · '}<span>{part}</span></Fragment>) : next}</p>
     {children}
   </div>
 }
@@ -115,6 +116,8 @@ function EstimateView({ data, snapshot, dispatch, go, open }: ViewProps) {
   }
   const back = guard(() => open({ screen: 'requests', requestId: data.requestId, itemId: data.itemId }))
   const keepEditing = useCallback(() => setLeaving(null), [])
+  const [versionsOpen, setVersionsOpen] = useState(false)
+  const closeVersions = useCallback(() => setVersionsOpen(false), [])
 
   return <>
     <section className="ut-workspace" aria-label={`${itemLabel} 산정`}>
@@ -155,9 +158,14 @@ function EstimateView({ data, snapshot, dispatch, go, open }: ViewProps) {
         <UtButton variant="primary" disabled={!changed || saving} aria-busy={saving} onClick={save}>{saving ? '저장 중' : failed ? '다시 저장' : `초안 v${v + 1}로 저장`}</UtButton>
       </Bar>
         : <Bar label="산정 대상" target={itemLabel} next={v > 2 ? `초안 v${v}를 저장했어요 · 넘기면 견적 검토가 초안 v${v}를 참조해요` : `조건이 모두 정해졌어요 · 넘기면 견적 검토가 초안 v${v}를 참조해요`}>
+          <UtButton variant="secondary" aria-haspopup="dialog" onClick={() => setVersionsOpen(true)}>버전 기록</UtButton>
           <UtButton variant="primary" onClick={() => go('review')}>견적 검토로 넘기기</UtButton>
         </Bar>}
     </section>
+    {versionsOpen && <VersionDrawer title="산정 버전 기록" prefix="초안 v" onClose={closeVersions}
+      desc={`${data.itemId} 산정 · 저장한 버전만 보여요 · 새 버전을 저장해도 이전 버전은 남아요`} entries={estimateEntries(data)}
+      note={{ title: '버전을 되돌리지 않아요', text: '이전 버전으로 바꾸려면 그 내용으로 새 버전을 저장해요. 견적과 합의는 각자 참조한 버전에 고정돼요.' }}
+      compare={(from, to) => compareEstimates(data, from, to)} />}
     {leaving && <DiscardDialog text={`끝내면 고친 작업 ${changed}건이 사라지고 초안 v${v}가 그대로 남아요. 계속 편집하면 고친 내용이 그대로 있어요.`}
       onKeep={keepEditing} onDiscard={() => { const then = leaving; setLeaving(null); setDraft(null); setFailed(false); then() }} />}
   </>
@@ -262,6 +270,9 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
     if (saved.ok) { setRecording(false); setEventId(newEventId()) } else setRecordFailed(true)
   }
   const keepEditing = useCallback(() => setLeaving(false), [])
+  const [versionsOpen, setVersionsOpen] = useState(false)
+  const closeVersions = useCallback(() => setVersionsOpen(false), [])
+  const versionsButton = <UtButton variant="secondary" aria-haspopup="dialog" onClick={() => setVersionsOpen(true)}>버전 기록</UtButton>
   const recordedNotice = record && <Notice tone={record.result === '합의' ? 'positive' : 'info'} role="status" title={`${record.result}${record.result === '거절' ? '을' : '를'} 기록했어요 · ${stamp(record.at)} · 김하늘 PM${recordVersion !== q ? ` · 견적 v${recordVersion}` : ''}`}>
     근거: {record.evidence}{record.note ? ` · 메모: ${record.note}` : ''} · 청구는 만들지 않았고 고객에게 보내지 않았어요.</Notice>
 
@@ -302,10 +313,12 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
         <UtButton variant="secondary" disabled={saving} onClick={() => changed.length ? setLeaving(true) : discard()}>취소</UtButton>
         <UtButton variant="primary" disabled={!changed.length || missing || saving} aria-busy={saving} onClick={save}>{saving ? '저장 중' : failed ? '다시 저장' : `견적 초안 v${q + 1}로 저장`}</UtButton>
       </Bar>
-        : record?.result === '합의' ? <Bar label="견적 초안" target={itemLabel} next={`합의를 기록했어요 · 실행 항목 '${itemLabel}'이 생겼어요 · ${data.execution}`}>
+        : record?.result === '합의' ? <Bar label="견적 초안" target={itemLabel} next={`합의를 기록했어요 · 실행 항목이 생겼어요 · ${data.execution}`}>
+          {versionsButton}
           <UtButton variant="secondary" onClick={() => open({ screen: 'projects', projectId: data.projectId, tab: 'work', from: 'requests' })}>실행 항목 보기</UtButton>
         </Bar>
         : <Bar label="견적 초안" target={itemLabel} next={record ? `${record.result}${record.result === '거절' ? '을' : '를'} 기록했어요 · 변경 이력에 남았어요 · 고객 응답이 바뀌면 다시 기록해요` : '고객 응답을 받았으면 합의 결과를 기록해요 · 고객에게 보내지 않아요'}>
+          {versionsButton}
           <UtButton variant="primary" aria-haspopup="dialog" onClick={() => setRecording(true)}>{record ? '합의 결과 다시 기록' : '합의 결과 기록'}</UtButton>
         </Bar>}
     </section>
@@ -322,6 +335,10 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
     </aside>
     {leaving && <DiscardDialog text={`끝내면 고친 ${changed.map((f) => f.label).join(', ')}이 사라지고 견적 초안 v${q}가 그대로 남아요. 계속 편집하면 고친 내용이 그대로 있어요.`} onKeep={keepEditing} onDiscard={discard} />}
     {recording && <AgreementDialog data={data} quote={target} saving={recordSaving} failed={recordFailed} onClose={closeRecord} onSubmit={submitRecord} />}
+    {versionsOpen && <VersionDrawer title="견적 버전 기록" prefix="v" onClose={closeVersions}
+      desc={`${data.itemId} 견적 · 합의는 기록한 버전에 고정돼요`} entries={quoteEntries(data)}
+      note={{ title: '합의한 버전은 덮어쓰지 않아요', text: `견적을 다시 고치면 v${q + 1}이 생기고, 합의 기록은 기록한 버전에 그대로 남아요.` }}
+      compare={(from, to) => compareQuotes(data, from, to)} />}
   </>
 }
 

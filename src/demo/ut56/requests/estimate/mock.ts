@@ -47,7 +47,7 @@ const BASES: Base[] = [{
     { label: '발송 채널', value: 'SMS', source: '요청 원문 R-3 문단에서 확인했어요' },
   ],
   estimates: [
-    { version: 1, savedAt: kst('2026-12-20', '16:40'), by: BY, work: WORK.map((row) => ({ ...row })) },
+    { version: 1, savedAt: kst('2026-12-20', '16:40'), by: BY, work: WORK.map((row) => row.id === 'W-1' ? { ...row, note: '집계 기간은 고객 확인 전이라 결제 주기 1회로 가정했어요', assumption: true } : { ...row }) },
     { version: 2, savedAt: kst('2026-12-21', '10:20'), by: BY, work: WORK.map((row) => ({ ...row })) },
   ],
   reviewStartedAt: kst('2026-12-21', '10:25'),
