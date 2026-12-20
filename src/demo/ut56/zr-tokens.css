@@ -78,15 +78,16 @@
   --zr-table-padding-x:16px; --zr-table-cell-padding-x:16px; --zr-table-padding-x-icon:12px; --zr-table-action-padding-right:12px;
   --zr-table-col-xs:120px; --zr-table-col-s:136px; --zr-table-col-sm:144px; --zr-table-col-m:160px; --zr-table-col-l:200px; --zr-table-col-icon:40px;
   --zr-gnb-padding-right:32px;
-  --page-padding-x-inset:24px; --page-padding-top-inset:20px; --page-padding-bottom-inset:32px;
+  --page-padding-x-inset:32px; --page-padding-top-inset:32px; --page-padding-bottom-inset:32px;
   --shell-align-sidebar-top:27px; --shell-align-column-top:31px; --shell-outer-gap:8px; --shell-page-column-offset:8px;
   --metric-pair-min-width:0px;
   --zr-ai-panel-width:360px; --zr-inbox-width:320px;
 
   /* Surface · 1안 (UT 기준) */
   --surface-shell:var(--zr-bg-surface-subtle); --surface-workspace:var(--zr-bg-surface);
-  --surface-shell-divider:transparent; --surface-sidebar-edge:transparent; --surface-column-edge:transparent;
-  --surface-workspace-border:var(--zr-stroke-divider); --surface-outer-gap:var(--shell-outer-gap); --surface-workspace-radius:var(--zr-radius-lg);
+  /* 공통 레이아웃 (12/21): GNB 아래·사이드바 오른쪽 1px 선, 본문은 카드 없이 남은 폭·높이를 끝까지 채운다 */
+  --surface-shell-divider:var(--zr-shell-divider, var(--zr-stroke-divider)); --surface-sidebar-edge:var(--zr-shell-divider, var(--zr-stroke-divider)); --surface-column-edge:transparent;
+  --surface-workspace-border:transparent; --surface-outer-gap:0px; --surface-workspace-radius:0px;
   --surface-workspace-padding-x:var(--page-padding-x-inset); --surface-workspace-padding-top:var(--page-padding-top-inset);
   --surface-workspace-padding-bottom:var(--page-padding-bottom-inset);
   --surface-sidebar-padding-top:var(--shell-align-sidebar-top); --surface-column-padding-top:var(--shell-align-column-top);
@@ -101,7 +102,7 @@
     --zr-page-padding-x:24px; --zr-page-padding-top:24px; --zr-page-header-gap:20px; --zr-page-section-gap:24px;
     --zr-panel-padding:20px; --zr-grid-gutter:16px; --zr-toolbar-content-gap:12px; --zr-content-max-width:992px;
     --zr-group-gap:20px; --zr-column-padding-x:16px; --zr-column-inset:20px;
-    --page-padding-x-inset:20px; --page-padding-top-inset:16px; --page-padding-bottom-inset:36px;
+    --page-padding-x-inset:24px; --page-padding-top-inset:24px; --page-padding-bottom-inset:36px;
     --shell-align-sidebar-top:19px; --shell-align-column-top:23px; --shell-outer-gap:4px; --shell-page-column-offset:4px;
     --metric-pair-min-width:320px;
     --zr-ai-panel-width:320px;
@@ -115,7 +116,7 @@
     --zr-section-title-gap:16px; --zr-panel-gap:24px; --zr-column-gap:12px; --zr-content-max-width:1600px;
     --zr-gnb-end-inset:40px; --zr-table-padding-x:20px; --zr-table-cell-padding-x:20px; --zr-table-padding-x-icon:16px;
     --zr-table-col-xs:128px; --zr-table-col-s:144px; --zr-table-col-sm:152px; --zr-table-col-m:168px; --zr-table-col-l:208px; --zr-table-col-icon:44px;
-    --page-padding-x-inset:32px; --page-padding-top-inset:24px; --page-padding-bottom-inset:40px;
+    --page-padding-x-inset:40px; --page-padding-top-inset:40px; --page-padding-bottom-inset:40px;
     --shell-align-sidebar-top:31px; --shell-align-column-top:35px; --shell-page-column-offset:16px;
   }
 }
