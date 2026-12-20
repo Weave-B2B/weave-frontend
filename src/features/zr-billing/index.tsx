@@ -30,13 +30,13 @@ const sortDate = (record: LiveBillingRecord, tab: BillingTab) => (tab === 'pendi
 const sortLabel = (tab: BillingTab, sort: BillingSort) => `${tab === 'pending' ? '청구 예정일' : '청구일'} ${sort === 'latest' ? '최신 순' : '오래된 순'}`
 const amountOf = (record: LiveBillingRecord) => record.invoice ? money(record.invoice.total, record.currency) : money(record.planAmount, record.currency)
 
-type Query = { tab: BillingTab; item: string | null }
+type Query = { tab: BillingTab; item: string | null; from: string | null }
 const readQuery = (): Query => {
   const params = new URLSearchParams(window.location.hash.split('?')[1] || '')
   const tab = params.get('tab') || undefined
-  return { tab: isBillingTab(tab) ? tab : 'records', item: params.get('item') }
+  return { tab: isBillingTab(tab) ? tab : 'records', item: params.get('item'), from: params.get('from') }
 }
-const hashOf = (query: Query) => `#/billing?${new URLSearchParams({ tab: query.tab, ...(query.item ? { item: query.item } : {}) })}`
+const hashOf = (query: Query) => `#/billing?${new URLSearchParams({ tab: query.tab, ...(query.item ? { item: query.item } : {}), ...(query.from ? { from: query.from } : {}) })}`
 const MEMORY = 'zr.billing.list'
 type Memory = { projects: string[]; sort: BillingSort }
 const readMemory = (): Memory => { try { return { projects: [], sort: 'latest', ...JSON.parse(sessionStorage.getItem(MEMORY) || '{}') } } catch { return { projects: [], sort: 'latest' } } }
@@ -73,8 +73,8 @@ export function ZrBilling(props: ZrBillingProps) {
     <div className="wv-pd utp-live-frame"><main className="wv-pd-main"><AppGnb onBack={() => window.history.back()} />
       <div className="ut56 utp-live"><div className="ut-main"><section className="ut-workspace"><div className="ut-scroll"><div className="ut-page">
         {query.item
-          ? <BillingDetail {...props} query={query} load={load} record={record} onList={() => go({ tab: query.tab, item: null })} />
-          : <BillingList {...props} query={query} load={load} onRetry={() => setRetry((count) => count + 1)} onTab={(tab) => go({ tab, item: null }, true)} onOpen={(item) => go({ tab: query.tab, item })} />}
+          ? <BillingDetail {...props} query={query} load={load} record={record} onList={() => go({ ...query, item: null })} />
+          : <BillingList {...props} query={query} load={load} onRetry={() => setRetry((count) => count + 1)} onTab={(tab) => go({ ...query, tab, item: null }, true)} onOpen={(item) => go({ ...query, item })} />}
       </div></div></section></div></div>
     </main></div>
   </AppFrame>
@@ -115,6 +115,11 @@ function BillingList({ projects, query, load, onRetry, onTab, onOpen, onHome }: 
   return <>
     <PageHeader crumbs={[{ label: '프로젝트', onClick: onHome }, { label: '청구' }]} title="청구" desc={desc} />
     <UtTabs label="청구" value={tab} tabs={BILLING_TABS.map((item) => ({ ...item, count: counts?.[item.id] }))} onChange={onTab} />
+    {query.from === 'home' && counts && tab !== 'records' && <div className="utp-origin utp-origin-block" role="status">
+      <Info size={16} strokeWidth={1.5} aria-hidden="true" />
+      <span><strong>업무 현황에서 열었어요</strong><small>{tab === 'pending' ? '청구 전' : '미입금'} {counts[tab]}건이에요 · 볼 수 있는 프로젝트 기준</small></span>
+      <button type="button" className="utp-link" onClick={() => window.history.back()}>오늘로 돌아가기</button>
+    </div>}
     {(denied.length > 0 || failed.length > 0) && <div className="utp-origin utp-origin-block" role="status">
       <Info size={16} strokeWidth={1.5} aria-hidden="true" />
       <span><strong>일부 프로젝트의 청구 기록은 빠져 있어요</strong>
