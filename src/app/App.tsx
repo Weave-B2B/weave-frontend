@@ -34,7 +34,8 @@ import { isUtHash } from '../demo/ut56/route'
 import { flagOn, syncFlagsFromHash } from '../shared/lib/featureFlags'
 import { refreshAnalytics, track } from '../shared/lib/analytics'
 import { ZrRequestDetail } from '../features/zr-request-analysis'
-import { ZrProjectList } from '../features/zr-projects'
+import { ZrProjectDetail, ZrProjectList } from '../features/zr-projects'
+import { ZrHome } from '../features/zr-home'
 
 type Provider = 'google' | 'email'
 type User = { name: string; email: string; provider: Provider }
@@ -504,6 +505,9 @@ function MainApp() {
   const openProject = useCallback((id: string) => { setProjectId(id); setOpenFirstReview(false); setProjectVisit((value) => value + 1); setScreen('project'); setDrawer(null); window.location.hash = projectUrl(id); window.scrollTo(0, 0) }, [])
   // 사이드바 즐겨찾기: 로그인 후에는 서버 목록의 내 즐겨찾기 (로그인 전 미리보기는 화면이 넘긴 값)
   const favoriteProjects = useMemo(() => !companyId ? undefined : !projectsReady ? [] : projects.filter((item) => item.favorite).map((item) => ({ id: item.id, name: item.name })), [companyId, projectsReady, projects])
+  // 새 디자인 업무 현황 (스위치 home): #/home 은 업무 현황, 프로젝트 목록은 #/home?view=projects
+  const zrHome = flagOn('home') && !!user && !!companyId
+  const openProjectList = useCallback(() => { setScreen('home'); window.location.hash = '/home?view=projects'; window.scrollTo(0, 0) }, [])
   const sidebarWorkspaces = useMemo(() => user
     ? activeCompanies.map((item) => ({
       id: item.companyId,
@@ -518,9 +522,10 @@ function MainApp() {
     workspaces: sidebarWorkspaces,
     selectedWorkspaceId: company?.companyId || null,
     onSelectWorkspace: user ? switchWorkspace : undefined,
-    onProjects: () => go('home'), onRequests: () => go('requests'), onSettings: () => go('settings-profile'),
+    onHome: zrHome ? () => { setScreen('home'); window.location.hash = '/home' } : undefined,
+    onProjects: zrHome ? openProjectList : () => go('home'), onRequests: () => go('requests'), onSettings: () => go('settings-profile'),
     favorites: favoriteProjects, onOpenFavorite: openProject, newRequestCount: companyId ? newRequestCount : undefined,
-  }), [workspace, company, userName, sidebarWorkspaces, user, switchWorkspace, go, favoriteProjects, openProject, companyId, newRequestCount])
+  }), [workspace, company, userName, sidebarWorkspaces, user, switchWorkspace, go, zrHome, openProjectList, favoriteProjects, openProject, companyId, newRequestCount])
 
   // GNB [AI 작업]: 실제 연동 프로젝트(liveProjects)의 실행 현황 → 고른 요청의 AI 작업 및 판단으로
   /** GNB [빠른 생성] 팝업: projectId 없으면 팝업에서 프로젝트를 고른다 */
@@ -569,6 +574,7 @@ function MainApp() {
   }
   const resetFromCatalog = () => { setProjects(initialProjects()); void logout() }
 
+  const zrProjectDetail = flagOn('projects') && !!companyId && readQuery().get('legacy') !== '1'
   const targetProjectValid = !user || !companyId || (projectsReady && !!target && liveProjects.some((item) => item.id === target.projectId))
   const accessProjectId = !restoring && user && company && ['project','baseline-docs','ai-analysis','ai-task-judgment','impact-estimate','reply-mail'].includes(screen)
     ? (screen === 'project' ? selectedProject?.id || null : (targetProjectValid ? (readQuery().get('project') || target?.projectId || null) : null))
@@ -596,7 +602,9 @@ function MainApp() {
     {screen === 'onboarding-invitation' && <OnboardingInvitationScreen load={loadInvitations} onJoin={joinInvitation} />}
     {screen === 'home' && (user
       /* 로그인: Figma "프로젝트" 목록 — 요약 4개·조건 패널·6열 표. 모든 값은 서버 결과를 쓴다 */
-      ? flagOn('projects') ? <ZrProjectList key={`zr:${companyId || 'anon'}`} managers={managers} newRequestCounts={newRequestByProject}
+      ? zrHome && readQuery().get('view') !== 'projects' ? <ZrHome key={`zr-home:${companyId}`} onProjects={openProjectList}
+          onOpenRequest={(nextProjectId, nextRequestId) => { setProjectId(nextProjectId); openLiveRequest(nextProjectId, nextRequestId) }} />
+      : flagOn('projects') ? <ZrProjectList key={`zr:${companyId || 'anon'}`} managers={managers} newRequestCounts={newRequestByProject}
           onFavoriteChange={(id, favorite) => setProjects((current) => current.map((item) => item.id === id ? { ...item, favorite } : item))}
           onOpen={openProject} onCreate={(values, pm) => createProjectForFlow(values, pm)} />
       : <ProjectListScreen key={companyId || 'anon'} managers={managers} newRequestCounts={newRequestByProject} newInquiryCounts={newInquiryByProject}
@@ -608,7 +616,13 @@ function MainApp() {
       : <ProjectHome user={user} onProfile={() => go('settings-profile')} onLogout={() => void logout()} projects={projects} onOpen={openProject} managers={managers} onCreate={(created) => setProjects((current) => [created, ...current])} onDownload={downloadProjects} />)}
     {screen === 'project' && !projectsReady && <main className="wv-page"><p className="wv-empty">프로젝트를 불러오는 중…</p></main>}
     {screen === 'project' && projectsReady && companyId && !selectedProject && <main className="wv-page"><h1>프로젝트를 열 수 없습니다</h1><p className="wv-empty" role="alert">{projectsError || '프로젝트가 없거나 조회 권한이 없습니다. 프로젝트 홈에서 다시 선택해 주세요.'}</p><button className="wv-text" onClick={() => void reloadProjects().catch(error => setProjectsError(errorMessage(error)))}>다시 시도</button><button className="wv-text" onClick={() => go('home')}>프로젝트 홈으로</button></main>}
-    {screen === 'project' && projectsReady && (!companyId || !!selectedProject) && <ProjectDetail key={`${project.id}:${projectVisit}`} project={project} company={company || undefined}
+    {/* 새 디자인 프로젝트 상세 (스위치 projects). legacy=1 이면 스위치와 상관없이 기존 상세를 연다 (새 화면에 없는 요청 휴지통·제외 메일·직접 등록) */}
+    {screen === 'project' && projectsReady && !!companyId && !!selectedProject && zrProjectDetail && <ZrProjectDetail project={project} company={company || undefined}
+      canManage={!!company && (['OWNER', 'ADMIN'].includes(company.memberRole) || company.projects?.find((item) => item.projectId === project.id)?.projectRole === 'PM')}
+      isProjectPm={company?.projects?.find((item) => item.projectId === project.id)?.projectRole === 'PM'} live={liveProjects.some((item) => item.id === project.id)}
+      initialTab={readQuery().get('tab')} onHome={() => go('home')} onOpenRequest={(nextProjectId, nextRequestId) => { setProjectId(nextProjectId); openLiveRequest(nextProjectId, nextRequestId) }}
+      onDocs={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(project.id)}` }} />}
+    {screen === 'project' && projectsReady && (!companyId || !!selectedProject) && !zrProjectDetail && <ProjectDetail key={`${project.id}:${projectVisit}`} project={project} company={company || undefined}
       // 요청 완전 삭제는 프로젝트 PM 또는 회사 관리자 (BE UPDATE 권한). 로그인 전 미리보기는 모두 허용
       canManage={!companyId || !!company && (['OWNER', 'ADMIN'].includes(company.memberRole)
         || company.projects?.find((item) => item.projectId === project.id)?.projectRole === 'PM')}
