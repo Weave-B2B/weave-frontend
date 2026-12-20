@@ -7,16 +7,17 @@ import { ZrPage } from '../../layouts/ZrPage'
 import { useNav, type Screen } from '../../shared/navigation'
 import { ApiError, errorMessage } from '../../shared/api/client'
 import { inviteMember, listMembers, type CompanyMember, type MyProfile } from '../auth/api/auth'
-import { UtBadge, UtButton, UtModal, UtSegment, UtTabs, UtState, type UtTone } from '../../demo/ut56/ui'
+import { UtBadge, UtButton, UtModal, UtTabs, UtState, type UtTone } from '../../demo/ut56/ui'
 import { PageHeader } from '../../demo/ut56/projects/ui'
 import { useCompanyEmailVerification } from './CompanyEmailVerification'
 import { AccountPasswordSettings, usePasswordSettings } from '../auth/components/AccountPasswordSettings'
 import { GoogleAccountLink } from '../auth/components/GoogleAccountLink'
-import { AccountDepartureSettings } from '../auth/components/AccountDepartureSettings'
+import { DepartureLive } from './DepartureLive'
 import { IntegrationSettings } from './IntegrationSettings'
 import { RateCardSettings } from '../billing/RateCardSettings'
-import { getRoleActions } from './api/rolePermissions'
-import { ACTION_GROUPS, COMPANY_ROLES, CostReadPermission, canManage, roleNames, statusNames } from './settings'
+import { getRoleActions, getRolePermissions, updateRolePermissions, type RoleSetting } from './api/rolePermissions'
+import { projectRoleName } from '../projects/api/projectMembers'
+import { ACTION_GROUPS, COMPANY_ROLES, canManage, roleNames, statusNames } from './settings'
 
 type Company = { companyId: string; memberRole: string } | null | undefined
 type Props = {
@@ -101,9 +102,9 @@ function ProfileTab({ userName, email, company, onLogout, onPasswordChanged, onM
     <div className="zs-actions">
       <UtButton size="sm" onClick={() => setSwitching(true)} disabled={!onLogout}>다른 계정으로 로그인</UtButton>
       <UtButton size="sm" onClick={() => void logout()} disabled={!onLogout || leaving}>{leaving ? '로그아웃 중…' : '로그아웃'}</UtButton>
+      {email && <DepartureLive mode="account" onMembershipChanged={(profile) => onMembershipChanged?.(profile)} onWithdrawn={onPasswordChanged} />}
     </div>
     {logoutError && <p className="zs-error" role="alert">{logoutError}</p>}
-    {email && <div className="zs-legacy zs-departure"><AccountDepartureSettings mode="account" onMembershipChanged={(profile) => onMembershipChanged?.(profile)} onWithdrawn={onPasswordChanged} /></div>}
     {switching && <UtModal title="계정 전환" onClose={() => setSwitching(false)}
       footer={<><UtButton variant="ghost" onClick={() => setSwitching(false)}>취소</UtButton><UtButton variant="primary" disabled={leaving} onClick={() => void logout()}>다른 계정으로 로그인</UtButton></>}>
       <p className="zs-muted">이 기기에서 로그인한 계정은 하나예요. 다른 계정으로 들어가려면 로그아웃한 뒤 로그인 화면에서 다시 로그인해요.</p>
@@ -123,9 +124,10 @@ function CompanyTab({ workspace, email, company, onMembershipChanged, onWithdraw
     <Locked label="사업자등록번호" />
     <Unsaved>회사 정보를 저장하는 서버 기능이 아직 없어 바꿀 수 없어요. 회사명은 워크스페이스를 만들 때 정한 이름이에요.</Unsaved>
     <div className="zs-actions"><UtButton variant="primary" disabled title="회사 정보 저장 서버 기능이 아직 없어요">저장</UtButton></div>
-    <h2 className="zs-h2">회사 관리</h2>
+    <h2 className="zs-h2">회사 멤버십 관리</h2>
+    <p className="zs-desc">이 회사와 소속 프로젝트의 접근 권한만 해제돼요. 계정과 다른 회사의 권한은 그대로예요.</p>
     {email && company
-      ? <div className="zs-legacy zs-departure"><AccountDepartureSettings mode="company" companyId={company.companyId} onMembershipChanged={(profile) => onMembershipChanged?.(profile)} onWithdrawn={onWithdrawn} /></div>
+      ? <div className="zs-actions"><DepartureLive mode="company" companyId={company.companyId} onMembershipChanged={(profile) => onMembershipChanged?.(profile)} onWithdrawn={onWithdrawn} /></div>
       : <p className="zs-muted">소속 회사가 있을 때 회사 나가기와 소유권 이전을 할 수 있어요.</p>}
   </>
 }
@@ -186,42 +188,89 @@ function InviteModal({ companyId, onClose, onInvited }: { companyId: string; onC
   }
   return <UtModal title="팀원 초대" onClose={onClose}
     footer={<><UtButton variant="ghost" onClick={onClose}>취소</UtButton><UtButton variant="primary" disabled={!valid || busy} onClick={submit}>{busy ? '보내는 중…' : '초대하기'}</UtButton></>}>
-    <p className="zs-muted">입력한 이메일로 초대 안내를 보내요. 같은 이메일로 가입·로그인한 뒤 초대를 수락할 수 있어요.</p>
+    <p className="zs-muted">입력한 이메일로 초대 안내를 보내요. 같은 이메일로 가입하거나 로그인한 뒤 초대를 수락할 수 있어요.</p>
     <label className="zs-field"><span>이메일 주소</span><input type="email" autoComplete="off" placeholder="username@company.com" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-    <div className="zs-field"><span>워크스페이스 권한</span><UtSegment label="워크스페이스 권한" value={role} options={[{ id: 'MEMBER', label: '구성원' }, { id: 'ADMIN', label: '관리자' }]} onChange={setRole} /></div>
+    <label className="zs-field"><span>워크스페이스 권한</span><select className="utp-select-field" value={role} onChange={(event) => setRole(event.target.value as 'MEMBER' | 'ADMIN')}><option value="MEMBER">구성원</option><option value="ADMIN">관리자</option></select></label>
     {error && <p className="zs-error" role="alert">{error}</p>}
   </UtModal>
 }
 
 function PermissionTab({ company }: { company: Company }) {
-  const [role, setRole] = useState('ADMIN')
+  const [viewing, setViewing] = useState<string | null>(null)
+  return <>
+    <h2 className="zs-h2">회사 권한</h2>
+    <p className="zs-desc">권한 세트마다 볼 수 있는 모듈과 할 수 있는 작업이 정해져 있어요. 구성원은 권한 세트 하나에 배정돼요.</p>
+    <div className="ut-table-wrap"><table className="ut-table zs-table"><thead><tr><th>권한 세트</th><th style={{ width: 200 }}>캘린더 및 작업 권한</th><th style={{ width: 200 }}><span className="zs-sr">행동</span></th></tr></thead>
+      <tbody>{COMPANY_ROLES.map((role) => <tr key={role}><td>{roleNames[role] || role}</td><td><UtBadge>준비 중</UtBadge></td>
+        <td><UtButton size="sm" variant="ghost" onClick={() => setViewing(role)}>모듈 및 작업 권한 보기</UtButton></td></tr>)}</tbody></table></div>
+    <h2 className="zs-h2 zs-gap">프로젝트 권한</h2>
+    <p className="zs-desc">요청 수신함 카드에서 원가를 볼 수 있는 프로젝트 역할을 정해요. 회사 관리자는 항상 볼 수 있어요.</p>
+    {company ? <CostRead companyId={company.companyId} canEdit={canManage(company.memberRole)} />
+      : <p className="zs-muted">소속 회사가 있을 때 역할별 원가 열람을 켜고 끌 수 있어요.</p>}
+    {viewing && <RoleActionsModal role={viewing} onClose={() => setViewing(null)} />}
+  </>
+}
+
+/** 10-5-8 모듈 및 작업 권한 창: 조회 전용 (권한 변경 API 없음) */
+function RoleActionsModal({ role, onClose }: { role: string; onClose: () => void }) {
   const [granted, setGranted] = useState<Set<string> | null | undefined>(undefined)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    getRoleActions(role, controller.signal).then((result) => setGranted(new Set(result.permissions)))
+      .catch((reason) => { if (!controller.signal.aborted) { setGranted(null); setError(errorMessage(reason)) } })
+    return () => controller.abort()
+  }, [role])
+  const known = new Set(ACTION_GROUPS.flatMap(([, actions]) => actions.map(([code]) => code)))
+  const others = granted ? [...granted].filter((code) => !known.has(code)).map((code): [string, string] => [code, code]) : []
+  const groups = others.length ? [...ACTION_GROUPS, ['기타', others] as [string, [string, string][]]] : ACTION_GROUPS
+  return <UtModal title={`${roleNames[role] || role} · 모듈 및 작업 권한`} onClose={onClose} width={560} footer={<UtButton onClick={onClose}>닫기</UtButton>}>
+    <div className="utp-modal-stack zs-role-actions">
+      <p className="utp-muted">이 권한 세트가 할 수 있는 작업이에요. 권한 변경은 아직 지원하지 않아 볼 수만 있어요.</p>
+      {granted === undefined ? <UtState kind="loading" title="권한을 불러오고 있어요" />
+        : granted === null ? <UtState kind="error" title="권한을 불러오지 못했어요" description={error} />
+        : groups.map(([module, actions]) => <div key={module} className="ut-table-wrap"><table className="ut-table zs-table"><thead><tr><th>{module}</th><th style={{ width: 80, textAlign: 'right' }}>허용</th></tr></thead>
+          <tbody>{actions.map(([code, label]) => { const on = granted.has(code); return <tr key={code}><td>{label}</td>
+            <td style={{ textAlign: 'right' }}><Switch on={on} label={`${label} 허용`} disabled /></td></tr> })}</tbody></table></div>)}
+    </div>
+  </UtModal>
+}
+
+function Switch({ on, label, disabled, onClick }: { on: boolean; label: string; disabled?: boolean; onClick?: () => void }) {
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} className={`zs-switch${on ? ' on' : ''}`} disabled={disabled} onClick={onClick}><i /></button>
+}
+
+/** 요청 수신함 원가 열람: 기존 cost-read 역할 권한 API. 회사 관리자는 항상 켬·잠금 */
+function CostRead({ companyId, canEdit }: { companyId: string; canEdit: boolean }) {
+  const [roles, setRoles] = useState<RoleSetting[] | null | undefined>(undefined)
+  const [saving, setSaving] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
-    setGranted(undefined); setError('')
-    getRoleActions(role, controller.signal).then((result) => setGranted(new Set(result.permissions)))
-      .catch((reason) => { if (!controller.signal.aborted) { setGranted(null); setError(errorMessage(reason)) } })
+    setRoles(undefined); setError('')
+    getRolePermissions(companyId, 'cost-read', controller.signal).then((result) => setRoles(result.roles))
+      .catch((reason) => { if (!controller.signal.aborted) { setRoles(null); setError(errorMessage(reason)) } })
     return () => controller.abort()
-  }, [role, retry])
-  const known = new Set(ACTION_GROUPS.flatMap(([, actions]) => actions.map(([code]) => code)))
-  const others = granted ? [...granted].filter((code) => !known.has(code)).map((code): [string, string] => [code, code]) : []
-  const groups = others.length ? [...ACTION_GROUPS, ['기타', others] as [string, [string, string][]]] : ACTION_GROUPS
+  }, [companyId, retry])
+  const toggle = async (target: RoleSetting) => {
+    setSaving(target.role); setError('')
+    try { setRoles((await updateRolePermissions(companyId, 'cost-read', [{ role: target.role, allowed: !target.allowed }])).roles) }
+    catch (reason) { setError(errorMessage(reason)) }
+    finally { setSaving(null) }
+  }
   return <>
-    <h2 className="zs-h2">회사 권한</h2>
-    <p className="zs-desc">권한 설정을 통해 다양한 유형의 사용자가 보고 수행할 수 있는 작업을 정의할 수 있어요. 각 사용자는 반드시 하나의 권한 세트에 배정돼요. 역할을 고르면 그 역할이 할 수 있는 작업을 봐요.</p>
-    <div className="zs-actions"><UtSegment label="역할" size="sm" value={role} options={COMPANY_ROLES.map((id) => ({ id, label: roleNames[id] || id }))} onChange={setRole} /></div>
+    {error && roles && <p className="zs-error" role="alert">{error}</p>}
     <div className="ut-table-wrap">
-      {granted === undefined ? <UtState kind="loading" title="권한을 불러오고 있어요" />
-        : granted === null ? <UtState kind="error" title="권한을 불러오지 못했어요" description={error} action={<UtButton size="sm" onClick={() => setRetry((value) => value + 1)}>다시 시도</UtButton>} />
-        : <table className="ut-table zs-table"><thead><tr><th style={{ width: 180 }}>모듈</th><th>작업</th></tr></thead>
-          <tbody>{groups.map(([module, actions]) => <tr key={module}><td>{module}</td>
-            <td><span className="zs-actions-list">{actions.map(([code, label]) => <span key={code} className={granted.has(code) ? 'is-on' : 'is-off'} title={granted.has(code) ? '허용' : '허용 안 함'}>
-              {label}{!granted.has(code) && <span className="zs-sr"> (허용 안 함)</span>}</span>)}</span></td></tr>)}</tbody></table>}
+      {roles === undefined ? <UtState kind="loading" title="역할 권한을 불러오고 있어요" />
+        : roles === null ? <UtState kind="error" title="역할 권한을 불러오지 못했어요" description={error} action={<UtButton size="sm" onClick={() => setRetry((value) => value + 1)}>다시 시도</UtButton>} />
+        : <table className="ut-table zs-table"><thead><tr><th>역할</th><th style={{ width: 200, textAlign: 'right' }}>요청 수신함 원가 열람</th></tr></thead>
+          <tbody>
+            <tr><td>회사 관리자</td><td style={{ textAlign: 'right' }}><Switch on label="회사 관리자 요청 수신함 원가 열람 (항상 켬)" disabled /></td></tr>
+            {roles.map((role) => <tr key={role.role}><td>{projectRoleName(role.role)}</td>
+              <td style={{ textAlign: 'right' }}><Switch on={role.allowed} label={`${projectRoleName(role.role)} 요청 수신함 원가 열람`} disabled={!canEdit || saving !== null} onClick={() => void toggle(role)} /></td></tr>)}
+          </tbody></table>}
     </div>
-    <p className="zs-note">역할별 작업 권한은 지금 조회만 할 수 있어요. 바꾸는 서버 기능은 아직 없어요. 흐린 글씨는 허용되지 않은 작업이에요.</p>
-    {company ? <div className="zs-legacy zs-permission"><CostReadPermission companyId={company.companyId} canEdit={canManage(company.memberRole)} /></div>
-      : <><h2 className="zs-h2">프로젝트 권한</h2><p className="zs-muted">소속 회사가 있을 때 역할별 요청 수신함 원가 열람을 켜고 끌 수 있어요.</p></>}
+    {!canEdit && <p className="zs-note">원가 열람 설정은 회사 소유자·관리자만 바꿀 수 있어요.</p>}
   </>
 }
