@@ -122,7 +122,7 @@ export function ZrHome({ onOpenRequest, onProjects, onNeedsReview, onBilling }: 
         </div>}
       </div>
 
-      <div className="ut-section">
+      <div className="ut-section" id="home-todo">
         <UtSectionHeader title="처리할 일" count={requests === null ? undefined : todo.length}
           actions={<UtSelect label="유형" value={type} options={typeOptions} onChange={setType} />} />
         {requests === null ? <div className="ut-table-wrap"><UtState kind="error" title="처리할 일을 불러오지 못했어요" description="요청 목록을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요."

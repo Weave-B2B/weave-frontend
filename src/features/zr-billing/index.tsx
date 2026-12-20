@@ -218,7 +218,7 @@ function BillingDetail({ projects, query, load, record, onList, onOpenProject, o
 }
 
 /** 09-4-4 입금 확인: 기존 예산·정산의 입금 기록과 같은 API. 최신 정산 계획 판(revision)을 읽고 그 판에 기록한다 */
-function ReceiptModal({ projectId, invoiceId, onClose, onSaved }: { projectId: string; invoiceId: string; onClose: () => void; onSaved: () => void }) {
+export function ReceiptModal({ projectId, invoiceId, onClose, onSaved }: { projectId: string; invoiceId: string; onClose: () => void; onSaved: () => void }) {
   const [date, setDate] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)

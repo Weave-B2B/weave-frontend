@@ -13,7 +13,8 @@ import { MembersLive } from './MembersLive'
 import { UtButton, UtModal, UtSelect, UtTabs } from '../../demo/ut56/ui'
 import { Metric, PageHeader, SectionHead, StateBox, Tag } from '../../demo/ut56/projects/ui'
 import { DocsLive } from './DocsLive'
-import { ProjectEditSettings } from '../projects/ProjectEditSettings'
+import { ProjectEditDialog, useCanEditProject } from './ProjectEditDialog'
+import { useProjectAccess } from '../projects/ProjectAccessNotice'
 import { ProjectStatusSettings } from '../projects/ProjectStatusSettings'
 import { DismissedPanel, moveRequestsToTrash, TrashPanel } from './RequestManage'
 import { RequestCreateModal } from '../requests/RequestCreateModal'
@@ -103,13 +104,23 @@ export function ProjectDetailLive(props: ProjectDetailLiveProps) {
     canJudge: !live || (!!company && projectRole !== 'VIEWER' && (['OWNER', 'ADMIN', 'COMPANY_ADMIN'].includes(company.memberRole) || projectRole === 'PM')),
     canManageDocs: !live || projectRole === 'PM' }
   const name = detail?.projectName || project.name
+  const canEditBasics = useCanEditProject(project.id)
+  const [editing, setEditing] = useState(false)
+  const access = useProjectAccess()
+  // 기존 예산·정산과 같은 조건: 관리 권한 + 이 프로젝트 접근 정보 + 읽기 전용 아님
+  const canPlan = live && props.canManage && access?.projectId === project.id && !access.readOnly
+  const [planRequest, setPlanRequest] = useState(0)
+  const [planRows, setPlanRows] = useState(0)
+  const editBasics = canEditBasics && detail ? () => setEditing(true) : undefined
   const pms = detail?.projectManagers?.map((pm) => pm.memberName).join(', ')
   return <>
     <PageHeader crumbs={[{ label: '프로젝트', onClick: onHome }, { label: name }]} title={name}
       desc={detail ? `${detail.customerName} · ${pms ? `PM ${pms}` : '담당 PM 없음'} · ${detail.currentBaseline ? `현재 기준선 v${detail.currentBaseline.baselineVersionNo}` : '기준선 없음'}` : project.client}
-      action={tab === 'budget' ? <UtButton variant="primary" onClick={() => document.querySelector('[aria-label="예산·정산 관리"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>정산 일정 등록</UtButton>
+      action={tab === 'budget' ? (canPlan ? <UtButton onClick={() => setPlanRequest((value) => value + 1)}>{planRows > 0 ? '정산 일정 수정' : '정산 일정 등록'}</UtButton> : undefined)
         : tab === 'docs' ? <><UtButton onClick={() => openDocsView('archive')}>문서함</UtButton><UtButton variant="primary" onClick={() => openDocsView('archive')}>문서 등록</UtButton></>
-        : tab === 'tasks' ? <UtButton onClick={() => { window.location.hash = '/settings-integration' }}>연동 설정</UtButton> : undefined} />
+        : tab === 'tasks' ? <UtButton onClick={() => { window.location.hash = '/settings-integration' }}>연동 설정</UtButton>
+        : tab === 'overview' && editBasics ? <UtButton onClick={editBasics}>기본 정보 수정</UtButton> : undefined} />
+    {editing && detail && <ProjectEditDialog detail={detail} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); retryOverview() }} />}
     <UtTabs label="프로젝트 상세" value={tab} tabs={LIVE_TABS} onChange={selectTab} />
     <div role="tabpanel" aria-label={LIVE_TABS.find((item) => item.id === tab)?.label} className="utp-live-panel">
       {tab === 'overview' && <OverviewLive overview={overview} requests={requests} onRetry={retryOverview} onSaved={retryOverview} onTab={selectTab} onOpenRequest={(id) => props.onOpenRequest(project.id, id)} projectId={project.id} />}
@@ -117,7 +128,7 @@ export function ProjectDetailLive(props: ProjectDetailLiveProps) {
       {tab === 'opportunities' && <NotReady title="제안 기회" desc="제안 기회를 저장·조회하는 서버 기능이 아직 없어요. 요청 분석에서 AI가 짚은 후보는 요청 화면에서 확인해요." />}
       {tab === 'proposal' && <ProjectAgreements projectId={project.id} onOpenRequest={(id) => props.onOpenRequest(project.id, id)} onDocs={() => selectTab('docs')} />}
       {tab === 'docs' && <DocsLive projectId={project.id} canManage={props.canManage} manage={docsManage} />}
-      {tab === 'budget' && <BudgetLive projectId={project.id} start={detail?.startDate || null} live={live} canManage={props.canManage} onTab={selectTab} onDocs={props.onDocs} onBilling={(id, billingTab) => { window.location.hash = `/billing?${new URLSearchParams({ tab: billingTab, item: id, from: 'project' })}` }} />}
+      {tab === 'budget' && <BudgetLive projectId={project.id} detail={detail} detailError={overview.state === 'error' ? overview.message : undefined} start={detail?.startDate || null} live={live} canManage={props.canManage} onTab={selectTab} onDocs={props.onDocs} onEditBasics={editBasics} planRequest={planRequest} canPlan={canPlan} onPlanRows={setPlanRows} onBilling={(id, billingTab) => { window.location.hash = `/billing?${new URLSearchParams({ tab: billingTab, item: id, from: 'project' })}` }} />}
       {tab === 'tasks' && <WorkLive project={{ ...project, name, start: detail?.startDate || project.start, end: detail?.endDate || project.end }} start={detail?.startDate || null} live={live} canEditSchedule={live && props.isProjectPm} />}
       {tab === 'members' && <MembersLive projectId={project.id} live={live} company={props.company} />}
     </div>
@@ -212,9 +223,7 @@ function OverviewLive({ overview, requests, onRetry, onSaved, onTab, onOpenReque
       {activityOpen && <AiActivityPanel projectId={data.projectId} onClose={() => setActivityOpen(false)} />}
     </section>
     <section className="ut-section utp-section" aria-label="프로젝트 정보">
-      <SectionHead title="프로젝트 정보" desc="기본 정보 수정과 상태 변경은 이 프로젝트의 PM만 할 수 있어요">
-        <ProjectEditSettings detail={data} onSaved={onSaved} />
-      </SectionHead>
+      <SectionHead title="프로젝트 정보" desc="기본 정보 수정(페이지 머리 오른쪽)과 상태 변경은 이 프로젝트의 PM만 할 수 있어요" />
       <div className="utp-info-grid">
         <dl className="utp-dl">
           <dt>고객</dt><dd>{data.customerName}{data.companyRoleName ? ` · ${data.companyRoleName}` : ''}</dd>
