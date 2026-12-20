@@ -1,10 +1,11 @@
 /* 요청 분석 수신함 (실서비스). 고른 프로젝트의 변경 요청 목록, '전체 프로젝트'면 워크스페이스 변경 요청 목록(기존 목록 API)을 보여 준다.
  * 상태는 목록 응답의 실행 상태·담당자 미판단 수·진행 상태로만 정하고, 응답이 없는 값은 지어내지 않는다 */
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronLeft, Search } from 'lucide-react'
+import { ChevronDown, ChevronLeft, Search, Star } from 'lucide-react'
 import { errorMessage } from '../../shared/api/client'
 import { listChangeRequests, listWorkspaceRequests, type ChangeRequestListItem } from '../requests/api/changeRequests'
 import { isOpenRequest, statusLabel } from '../requests/statusLabel'
+import { favoritesFirst, isFavorite, toggleFavorite, useFavoriteOverrides } from '../requests/requestFavorites'
 import { AiActivityContext } from '../ai-workspace/aiActivity'
 import { channelKorean } from '../ai-workspace/ai-task/workspaceItem'
 import gmail from '../../demo/ut56/requests/icons/gmail.svg'
@@ -94,7 +95,9 @@ export function LiveInbox({ projectId, projectName, activeId, onOpen }: { projec
 
   const all = load.status === 'ready' ? load.rows : []
   const rowProject = (r: ChangeRequestListItem) => (load.status === 'ready' && load.names[r.projectId]) || projects.find((p) => p.id === r.projectId)?.name || shownName
-  const rows = filterLiveInbox(all, ui.tab, ui.query)
+  const favorites = useFavoriteOverrides()
+  const starred = (r: ChangeRequestListItem) => isFavorite(favorites, r.projectId, { id: r.changeRequestId, favorite: r.favorite })
+  const rows = favoritesFirst(filterLiveInbox(all, ui.tab, ui.query), starred)
   const counts: Record<LiveInboxTab, number> = { all: all.length, 'needs-me': all.filter((r) => inboxStatus(r) === 'needs-me').length, waiting: all.filter((r) => inboxStatus(r) === 'waiting').length }
   const filtered = ui.query.trim() !== '' || ui.tab !== 'all'
 
@@ -132,7 +135,8 @@ export function LiveInbox({ projectId, projectName, activeId, onOpen }: { projec
           const active = r.changeRequestId === activeId
           const unread = r.isNew && !active
           const title = r.aiTitle || r.title
-          return <li key={r.changeRequestId}>
+          const star = starred(r)
+          return <li key={r.changeRequestId} className="lra-inbox-item">
             <button type="button" className={`utr-inbox-row${active ? ' selected' : ''}${unread ? ' unread' : ''}`} aria-current={active ? 'true' : undefined}
               title={`${title} · ${rowProject(r)}`} onClick={() => { patchLiveUi(() => ({ inboxScroll: scroll.current })); if (!active) onOpen(r.projectId || (shownProject === ALL ? projectId : shownProject), r.changeRequestId) }}>
               <span className="utr-src"><img src={channelIcon(r.channel)} alt={channelKorean(r.channel)} width={16} height={16} /></span>
@@ -146,6 +150,8 @@ export function LiveInbox({ projectId, projectName, activeId, onOpen }: { projec
                 </span>
               </span>
             </button>
+            <button type="button" className={`lra-fav${star ? ' on' : ''}`} aria-pressed={star} aria-label={`${r.crNumber} 즐겨찾기`}
+              onClick={() => toggleFavorite(r.projectId, { id: r.changeRequestId, favorite: r.favorite }, star, true)}><Star size={16} strokeWidth={1.5} /></button>
           </li>
         })}
       </ul> : <div className="utr-inbox-empty" role="status">
