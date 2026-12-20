@@ -119,3 +119,6 @@
   .uto-columns{grid-template-columns:minmax(0,1fr) 300px}
   .uto-table .c-title{width:22%}.uto-table .c-project{width:21%}.uto-table .c-evidence{width:20%}.uto-table .c-status{width:10%}.uto-table .c-amount{width:8%}.uto-table .c-owner{width:19%}
 }
+.uto-live-empty{padding:32px 24px}
+.uto-live-icon{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:var(--zr-radius-full);background:var(--zr-bg-neutral);color:var(--zr-icon-color)}
+.uto-live-empty p{max-width:520px}

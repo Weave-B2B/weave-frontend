@@ -11,9 +11,11 @@ export type ZrRequestDetailProps = {
   onUseLegacy: () => void
   /** 설정(단가표·연동·보안·계정). 새 화면에서도 기존 설정으로 갈 수 있어야 한다 */
   onSettings: () => void
+  /** 수신함에서 다른 요청 열기 (앱의 요청 열기 경로). 없으면 주소만 바꾼다 */
+  onOpenRequest?: (projectId: string, requestId: string) => void
 }
 
-export function ZrRequestDetail({ projectId, requestId, onBack, onOpenImpact, onOpenWorkspace, onUseLegacy, onSettings }: ZrRequestDetailProps) {
-  return <RequestAnalysisLive projectId={projectId} requestId={requestId} onBack={onBack} onOpenImpact={onOpenImpact} onOpenWorkspace={onOpenWorkspace}
+export function ZrRequestDetail({ projectId, projectName, requestId, onBack, onOpenImpact, onOpenWorkspace, onUseLegacy, onSettings, onOpenRequest }: ZrRequestDetailProps) {
+  return <RequestAnalysisLive projectId={projectId} projectName={projectName} requestId={requestId} onBack={onBack} onOpenRequest={onOpenRequest} onOpenImpact={onOpenImpact} onOpenWorkspace={onOpenWorkspace}
     onSettings={onSettings} onUseLegacy={onUseLegacy} />
 }
