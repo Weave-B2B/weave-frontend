@@ -118,7 +118,8 @@ export function RequestAnalysisLive(props: Props) {
                 <button type="button" className="ut-button ghost sm" onClick={onBack}><ChevronLeft size={16} strokeWidth={1.5} />프로젝트로 돌아가기</button>
               </div>
               <header className="utr-head">
-                {!ui.inboxOpen && <button type="button" className="utr-inbox-open" onClick={() => patchLiveUi(() => ({ inboxOpen: true }))}><InboxIcon size={16} strokeWidth={1.5} />수신함</button>}
+                {!ui.inboxOpen && <button type="button" className="utr-inbox-open" onClick={() => patchLiveUi(() => ({ inboxOpen: true }))}
+                  aria-label={ui.needsMe === null ? '수신함 열기' : `수신함 열기, 내 확인 필요 ${ui.needsMe}건`}><InboxIcon size={16} strokeWidth={1.5} />수신함{ui.needsMe !== null && <span className="utr-count">{ui.needsMe}</span>}</button>}
                 <div className="utr-title">
                   <h1>{title}</h1>
                   <p>{[live.request?.crNumber, live.request?.sources[0]?.requester || '요청자 미지정', projectName].join(' · ')}</p>
@@ -277,8 +278,8 @@ function RunPanel({ live, crNumber, projectId, onSettings, askAnalyze }: { live:
     <div className="lra-section-head">
       <h2 id="lra-run">AI 분석</h2>
       <span className={`ut-badge ${blocked ? 'neutral' : VARIANT_TONE[run.variant] || 'neutral'}`} role="status">{run.loadingInitial ? '상태 확인 중' : blocked ? VARIANT_LABEL.idle : VARIANT_LABEL[run.variant]}</span>
-      <button type="button" className={`ut-button ${started ? 'secondary' : 'primary'} sm`} disabled={running || run.loadingInitial || closed || (failure && !failure.retry)} aria-busy={run.busy} onClick={() => setConfirming('analyze')}>
-        {running ? '실행 중' : started ? '요청 전체 재분석' : 'AI 분석 시작'}</button>
+      {(started || running || live.items.length > 0) && <button type="button" className={`ut-button ${started ? 'secondary' : 'primary'} sm`} disabled={running || run.loadingInitial || closed || (failure && !failure.retry)} aria-busy={run.busy} onClick={() => setConfirming('analyze')}>
+        {running ? '실행 중' : started ? '요청 전체 재분석' : 'AI 분석 시작'}</button>}
       {started && (run.variant === 'failed' || run.variant === 'partial_failure' || run.variant === 'cancelled') && !workbookChanged && <button type="button" className="ut-button ghost sm" disabled={running || limitReached} onClick={() => setConfirming('resume')}>이어서 실행</button>}
       {workbookChanged && <button type="button" className="ut-button ghost sm" disabled={running || limitReached} onClick={() => setConfirming('recalculate')}>현재 승인 자료로 재산정</button>}
       {cancellable && <button type="button" className="ut-button ghost sm" onClick={() => setConfirming('cancel')}>취소 요청</button>}

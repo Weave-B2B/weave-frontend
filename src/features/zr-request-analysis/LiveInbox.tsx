@@ -106,6 +106,8 @@ export function LiveInbox({ projectId, projectName, activeId, onOpen }: { projec
   const rows = favoritesFirst(sortLiveInbox(filterLiveInbox(all, ui.tab, ui.query), ui.sort), starred)
   const counts: Record<LiveInboxTab, number> = { all: all.length, 'needs-me': all.filter((r) => inboxStatus(r) === 'needs-me').length, waiting: all.filter((r) => inboxStatus(r) === 'waiting').length }
   const filtered = ui.query.trim() !== '' || ui.tab !== 'all'
+  const needsMe = load.status === 'ready' ? counts['needs-me'] : null
+  useEffect(() => { if (needsMe !== null) patchLiveUi(() => ({ needsMe })) }, [needsMe])
 
   return <aside className="utr-inbox" aria-label="수신함">
     <div className="utr-inbox-head">
