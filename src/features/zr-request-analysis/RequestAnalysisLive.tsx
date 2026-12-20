@@ -79,7 +79,7 @@ export function RequestAnalysisLive(props: Props) {
                 <p className={`lra-original${originalOpen ? ' open' : ''}`}>{live.request?.sources.map((s) => s.mailMaskedBody || s.originalText).join('\n\n') || '원문이 없어요.'}</p>
               </section>
 
-              <RunPanel live={live} crNumber={live.request?.crNumber || '이 요청'} />
+              <RunPanel live={live} crNumber={live.request?.crNumber || '이 요청'} onSettings={props.onSettings} />
 
               {live.questions.length > 0 && <section className="lra-section" aria-labelledby="lra-questions">
                 <div className="lra-section-head"><h2 id="lra-questions">담당자 확인 질문 <span>{live.questions.length}</span></h2></div>
@@ -92,7 +92,7 @@ export function RequestAnalysisLive(props: Props) {
                   <p>AI 범위 제안은 근거일 뿐이에요. 범위 판단은 담당자가 저장해요.</p>
                 </div>
                 {live.items.length ? <ul className="lra-items">{live.items.map((item) => <ItemRow key={item.key} item={item} judgments={live.judgments} onJudge={live.judge} />)}</ul>
-                  : <p className="lra-empty">{live.run.notStarted ? '아직 항목을 나누지 않았어요. AI 분석을 시작하면 원문을 항목으로 나눠요.' : '항목을 나누고 있어요.'}</p>}
+                  : <p className="lra-empty">{live.run.view?.runId ? '항목을 나누고 있어요.' : '아직 항목을 나누지 않았어요. AI 분석을 시작하면 원문을 항목으로 나눠요.'}</p>}
               </section>
             </div>
           </div>
@@ -121,10 +121,12 @@ function State({ title, description, action }: { title: string; description?: st
   return <section className="ut-workspace"><div className="ut-state"><FolderOpen size={24} strokeWidth={1.5} aria-hidden /><strong>{title}</strong>{description && <p>{description}</p>}{action}</div></section>
 }
 
-function RunPanel({ live, crNumber }: { live: ReturnType<typeof useLiveRequestAnalysis>; crNumber: string }) {
+function RunPanel({ live, crNumber, onSettings }: { live: ReturnType<typeof useLiveRequestAnalysis>; crNumber: string; onSettings?: () => void }) {
   const { run } = live
-  const started = !run.notStarted
+  const started = !!run.view?.runId
   const status = run.view?.status
+  /** 실행이 만들어지기 전에 서버가 거절한 경우(단가표 없음 등)는 실패가 아니라 시작 전 확인 사항이다 */
+  const blocked = !run.view && !!run.errorDetail && [400, 404, 409].includes(run.errorDetail.status)
   const failure = status === 'error' ? FAILURE[run.view?.failureCode || ''] : undefined
   const closed = status === 'completed'
   const running = run.busy || status === 'ready' || status === 'running'
@@ -134,10 +136,10 @@ function RunPanel({ live, crNumber }: { live: ReturnType<typeof useLiveRequestAn
   return <section className="lra-section" aria-labelledby="lra-run">
     <div className="lra-section-head">
       <h2 id="lra-run">AI 분석</h2>
-      <span className={`ut-badge ${VARIANT_TONE[run.variant] || 'neutral'}`} role="status">{run.loadingInitial ? '상태 확인 중' : VARIANT_LABEL[run.variant]}</span>
+      <span className={`ut-badge ${blocked ? 'neutral' : VARIANT_TONE[run.variant] || 'neutral'}`} role="status">{run.loadingInitial ? '상태 확인 중' : blocked ? VARIANT_LABEL.idle : VARIANT_LABEL[run.variant]}</span>
       <button type="button" className={`ut-button ${started ? 'secondary' : 'primary'} sm`} disabled={running || run.loadingInitial || closed || (failure && !failure.retry)} aria-busy={run.busy} onClick={() => setConfirming('analyze')}>
         {running ? '실행 중' : started ? '요청 전체 재분석' : 'AI 분석 시작'}</button>
-      {(run.variant === 'failed' || run.variant === 'partial_failure') && <button type="button" className="ut-button ghost sm" disabled={running || limitReached} onClick={() => setConfirming('resume')}>이어서 실행</button>}
+      {started && (run.variant === 'failed' || run.variant === 'partial_failure') && <button type="button" className="ut-button ghost sm" disabled={running || limitReached} onClick={() => setConfirming('resume')}>이어서 실행</button>}
       <p>요청 구조화(Agent 1) · 계약 범위 판단(Agent 2) · 영향 산정(Agent 3)을 총괄이 이어서 실행해요. 결과는 제안이고 고객에게 보내지 않아요. 분석 시작은 PM·관리자만 할 수 있어요.</p>
     </div>
     {confirming && !running && <UtModal title={confirming === 'resume' ? '실패한 단계부터 다시 실행할까요?' : started ? `${crNumber} 요청 전체를 다시 분석할까요?` : 'AI 분석을 시작할까요?'} width={480} onClose={closeConfirm}
@@ -156,12 +158,26 @@ function RunPanel({ live, crNumber }: { live: ReturnType<typeof useLiveRequestAn
     {status === 'waiting' && run.view?.reason && <p className="lra-error" role="status"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />분석을 보류했어요 · {run.view.reason}</p>}
     {status === 'error' && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{failure?.text || run.view?.reason || '분석이 실패했어요.'}</p>}
     {limitReached && <p className="lra-error" role="status"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />이 요청은 AI 호출 한도에 도달했어요. 더 실행할 수 없어요. 새 요청으로 검토해 주세요.</p>}
-    {run.errorDetail && status !== 'error' && !limitReached && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{run.errorDetail.stageTitle} · {run.errorDetail.message}</p>}
-    {run.steps.length > 0 && <ol className="lra-steps">{run.steps.map((step) => <li key={step.key} className={`is-${step.tone}`}>
+    {blocked && <BlockedNotice message={run.errorDetail!.message} onSettings={onSettings} />}
+    {run.errorDetail && !blocked && status !== 'error' && !limitReached && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{run.errorDetail.stageTitle} · {run.errorDetail.message}</p>}
+    {!blocked && run.steps.length > 0 && <ol className="lra-steps">{run.steps.map((step) => <li key={step.key} className={`is-${step.tone}`}>
       <strong>{step.title}</strong><span className="ut-badge">{step.badgeLabel}</span>
       <p>{step.liveMessage || step.summary}</p>
     </li>)}</ol>}
   </section>
+}
+
+/** 실행 전에 서버가 거절한 사전 조건. 단가표가 없으면 기존 설정 화면으로 보낸다 */
+function BlockedNotice({ message, onSettings }: { message: string; onSettings?: () => void }) {
+  const rateCard = /단가표/.test(message)
+  return <div className="lra-notice warning" role="status">
+    <CircleAlert size={20} strokeWidth={1.5} aria-hidden />
+    <div>
+      <strong>{rateCard ? '프로젝트에 유효한 현재 단가표가 없어요' : '분석을 시작하기 전에 확인할 것이 있어요'}</strong>
+      <p>{rateCard ? '' : `${message} `}분석은 실행되지 않았고 사용량도 들지 않았어요.</p>
+    </div>
+    {rateCard && onSettings && <button type="button" className="ut-button secondary sm" onClick={onSettings}>단가표 등록 (기존 화면)</button>}
+  </div>
 }
 
 function QuestionCard({ question, items, onAnswer }: { question: OrchestrationQuestionDto; items: MergedWorkspaceItem[]; onAnswer: (id: string, text: string, disposition: 'provided' | 'unknown') => Promise<void> }) {
