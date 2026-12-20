@@ -32,7 +32,7 @@ function BrandV3() {
   </div>
 }
 
-function AuthV3({ title, description, onSubmit, footer, eyebrow, children }: { title: string; description: ReactNode; onSubmit?: (event: FormEvent<HTMLFormElement>) => void; footer?: ReactNode; eyebrow?: ReactNode; children: ReactNode }) {
+export function AuthV3({ title, description, onSubmit, footer, eyebrow, children }: { title: string; description: ReactNode; onSubmit?: (event: FormEvent<HTMLFormElement>) => void; footer?: ReactNode; eyebrow?: ReactNode; children: ReactNode }) {
   const body = <><div className="zr-a3-main">{children}</div><div className="zr-a3-flex" />{footer && <div className="zr-a3-foot">{footer}</div>}</>
   return <main className="wv-auth-page zr-a3-page"><div className="zr-a3-layout"><BrandV3 />
     <section className="zr-a3-card" aria-labelledby="zr-a3-title">

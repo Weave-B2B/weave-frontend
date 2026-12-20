@@ -52,6 +52,8 @@
 .zr-a3-body{display:flex;flex:1;flex-direction:column;margin-top:40px}
 .zr-a3-main{display:flex;flex-direction:column;gap:32px}
 .zr-a3-fields{display:flex;flex-direction:column;gap:24px}
+.zr-a3-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.zr-a3-row>.wv-field{min-width:0}
 .zr-a3-page .wv-field{display:flex;flex-direction:column;gap:12px;margin:0}
 .zr-a3-page .wv-field-label{font-size:var(--a3-label-size);line-height:var(--a3-label-line);font-weight:500;color:var(--a3-label-color)}
 .zr-a3-page .wv-field input{box-sizing:border-box;width:100%;height:56px;padding:0 24px;border:1px solid #d1d6db;border-radius:8px;background:#fff;font-size:14px;line-height:20px;color:#191f28}

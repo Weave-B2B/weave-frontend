@@ -3,6 +3,9 @@ import { errorMessage } from '../../shared/api/client'
 import { confirmCompanyVerification, getCompanyVerification, sendCompanyVerification, type CompanyVerificationStatus } from './api/companyVerification'
 import { AccountLogoutButton } from '../auth/components/AccountLogoutButton'
 import { useProjectAccess } from '../projects/ProjectAccessNotice'
+import { AuthV3 } from '../auth/pages/auth'
+import { Field } from '../../components/Field'
+import { flagOn } from '../../shared/lib/featureFlags'
 
 type View = 'required' | 'form' | 'code' | null
 const readView = (): View => {
@@ -34,6 +37,7 @@ export function CompanyEmailVerification({ companyId, userName, workspace, child
  const [busy, setBusy] = useState(false)
  const [code, setCode] = useState(['', '', '', '', '', ''])
  const [seconds, setSeconds] = useState(0)
+ const [done, setDone] = useState(false)
  const digitRefs = useRef<(HTMLInputElement | null)[]>([])
  const returnHash = useRef('#/home')
  const submitting = useRef(false)
@@ -51,7 +55,7 @@ export function CompanyEmailVerification({ companyId, userName, workspace, child
   window.location.hash = returnHash.current
  }
  useEffect(() => {
-  const handler = () => { setView(readView()); setError(''); setNotice('') }
+  const handler = () => { setView(readView()); setError(''); setNotice(''); setDone(false) }
   window.addEventListener('hashchange', handler)
   return () => window.removeEventListener('hashchange', handler)
  }, [])
@@ -84,8 +88,12 @@ export function CompanyEmailVerification({ companyId, userName, workspace, child
  })
  const confirm = () => run(() => confirmCompanyVerification(code.join('')), value => {
   sessionStorage.setItem(`wv-company-verification-seen-${value.companyMemberId}`, 'true')
-  window.location.hash = returnHash.current
+  // 새 디자인(스위치 auth)은 완료 화면(10-4-4)을 거쳐 돌아간다. 기존 화면은 바로 돌아간다
+  if (flagOn('auth')) setDone(true)
+  else window.location.hash = returnHash.current
  })
+ const finish = () => { setDone(false); window.location.hash = returnHash.current }
+ const resend = () => void run(() => sendCompanyVerification(input), () => { setCode(['', '', '', '', '', '']); setNotice('인증 메일을 다시 보냈습니다.') })
  const setDigit = (index: number, value: string) => {
   const digits = value.replace(/[^0-9]/g, '')
   if (digits.length > 1) {
@@ -104,8 +112,54 @@ export function CompanyEmailVerification({ companyId, userName, workspace, child
    onChange={event => setInput(value => ({ ...value, [key]: key === 'businessRegistrationNumber' ? event.target.value.replace(/[^0-9]/g, '').slice(0, 10) : event.target.value }))} />
  </label>
 
+ // 새 디자인(스위치 auth) v3: Figma ZR 10 회사 인증 10-4 (2114:713 입력 · 2114:793 코드 · 2114:911 완료).
+ // 입력 항목·인증 요청·재발송 대기·돌아가기는 기존과 같다 (서버가 이름·사업자등록번호도 받으므로 네 항목 유지)
+ const v3Messages = (error || notice) ? <p className={error ? 'zr-a3-inline zr-a3-danger' : 'zr-a3-inline'} role={error ? 'alert' : 'status'}>{error || notice}</p> : null
+ const v3Field = (label: string, key: keyof typeof input, placeholder: string, type = 'text', maxLength = 255) => <Field label={label}>
+  <input type={type} required maxLength={maxLength} disabled={busy} value={input[key]} placeholder={placeholder}
+   inputMode={key === 'businessRegistrationNumber' ? 'numeric' : undefined}
+   pattern={key === 'businessRegistrationNumber' ? '[0-9]{10}' : undefined}
+   onChange={event => setInput(value => ({ ...value, [key]: key === 'businessRegistrationNumber' ? event.target.value.replace(/[^0-9]/g, '').slice(0, 10) : event.target.value }))} />
+ </Field>
+ const v3Logout = onLogout ? <AccountLogoutButton onLogout={onLogout} /> : null
+ const v3Later = <><button type="button" className="zr-a3-link" disabled={busy} onClick={close}>나중에 할게요</button>{v3Logout}</>
+ const v3 = flagOn('auth') && companyId ? (done ? <AuthV3 title="회사 이메일을 인증했어요" description="소속과 권한은 회사 관리자가 승인하면 정해져요.">
+   <div className="zr-a3-actions"><button className="zr-a3-cta" type="button" onClick={finish}>시작하기</button></div>
+  </AuthV3>
+  : view === 'form' ? <AuthV3 title="회사 정보를 알려 주세요" description="회사 이메일로 인증 코드를 보내요. 인증해도 조직 소속이나 관리자 권한이 자동으로 정해지지 않아요."
+   onSubmit={event => { event.preventDefault(); if (!event.currentTarget.reportValidity()) return; void send() }} footer={v3Later}>
+   <div className="zr-a3-fields">
+    {v3Field('회사 이름', 'companyName', '회사 이름을 입력해 주세요')}
+    {v3Field('회사 이메일', 'email', 'name@company.com', 'email', 320)}
+    <div className="zr-a3-row">
+     {v3Field('이름', 'name', '이름을 입력해 주세요', 'text', 100)}
+     {v3Field('사업자등록번호', 'businessRegistrationNumber', '숫자 10자리', 'text', 12)}
+    </div>
+    {v3Messages}
+   </div>
+   <div className="zr-a3-actions"><button className="zr-a3-cta" type="submit" disabled={busy || !status || seconds > 0}>{busy ? '보내는 중…' : seconds > 0 ? `${seconds}초 후 다시 받기` : '인증 코드 받기'}</button></div>
+  </AuthV3>
+  : view === 'code' ? <AuthV3 title="인증 코드 입력" description={`${status?.email || '회사 이메일'}로 보낸 인증 코드를 입력해 주세요.`}
+   onSubmit={event => { event.preventDefault(); if (code.join('').length === 6) void confirm() }}
+   footer={<><button type="button" className="zr-a3-link" disabled={busy} onClick={open}>회사 정보 수정</button>{v3Logout}</>}>
+   <div className="zr-a3-fields">
+    <Field label="인증 코드" hint="메일에 적힌 유효 시간 안에 입력해 주세요."><input name="company-code" placeholder="메일로 받은 코드" inputMode="numeric" autoComplete="one-time-code" maxLength={6} disabled={busy} value={code.join('')}
+     onChange={event => { const digits = event.target.value.replace(/\D/g, '').slice(0, 6); setCode(Array.from({ length: 6 }, (_, index) => digits[index] || '')) }} /></Field>
+    {v3Messages}
+   </div>
+   <div className="zr-a3-actions">
+    <button className="zr-a3-cta" type="submit" disabled={busy || code.join('').length !== 6}>{busy ? '확인 중…' : '인증하기'}</button>
+    <button type="button" className="zr-a3-sub" disabled={busy || seconds > 0} onClick={resend}>{seconds > 0 ? `코드 다시 받기 · ${seconds}초` : '코드 다시 받기'}</button>
+   </div>
+  </AuthV3>
+  : view === 'required' ? <AuthV3 title="회사 이메일 인증이 필요해요" description="소속 회사의 이메일을 확인해 주세요. 프로젝트는 부여된 역할과 권한에 따라 이용할 수 있어요." footer={v3Later}>
+   {v3Messages}
+   <div className="zr-a3-actions"><button className="zr-a3-cta" type="button" onClick={open}>회사 이메일 인증 시작</button></div>
+  </AuthV3> : null) : null
+
  let content: ReactNode = children
- if (companyId && view === 'form') content = <main className="cv-settings">
+ if (v3) content = v3
+ else if (companyId && view === 'form') content = <main className="cv-settings">
   <div className="cv-settings-heading"><h1>설정</h1>{onLogout && <AccountLogoutButton onLogout={onLogout} />}</div><div className="cv-settings-grid">
    <aside className="cv-settings-side"><section><small>프로필</small><div className="cv-profile"><span className="cv-avatar" />{userName}</div></section>
     <section><small>회사 정보</small><span className="cv-company-logo" /><span>{workspace}</span></section></aside>
@@ -136,7 +190,7 @@ export function CompanyEmailVerification({ companyId, userName, workspace, child
       onChange={event => setDigit(index, event.target.value)} onPaste={event => { event.preventDefault(); setDigit(index, event.clipboardData.getData('text')) }}
       onKeyDown={event => { if (event.key === 'Backspace' && !digit && index > 0) digitRefs.current[index - 1]?.focus() }} />)}</div></fieldset>
      {messages}<button type="submit" className="cv-primary" disabled={busy || code.join('').length !== 6}>{busy ? '확인 중…' : '인증 완료'}</button>
-     <button type="button" className="cv-resend" disabled={busy || seconds > 0} onClick={() => void run(() => sendCompanyVerification(input), () => { setCode(['', '', '', '', '', '']); setNotice('인증 메일을 다시 보냈습니다.') })}>{seconds > 0 ? `인증 메일 다시 보내기 · ${seconds}초` : '인증 메일 다시 보내기'}</button>
+     <button type="button" className="cv-resend" disabled={busy || seconds > 0} onClick={resend}>{seconds > 0 ? `인증 메일 다시 보내기 · ${seconds}초` : '인증 메일 다시 보내기'}</button>
      <button type="button" className="cv-secondary cv-edit" disabled={busy} onClick={open}>회사 정보 수정</button>
     </form>
    </>}
