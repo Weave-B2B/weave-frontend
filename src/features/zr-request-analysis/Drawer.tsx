@@ -2,8 +2,9 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 
-export function Drawer({ title, description, busy = false, onClose, footer, children }: {
+export function Drawer({ title, description, busy = false, onClose, footer, hint, children }: {
   title: string; description: string; busy?: boolean; onClose: () => void; footer: ReactNode; children: ReactNode
+  /** 액션 바 바로 위 한 줄 안내 (버튼이 왜 막혔는지 등) */ hint?: ReactNode
 }) {
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -23,6 +24,7 @@ export function Drawer({ title, description, busy = false, onClose, footer, chil
         <button type="button" className="ut-icon-button" aria-label="닫기" disabled={busy} onClick={onClose}><X size={20} strokeWidth={1.5} /></button>
       </header>
       <div className="lra-drawer-body">{children}</div>
+      {hint && <p className="lra-drawer-hint" role="note">{hint}</p>}
       <footer>{footer}</footer>
     </div>
   </div>
