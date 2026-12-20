@@ -1,6 +1,7 @@
 /* GNB [AI 작업] — 어느 화면에서든 AI 작업 현황 Drawer를 연다 (AI 작업 및 판단 화면과 같은 Drawer).
  * 열 때마다 대상 프로젝트의 요청과 실행 상태를 새로 읽는다 */
 import { createContext, useContext, useEffect, useState } from 'react'
+import { flagOn } from '../../shared/lib/featureFlags'
 import { listChangeRequests } from '../requests/api/changeRequests'
 import { getOrchestrationStatus } from './api/workflow'
 import { AiActivityDrawer, type ProjectRunSummaryRow } from './ai-task/AiTaskOverlays'
@@ -48,5 +49,6 @@ export function AiActivityPanel({ projectId, onClose }: { projectId?: string; on
       const row = rows.find((item) => item.request.changeRequestId === requestId)
       if (row) open(row.request.projectId, requestId, subview)
     }}
-    onOpenAllRuns={() => { if (first) open(first.projectId, first.changeRequestId, 'runs') }} />
+    // 새 셸: 전체 실행은 AI 실행 기록 화면(G9). 아니면 기존 AI 작업 화면의 실행 목록
+    onOpenAllRuns={() => { if (flagOn('shell')) { onClose(); window.location.hash = '/ai-runs' } else if (first) open(first.projectId, first.changeRequestId, 'runs') }} />
 }

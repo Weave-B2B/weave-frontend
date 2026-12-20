@@ -16,6 +16,7 @@ import { SettlementPlanLive } from './SettlementPlanDialog'
 import { FinancialLive } from './FinancialLive'
 import type { ProjectOverviewDetail } from '../projects/api/projects'
 import { ProjectWorkTab } from '../projects/ProjectWorkTab'
+import { ScheduleItemDialogZr } from './ScheduleItemDialogZr'
 import type { Project } from '../../shared/types/domain'
 import { Metric, SectionHead, StateBox, Tag } from '../../demo/ut56/projects/ui'
 import { money, yearDate } from './model'
@@ -177,7 +178,7 @@ export function WorkLive({ project, start, live, canEditSchedule }: { project: P
     </section>
     <section className="ut-section utp-section" aria-label="일정">
       <SectionHead title="일정" desc="프로젝트 기간, 연동 업무 마감, 공수 일정이에요 · 일정 등록·수정은 이 프로젝트의 PM만 할 수 있어요" />
-      <div className="utp-legacy"><ProjectWorkTab project={project} live={live} canEditSchedule={canEditSchedule} view="schedule" /></div>
+      <div className="utp-legacy"><ProjectWorkTab project={project} live={live} canEditSchedule={canEditSchedule} view="schedule" ScheduleDialog={ScheduleItemDialogZr} /></div>
     </section>
     <section className="ut-section utp-section">
       <SectionHead title="실행 항목" desc="합의된 범위 항목을 누가 언제 할지 정하는 곳이에요" />

@@ -95,7 +95,7 @@ body:has(.ut56){margin:0;overflow:hidden}
 .ut-segment.sm{padding:2px}
 .ut-segment.sm button{height:28px;padding:0 10px;font-size:13px;line-height:18px}
 .ut-tabs{display:flex;gap:16px;border-bottom:var(--zr-border-default) solid var(--zr-stroke-divider);overflow-x:auto}
-.ut-tabs button{display:inline-flex;align-items:center;gap:6px;flex:none;height:44px;padding:0 8px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;color:var(--zr-fg-secondary);font:500 15px/20px var(--zr-font-family);white-space:nowrap}
+.ut-tabs button{display:inline-flex;align-items:center;gap:6px;flex:none;height:44px;min-width:40px;justify-content:center;padding:0 4px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;color:var(--zr-fg-secondary);font:500 15px/20px var(--zr-font-family);white-space:nowrap}
 .ut-tabs button:hover{color:var(--zr-fg-primary)}
 .ut-tabs button.selected{border-bottom-color:var(--zr-fg-primary);color:var(--zr-fg-primary);font-weight:600}
 .ut-tabs button span{font:500 13px/18px var(--zr-font-family);color:var(--zr-fg-tertiary)}

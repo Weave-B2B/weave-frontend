@@ -29,7 +29,7 @@ export function RateCardViews(props: Props) {
       {props.notice && <div className="wv-rate-card__notice">{props.notice}</div>}
       {props.toolbar}
       <div className="wv-rate-card__list">{props.items.map(item => <div className="wv-rate-card__item" key={item.id}><div><strong>{item.title}</strong> <span className={badgeClass(item.statusTone, item.status)}>{item.status}</span><p>{item.description}</p></div><span>{item.summary}</span><button type="button" onClick={() => props.onDetail?.(item.id)} disabled={!props.onDetail}>상세</button></div>)}</div>
-      {props.items.length === 0 && props.emptyText && <p className="wv-empty">{props.emptyText}</p>}
+      {props.items.length === 0 && props.emptyText && <div className="wv-empty wv-table-state" role="status">{props.emptyText.split('\n').map((line, index) => index ? <span key={index}>{line}</span> : <strong key={index}>{line}</strong>)}</div>}
       {props.footerNote && <p className="wv-rate-card__footnote">{props.footerNote}</p>}
     </> : <>
       <button type="button" className="wv-rate-card__back" onClick={props.onBack}>‹ {editing ? props.title : '단가표 목록'}</button>

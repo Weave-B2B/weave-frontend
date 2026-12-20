@@ -84,5 +84,5 @@ test('edit rejects reversed dates, clearing persisted values and changing curren
 test('edit preserves exact decimal strings and rejects negative or excessive decimal amounts', () => {
   const initial = edit.projectEditValues(detail)
   assert.deepEqual(edit.projectEditPatch(detail, { ...initial, contractAmount: '1234567890123456.78' }), { contractAmount: '1234567890123456.78' })
-  for (const amount of ['-1', '1.234', '12345678901234567', 'NaN']) assert.throws(() => edit.projectEditPatch(detail, { ...initial, contractAmount: amount }), /금액/)
+  for (const amount of ['-1', '1.234', '12345678901234567', 'NaN']) assert.throws(() => edit.projectEditPatch(detail, { ...initial, contractAmount: amount }), (error) => error.field === 'contractAmount' && /숫자만/.test(error.message))
 })
