@@ -130,6 +130,8 @@ export function WorkLive({ project, start, live, canEditSchedule }: { project: P
   const [retry, setRetry] = useState(0)
   const [page, setPage] = useState(1)
   const [open, setOpen] = useState<WorkItem | null>(null)
+  /** 기존 연동 업무 보기(검색·외부 상태·담당자·유형 필터, 타임라인)를 그대로 쓴다 */
+  const [filtering, setFiltering] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     setState({ kind: 'loading' }); setPages([])
@@ -170,12 +172,14 @@ export function WorkLive({ project, start, live, canEditSchedule }: { project: P
     <section className="ut-section utp-section">
       <SectionHead title={view === 'recent' ? '최근 작업 기록' : '작업 기록 전체'} count={state.kind === 'ready' || state.kind === 'more' ? (view === 'recent' ? shown.length : sorted.length) : undefined}
         desc={`연동 업무 기준 · 최근 갱신 순 · 투입 시간과 귀속은 아직 기록되지 않아요${last?.nextCursor ? ' · 더 있음' : ''}`}>
-        {sorted.length > 0 && <button type="button" className="utp-link" onClick={() => { setView(view === 'recent' ? 'all' : 'recent'); setPage(1) }}>{view === 'recent' ? '전체 기록 보기' : '최근 4건만 보기'}</button>}
+        {sorted.length > 0 && <button type="button" className="utp-link" onClick={() => { setView(view === 'recent' ? 'all' : 'recent'); setPage(1); setFiltering(false) }}>{view === 'recent' ? '전체 기록 보기' : '최근 4건만 보기'}</button>}
       </SectionHead>
       {view === 'all' && <div className="utp-row">
         <UtButton disabled title="귀속 기록이 아직 없어요"><Filter size={16} strokeWidth={1.5} aria-hidden="true" />귀속 · 준비 중</UtButton>
+        <UtButton aria-pressed={filtering} onClick={() => setFiltering(!filtering)}>{filtering ? '기록 표로 보기' : '검색·필터·타임라인'}</UtButton>
         <span className="utp-grow" />
       </div>}
+      {view === 'all' && filtering ? <div className="utp-legacy"><ProjectWorkTab project={project} live={live} view="linked" /></div> : <>
       <div className="ut-table-wrap">
         {state.kind === 'loading' && <StateBox kind="loading" title="작업 기록을 불러오고 있어요" />}
         {state.kind === 'error' && (state.denied
@@ -203,6 +207,7 @@ export function WorkLive({ project, start, live, canEditSchedule }: { project: P
         <UtButton size="sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>다음</UtButton>
         {last?.nextCursor && <UtButton size="sm" disabled={state.kind === 'more'} onClick={() => void more()}>{state.kind === 'more' ? '불러오는 중' : '더 불러오기'}</UtButton>}
       </div>}
+      </>}
     </section>
     {open && <WorkDetail projectId={projectId} item={open} site={scope?.site_url || null} onClose={() => setOpen(null)} />}
   </>
