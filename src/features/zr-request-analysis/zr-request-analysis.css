@@ -117,3 +117,12 @@
 .lra-list .lra-list-empty .ut-state{max-width:420px;text-align:center}
 .lra-list-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding-top:12px}
 .lra-list-actions .ut-button{margin-top:0}
+.lra-edit-list{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+.lra-edit-list li{display:grid;grid-template-columns:32px minmax(0,1fr) 160px 32px;align-items:start;gap:8px}
+.lra-edit-no{padding-top:10px;font:500 13px/18px var(--zr-font-family);color:var(--zr-fg-tertiary)}
+.lra-edit-list textarea,.lra-edit-kind select{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--zr-stroke-divider);border-radius:8px;font:400 14px/20px var(--zr-font-family);color:var(--zr-fg-primary);background:var(--zr-bg-surface,#fff);resize:vertical}
+.lra-edit-kind{display:flex;flex-direction:column;gap:6px}
+.lra-edit-list .ut-icon-button{margin-top:4px}
+.lra-edit-add{align-self:flex-start}
+.lra .utr-items>.utr-section-head{position:relative;padding-right:96px}
+.lra-items-edit{position:absolute;top:-5px;right:0}
