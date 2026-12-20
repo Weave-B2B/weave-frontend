@@ -1,7 +1,7 @@
 /* 제안 기회 — 목록 → 상세 → 담당자 검토 → 고객 요청 연결 → 복귀.
  * 후보는 고객 요청이나 확정 매출이 아니다. 연결해도 계약·산정·견적·청구는 바뀌지 않고 고객에게 아무것도 보내지 않는다 */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, CircleAlert, Search, TriangleAlert } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CircleAlert, Info, Search, TriangleAlert, X } from 'lucide-react'
 import type { UtRoute, UtScreenProps } from '../contract'
 import { UtButton, UtModal, UtSelect, UtState } from '../ui'
 import { mockOpportunities } from './mock'
@@ -26,13 +26,19 @@ export function UtOpportunities(props: UtScreenProps) {
 
 type ViewProps = UtScreenProps & { ui: Ui; setUi: (change: Partial<Ui>) => void }
 
-function OpportunityList({ snapshot, navigate, rows, ui, setUi }: ViewProps & { rows: Opportunity[] }) {
+function OpportunityList({ snapshot, navigate, dispatch, rows, ui, setUi }: ViewProps & { rows: Opportunity[] }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const visible = filterOpportunities(rows, ui.query, ui.status, ui.project)
   const projectIds = [...new Set(rows.map((row) => row.projectId))]
   const projectName = (id: string) => snapshot.projects.find((p) => p.id === id)?.name || id
   const filtered = ui.query || ui.status !== 'all' || ui.project !== 'all'
   const clearFilters = () => setUi({ query: '', status: 'all', project: 'all' })
+  const [registering, setRegistering] = useState(false)
+  const registerButton = useRef<HTMLButtonElement>(null)
+  const closeRegister = (createdId?: string) => {
+    setRegistering(false)
+    requestAnimationFrame(() => (createdId ? document.querySelector<HTMLElement>(`[data-focus-key="row:${createdId}"]`) : registerButton.current)?.focus())
+  }
 
   // 상세에서 돌아오면 스크롤과 연 행의 초점을 되살린다
   useLayoutEffect(() => {
@@ -51,6 +57,9 @@ function OpportunityList({ snapshot, navigate, rows, ui, setUi }: ViewProps & { 
           <div>
             <h1 className="ut-page-title">제안 기회</h1>
             <p className="ut-page-desc">{filtered ? `검색 결과 ${visible.length}개` : `볼 수 있는 후보 ${rows.length}개`} · 후보는 고객 요청이나 확정 매출이 아니에요 · 기준 12. 21. 11:05</p>
+          </div>
+          <div className="ut-page-actions">
+            <button type="button" ref={registerButton} className="ut-button secondary" aria-haspopup="dialog" onClick={() => setRegistering(true)}>PM 직접 등록</button>
           </div>
         </header>
         <div className="uto-toolbar">
@@ -83,7 +92,67 @@ function OpportunityList({ snapshot, navigate, rows, ui, setUi }: ViewProps & { 
         </table></div>
       </div>
     </div>
+    {registering && <RegisterDrawer snapshot={snapshot} dispatch={dispatch} projectId={ui.project !== 'all' ? ui.project : rows[0]?.projectId} onClose={closeRegister} />}
   </section>
+}
+
+function RegisterDrawer({ snapshot, dispatch, projectId, onClose }: Pick<UtScreenProps, 'snapshot' | 'dispatch'> & { projectId?: string; onClose: (createdId?: string) => void }) {
+  const projects = snapshot.projects.filter((p) => p.mine)
+  const [form, setForm] = useState({ title: '', projectId: projectId || projects[0]?.id || '', evidence: '', relatedRequestId: '' })
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const panel = useRef<HTMLDivElement>(null)
+  const requests = snapshot.requests.filter((r) => r.projectId === form.projectId)
+  const close = () => { if (!saving) onClose() }
+  useEffect(() => {
+    panel.current?.querySelector<HTMLElement>('input')?.focus()
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close()
+      if (event.key !== 'Tab' || !panel.current) return
+      const focusable = [...panel.current.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')]
+      const first = focusable[0], last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus() }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  })
+  const submit = async () => {
+    if (saving) return
+    setSaving(true); setFailed(false)
+    const result = await repository.register({ ...form, relatedRequestId: form.relatedRequestId || undefined }, { snapshot, dispatch })
+    setSaving(false)
+    if (result.ok) onClose(result.opportunityId)
+    else setFailed(result.reason === 'failed')
+  }
+  const set = (change: Partial<typeof form>) => setForm((current) => ({ ...current, ...change }))
+  return <div className="uto-drawer-dim" onPointerDown={(e) => { if (e.target === e.currentTarget) close() }}>
+    <div ref={panel} className="uto-drawer" role="dialog" aria-modal="true" aria-labelledby="uto-register-title">
+      <header>
+        <div><h2 id="uto-register-title">PM 직접 등록</h2><p>직접 발견한 기회 후보를 남겨요. 검토는 담당자가 해요.</p></div>
+        <button type="button" className="ut-icon-button" aria-label="닫기" disabled={saving} onClick={close}><X size={20} strokeWidth={1.5} /></button>
+      </header>
+      <div className="uto-drawer-body">
+        {failed && <div className="uto-notice" role="alert"><TriangleAlert size={20} strokeWidth={1.5} aria-hidden />
+          <div><strong>후보를 등록하지 못했어요</strong><p>적은 내용은 그대로 있어요. 다시 등록해 주세요.</p></div></div>}
+        <label className="uto-field"><span>기회 제목</span>
+          <input value={form.title} disabled={saving} onChange={(e) => set({ title: e.target.value })} /><small>목록과 상세에 보이는 이름이에요.</small></label>
+        <label className="uto-field"><span>프로젝트</span>
+          <select value={form.projectId} disabled={saving} onChange={(e) => set({ projectId: e.target.value, relatedRequestId: '' })}>
+            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label className="uto-field"><span>발견 근거</span>
+          <textarea rows={4} value={form.evidence} disabled={saving} onChange={(e) => set({ evidence: e.target.value })} /><small>근거는 기회 상세의 근거 목록에 남아요.</small></label>
+        <label className="uto-field"><span>관련 요청 (선택)</span>
+          <select value={form.relatedRequestId} disabled={saving} onChange={(e) => set({ relatedRequestId: e.target.value })}>
+            <option value="">선택 안 함</option>{requests.map((r) => <option key={r.id} value={r.id}>{r.id} {r.title}</option>)}</select></label>
+        <div className="uto-info"><Info size={20} strokeWidth={1.5} aria-hidden /><div><strong>후보로만 등록돼요</strong><p>고객 요청이나 확정 매출이 아니에요. 금액은 근거가 생기면 산정해요.</p></div></div>
+      </div>
+      <footer>
+        <UtButton variant="secondary" disabled={saving} onClick={close}>취소</UtButton>
+        <UtButton variant="primary" disabled={!form.title.trim() || !form.evidence.trim() || saving} aria-busy={saving} onClick={() => void submit()}>{saving ? '등록 중' : failed ? '다시 등록' : '등록'}</UtButton>
+      </footer>
+    </div>
+  </div>
 }
 
 const STATUS_NOTE: Record<OpportunityStatus, string> = {

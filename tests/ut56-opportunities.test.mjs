@@ -59,3 +59,16 @@ test('검토 상태를 바꾸면 이력이 남고 초기화하면 시드로 돌�
   s.dispatch({ type: 'reset' })
   assert.equal(find(s.get(), 'OPP-11').status, 'new')
 })
+
+test('PM 직접 등록은 제목·근거가 있어야 하고 새 후보 하나만 만든다', async () => {
+  const s = store()
+  assert.deepEqual(await mockOpportunities.register({ title: '', projectId: 'P-01', evidence: '근거' }, { snapshot: s.get(), dispatch: s.dispatch }), { ok: false, reason: 'not-allowed' })
+  const result = await mockOpportunities.register({ title: '결제 실패 알림 시간대 조정 제안', projectId: 'P-01', evidence: '야간 SMS 불만', relatedRequestId: 'CR-042' }, { snapshot: s.get(), dispatch: s.dispatch })
+  assert.deepEqual(result, { ok: true, opportunityId: 'OPP-13' })
+  const rows = mockOpportunities.list(s.get())
+  assert.equal(rows[0].id, 'OPP-13')
+  assert.equal(rows.length, 7)
+  assert.equal(rows[0].status, 'new')
+  assert.equal(rows[0].origin, 'pm')
+  assert.equal(s.get().requests.length, createSeed().requests.length)
+})

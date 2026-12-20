@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Filter, RotateCcw, X } from 'lucide-react'
 import { UtButton } from '../ui'
 import { SCOPE_LABEL, type WorkRecord, type WorkScope } from './data'
-import { hours, pageOf, shortDate, sumHours, WORK_PAGE_SIZE, WORK_SORTS, workRows } from './model'
+import { hours, pageOf, yearDate, shortDate, sumHours, WORK_PAGE_SIZE, WORK_SORTS, workRows } from './model'
 import { ExecutionSection } from './ExecutionSection'
 import { useProjects } from './state'
 import { useItemNav } from './DetailTabs'
@@ -61,7 +61,7 @@ export function WorkTab() {
     const recent = workRows(records, 'base', 'latest').slice(0, 4)
     return <>
       <section className="ut-section utp-section">
-        <SectionHead title="이 프로젝트 작업만" desc={`기준 범위 · 계약 누적 ${shortDate(project.start)}부터 · 기준 12. 11. 09:00 · 연동 08:40 갱신`} />
+        <SectionHead title="이 프로젝트 작업만" desc={`기준 범위 · 계약 누적 ${yearDate(project.start)}부터 · 기준 12. 11. 09:00 · 연동 08:40 갱신`} />
         {summary}
       </section>
       <ExecutionSection />
@@ -83,7 +83,7 @@ export function WorkTab() {
   const first = (page.current - 1) * WORK_PAGE_SIZE + 1
   return <>
     <section className="ut-section utp-section">
-      <SectionHead title="이 프로젝트 작업만" desc={`귀속 ${SCOPE_LABEL[workScope]} · 기간 계약 누적 ${shortDate(project.start)}부터 · 마지막 작업일 12. 3. · 연동 ${syncedAt} · 조회 12. 11. 09:00`} />
+      <SectionHead title="이 프로젝트 작업만" desc={`귀속 ${SCOPE_LABEL[workScope]} · 기간 계약 누적 ${yearDate(project.start)}부터 · 마지막 작업일 12. 3. · 연동 ${syncedAt} · 조회 12. 11. 09:00`} />
     </section>
     <section className="ut-section utp-section">
       <SectionHead title="작업 기록 전체" desc={scopeFailed ? `${SCOPE_LABEL[workScope]} 결과 확인 불가 · 기준 범위 ${hours(base)}는 그대로예요`

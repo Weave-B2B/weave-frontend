@@ -5,7 +5,7 @@ import { Ctx, initialMemory, MEMORY_KEY, type ProjectsContext, type ProjectsMemo
 import { ProjectList } from './ProjectList'
 import { ProjectDetail } from './ProjectDetail'
 import { projectSource } from './source'
-import { EXECUTION_KEY, executionState } from './execution'
+import { EXECUTION_KEY, executionState, storedExecution } from './execution'
 
 /** 진행자 시험용 실패 상황: 주소 앞부분의 ?utFault=work,budget,requests,work-scope */
 const readFaults = () => new URLSearchParams(window.location.search).get('utFault')?.split(',').filter(Boolean) || []
@@ -61,9 +61,9 @@ export function UtProjects({ route, snapshot, navigate, dispatch, back }: UtScre
     projects: useMemo(() => snapshot.projects.map(toProjectView), [snapshot.projects]),
     requests: snapshot.requests,
     records: projectSource.records(route.projectId || ''),
-    execution: { ...executionState(snapshot), agreed: executionState(snapshot).agreed || readStates().includes('agreed') },
+    execution: { ...executionState(snapshot), agreed: storedExecution(snapshot).agreed || readStates().includes('agreed') },
     access: projectSource.access(route.projectId || '', readStates().includes('cost')),
-    setExecution: (patch) => dispatch({ type: 'setLocal', key: EXECUTION_KEY, value: { ...executionState(snapshot), agreed: true, ...patch } }),
+    setExecution: (patch) => dispatch({ type: 'setLocal', key: EXECUTION_KEY, value: { ...storedExecution(snapshot), agreed: readStates().includes('agreed') || undefined, ...patch } }),
     setFavorite: (projectId, favorite) => dispatch({ type: 'setFavorite', projectId, favorite }),
     scroller: () => scrollRef.current,
   }

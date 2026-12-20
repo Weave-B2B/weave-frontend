@@ -44,6 +44,8 @@ export type Opportunity = {
 }
 
 export type SaveResult = { ok: true } | { ok: false; reason: 'failed' | 'duplicate' }
+export type RegisterInput = { title: string; projectId: string; evidence: string; relatedRequestId?: string }
+export type RegisterResult = { ok: true; opportunityId: string } | { ok: false; reason: 'failed' | 'not-allowed' }
 export type LinkResult = { ok: true; requestId: string } | { ok: false; reason: 'failed' | 'not-allowed' }
 type Context = { snapshot: UtSnapshot; dispatch: (action: UtAction) => void }
 
@@ -52,6 +54,8 @@ export type OpportunityRepository = {
   review: (input: { opportunityId: string; status: Decision; reason?: string }, context: Context) => Promise<SaveResult>
   /** 고객이 요청한 내용만 요청으로 등록한다. 계약·산정·견적·청구는 바꾸지 않고 고객에게 아무것도 보내지 않는다 */
   linkRequest: (input: { opportunityId: string; title: string }, context: Context) => Promise<LinkResult>
+  /** PM이 직접 찾은 후보를 새 후보로만 등록한다. 요청·견적·청구는 만들지 않는다 */
+  register: (input: RegisterInput, context: Context) => Promise<RegisterResult>
 }
 
 /** 12. 21. 11:05 */

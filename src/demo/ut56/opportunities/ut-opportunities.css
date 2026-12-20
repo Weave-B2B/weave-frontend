@@ -55,6 +55,20 @@
 .uto-bar-next{flex:1;min-width:0;text-align:right;font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-tertiary)}
 .uto-bar-button{height:var(--zr-control-md);font-size:15px}
 
+/* PM 직접 등록 Drawer — GNB 아래, 오른쪽 붙임 M 560 */
+.uto-drawer-dim{position:fixed;inset:var(--zr-gnb-height) 0 0 0;z-index:40;background:var(--zr-tds-black-alpha-40)}
+.uto-drawer{position:absolute;top:0;right:0;bottom:0;display:flex;flex-direction:column;width:560px;background:var(--zr-bg-surface);box-shadow:var(--zr-shadow-s3)}
+.uto-drawer>header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 24px 16px;border-bottom:var(--zr-border-default) solid var(--zr-stroke-divider)}
+.uto-drawer>header h2{font:600 18px/26px var(--zr-font-family)}
+.uto-drawer>header p{margin-top:2px;font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-secondary)}
+.uto-drawer-body{flex:1;min-height:0;overflow:auto;padding:24px}
+.uto-drawer>footer{display:flex;justify-content:flex-end;gap:8px;padding:16px 24px;border-top:var(--zr-border-default) solid var(--zr-stroke-divider)}
+.uto-field select{height:var(--zr-control-md);padding:0 12px;border:var(--zr-border-default) solid var(--zr-stroke-field);border-radius:var(--zr-radius-lg);background:var(--zr-bg-field);font:400 14px/20px var(--zr-font-family);color:var(--zr-fg-primary)}
+.uto-field select:focus{border-color:var(--zr-stroke-focus);outline:none}
+.uto-info{display:flex;gap:8px;padding:16px 24px;border-radius:var(--zr-radius-lg);background:var(--zr-bg-brand-weak);color:var(--zr-icon-brand)}
+.uto-info strong{display:block;margin-bottom:4px;font:600 14px/20px var(--zr-font-family);color:var(--zr-fg-primary)}
+.uto-info p{font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-secondary)}
+
 /* 대화상자 */
 .uto-dialog-sub{margin:-8px 0 16px;font:400 14px/20px var(--zr-font-family);color:var(--zr-fg-secondary)}
 .uto-dl{margin:0 0 16px}

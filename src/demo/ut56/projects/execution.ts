@@ -1,22 +1,24 @@
-import { UT_NOW, type UtSnapshot } from '../contract'
+import { UT_NOW, type UtAgreementRecord, type UtSnapshot } from '../contract'
 import { EXECUTION_ASSIGNEES, type ExecutionItem } from './data'
 import { projectSource } from './source'
 
-/** 실행 항목 진행 상태. 초기화하면 함께 지워진다 */
+/** 실행 항목 진행 상태(담당·연결). 초기화하면 함께 지워진다 */
 export const EXECUTION_KEY = 'projects.execution'
-export type AgreementResult = '합의' | '보류' | '거절'
-export type AgreementRecord = { docId: string; result: AgreementResult; evidence: string; note?: string; at: string }
-/** agreed는 진행자 시험용(합의 기록과 같은 효과) */
-export type ExecutionState = { agreed?: boolean; agreement?: AgreementRecord; assignee?: string; task?: string }
+type StoredExecution = { agreed?: boolean; assignee?: string; task?: string }
+/** agreements는 공통 저장소의 합의 기록(최신이 앞). agreed는 진행자 시험용(합의 기록과 같은 효과) */
+export type ExecutionState = StoredExecution & { agreements?: UtAgreementRecord[] }
 export type ExecutionStatus = '담당 지정 대기' | '연동 업무 연결 대기' | '연결됨'
 export type ExecutionView = ExecutionItem & { status: ExecutionStatus; assignee?: string; task?: string }
 
-export const executionState = (snapshot: UtSnapshot) => (snapshot.local[EXECUTION_KEY] || {}) as ExecutionState
+export const storedExecution = (snapshot: UtSnapshot) => (snapshot.local[EXECUTION_KEY] || {}) as StoredExecution
+export const executionState = (snapshot: UtSnapshot): ExecutionState => ({ ...storedExecution(snapshot), agreements: snapshot.agreements })
+/** 문서의 가장 최근 합의 기록 */
+export const latestAgreement = (state: ExecutionState, docId: string) => state.agreements?.find((record) => record.docId === docId)
 export const assigneeLabel = (id?: string) => EXECUTION_ASSIGNEES.find((item) => item.id === id)?.label
 
-/** 합의가 기록되기 전에는 실행 항목이 없다 */
+/** 합의로 기록된 문서의 항목만 실행 항목이 된다 */
 export const executionItems = (items: ExecutionItem[], state: ExecutionState): ExecutionView[] =>
-  !(state.agreed || state.agreement?.result === '합의') ? [] : items.map((item) => ({
+  items.filter((item) => state.agreed || latestAgreement(state, item.docId)?.result === '합의').map((item) => ({
     ...item, assignee: state.assignee, task: state.task,
     status: !state.assignee ? '담당 지정 대기' : !state.task ? '연동 업무 연결 대기' : '연결됨',
   }))
@@ -37,7 +39,9 @@ export const executionTodo = (projectId: string, state: ExecutionState) => {
   }
 }
 
-const RESULT_STATUS: Record<AgreementResult, string> = { 합의: '합의됨', 보류: '합의 보류', 거절: '합의 안 함' }
+const RESULT_STATUS: Record<UtAgreementRecord['result'], string> = { 합의: '합의됨', 보류: '합의 보류', 거절: '합의 안 함' }
 /** 합의 결과를 기록한 문서는 기록한 결과로 상태를 보인다 */
-export const agreementStatus = (doc: { id: string; status: string }, state: ExecutionState) =>
-  state.agreement?.docId === doc.id ? RESULT_STATUS[state.agreement.result] : doc.status
+export const agreementStatus = (doc: { id: string; status: string }, state: ExecutionState) => {
+  const record = latestAgreement(state, doc.id)
+  return record ? RESULT_STATUS[record.result] : doc.status
+}
