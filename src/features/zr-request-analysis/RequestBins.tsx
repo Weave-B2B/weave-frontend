@@ -45,7 +45,7 @@ export function RequestBins({ projectId, projectName, bin, onSwitch, onClose, on
       else if (action === '완전 삭제') await purgeChangeRequest(projectId, row.id)
       else await acceptIntake(projectId, { id: row.id, reviewVersionId: row.reviewVersionId ?? null, itemCount: row.itemCount })
       setPurging(null)
-      setStatus({ tone: 'ok', text: action === '완전 삭제' ? `${row.title}을(를) 완전히 삭제했어요.` : action === '복원' ? `${row.title}을(를) 수신함으로 복원했어요.` : `${row.title}을(를) 변경 요청으로 수신함에 넣었어요.` })
+      setStatus({ tone: 'ok', text: action === '완전 삭제' ? `'${row.title}' 요청을 완전히 삭제했어요.` : action === '복원' ? `'${row.title}' 요청을 수신함으로 복원했어요.` : `'${row.title}' 메일을 변경 요청으로 넣었어요.` })
       setRows((current) => current && current.filter((r) => r.id !== row.id))
       if (action !== '완전 삭제') onChanged()
     } catch (e) {

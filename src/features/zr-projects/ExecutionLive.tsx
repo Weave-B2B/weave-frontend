@@ -57,12 +57,12 @@ export function BudgetLive({ projectId, start, live, onBilling, onTab, onDocs, o
   const [planOpen, setPlanOpen] = useState(false)
   const [finKey, setFinKey] = useState(0)
   // 08-6 작은 탭: 공수(08-6-1·3·4) · 예산(08-6-7·8) · 정산(08-6-9·10)
-  const [sub, setSub] = useState<'hours' | 'budget' | 'settlement'>('hours')
+  const [sub, setSub] = useState<'hours' | 'budget' | 'settlement' | 'billing'>('hours')
   useEffect(() => { if (planRequest > 0) setPlanOpen(true) }, [planRequest])
   const planRows = settle.state === 'ready' ? settle.data.plan.rows.length : -1
   useEffect(() => { if (planRows >= 0) onPlanRows?.(planRows) }, [planRows]) // eslint-disable-line react-hooks/exhaustive-deps
   return <>
-    <div className="utp-subtabs"><UtTabs label="예산·정산 보기" value={sub} tabs={[{ id: 'hours', label: '공수' }, { id: 'budget', label: '예산' }, { id: 'settlement', label: '정산' }]} onChange={setSub} /></div>
+    <div className="utp-subtabs"><UtTabs label="예산·정산 보기" value={sub} tabs={[{ id: 'hours', label: '공수' }, { id: 'budget', label: '예산' }, { id: 'settlement', label: '정산' }, { id: 'billing', label: '청구' }]} onChange={setSub} /></div>
     {sub === 'hours' ? <>
     <section className="ut-section utp-section">
       <SectionHead title="기준 범위 요약" desc="기준 범위 · 작업·일정과 프로젝트 목록 수익·투입과 같은 값이에요" />
@@ -89,8 +89,15 @@ export function BudgetLive({ projectId, start, live, onBilling, onTab, onDocs, o
         : <div className="ut-table-wrap"><StateBox kind="error" title="정산 기록을 불러오지 못했어요" desc={`다시 불러오기 전에는 청구가 없다고 보지 않아요. ${settle.message}`} action="다시 불러오기" onAction={retrySettle} /></div>)}
       {settle.state === 'ready' && <SettlementBlock plan={settle.data.plan} records={settle.data.records} onBilling={onBilling} />}
     </section>
-    </> : !live ? <div className="ut-table-wrap"><StateBox kind="empty" title="로그인한 프로젝트에서 예산과 정산을 볼 수 있어요" /></div>
-      : <FinancialLive key={sub} projectId={projectId} project={detail} projectError={detailError} view={sub} canManage={canPlan} reloadKey={finKey}
+    </> : sub === 'billing' ? <section className="ut-section utp-section" aria-label="청구 검토">
+      <SectionHead title="청구 검토" desc="합의된 금액과 청구 기록을 맞춰 보는 화면이에요" />
+      {/* 08-6-13: 청구 검토 API가 아직 없어 가상 금액 없이 준비 중으로 두고, 지금 쓸 수 있는 청구 화면으로 안내한다 */}
+      <div className="ut-table-wrap"><div className="ut-state restricted" role="status"><strong>청구 검토는 준비 중이에요</strong>
+        <p>청구 검토 서버 기능이 아직 없어요. 이 프로젝트의 청구 기록과 입금 확인은 청구 화면에서 볼 수 있어요.</p>
+        <UtButton size="sm" onClick={() => { window.location.hash = `/billing?${new URLSearchParams({ tab: 'records', from: 'project' })}` }}>청구에서 보기</UtButton></div></div>
+    </section>
+    : !live ? <div className="ut-table-wrap"><StateBox kind="empty" title="로그인한 프로젝트에서 예산과 정산을 볼 수 있어요" /></div>
+      : <FinancialLive key={sub} projectId={projectId} project={detail} projectError={detailError} view={sub as 'budget' | 'settlement'} canManage={canPlan} reloadKey={finKey}
         onEditBasics={onEditBasics || (() => onTab('overview'))} onDocs={onDocs} onPlanSaved={retrySettle} />}
     {planOpen && canPlan && settle.state === 'ready' && <SettlementPlanLive projectId={projectId} current={settle.data.plan} invoices={settle.data.invoices} onClose={() => setPlanOpen(false)} onSaved={() => { setPlanOpen(false); retrySettle(); setFinKey((value) => value + 1) }} />}
   </>

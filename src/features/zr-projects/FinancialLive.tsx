@@ -74,6 +74,7 @@ export function FinancialLive({ projectId, project, projectError, view, canManag
   const title = view === 'budget' ? '예산' : '정산'
   const desc = view === 'budget' ? '계약 금액과 고객 합의가 확인된 변경 요청을 기준으로 예상 원가와 마진을 확인해요. 협의 중인 금액은 따로 표시해요.' : '계약 조건의 청구 회차와 고객 합의가 확인된 변경 금액의 청구·입금 상태를 확인해요.'
   const unsupported = result?.margin?.status === 'UNSUPPORTED_CONTRACT'
+  const noPlan = !!result && result.plan.rows.length === 0
   const basisAction = view === 'budget' && canManage && result?.margin && !contractMissing
     ? unsupported ? <span className="utp-muted">예상 원가·마진 기준은 현재 원화 도급 계약에서 등록할 수 있어요.</span>
       : <UtButton size="sm" onClick={() => setBasisOpen(true)}>{result.margin.basis ? '예산 기준 수정' : '예산 기준 등록'}</UtButton>
@@ -97,12 +98,13 @@ export function FinancialLive({ projectId, project, projectError, view, canManag
         </> : <>
           <div className="utp-metrics">
             <Metric label="정산 대상 총액" value={amount(result.plan.targetAmount ?? effectiveRevenue, currency)} muted={numeric(result.plan.targetAmount ?? effectiveRevenue) === null} desc={effectiveRevenue == null ? '유효 계약금액 확인 필요' : '최종 합의를 포함한 유효 계약금액'} />
-            <Metric label="청구 완료" value={amount(result.plan.issuedAmount, currency)} muted={numeric(result.plan.issuedAmount) === null} desc="발행된 청구 기록 기준" />
-            <Metric label="입금 대기" value={amount(result.plan.awaitingReceipt, currency)} muted={numeric(result.plan.awaitingReceipt) === null} desc="발행 후 입금 미확인" />
-            <Metric label="청구 예정" value={amount(result.plan.plannedBilling, currency)} muted={numeric(result.plan.plannedBilling) === null} desc="아직 청구하지 않은 회차 합계" />
+            {/* 08-6-10: 정산 일정이 없으면 청구 집계는 확인 불가('—')로 두고 서버 값을 쓰지 않는다 */}
+            <Metric label="청구 완료" value={noPlan ? '—' : amount(result.plan.issuedAmount, currency)} muted={noPlan || numeric(result.plan.issuedAmount) === null} desc="발행된 청구 기록 기준" />
+            <Metric label="입금 대기" value={noPlan ? '—' : amount(result.plan.awaitingReceipt, currency)} muted={noPlan || numeric(result.plan.awaitingReceipt) === null} desc="발행 후 입금 미확인" />
+            <Metric label="청구 예정" value={noPlan ? '—' : amount(result.plan.plannedBilling, currency)} muted={noPlan || numeric(result.plan.plannedBilling) === null} desc="아직 청구하지 않은 회차 합계" />
           </div>
           {settlementDisplayState(result.plan) === 'mismatch' && <Callout tone="warning" title="정산 일정 합계가 정산 대상 총액과 달라요"
-            action={canManage ? <button type="button" className="utp-link" onClick={() => setPlanOpen(true)}>금액 확인</button> : undefined}>
+            action={canManage ? <button type="button" className="utp-text-button" onClick={() => setPlanOpen(true)}>금액 확인</button> : undefined}>
             회차 합계 {amount(result.plan.plannedAmount, currency)} · 정산 대상 {amount(result.plan.targetAmount, currency)}{result.plan.difference != null && ` · 차이 ${amount(result.plan.difference, currency)}`}. 확인 전까지 청구 예정 금액을 확정하지 않아요.</Callout>}
         </>}
     </section>
