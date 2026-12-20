@@ -15,6 +15,7 @@ export function SettlementPlanLive({ projectId, current, invoices, onClose, onSa
   const [rows, setRows] = useState<Draft[]>(() => current.rows.length ? current.rows.map((row) => ({ ...row, amountText: String(row.amount) })) : [blank()])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [tried, setTried] = useState(false)
   const sending = useRef(false)
   const editing = current.rows.length > 0
   const title = editing ? '정산 일정 수정' : '정산 일정 등록'
@@ -22,8 +23,11 @@ export function SettlementPlanLive({ projectId, current, invoices, onClose, onSa
   const close = () => { if (!sending.current) onClose() }
   async function submit() {
     if (sending.current) return
-    const missing = rows.findIndex((row) => !row.installment.trim() || !row.name.trim() || !row.basis.trim() || row.amountText.trim() === '')
-    if (missing >= 0) { setError(`정산 회차 ${missing + 1}의 회차·구분·청구 기준·금액을 모두 입력해 주세요.`); return }
+    setTried(true)
+    // 08-6-6: 빈 금액은 그 칸만 오류로 표시하고 입력한 회차는 그대로 둔다
+    if (rows.some((row) => row.amountText.trim() === '')) { setError(''); return }
+    const missing = rows.findIndex((row) => !row.installment.trim() || !row.name.trim() || !row.basis.trim())
+    if (missing >= 0) { setError(`정산 회차 ${missing + 1}의 회차·구분·청구 기준을 모두 입력해 주세요.`); return }
     const bad = rows.findIndex((row) => !/^\d+(?:\.\d{1,2})?$/.test(row.amountText.trim()))
     if (bad >= 0) { setError(`정산 회차 ${bad + 1}의 금액은 0 이상 숫자로 입력해 주세요.`); return }
     const payload: SettlementRow[] = rows.map(({ amountText, ...row }) => ({ ...row, amount: Number(amountText.trim()) }))
@@ -44,7 +48,8 @@ export function SettlementPlanLive({ projectId, current, invoices, onClose, onSa
           <label className="utp-field"><span>회차</span><input className="utp-select-field" value={row.installment} placeholder="1차" onChange={(event) => change(row.id, { installment: event.target.value })} /></label>
           <label className="utp-field"><span>구분</span><input className="utp-select-field" value={row.name} placeholder="착수금" onChange={(event) => change(row.id, { name: event.target.value })} /></label>
           <label className="utp-field"><span>청구 기준</span><input className="utp-select-field" value={row.basis} placeholder="계약 금액의 30%" onChange={(event) => change(row.id, { basis: event.target.value })} /></label>
-          <label className="utp-field"><span>금액 (VAT 별도)</span><input className="utp-select-field" inputMode="decimal" value={row.amountText} placeholder="금액 확인 전" onChange={(event) => change(row.id, { amountText: event.target.value })} /></label>
+          <label className="utp-field"><span>금액 (VAT 별도)</span><input className="utp-select-field" inputMode="decimal" value={row.amountText} placeholder="금액 입력" aria-invalid={tried && !row.amountText.trim()} onChange={(event) => change(row.id, { amountText: event.target.value })} />
+            {tried && !row.amountText.trim() && <small className="utp-field-error" role="alert">금액을 입력해야 저장할 수 있어요.</small>}</label>
           <label className="utp-field"><span>청구일</span><input className="utp-select-field" type="date" value={row.billingDate ?? ''} onChange={(event) => change(row.id, { billingDate: event.target.value || null })} /></label>
           <label className="utp-field"><span>연결 청구서</span><select className="utp-select-field" value={row.invoiceId ?? ''} onChange={(event) => {
             const invoice = invoices.find((item) => item.id === event.target.value)
