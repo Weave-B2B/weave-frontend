@@ -5,18 +5,21 @@ import { ApiError, errorMessage } from '../../shared/api/client'
 import { getChangeRequest } from '../requests/api/changeRequests'
 import { getCurrentBaseline, listDocuments, type BaselineDetail, type DocumentSummary } from '../documents/api/documents'
 import { getProjectDetail, type ProjectDetailData } from '../projects/api/projects'
-import { getJudgments, getRequest, getScopeAnalysis, saveJudgment, type JudgmentHistoryDto, type RequestDetailDto, type ReviewDto, type ScopeAnalysisDto } from '../ai-workspace/api/workflow'
+import { getJudgments, getOrchestrationStatus, getRequest, getScopeAnalysis, saveJudgment, type JudgmentHistoryDto, type RequestDetailDto, type ReviewDto, type ScopeAnalysisDto } from '../ai-workspace/api/workflow'
 import { analysisCommand, createOrchestrationRunner } from '../ai-workspace/ai-task/orchestrationRunner'
 import { answerQuestionSafely, isPendingQuestion } from '../ai-workspace/ai-task/questionAnswer'
 import { buildMergedWorkspaceItems } from '../ai-workspace/ai-task/workspaceViewModel'
 import type { PmScopeChoice } from '../ai-workspace/ai-task/AiTaskOverlays'
 
 const AUTO_START_WINDOW_MS = 10 * 60_000
+/** 화면을 열기만 해서 실행이 이어지지 않게, 러너의 자동 이어 실행(continue)은 상태 조회로 바꾼다. 실행은 사용자가 누를 때만 한다 */
+export const viewOnlyRunnerApi = { continueRun: getOrchestrationStatus }
 export type Judgments = Record<string, JudgmentHistoryDto['judgments']>
 type Load = { status: 'loading' } | { status: 'denied' } | { status: 'error'; message: string } | { status: 'ready' }
 
 export function useLiveRequestAnalysis(projectId: string, requestId: string) {
   const runner = useMemo(() => createOrchestrationRunner(projectId, requestId, {
+    api: viewOnlyRunnerApi,
     shouldWatchAutoStart: async () => Date.now() - Date.parse((await getChangeRequest(projectId, requestId)).createdAt) < AUTO_START_WINDOW_MS,
   }), [projectId, requestId])
   const run = useSyncExternalStore(runner.subscribe, runner.getSnapshot, runner.getSnapshot)
