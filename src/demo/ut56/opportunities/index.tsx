@@ -1,11 +1,11 @@
 /* 제안 기회 — 목록 → 상세 → 담당자 검토 → 고객 요청 연결 → 복귀.
  * 후보는 고객 요청이나 확정 매출이 아니다. 연결해도 계약·산정·견적·청구는 바뀌지 않고 고객에게 아무것도 보내지 않는다 */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronRight, CircleAlert, Search } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CircleAlert, Search, TriangleAlert } from 'lucide-react'
 import type { UtRoute, UtScreenProps } from '../contract'
 import { UtButton, UtModal, UtSelect, UtState } from '../ui'
 import { mockOpportunities } from './mock'
-import { NEEDS_REASON, STATUS_LABEL, STATUS_ORDER, STATUS_TONE, canLink, filterOpportunities, stamp, type Opportunity, type OpportunityRepository, type OpportunityStatus } from './model'
+import { DECISIONS, NEEDS_REASON, STATUS_LABEL, STATUS_ORDER, STATUS_TONE, canLink, filterOpportunities, isDecided, stamp, type Decision, type Opportunity, type OpportunityRepository, type OpportunityStatus } from './model'
 
 const repository: OpportunityRepository = mockOpportunities
 const UI_KEY = 'opportunities.ui'
@@ -32,6 +32,7 @@ function OpportunityList({ snapshot, navigate, rows, ui, setUi }: ViewProps & { 
   const projectIds = [...new Set(rows.map((row) => row.projectId))]
   const projectName = (id: string) => snapshot.projects.find((p) => p.id === id)?.name || id
   const filtered = ui.query || ui.status !== 'all' || ui.project !== 'all'
+  const clearFilters = () => setUi({ query: '', status: 'all', project: 'all' })
 
   // 상세에서 돌아오면 스크롤과 연 행의 초점을 되살린다
   useLayoutEffect(() => {
@@ -61,6 +62,7 @@ function OpportunityList({ snapshot, navigate, rows, ui, setUi }: ViewProps & { 
             options={[{ id: 'all', label: '검토 상태' }, ...STATUS_ORDER.map((id) => ({ id, label: STATUS_LABEL[id] }))]} />
           <UtSelect label="프로젝트" size="md" align="left" value={ui.project} onChange={(project) => setUi({ project })}
             options={[{ id: 'all', label: '프로젝트' }, ...projectIds.map((id) => ({ id, label: projectName(id) }))]} />
+          {filtered && <UtButton variant="ghost" size="sm" onClick={clearFilters}>필터 지우기</UtButton>}
         </div>
         {visible.length ? <div className="ut-table-wrap"><table className="ut-table uto-table">
           <colgroup><col className="c-title" /><col className="c-project" /><col className="c-evidence" /><col className="c-status" /><col className="c-amount" /><col className="c-owner" /></colgroup>
@@ -77,25 +79,29 @@ function OpportunityList({ snapshot, navigate, rows, ui, setUi }: ViewProps & { 
           </tr>)}</tbody>
         </table></div>
           : <UtState kind="empty" title={filtered ? '조건에 맞는 후보가 없어요' : '아직 찾은 후보가 없어요'} description={filtered ? '검색어나 필터를 바꿔 보세요.' : undefined}
-            action={filtered ? <UtButton variant="secondary" size="sm" onClick={() => setUi({ query: '', status: 'all', project: 'all' })}>조건 초기화</UtButton> : undefined} />}
+            action={filtered ? <UtButton variant="secondary" size="sm" onClick={clearFilters}>필터 지우기</UtButton> : undefined} />}
       </div>
     </div>
   </section>
 }
 
-const statusLine = (o: Opportunity) => !o.owner ? '아직 담당자가 없어요.'
-  : `${stamp(o.updatedAt)} ${o.owner}이 ${o.status === 'reviewing' ? '검토를 시작했어요' : o.status === 'new' ? '후보로 올렸어요' : `${STATUS_LABEL[o.status]}했어요`}.`
+const STATUS_NOTE: Record<OpportunityStatus, string> = {
+  new: '담당자가 아직 검토하지 않았어요.',
+  reviewing: '결정은 담당자가 하고, 결정해도 제안·견적은 자동으로 만들어지지 않아요.',
+  adopted: '채택해도 제안·견적은 자동으로 만들어지지 않아요.',
+  held: '결정은 나중에 다시 바꿀 수 있어요.',
+  rejected: '결정은 나중에 다시 바꿀 수 있어요.',
+}
+const statusLine = (o: Opportunity) => `${!o.owner ? '아직 담당자가 없어요.'
+  : `${stamp(o.updatedAt)} ${o.owner}이 ${o.status === 'reviewing' ? '검토를 시작했어요' : o.status === 'new' ? '후보로 올렸어요' : `${STATUS_LABEL[o.status]}했어요`}.`} ${STATUS_NOTE[o.status]}`
 
-type ReviewDialog = { status: OpportunityStatus; reason: string }
 
-function OpportunityDetail({ snapshot, navigate, dispatch, opportunity, ui, setUi }: ViewProps & { opportunity: Opportunity }) {
+function OpportunityDetail({ route, snapshot, navigate, dispatch, back, opportunity, ui, setUi }: ViewProps & { opportunity: Opportunity }) {
   const project = snapshot.projects.find((p) => p.id === opportunity.projectId)
   const [linkOpen, setLinkOpen] = useState(false)
-  const [statusMenu, setStatusMenu] = useState(false)
-  const [review, setReview] = useState<ReviewDialog | null>(null)
+  const [reviewOpen, setReviewOpen] = useState(false)
   const [saving, setSaving] = useState<'review' | 'link' | null>(null)
-  const [error, setError] = useState<{ kind: 'review' | 'link'; retry: () => void } | null>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
+  const [error, setError] = useState<'review' | 'link' | null>(null)
 
   // 다른 화면에서 돌아오면 누른 줄에 초점을 둔다
   useEffect(() => {
@@ -104,39 +110,34 @@ function OpportunityDetail({ snapshot, navigate, dispatch, opportunity, ui, setU
     target?.focus()
     target?.scrollIntoView({ block: 'center' })
   }, [])
-  useEffect(() => {
-    if (!statusMenu) return
-    const onDown = (event: PointerEvent) => { if (!menuRef.current?.contains(event.target as Node)) setStatusMenu(false) }
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { setStatusMenu(false); menuRef.current?.querySelector('button')?.focus() } }
-    document.addEventListener('pointerdown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey) }
-  }, [statusMenu])
-
   const go = (target: UtRoute, focusKey: string) => { setUi({ focus: `${opportunity.id}:${focusKey}` }); navigate(target) }
 
-  const saveReview = async (status: OpportunityStatus, reason?: string) => {
+  const focusBar = () => requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-focus-key="${opportunity.id}:decide"]`)?.focus())
+  const saveReview = async (status: Decision, reason: string) => {
     if (saving) return
     setSaving('review'); setError(null)
     const result = await repository.review({ opportunityId: opportunity.id, status, reason }, { snapshot, dispatch })
     setSaving(null)
-    if (result.ok) setReview(null)
-    else if (result.reason === 'failed') setError({ kind: 'review', retry: () => saveReview(status, reason) })
+    if (result.ok) { setReviewOpen(false); focusBar() }
+    else if (result.reason === 'failed') setError('review')
   }
-  const chooseStatus = (status: OpportunityStatus) => {
-    setStatusMenu(false)
-    if (NEEDS_REASON.includes(status)) setReview({ status, reason: '' })
-    else void saveReview(status)
-  }
+  const closeReview = () => { if (!saving) { setReviewOpen(false); setError(null); focusBar() } }
 
   const linkable = canLink(opportunity)
+  const decided = isDecided(opportunity.status)
   const nextStep = opportunity.linkedRequestId ? `${opportunity.linkedRequestId}로 연결했어요 · 원문 검토는 요청 분석에서 시작해요`
     : linkable ? '고객이 요청한 내용만 요청으로 연결해요 · 견적·청구는 바뀌지 않아요'
-    : opportunity.status !== 'adopted' ? '채택한 후보만 고객 요청으로 연결할 수 있어요' : '고객 관심을 확인한 출처가 있어야 연결할 수 있어요'
+    : !decided ? '결정은 담당자가 해요 · 결정해도 제안·견적·청구는 바뀌지 않아요'
+    : opportunity.status === 'adopted' ? '채택했어요 · 제안 준비는 제안·합의에서 따로 해요'
+    : `${STATUS_LABEL[opportunity.status]}했어요 · 결정은 나중에 다시 바꿀 수 있어요`
 
   return <section className="ut-workspace" aria-label={`${opportunity.id} 제안 기회 상세`}>
     <div className="ut-scroll">
       <div className="ut-page uto-page">
+        {route.from === 'projects' && <div className="uto-origin">
+          <button type="button" className="ut-button ghost sm" onClick={back}><ChevronLeft size={16} strokeWidth={1.5} />프로젝트로 돌아가기</button>
+          <span>프로젝트 기회 탭에서 열었어요 · {project?.name}</span>
+        </div>}
         <nav className="ut-breadcrumb" aria-label="위치">
           <button type="button" onClick={() => navigate({ screen: 'opportunities' })}>제안 기회</button>
           <ChevronRight size={16} strokeWidth={1.5} aria-hidden /><span aria-current="page">{opportunity.id}</span>
@@ -173,19 +174,9 @@ function OpportunityDetail({ snapshot, navigate, dispatch, opportunity, ui, setU
             <section className="uto-panel" aria-labelledby="uto-review">
               <div className="uto-panel-head">
                 <h2 id="uto-review">검토</h2>
-                <div className="uto-menu-anchor" ref={menuRef}>
-                  <UtButton variant="ghost" size="sm" aria-haspopup="menu" aria-expanded={statusMenu} disabled={!!saving} aria-busy={saving === 'review'} onClick={() => setStatusMenu((v) => !v)}>
-                    {saving === 'review' ? '저장 중' : '상태 바꾸기'}</UtButton>
-                  {statusMenu && <div className="uto-menu" role="menu" aria-label="검토 상태">
-                    {STATUS_ORDER.filter((s) => s !== 'new' && s !== opportunity.status).map((s) => <button key={s} type="button" role="menuitem" onClick={() => chooseStatus(s)}>
-                      {s === 'reviewing' ? '검토 시작' : STATUS_LABEL[s]}</button>)}
-                  </div>}
-                </div>
               </div>
               <span className={`ut-badge uto-badge-md ${STATUS_TONE[opportunity.status]}`}>{STATUS_LABEL[opportunity.status]}</span>
-              <p className="uto-small">{statusLine(opportunity)} {opportunity.statusNote}</p>
-              {error?.kind === 'review' && <p className="uto-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />검토 상태를 저장하지 못했어요. 상태는 그대로예요.
-                <button type="button" className="uto-text-button" onClick={error.retry}>다시 시도</button></p>}
+              <p className="uto-small">{statusLine(opportunity)}</p>
               <div className="uto-checks">
                 <strong>담당자가 확인할 내용</strong>
                 <ul>{opportunity.checks.map((check) => <li key={check}>{check}</li>)}</ul>
@@ -202,27 +193,17 @@ function OpportunityDetail({ snapshot, navigate, dispatch, opportunity, ui, setU
     <div className="ut-action-bar uto-bar">
       <div className="uto-bar-target"><span>제안 기회</span><strong>{opportunity.id} {opportunity.title}</strong></div>
       <p className="uto-bar-next" role="status">{nextStep}</p>
+      <UtButton variant={decided ? 'secondary' : 'primary'} className="uto-bar-button" data-focus-key={`${opportunity.id}:decide`} onClick={() => setReviewOpen(true)}>
+        {decided ? '결정 바꾸기' : '검토 결정'}</UtButton>
       {opportunity.linkedRequestId
         ? <UtButton variant="primary" className="uto-bar-button" onClick={() => go({ screen: 'requests', requestId: opportunity.linkedRequestId, from: 'opportunities' }, 'bar')}
           data-focus-key={`${opportunity.id}:bar`}>{opportunity.linkedRequestId} 열기</UtButton>
-        : <UtButton variant="primary" className="uto-bar-button" disabled={!linkable} onClick={() => setLinkOpen(true)}>고객 요청으로 연결</UtButton>}
+        : linkable && <UtButton variant="primary" className="uto-bar-button" onClick={() => setLinkOpen(true)}>고객 요청으로 연결</UtButton>}
     </div>
 
-    {review && <UtModal title={`${STATUS_LABEL[review.status]}로 바꿀까요?`} width={440} onClose={() => { if (!saving) { setReview(null); setError(null) } }}
-      footer={<>
-        <UtButton variant="secondary" disabled={!!saving} onClick={() => { setReview(null); setError(null) }}>취소</UtButton>
-        <UtButton variant="primary" disabled={!review.reason.trim() || !!saving} aria-busy={saving === 'review'} onClick={() => saveReview(review.status, review.reason)}>
-          {saving === 'review' ? '저장 중' : error?.kind === 'review' ? '다시 시도' : `${STATUS_LABEL[review.status]}로 저장`}</UtButton>
-      </>}>
-      <p className="uto-dialog-sub">대상: {opportunity.id} {opportunity.title}</p>
-      <label className="uto-field">
-        <span>{STATUS_LABEL[review.status]} 사유 (필수)</span>
-        <textarea autoFocus rows={3} value={review.reason} placeholder="사유를 적어 주세요" onChange={(e) => setReview({ ...review, reason: e.target.value })} />
-        <small>적은 사유는 상태 이력에 남아요. 고객에게 보내지 않아요.</small>
-      </label>
-    </UtModal>}
+    {reviewOpen && <ReviewDialog opportunity={opportunity} saving={saving === 'review'} failed={error === 'review'} onClose={closeReview} onSubmit={saveReview} />}
 
-    {linkOpen && <LinkDialog opportunity={opportunity} saving={saving === 'link'} failed={error?.kind === 'link'}
+    {linkOpen && <LinkDialog opportunity={opportunity} saving={saving === 'link'} failed={error === 'link'}
       onClose={() => { if (!saving) { setLinkOpen(false); setError(null) } }}
       onSubmit={async (title) => {
         if (saving) return
@@ -230,9 +211,39 @@ function OpportunityDetail({ snapshot, navigate, dispatch, opportunity, ui, setU
         const result = await repository.linkRequest({ opportunityId: opportunity.id, title }, { snapshot, dispatch })
         setSaving(null)
         if (result.ok) { setLinkOpen(false); requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-focus-key="${opportunity.id}:bar"]`)?.focus()) }
-        else setError({ kind: 'link', retry: () => undefined })
+        else setError('link')
       }} />}
   </section>
+}
+
+function ReviewDialog({ opportunity, saving, failed, onClose, onSubmit }: { opportunity: Opportunity; saving: boolean; failed: boolean; onClose: () => void; onSubmit: (status: Decision, reason: string) => void }) {
+  const [status, setStatus] = useState<Decision>()
+  const [reason, setReason] = useState('')
+  const reasonMissing = !!status && NEEDS_REASON.includes(status) && !reason.trim()
+  return <UtModal title="검토 결과를 정할까요?" width={560} onClose={onClose}
+    footer={<>
+      <UtButton variant="secondary" disabled={saving} onClick={onClose}>취소</UtButton>
+      <UtButton variant="primary" disabled={!status || reasonMissing || saving} aria-busy={saving} onClick={() => status && onSubmit(status, reason)}>
+        {saving ? '저장 중' : failed ? '다시 저장' : '결정 저장'}</UtButton>
+    </>}>
+    <p className="uto-dialog-sub">결정은 담당자가 해요. AI 분석은 근거일 뿐 결정이 아니에요.</p>
+    {failed && <div className="uto-notice" role="alert"><TriangleAlert size={20} strokeWidth={1.5} aria-hidden />
+      <div><strong>결정을 저장하지 못했어요</strong><p>고른 결과와 이유는 그대로 있어요. 상태는 바뀌지 않았어요. 다시 저장해 주세요.</p></div></div>}
+    <dl className="uto-dl"><dt>기회</dt><dd>{opportunity.id} {opportunity.title} · {STATUS_LABEL[opportunity.status]}</dd></dl>
+    <fieldset className="uto-radios" disabled={saving}>
+      <legend>결정</legend>
+      {DECISIONS.map((option) => <label key={option.id}>
+        <input type="radio" name="uto-decision" value={option.id} checked={status === option.id} onChange={() => setStatus(option.id)} />
+        <span><strong>{STATUS_LABEL[option.id]}</strong><small>{option.description}</small></span>
+      </label>)}
+    </fieldset>
+    <label className="uto-field">
+      <span>결정 이유</span>
+      <textarea rows={4} value={reason} disabled={saving} onChange={(e) => setReason(e.target.value)} aria-invalid={reasonMissing || undefined} />
+      <small>{reasonMissing ? `${STATUS_LABEL[status!]}은 이유를 적어야 저장할 수 있어요.` : '이유는 상태 이력에 남아요.'}</small>
+    </label>
+    <div className="uto-unchanged"><strong>바뀌지 않는 것</strong><p>제안 · 견적 · 청구는 그대로예요. 고객에게 아무것도 보내지 않아요. 결정은 나중에 다시 바꿀 수 있어요.</p></div>
+  </UtModal>
 }
 
 function LinkDialog({ opportunity, saving, failed, onClose, onSubmit }: { opportunity: Opportunity; saving: boolean; failed: boolean; onClose: () => void; onSubmit: (title: string) => void }) {
