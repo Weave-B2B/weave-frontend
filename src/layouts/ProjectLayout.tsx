@@ -10,6 +10,7 @@ import { CompanyVerificationNotice } from '../features/settings/CompanyEmailVeri
 import { SidebarContext } from '../components/Sidebar'
 import { flagOn } from '../shared/lib/featureFlags'
 import { HelpMenu } from '../components/HelpMenu'
+import { SearchPopover } from '../features/zr-search/SearchPopover'
 
 /** 상단 GNB 동작 — 모든 화면 공통 기본 동작(AiActivityContext)을 쓰고, 넘긴 값이 있으면 그 화면 동작으로 바꾼다.
  * [AI 작업] = AI 작업 현황, [알림] = 시스템 알림 목록, [AI] = AI 대화, [검색] = 실행 기록, [빠른 생성] = 변경 요청 등록 팝업. [앞으로]는 비활성 */
@@ -35,6 +36,7 @@ export function AppGnb({ onBack, projectId, requestId, onActivity, activityBadge
   const [searchNotice, setSearchNotice] = useState(false)
   const [helpNotice, setHelpNotice] = useState(false)
   const closeHelp = useCallback(() => setHelpNotice(false), [])
+  const closeSearch = useCallback(() => setSearchNotice(false), [])
   const search = onSearch || (shell ? () => setSearchNotice((value) => !value) : openAi && (() => openAi('runs', { projectId, requestId })))
   const create = onQuickCreate || (quickCreate && (() => quickCreate(projectId)))
   // 새 디자인 GNB (Figma GNB 1955:30652 · 07-1-1): 왼쪽은 사이드바 로고 줄과 이어지는 빈 영역, 오른쪽은 검색·만들기 | AI 실행 현황·알림·도움말 | 계정.
@@ -42,8 +44,8 @@ export function AppGnb({ onBack, projectId, requestId, onActivity, activityBadge
   if (shell) return <><header className="wv-pd-gnb zr-gnb">
     <div className="zr-gnb-right">
       <span className="wv-pd-notify-wrap">
-        <button type="button" className="zr-gnb-icon" aria-label="전체 검색" aria-expanded={searchNotice} onClick={search}><Search size={20} strokeWidth={1.5} /></button>
-        {searchNotice && <div className="wv-pd-notify" role="dialog" aria-label="통합 검색"><p>통합 검색은 준비 중이에요. 프로젝트는 프로젝트 목록에서, AI 실행 기록은 [AI 실행 현황]에서 찾을 수 있어요.</p></div>}
+        <button type="button" className="zr-gnb-icon" aria-label="전체 검색" aria-haspopup="dialog" data-search-trigger aria-expanded={searchNotice} onClick={search}><Search size={20} strokeWidth={1.5} /></button>
+        {searchNotice && <SearchPopover onClose={closeSearch} />}
       </span>
       <button type="button" className="zr-gnb-create" disabled={!create} onClick={create}><Plus size={16} strokeWidth={1.5} />만들기</button>
       <span className="zr-gnb-gap" aria-hidden="true" />
