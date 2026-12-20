@@ -1,6 +1,8 @@
 import { useRef, useState, type FormEvent } from 'react'
+import { XCircle } from 'lucide-react'
 import { UtButton, UtModal } from '../../demo/ut56/ui'
 import { errorMessage } from '../../shared/api/client'
+import { plainError } from '../../shared/lib/plainError'
 import { today } from '../../shared/lib/format'
 import { createScheduleItem, deleteScheduleItem, scheduleInputError, updateScheduleItem } from '../projects/api/scheduleItems'
 import type { ScheduleDialogProps } from '../projects/ScheduleItemDialog'
@@ -30,7 +32,7 @@ export function ScheduleItemDialogZr({ projectId, item, onClose, onSaved }: Sche
   const run = async (work: () => Promise<unknown>) => {
     if (sending.current) return
     sending.current = true; setSaving(true); setError('')
-    try { await work(); onSaved() } catch (reason) { setConfirming(false); setError(errorMessage(reason)) } finally { sending.current = false; setSaving(false) }
+    try { await work(); onSaved() } catch (reason) { setConfirming(false); setError(plainError(errorMessage(reason))) } finally { sending.current = false; setSaving(false) }
   }
   const submit = (event?: FormEvent) => {
     event?.preventDefault()
@@ -56,7 +58,7 @@ export function ScheduleItemDialogZr({ projectId, item, onClose, onSaved }: Sche
           <label className="utp-field"><span>종료일</span><input className="utp-select-field" type="date" aria-invalid={invalid?.field === 'endDate' || undefined} value={values.endDate} onChange={(event) => change('endDate', event.target.value)} />{hint('endDate')}</label>
         </div>
       </fieldset>
-      {error && <p className="zr-inline-note danger" role="alert">{error}</p>}
+      {error && <p className="zr-inline-note danger" role="alert"><XCircle size={16} strokeWidth={1.5} aria-hidden="true" />{error}</p>}
       <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
     </form>
   </UtModal>

@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
+import { XCircle } from 'lucide-react'
 import { UtButton, UtModal } from '../../demo/ut56/ui'
 import { errorMessage } from '../../shared/api/client'
+import { plainError } from '../../shared/lib/plainError'
 import { updateProject, type ProjectOverviewDetail, type ProjectUpdated } from '../projects/api/projects'
 import { useProjectAccess } from '../projects/ProjectAccessNotice'
 import { ProjectEditError, projectEditPatch, projectEditValues, type ProjectEditValues } from '../projects/projectEdit'
@@ -31,7 +33,7 @@ export function ProjectEditDialog({ detail, onClose, onSaved }: { detail: Projec
     if (detail.contractAmount != null && !values.contractAmount.trim()) { setFieldError({ field: 'contractAmount', message: '등록된 계약 금액은 비울 수 없어요. 바꿀 금액을 입력해 주세요.' }); return }
     let changes
     try { changes = projectEditPatch(detail, values) } catch (reason) {
-      if (reason instanceof ProjectEditError) setFieldError({ field: reason.field, message: reason.message }); else setError(errorMessage(reason))
+      if (reason instanceof ProjectEditError) setFieldError({ field: reason.field, message: reason.message }); else setError(plainError(errorMessage(reason)))
       return
     }
     try {
@@ -41,7 +43,7 @@ export function ProjectEditDialog({ detail, onClose, onSaved }: { detail: Projec
       onSaved(updated)
     } catch (reason) {
       // 08-13-2: 입력은 그대로 두고 저장 실패를 알린다. 서버가 준 이유가 있으면 함께 보여 준다.
-      const detailMessage = errorMessage(reason)
+      const detailMessage = plainError(errorMessage(reason))
       setError(`기본 정보를 저장하지 못했어요. 입력한 내용은 그대로 두었어요. 다시 저장해 주세요.${detailMessage ? ` (${detailMessage})` : ''}`)
     } finally { sending.current = false; setSaving(false) }
   }
@@ -62,7 +64,7 @@ export function ProjectEditDialog({ detail, onClose, onSaved }: { detail: Projec
           <label className="utp-field"><span>통화</span><input className="utp-select-field" aria-invalid={invalid('projectCurrency')} required maxLength={3} disabled={currencyLocked} value={values.projectCurrency} onChange={(event) => change('projectCurrency', event.target.value)} />{hint('projectCurrency')}{currencyLocked && <small>준비 중일 때만 바꿀 수 있어요.</small>}</label>
         </div>
       </fieldset>
-      {error && <p className="zr-inline-note danger" role="alert">{error}</p>}
+      {error && <p className="zr-inline-note danger" role="alert"><XCircle size={16} strokeWidth={1.5} aria-hidden="true" />{error}</p>}
       <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
     </form>
   </UtModal>

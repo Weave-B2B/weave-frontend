@@ -6,7 +6,11 @@ import { confirmDirectProjectRate, previewDirectProjectRate, type DirectRatePrev
 import { Modal } from '../../components/Modal'
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react'
 import { UtButton, UtModal } from '../../demo/ut56/ui'
+import { plainError } from '../../shared/lib/plainError'
 
+const ZR_STATUS: Record<string, string> = { BLANK: '단가표 시트가 비어 있어요. 파일을 확인해 주세요.', MISSING_SHEET: '단가표 시트를 찾지 못했어요. 양식 파일을 확인해 주세요.', UNCHANGED: '같은 단가표가 이미 등록되어 있어요.' }
+/** 27. 1. 1. 처럼 짧은 날짜 (10-8-17) */
+const krDate = (value: string | null) => value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value.slice(2, 4)}. ${Number(value.slice(5, 7))}. ${Number(value.slice(8, 10))}.` : value ?? '—'
 /** zr: 10-8-3·17·18·19 신규 디자인 창. 미리보기·검증·등록 API와 조건은 같다 */
 export function CompanyRateImport({ onClose, onRegistered, projectId, zr = false }: { onClose: () => void; onRegistered: () => void; projectId?: string; zr?: boolean }) {
   const title = projectId ? '프로젝트 특약 단가표' : '회사 표준 단가표'
@@ -35,10 +39,10 @@ export function CompanyRateImport({ onClose, onRegistered, projectId, zr = false
   if (zr) {
     const close = () => { if (!busy) onClose() }
     const templateLink = <a className="zr-rate-import__template" href={`${import.meta.env.BASE_URL}templates/impact-workbook-template.xlsx`} download>일정·공수 및 단가표 양식 다운로드</a>
-    if (confirming) return <UtModal title={`이 ${title}를 등록할까요?`} onClose={() => { if (!busy) setConfirming(false) }} width={480}
+    if (confirming) return <UtModal title={title} onClose={() => { if (!busy) setConfirming(false) }} width={400}
       footer={<><UtButton disabled={busy} onClick={() => setConfirming(false)}>취소</UtButton><UtButton variant="primary" disabled={busy} onClick={() => void confirm()}>{busy ? '등록 중…' : '등록 확정'}</UtButton></>}>
       <div className="utp-modal-stack">
-        <p className="utp-muted">적용일 {parsed?.rateEffectiveDate ?? '—'}</p>
+        <p className="utp-muted">이 {title}를 등록할까요? 적용일 {krDate(parsed?.rateEffectiveDate ?? null)}</p>
         <p className="zr-inline-note info"><Info size={16} strokeWidth={1.5} aria-hidden="true" />적용일부터 새 영향 산정에 이 단가를 써요. 이미 만든 산정과 견적서의 금액은 바뀌지 않아요.</p>
       </div>
     </UtModal>
@@ -55,12 +59,12 @@ export function CompanyRateImport({ onClose, onRegistered, projectId, zr = false
           </span>
         </label>
         <span className="zr-rate-import__links">{templateLink}{parsed && <button type="button" className="utp-text-button" disabled={!file || busy} onClick={() => void runPreview()}>{busy ? '확인하는 중…' : '다시 미리보기'}</button>}</span>
-        {error && <p className="zr-inline-note danger" role="alert"><XCircle size={16} strokeWidth={1.5} aria-hidden="true" />{error}</p>}
+        {error && <p className="zr-inline-note danger" role="alert"><XCircle size={16} strokeWidth={1.5} aria-hidden="true" />{plainError(error)}</p>}
         {!parsed && !error && <p className="zr-inline-note info"><Info size={16} strokeWidth={1.5} aria-hidden="true" />파일을 고르면 직군·등급·내부 단가·청구 단가 미리보기를 확인한 뒤 등록을 확정해요.</p>}
         {parsed && <>
           {parsed.status === 'READY' && !parsed.errors.length
-            ? <p className="zr-inline-note success" role="status"><CheckCircle2 size={16} strokeWidth={1.5} aria-hidden="true" />검사 통과 · 적용일 {parsed.rateEffectiveDate ?? '—'} · {parsed.hoursPerMd ?? '—'}시간/MD · {parsed.rateCurrency ?? '—'} · 직군·등급 {parsed.roleRates.length}개</p>
-            : <p className="zr-inline-note danger" role="status"><XCircle size={16} strokeWidth={1.5} aria-hidden="true" />등록할 수 없어요 · {parsed.status} · 적용일 {parsed.rateEffectiveDate ?? '—'} · {parsed.hoursPerMd ?? '—'}시간/MD · {parsed.rateCurrency ?? '—'}</p>}
+            ? <p className="zr-inline-note success" role="status"><CheckCircle2 size={16} strokeWidth={1.5} aria-hidden="true" />검사 통과 · 적용일 {krDate(parsed.rateEffectiveDate)} · {parsed.hoursPerMd ?? '—'}시간/MD · {parsed.rateCurrency ?? '—'} · 직군·등급 {parsed.roleRates.length}개</p>
+            : <p className="zr-inline-note danger" role="status"><XCircle size={16} strokeWidth={1.5} aria-hidden="true" />{parsed.errors.length ? `검사 실패 · 고칠 항목 ${parsed.errors.length}개 · 파일을 고친 뒤 다시 미리보기 해 주세요.` : (ZR_STATUS[parsed.status] ?? '이 파일은 등록할 수 없어요. 파일을 확인한 뒤 다시 미리보기 해 주세요.')}</p>}
           {preview && 'compatibilityIssue' in preview && preview.compatibilityIssue && <p className="zr-inline-note danger" role="alert"><XCircle size={16} strokeWidth={1.5} aria-hidden="true" />{preview.compatibilityIssue}</p>}
           {parsed.errors.map((issue, i) => <p className="zr-inline-note danger" role="alert" key={i}><XCircle size={16} strokeWidth={1.5} aria-hidden="true" />{issue.cell} · {issue.message}</p>)}
           {parsed.zeroRateWarnings.map((issue, i) => <p className="zr-inline-note warning" key={i}><AlertTriangle size={16} strokeWidth={1.5} aria-hidden="true" />{issue.cell} · {issue.message}</p>)}

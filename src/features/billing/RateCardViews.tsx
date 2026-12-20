@@ -12,6 +12,8 @@ type Props = {
   onRowChange?: (id: string, field: 'cost' | 'price', value: string) => void
   onBack: () => void; onNew?: () => void; onDetail?: (id: string) => void; onEdit?: () => void
   onAdd?: () => void; onSaveDraft?: () => void; onApply?: () => void
+  /** zr: 10-8-1 표 목록과 밑줄 작은 탭. listState: 표 안에 둘 조회 실패 같은 상태 */
+  zr?: boolean; listState?: ReactNode
 }
 
 const badgeClass = (tone?: 'active' | 'draft' | 'archived', status?: string) => {
@@ -25,11 +27,18 @@ export function RateCardViews(props: Props) {
   return <div className="wv-rate-card">
     {props.view === 'list' ? <>
       <header className="wv-rate-card__header"><div><h2>단가표 및 내부 산정 템플릿</h2><p>변경 요청의 영향 산정에 쓰는 직군·등급별 단가와 자동 가산 규칙을 관리합니다.</p></div>{props.onNew && <button className="wv-rate-card__primary" type="button" onClick={props.onNew}>새 단가표</button>}</header>
-      <div className="wv-rate-card__tabs" role="tablist" aria-label="단가·산정"><span role="tab" aria-selected="true">단가표</span><button type="button" role="tab" aria-selected="false" disabled title="산정 템플릿을 저장하는 서버 기능이 아직 없어요">산정 템플릿</button></div>
+      <div className={`wv-rate-card__tabs${props.zr ? ' is-underline' : ''}`} role="tablist" aria-label="단가·산정"><span role="tab" aria-selected="true">단가표</span><button type="button" role="tab" aria-selected="false" disabled title="산정 템플릿을 저장하는 서버 기능이 아직 없어요">산정 템플릿</button></div>
       {props.notice && <div className="wv-rate-card__notice">{props.notice}</div>}
       {props.toolbar}
+      {props.zr ? <div className="wv-rate-card__table"><table>
+        <colgroup><col className="c1" /><col className="c2" /><col className="c3" /><col className="c4" /></colgroup>
+        <thead><tr><th>단가표</th><th>상태</th><th>직군·등급</th><th>관리</th></tr></thead>
+        <tbody>{props.listState ? <tr><td colSpan={4}>{props.listState}</td></tr>
+          : props.items.length === 0 ? (props.emptyText ? <tr><td colSpan={4}><div className="wv-table-state" role="status">{props.emptyText.split('\n').map((line, index) => index ? <span key={index}>{line}</span> : <strong key={index}>{line}</strong>)}</div></td></tr> : null)
+          : props.items.map(item => <tr key={item.id}><td><strong>{item.title}</strong><small>{item.description}</small></td><td><span className={badgeClass(item.statusTone, item.status)}>{item.status}</span></td><td>{item.summary}</td><td><button type="button" className="utp-text-button" onClick={() => props.onDetail?.(item.id)} disabled={!props.onDetail}>상세</button></td></tr>)}</tbody>
+      </table></div> : <>
       <div className="wv-rate-card__list">{props.items.map(item => <div className="wv-rate-card__item" key={item.id}><div><strong>{item.title}</strong> <span className={badgeClass(item.statusTone, item.status)}>{item.status}</span><p>{item.description}</p></div><span>{item.summary}</span><button type="button" onClick={() => props.onDetail?.(item.id)} disabled={!props.onDetail}>상세</button></div>)}</div>
-      {props.items.length === 0 && props.emptyText && <div className="wv-empty wv-table-state" role="status">{props.emptyText.split('\n').map((line, index) => index ? <span key={index}>{line}</span> : <strong key={index}>{line}</strong>)}</div>}
+      {props.items.length === 0 && props.emptyText && <div className="wv-empty wv-table-state" role="status">{props.emptyText.split('\n').map((line, index) => index ? <span key={index}>{line}</span> : <strong key={index}>{line}</strong>)}</div>}</>}
       {props.footerNote && <p className="wv-rate-card__footnote">{props.footerNote}</p>}
     </> : <>
       <button type="button" className="wv-rate-card__back" onClick={props.onBack}>‹ {editing ? props.title : '단가표 목록'}</button>
