@@ -2,7 +2,7 @@
  * 판단은 사람이 확정한다. AI 응답과 저장 결과는 UT 예시이며 고객에게 아무것도 보내지 않는다 */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, Info, Inbox as InboxIcon, Minus, RefreshCw, Sparkles, TriangleAlert, X } from 'lucide-react'
-import { UT_ME, utDateTimeLabel, utFlag, utPendingItems, type UtRequest, type UtRequestItem, type UtScreenProps } from '../contract'
+import { UT_ME, UT_SHELL_RAIL_KEY, utDateTimeLabel, utFlag, utPendingItems, type UtRequest, type UtRequestItem, type UtScreenProps } from '../contract'
 import { UtButton, UtModal, UtState } from '../ui'
 import { Inbox } from './Inbox'
 import { AiPanel } from './AiPanel'
@@ -33,6 +33,11 @@ export function UtRequests({ route, snapshot, navigate, dispatch, back }: UtScre
       if (first) navigate({ screen: 'requests', requestId: first.id }, { replace: true })
     }
   }, [route.requestId, snapshot.requests, navigate])
+  // AI 패널이 열려 있는 동안 사이드바를 레일로 접는다 (사용자 접힘 설정은 바꾸지 않는다)
+  useEffect(() => {
+    dispatch({ type: 'setLocal', key: UT_SHELL_RAIL_KEY, value: local.aiOpen })
+  }, [local.aiOpen, dispatch])
+  useEffect(() => () => dispatch({ type: 'setLocal', key: UT_SHELL_RAIL_KEY, value: false }), [dispatch])
   useEffect(() => { if (request?.unread) dispatch({ type: 'markRead', requestId: request.id }) }, [request?.id, request?.unread, dispatch])
 
   const openRequest = (requestId: string) => {
@@ -269,7 +274,10 @@ function RequestView({ request, route, snapshot, navigate, dispatch, back }: UtS
                               <p>{detail.constraint ? (detail.constraint.text.includes('제외') ? `${detail.constraint.text.replace(/\.$/, '')}. 추가하려면 별도 변경 합의로 산정합니다.` : detail.constraint.text) : '연결된 계약 근거가 없어요. 원문과 계약서를 함께 확인해 주세요.'}</p>
                               {detail.constraint && expanded(`${key}/clause`) && <blockquote className="utr-clause">
                                 <small>{detail.constraint.source} · {detail.constraint.page} · 판단 당시 버전</small>“{detail.constraint.text}”
-                                <button type="button" className="utr-link" onClick={(e) => openCite('contract', item.id, e.currentTarget)}>당시 버전 전체 보기</button>
+                                <span className="utr-clause-links">
+                                  <button type="button" className="utr-link" onClick={(e) => openCite('contract', item.id, e.currentTarget)}>당시 버전 전체 보기</button>
+                                  <button type="button" className="utr-link" onClick={() => navigate({ screen: 'projects', projectId: request.projectId, tab: 'docs', itemId: 'DOC-SPEC', from: 'requests' })}>문서·기준선에서 보기</button>
+                                </span>
                               </blockquote>}
                             </div>
                           </div>
