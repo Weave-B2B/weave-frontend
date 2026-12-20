@@ -9,6 +9,9 @@ import { AiPanel } from './AiPanel'
 import { checkJudgment, cancelHold, loadHistory, newEventId, rerun, runningFor, saveJudgment, type Judgment } from './actions'
 import { itemDetail, needsNote, requestSummary, responseHint, responseLabel, responseOrder, singleOnly, type CitationKind, type Response } from './detail'
 import { bindLocal, itemKey, patchLocal, useRequestsLocal } from './local'
+import { UtEstimate } from './estimate'
+import { hasEstimate } from './estimate/mock'
+import { isEstimateTab } from './estimate/model'
 
 type SaveState = { status: 'idle' } | { status: 'saving' | 'failed' | 'unknown' | 'checking'; judgment: Judgment }
 type MenuState = { itemIds: string[]; from: 'bar' | 'row'; trigger: HTMLElement }
@@ -25,6 +28,7 @@ export function UtRequests({ route, snapshot, navigate, dispatch, back }: UtScre
   bindLocal(snapshot, dispatch)
   const local = useRequestsLocal()
   const request = route.requestId ? snapshot.requests.find((r) => r.id === route.requestId) : undefined
+  const estimateTab = isEstimateTab(route.tab) ? route.tab : undefined
 
   // 주소에 요청이 없으면 대표 요청을 연다 (뒤로 가기 기록은 늘리지 않는다)
   useEffect(() => {
@@ -35,8 +39,8 @@ export function UtRequests({ route, snapshot, navigate, dispatch, back }: UtScre
   }, [route.requestId, snapshot.requests, navigate])
   // AI 패널이 열려 있는 동안 사이드바를 레일로 접는다 (사용자 접힘 설정은 바꾸지 않는다)
   useEffect(() => {
-    dispatch({ type: 'setLocal', key: UT_SHELL_RAIL_KEY, value: local.aiOpen })
-  }, [local.aiOpen, dispatch])
+    dispatch({ type: 'setLocal', key: UT_SHELL_RAIL_KEY, value: local.aiOpen && !estimateTab })
+  }, [local.aiOpen, estimateTab, dispatch])
   useEffect(() => () => dispatch({ type: 'setLocal', key: UT_SHELL_RAIL_KEY, value: false }), [dispatch])
   useEffect(() => { if (request?.unread) dispatch({ type: 'markRead', requestId: request.id }) }, [request?.id, request?.unread, dispatch])
 
@@ -46,6 +50,7 @@ export function UtRequests({ route, snapshot, navigate, dispatch, back }: UtScre
     navigate({ screen: 'requests', requestId, ...(keepFrom ? { from: route.from, projectId: route.projectId } : {}) })
   }
 
+  if (estimateTab) return <UtEstimate tab={estimateTab} route={route} snapshot={snapshot} navigate={navigate} dispatch={dispatch} back={back} />
   return <>
     {local.inboxOpen && <Inbox requests={snapshot.requests} projects={snapshot.projects} activeId={request?.id} onOpen={openRequest} />}
     {request ? <RequestView key={request.id} request={request} route={route} snapshot={snapshot} navigate={navigate} dispatch={dispatch} back={back} />
@@ -258,7 +263,8 @@ function RequestView({ request, route, snapshot, navigate, dispatch, back }: UtS
                             </div>
                             <p>{detail.ai}</p>
                           </div>
-                          <div className="utr-impact"><span>영향 산정</span><span className="ut-badge">{detail.impact}</span></div>
+                          <div className="utr-impact"><span>영향 산정</span><span className="ut-badge">{detail.impact}</span>
+                            {item.judgment?.response === 'extra' && hasEstimate(request.id, item.id) && <button type="button" className="utr-link" onClick={() => navigate({ screen: 'requests', requestId: request.id, itemId: item.id, tab: 'estimate' })}>산정 열기</button>}</div>
                           {item.status === 'held' && item.holdReason && <div className="utr-impact"><span>보류 사유</span><span>{item.holdReason}</span></div>}
                           {item.judgment?.note && <div className="utr-impact"><span>{item.judgment.response === 'ask' ? '고객 질문 초안' : '판단 메모'}</span><span>{item.judgment.note}</span></div>}
                           <div className="utr-split">
