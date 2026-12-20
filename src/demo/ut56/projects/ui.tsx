@@ -23,12 +23,12 @@ export const SectionHead = ({ title, count, desc, children }: { title: string; c
   <UtSectionHeader title={title} count={count} description={desc} actions={children} />
 
 /** 지표 카드. 값이 숫자가 아닌 상태 문구(확인 필요·미확인 등)도 그대로 보인다 */
-export function Metric({ label, value, unit, desc, descTone, muted, onClick, children }: { label: ReactNode; value?: ReactNode; unit?: string; desc?: ReactNode; descTone?: 'warn'; muted?: boolean; onClick?: () => void; children?: ReactNode }) {
+export function Metric({ label, value, unit, desc, muted, onClick, children }: { label: ReactNode; value?: ReactNode; unit?: string; desc?: ReactNode; muted?: boolean; onClick?: () => void; children?: ReactNode }) {
   const body = <>
     <span className="ut-metric-label">{label}{onClick && <i aria-hidden="true">›</i>}</span>
     {value !== undefined && (muted ? <span className="ut-metric-unknown">{value}</span> : <span className="ut-metric-value"><strong>{value}</strong>{unit && <small>{unit}</small>}</span>)}
     {children}
-    {desc && <span className={`ut-metric-desc${descTone ? ' utp-warn' : ''}`}>{desc}</span>}
+    {desc && <span className="ut-metric-desc">{desc}</span>}
   </>
   return onClick ? <button type="button" className="ut-metric" onClick={onClick}>{body}</button> : <div className="ut-metric">{body}</div>
 }

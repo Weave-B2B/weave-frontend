@@ -7,7 +7,6 @@
 .utp-link{flex:none;padding:0;border:0;background:none;color:var(--zr-fg-brand);font:500 13px/18px var(--zr-font-family);white-space:nowrap}
 .utp-link:hover{text-decoration:underline}
 .utp-note{font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-tertiary)}
-.utp-warn{color:var(--zr-fg-warning)}
 .utp-table-foot{font:400 12px/18px var(--zr-font-family);color:var(--zr-fg-tertiary)}
 
 .utp-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--zr-grid-gutter,16px)}

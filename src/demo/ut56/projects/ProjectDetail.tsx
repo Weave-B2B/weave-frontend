@@ -87,7 +87,7 @@ function OverviewTab() {
       </SectionHead>
       <div className="utp-metrics">
         <Metric label="프로젝트 상태" value="확인 필요" desc="기준 범위의 투입 기록이 12. 3. 이후 갱신되지 않았어요" onClick={() => toWork('base')} />
-        <Metric label="요청 대응 추가 합의" value="미확인" muted desc="⚠ 합의 기록 출처 확인 전" descTone="warn" onClick={() => go({ projectId: project.id, tab: 'proposal', from: route.from })} />
+        <Metric label="요청 대응 추가 합의" value={1} unit="건" desc="합의 기록 기준 · 금액은 합의 원본에서 확인" onClick={() => go({ projectId: project.id, tab: 'proposal', from: route.from })} />
         <Metric label="무상 지원 실제 부담" value={sumHours(free, 'free')} unit="h" desc={`작업 기록 기준 · 결정 ${free.length}건`} onClick={() => toWork('free')} />
         <Metric label="청구 전 · 미입금" desc={`청구 기록 ${BILLING.asOf} 기준`} onClick={() => go({ projectId: project.id, tab: 'budget', from: route.from })}>
           <span className="utp-metric-pair">
