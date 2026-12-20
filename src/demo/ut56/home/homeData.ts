@@ -36,7 +36,7 @@ const fixedTasks: StatedTask[] = [
     due: '2026-12-21', impact: '금액 미산정 · 근거 2건', updatedAt: '2026-12-21T09:00:00+09:00', open: projectTab('P-01', 'opportunities', 'OPP-10') },
   { id: 'T-OPP-21', state: 'todo', type: '결과 확인', title: '관찰한 결과를 골라 기록해요 · 확인 예정일이 이틀 남았어요', target: 'OPP-21 · 등급 혜택 안내 배너 개편 제안', projectId: 'P-03', owner: '박서연',
     due: '2026-12-23', impact: '효과 미확인 · 수치 없음', updatedAt: '2026-12-19T15:00:00+09:00', open: projectTab('P-03', 'opportunities', 'OPP-21') },
-  { id: 'T-OPP-12', state: 'doing', type: '제안 준비', title: '제안 초안을 마무리해요 · 고객 요청 2건과 연결돼 있어요', target: 'OPP-12 · 결제 실패 추가 발송 제안', projectId: 'P-01', owner: '김하늘',
+  { id: 'T-OPP-12', state: 'doing', type: '제안 준비', title: '제안 초안을 마무리해요 · 고객 요청 2건과 연결돼 있어요', target: 'OPP-12 · VIP 등급별 결제 안내 분리 제안', projectId: 'P-01', owner: '김하늘',
     due: '2026-12-24', impact: '금액 미산정 · 견적 v2 참조', updatedAt: '2026-12-18T14:00:00+09:00', open: projectTab('P-01', 'opportunities', 'OPP-12') },
 ]
 
