@@ -7,7 +7,7 @@ export const UT_PROJECT_ID = 'P-01'
 export const UT_REQUEST_ID = 'CR-042'
 export const UT_ME = '김하늘'
 
-export type UtScreen = 'home' | 'projects' | 'requests' | 'opportunities' | 'billing'
+export type UtScreen = 'home' | 'projects' | 'requests' | 'opportunities' | 'billing' | 'agreements'
 /** 프로젝트 상세 탭 (#/ut/projects?projectId=…&tab=…) */
 export type UtProjectTab = 'overview' | 'requests' | 'opportunities' | 'proposal' | 'budget' | 'docs' | 'work'
 export const UT_PROJECT_TABS: { id: UtProjectTab; label: string }[] = [

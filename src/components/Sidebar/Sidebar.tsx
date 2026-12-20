@@ -29,6 +29,8 @@ export type SidebarAccount = {
   onInvoice?: () => void
   /** 제안 기회 (새 디자인). 없으면 메뉴는 비활성 */
   onOpportunities?: () => void
+  /** 새 디자인: 제안·합의 전체 목록 (어느 화면에서든) */
+  onAgreements?: () => void
   /** 로그아웃 (GNB 계정 메뉴). 로그인 후에만 있다 */
   onLogout?: () => void
   /** 로그인 사용자 이름·이메일 (GNB 계정 메뉴) */
@@ -152,7 +154,7 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
         <Item icon={zr ? Folder : folderIcon} label="프로젝트" active={active === '프로젝트'} onClick={onProjects ?? account.onProjects} />
         <Item icon={zr ? Inbox : requestIcon} label={flagOn('shell') ? '요청 분석' : '변경 요청'} active={active === '변경 요청'} onClick={onRequests ?? account.onRequests} count={account.newRequestCount} />
         <Item icon={zr ? ChartLine : opportunityIcon} label="제안 기회" active={active === '제안 기회'} onClick={account.onOpportunities} />
-        <Item icon={zr ? Handshake : agreementIcon} label={flagOn('shell') ? '제안·합의' : '제안 합의'} active={active === '제안 합의'} onClick={onAgreement} />
+        <Item icon={zr ? Handshake : agreementIcon} label={flagOn('shell') ? '제안·합의' : '제안 합의'} active={active === '제안 합의'} onClick={account.onAgreements ?? onAgreement} />
         <Item icon={zr ? CreditCard : invoiceIcon} label="청구" active={active === '청구'} onClick={onInvoice ?? account.onInvoice} />
       </div>
       {favorites.length > 0 && <>

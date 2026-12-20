@@ -38,6 +38,7 @@ import { ZrProjectDetail, ZrProjectList } from '../features/zr-projects'
 import { ZrHome } from '../features/zr-home'
 import { ZrBilling } from '../features/zr-billing'
 import { ZrOpportunities } from '../features/zr-opportunities'
+import { ZrAgreements } from '../features/zr-agreements'
 
 type Provider = 'google' | 'email'
 type User = { name: string; email: string; provider: Provider }
@@ -90,7 +91,7 @@ function MainApp() {
   const [projectsFor, setProjectsFor] = useState<string | null>(null)
   const [projectsError, setProjectsError] = useState('')
   // 같은 화면 안에서 주소의 project 등 쿼리만 바뀌어도 다시 그리게 한다
-  const [, setHashTick] = useState(0)
+  const [hashTick, setHashTick] = useState(0)
   const [request, setRequest] = useState<ChangeRequest | null>(null)
   // 통합 수신함에서 고른 요청 → 프로젝트 상세에서 원문 검토로 바로 연다
   /** 원문 검토를 통합 수신함에서 열었는지 (목록으로·뒤로가 통합 수신함으로 돌아간다) */
@@ -146,7 +147,15 @@ function MainApp() {
   useEffect(() => { track('screen_viewed', { screen }) }, [screen])
   // 기존 화면으로 바꿔 본 요청은 요청 화면 묶음을 벗어나면 다시 새 화면으로 연다
   useEffect(() => { if (!['ai-analysis', 'impact-estimate', 'ai-task-judgment', 'reply-mail'].includes(screen)) setLegacyRequestId(null) }, [screen])
-  useEffect(() => { document.title = `${screens.flatMap((group) => group.items).find(([id]) => id === screen)?.[1] || (screen === 'billing' ? '청구' : screen === 'opportunities' ? '제안 기회' : '설정')} | Ziper` }, [screen])
+  // 문서 제목: 새 디자인이 켜진 화면은 새 메뉴 이름을 쓴다 (화면 목록의 '이전 화면'·'개요' 이름이 남지 않게)
+  useEffect(() => {
+    const catalog = screens.flatMap((group) => group.items).find(([id]) => id === screen)?.[1]
+    const zrName = screen === 'ai-analysis' && flagOn('requestAnalysis') ? '요청 분석'
+      : screen === 'project' && flagOn('projects') ? '프로젝트'
+      : screen === 'home' && flagOn('home') && user ? (readQuery().get('view') === 'projects' ? '프로젝트' : '업무 현황')
+      : null
+    document.title = `${zrName || catalog || (screen === 'billing' ? '청구' : screen === 'opportunities' ? '제안 기회' : screen === 'agreements' ? '제안·합의' : '설정')} | Ziper`
+  }, [screen, hashTick, user])
 
   /** 로그인 완료: 소속 회사가 없으면 온보딩, 있으면 프로젝트 홈 */
   const enter = useCallback((profile: MyProfile | LoginResponse, provider: Provider, target?: Screen) => {
@@ -511,6 +520,7 @@ function MainApp() {
   const zrHome = flagOn('home') && !!user && !!companyId
   const zrBilling = flagOn('billing') && !!user && !!companyId
   const zrOpportunities = flagOn('opportunities') && !!user && !!companyId
+  const zrAgreements = flagOn('shell') && !!user && !!companyId
   const openProjectList = useCallback(() => { setScreen('home'); window.location.hash = '/home?view=projects'; window.scrollTo(0, 0) }, [])
   const sidebarWorkspaces = useMemo(() => user
     ? activeCompanies.map((item) => ({
@@ -527,12 +537,13 @@ function MainApp() {
     selectedWorkspaceId: company?.companyId || null,
     onSelectWorkspace: user ? switchWorkspace : undefined,
     onLogout: user ? () => void logout() : undefined, userName: user?.name, userEmail: user?.email,
+    onAgreements: zrAgreements ? () => { setScreen('agreements'); window.location.hash = '/agreements' } : undefined,
     onOpportunities: zrOpportunities ? () => { setScreen('opportunities'); window.location.hash = '/opportunities' } : undefined,
     onInvoice: zrBilling ? () => { setScreen('billing'); window.location.hash = '/billing' } : undefined,
     onHome: zrHome ? () => { setScreen('home'); window.location.hash = '/home' } : undefined,
     onProjects: zrHome ? openProjectList : () => go('home'), onRequests: () => go('requests'), onSettings: () => go('settings-profile'),
     favorites: favoriteProjects, onOpenFavorite: openProject, newRequestCount: companyId ? newRequestCount : undefined,
-  }), [workspace, company, userName, sidebarWorkspaces, user, switchWorkspace, go, zrHome, zrBilling, zrOpportunities, openProjectList, favoriteProjects, openProject, companyId, newRequestCount])
+  }), [workspace, company, userName, sidebarWorkspaces, user, switchWorkspace, go, zrHome, zrBilling, zrOpportunities, zrAgreements, openProjectList, favoriteProjects, openProject, companyId, newRequestCount])
 
   // GNB [AI 작업]: 실제 연동 프로젝트(liveProjects)의 실행 현황 → 고른 요청의 AI 작업 및 판단으로
   /** GNB [빠른 생성] 팝업: projectId 없으면 팝업에서 프로젝트를 고른다 */
@@ -639,6 +650,9 @@ function MainApp() {
       onInbox={() => go('requests')} openFirstReview={openFirstReview} onRequestOpened={() => setOpenFirstReview(false)}
       onDocs={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(project.id)}` }} />}
     {/* 새 디자인 청구 (스위치 billing). 조회만 하고, 발행·입금 기록은 기존 프로젝트 예산·정산 화면으로 보낸다 */}
+    {/* 새 디자인 제안·합의 전체 목록 (스위치 shell). 전용 API가 없어 기존 프로젝트·요청·견적 API를 모아 읽는다 */}
+    {screen === 'agreements' && (zrAgreements ? <ZrAgreements onBack={() => go('home')} onOpenRequest={(nextProjectId, nextRequestId) => { setProjectId(nextProjectId); openLiveRequest(nextProjectId, nextRequestId) }} />
+      : <main className="wv-page"><h1>제안·합의</h1><p className="wv-empty">제안·합의 목록은 요청 화면의 견적·합의에서 볼 수 있어요.</p><button type="button" className="wv-text" onClick={() => go(user ? 'home' : 'login')}>{user ? '프로젝트 홈으로' : '로그인하기'} →</button></main>)}
     {/* 새 디자인 제안 기회 (스위치 opportunities). 서버 기능이 없어 연결 준비 중 상태만 보여 준다 */}
     {screen === 'opportunities' && (zrOpportunities ? <ZrOpportunities onBack={() => go('home')} />
       : <main className="wv-page"><h1>제안 기회</h1><p className="wv-empty">제안 기회는 아직 준비 중이에요.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로</button></main>)}
