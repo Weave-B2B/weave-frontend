@@ -67,3 +67,11 @@ test('실행 감시: 한 주기에 상태를 한 번만 읽고, 질문 대기·�
   await api.continueRun('p', 'cr')
   assert.equal(calls, before, '이어 실행 확인은 방금 읽은 상태를 쓴다')
 })
+
+test('확인 문의·일정·조건 항목은 범위 판정 대상이 아니라고 따로 보인다', async () => {
+  const { nonScopeLabel } = await server.ssrLoadModule('/src/features/zr-request-analysis/RequestAnalysisLive.tsx')
+  assert.equal(nonScopeLabel({ itemType: 'question' }), '확인 문의')
+  assert.equal(nonScopeLabel({ itemType: 'deadline' }), '일정')
+  assert.equal(nonScopeLabel({ itemType: 'function' }), null)
+  assert.equal(nonScopeLabel({ itemType: 'question', aiLabel: 'IN_SCOPE' }), null)
+})
