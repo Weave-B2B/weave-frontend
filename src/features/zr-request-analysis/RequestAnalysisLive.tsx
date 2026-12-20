@@ -10,7 +10,7 @@ import { PM_SCOPE_LABELS, type PmScopeChoice } from '../ai-workspace/ai-task/AiT
 import { useRequestChat } from '../ai-workspace/ai-task/useRequestChat'
 import * as workflow from '../ai-workspace/api/workflow'
 import type { OrchestrationQuestionDto } from '../ai-workspace/api/workflow'
-import type { OrchestrationScreenVariant } from '../ai-workspace/ai-task/orchestrationTypes'
+import type { ExecutionStepItem, OrchestrationScreenVariant } from '../ai-workspace/ai-task/orchestrationTypes'
 import { UtModal, UtState } from '../../demo/ut56/ui'
 import { Checkbox } from '../../demo/ut56/requests/Checkbox'
 import { AppFrame } from '../../layouts/AppLayout'
@@ -25,6 +25,7 @@ import { QuoteEditor, quoteWriteBlock } from './QuoteEditor'
 import { FinalReview } from './FinalReview'
 import { IntakeNotice, RequestMenu } from './RequestActions'
 import { ReplyDraft } from './ReplyDraft'
+import { ProgressDrawer } from './ProgressDrawer'
 import { ItemEditor } from './ItemEditor'
 import { QuestionDrafts } from './QuestionDrafts'
 import { EffortEditor } from './EffortEditor'
@@ -270,6 +271,8 @@ function RunPanel({ live, crNumber, projectId, onSettings, askAnalyze, onOpenWor
   const closed = status === 'completed'
   const running = run.busy || status === 'ready' || status === 'running'
   const [confirming, setConfirming] = useState<'analyze' | 'resume' | 'recalculate' | 'cancel' | null>(null)
+  const [record, setRecord] = useState(false)
+  const stepText = (step: ExecutionStepItem) => step.tone === 'error' ? runReason(step.liveMessage || step.summary, '이 단계에서 멈췄어요.') : step.liveMessage || step.summary
   const failureCode = run.errorDetail?.code || run.view?.failureCode
   const baselineRequired = run.variant === 'failed' && failureCode === 'PROJECT_BASELINE_NOT_FOUND'
   const workbookChanged = run.variant === 'failed' && failureCode === 'IMPACT_WORKBOOK_CHANGED'
@@ -324,9 +327,10 @@ function RunPanel({ live, crNumber, projectId, onSettings, askAnalyze, onOpenWor
     {run.errorDetail && !blocked && status !== 'error' && !limitReached && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{run.errorDetail.stageTitle} · {runReason(run.errorDetail.message, RUN_FAILED)}</p>}
     {!blocked && run.steps.length > 0 && <ol className="lra-steps">{run.steps.map((step) => <li key={step.key} className={`is-${step.tone}`}>
       <strong>{step.title}</strong><span className="ut-badge">{step.badgeLabel}</span>
-      <p>{step.tone === 'error' ? runReason(step.liveMessage || step.summary, '이 단계에서 멈췄어요.') : step.liveMessage || step.summary}</p>
+      <p>{stepText(step)}</p>
     </li>)}</ol>}
-    {started && onOpenWorkspace && <button type="button" className="lra-link" onClick={onOpenWorkspace}>단계별 진행 기록·실행 진단 (기존 AI 작업 화면)</button>}
+    {!blocked && run.steps.length > 0 && <button type="button" className="lra-link" onClick={() => setRecord(true)}>진행 기록 펼치기</button>}
+    {record && <ProgressDrawer crNumber={crNumber} state={VARIANT_LABEL[run.variant]} steps={run.steps} reason={stepText} onOpenWorkspace={onOpenWorkspace} onClose={() => setRecord(false)} />}
   </section>
 }
 

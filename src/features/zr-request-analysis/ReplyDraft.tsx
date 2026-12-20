@@ -1,7 +1,8 @@
 /* 회신 메일 초안 (05-F12, 실서비스). AI가 만든 회신 초안을 고쳐 Gmail 임시보관함에 저장하거나 복사한다. 여기서는 보내지 않는다.
  * 기존 회신 메일 화면과 같은 API·규칙을 쓴다. 발송·발송 이력은 기존 화면에 남긴다 */
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { CircleAlert, Copy, Info, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { CircleAlert, Copy, Info } from 'lucide-react'
+import { Drawer } from './Drawer'
 import {
   classifyGmailActionError, createChangeRequestGmailDraft, getChangeRequestQuotationAttachment, getMailConnection,
   type MailConnection, type QuotationAttachmentView,
@@ -26,7 +27,6 @@ export function ReplyDraft({ projectId, requestId, crNumber, request, view, onCl
   const [attachment, setAttachment] = useState<QuotationAttachmentView | null>(null)
   const [status, setStatus] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const [saving, setSaving] = useState(false)
-  const panel = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -34,13 +34,6 @@ export function ReplyDraft({ projectId, requestId, crNumber, request, view, onCl
     getChangeRequestQuotationAttachment(projectId, requestId, controller.signal).then(setAttachment, () => undefined)
     return () => controller.abort()
   }, [projectId, requestId])
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null
-    panel.current?.focus()
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && !saving) onClose() }
-    document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('keydown', onKey); previous?.focus?.() }
-  }, [onClose, saving])
 
   const auth = evaluateGmailAuthState(connection)
   const unapproved = !!attachment?.required && (!attachment.quotation || !!attachment.blockedReason)
@@ -67,34 +60,26 @@ export function ReplyDraft({ projectId, requestId, crNumber, request, view, onCl
     } finally { setSaving(false) }
   }
 
-  return <div className="ut-overlay lra-drawer-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose() }}>
-    <div ref={panel} className="lra-drawer" role="dialog" aria-modal="true" aria-label="회신 메일 초안" tabIndex={-1}>
-      <header>
-        <div><h2>회신 메일 초안</h2><p>{crNumber} · 초안만 저장해요 · 보내기는 메일 앱에서 직접 해요</p></div>
-        <button type="button" className="ut-icon-button" aria-label="닫기" disabled={saving} onClick={onClose}><X size={20} strokeWidth={1.5} /></button>
-      </header>
-      <div className="lra-drawer-body">
-        {initial.availableDrafts.length > 1 && <label className="ute-field"><span>초안 종류</span>
-          <select value={kind ?? ''} disabled={saving} onChange={(e) => pick(e.target.value)}>{initial.availableDrafts.map((d) => <option key={d.kind} value={d.kind}>{d.label}</option>)}</select></label>}
-        {!initial.hasAiDraft && <p className="lra-note">AI 회신 초안이 아직 없어요. 분석이 끝나면 초안이 채워지고, 지금은 직접 쓸 수 있어요.</p>}
-        <label className="ute-field"><span>받는 사람</span><input value={values.to} disabled={saving} placeholder="name@example.com" aria-invalid={errors.to ? true : undefined} onChange={set('to')} />
-          <small>{errors.to || '원문 메일의 보낸 사람이에요.'}</small></label>
-        <label className="ute-field"><span>제목</span><input value={values.subject} disabled={saving} aria-invalid={errors.subject ? true : undefined} onChange={set('subject')} />{errors.subject && <small>{errors.subject}</small>}</label>
-        <label className="ute-field"><span>본문</span><textarea rows={8} value={values.body} disabled={saving} aria-invalid={errors.body ? true : undefined} onChange={set('body')} />{errors.body && <small>{errors.body}</small>}</label>
-        <div className="lra-notice" role="note"><Info size={20} strokeWidth={1.5} aria-hidden />
-          <div><strong>여기서는 메일을 보내지 않아요</strong><p>초안을 저장하거나 복사해서 쓰는 메일 앱에서 보내요. 보낸 기록은 남지 않아요.</p></div></div>
-        {unapproved && <div className="lra-notice warning" role="note"><CircleAlert size={20} strokeWidth={1.5} aria-hidden />
-          <div><strong>내부 승인 전 견적이에요</strong><p>견적서 PDF 없이 본문만 저장돼요. 승인 전에는 Gmail에서 보내지 마세요.</p></div></div>}
-        {connection !== undefined && !auth.ready && <div className="lra-notice warning" role="status"><CircleAlert size={20} strokeWidth={1.5} aria-hidden />
-          <div><strong>Gmail 임시보관함에 저장하려면 연결이 필요해요</strong><p>{auth.message} 복사는 지금도 할 수 있어요.</p></div>
-          <button type="button" className="ut-button secondary sm" onClick={() => { window.location.hash = '/settings-integration' }}>메일 연동 설정 (기존 화면)</button></div>}
-        {status && <p className={status.tone === 'ok' ? 'lra-note' : 'lra-error'} role={status.tone === 'ok' ? 'status' : 'alert'}>{status.tone === 'error' && <CircleAlert size={16} strokeWidth={1.5} aria-hidden />}{status.text}</p>}
-        <button type="button" className="lra-link" onClick={() => { window.location.hash = `/reply-mail?project=${encodeURIComponent(projectId)}&request=${encodeURIComponent(requestId)}` }}>견적 첨부 확인·발송·발송 이력은 기존 회신 메일 화면에서 열기</button>
-      </div>
-      <footer>
-        <button type="button" className="ut-button secondary" disabled={saving} onClick={() => void copy()}><Copy size={16} strokeWidth={1.5} aria-hidden />복사</button>
-        <button type="button" className="ut-button primary" disabled={saving || !auth.ready} aria-busy={saving} title={!auth.ready && connection !== undefined ? auth.message : undefined} onClick={() => void save()}>{saving ? '저장 중' : '초안 저장'}</button>
-      </footer>
-    </div>
-  </div>
+  return <Drawer title="회신 메일 초안" description={`${crNumber} · 초안만 저장해요 · 보내기는 메일 앱에서 직접 해요`} busy={saving} onClose={onClose}
+    footer={<>
+      <button type="button" className="ut-button secondary" disabled={saving} onClick={() => void copy()}><Copy size={16} strokeWidth={1.5} aria-hidden />복사</button>
+      <button type="button" className="ut-button primary" disabled={saving || !auth.ready} aria-busy={saving} title={!auth.ready && connection !== undefined ? auth.message : undefined} onClick={() => void save()}>{saving ? '저장 중' : '초안 저장'}</button>
+    </>}>
+    {initial.availableDrafts.length > 1 && <label className="ute-field"><span>초안 종류</span>
+      <select value={kind ?? ''} disabled={saving} onChange={(e) => pick(e.target.value)}>{initial.availableDrafts.map((d) => <option key={d.kind} value={d.kind}>{d.label}</option>)}</select></label>}
+    {!initial.hasAiDraft && <p className="lra-note">AI 회신 초안이 아직 없어요. 분석이 끝나면 초안이 채워지고, 지금은 직접 쓸 수 있어요.</p>}
+    <label className="ute-field"><span>받는 사람</span><input value={values.to} disabled={saving} placeholder="name@example.com" aria-invalid={errors.to ? true : undefined} onChange={set('to')} />
+      <small>{errors.to || '원문 메일의 보낸 사람이에요.'}</small></label>
+    <label className="ute-field"><span>제목</span><input value={values.subject} disabled={saving} aria-invalid={errors.subject ? true : undefined} onChange={set('subject')} />{errors.subject && <small>{errors.subject}</small>}</label>
+    <label className="ute-field"><span>본문</span><textarea rows={8} value={values.body} disabled={saving} aria-invalid={errors.body ? true : undefined} onChange={set('body')} />{errors.body && <small>{errors.body}</small>}</label>
+    <div className="lra-notice" role="note"><Info size={20} strokeWidth={1.5} aria-hidden />
+      <div><strong>여기서는 메일을 보내지 않아요</strong><p>초안을 저장하거나 복사해서 쓰는 메일 앱에서 보내요. 보낸 기록은 남지 않아요.</p></div></div>
+    {unapproved && <div className="lra-notice warning" role="note"><CircleAlert size={20} strokeWidth={1.5} aria-hidden />
+      <div><strong>내부 승인 전 견적이에요</strong><p>견적서 PDF 없이 본문만 저장돼요. 승인 전에는 Gmail에서 보내지 마세요.</p></div></div>}
+    {connection !== undefined && !auth.ready && <div className="lra-notice warning" role="status"><CircleAlert size={20} strokeWidth={1.5} aria-hidden />
+      <div><strong>Gmail 임시보관함에 저장하려면 연결이 필요해요</strong><p>{auth.message} 복사는 지금도 할 수 있어요.</p></div>
+      <button type="button" className="ut-button secondary sm" onClick={() => { window.location.hash = '/settings-integration' }}>메일 연동 설정 (기존 화면)</button></div>}
+    {status && <p className={status.tone === 'ok' ? 'lra-note' : 'lra-error'} role={status.tone === 'ok' ? 'status' : 'alert'}>{status.tone === 'error' && <CircleAlert size={16} strokeWidth={1.5} aria-hidden />}{status.text}</p>}
+    <button type="button" className="lra-link" onClick={() => { window.location.hash = `/reply-mail?project=${encodeURIComponent(projectId)}&request=${encodeURIComponent(requestId)}` }}>견적 첨부 확인·발송·발송 이력은 기존 회신 메일 화면에서 열기</button>
+  </Drawer>
 }
