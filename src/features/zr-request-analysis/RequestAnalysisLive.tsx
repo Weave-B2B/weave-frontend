@@ -180,7 +180,7 @@ export function RequestAnalysisLive(props: Props) {
               <JudgmentHistory items={items} judgments={live.judgments} />
               <ImpactSection impact={live.impact} estimate={live.estimate} view={live.run.view} items={items} onOpenImpact={props.onOpenImpact}
                 canEdit={live.review?.reviewStatus === 'DRAFT'} onEdit={() => setEditingEffort(true)} />
-              <QuoteSection quotes={live.quotes} onOpen={openQuote} writeBlock={quoteWriteBlock(live.review?.reviewStatus, live.estimate)} onCreate={() => setCreatingQuote(true)} />
+              <QuoteSection quotes={live.quotes} onOpen={openQuote} writeBlock={quoteWriteBlock(live.review?.reviewStatus, live.estimate)} onCreate={() => setCreatingQuote(true)} onRetry={live.reloadQuotes} />
             </div>
           </div>
 
@@ -538,7 +538,7 @@ function ImpactSection({ impact, estimate, view, items, onOpenImpact, canEdit, o
 const QUOTE_STATUS: Record<string, { label: string; tone: string }> = { DRAFT: { label: '작성 중', tone: 'brand' }, DELIVERED: { label: '고객 전달', tone: 'success' } }
 
 /** 견적(제안) 버전과 전달·고객 응답 이력 읽기. 작성·내부 확인·전달·응답 기록은 기존 작업 화면에서 한다 */
-function QuoteSection({ quotes, onOpen, writeBlock, onCreate }: { quotes: LiveQuotes | null; onOpen: (proposalVersionId: string) => void; writeBlock: string; onCreate: () => void }) {
+function QuoteSection({ quotes, onOpen, writeBlock, onCreate, onRetry }: { quotes: LiveQuotes | null; onOpen: (proposalVersionId: string) => void; writeBlock: string; onCreate: () => void; onRetry: () => void }) {
   if (!quotes) return null
   const versions = quotes.status === 'ready' ? [...quotes.versions].sort((a, b) => b.versionNo - a.versionNo) : []
   const history = quotes.status === 'ready' ? [...quotes.history].sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt)).slice(0, 5) : []
@@ -548,7 +548,7 @@ function QuoteSection({ quotes, onOpen, writeBlock, onCreate }: { quotes: LiveQu
       {quotes.status === 'ready' && !quotes.versions.length && <button type="button" className="ut-button secondary sm" disabled={!!writeBlock} title={writeBlock || undefined} onClick={onCreate}>견적 만들기</button>}
       <p>견적은 고객에게 자동으로 보내지 않아요. 버전을 열어 내부 확인, 전달·응답을 기록해요. 합의는 고객 응답을 기록할 때만 남아요.</p>
     </div>
-    {quotes.status === 'error' ? <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />견적을 불러오지 못했어요. {quotes.message}</p>
+    {quotes.status === 'error' ? <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />견적을 불러오지 못했어요. {quotes.message}<button type="button" className="lra-link" onClick={onRetry}>다시 불러오기</button></p>
       : !versions.length ? <p className="lra-empty">{writeBlock ? `아직 만든 견적이 없어요. ${writeBlock}` : '아직 만든 견적이 없어요. 견적 만들기로 초안을 만들어요.'}</p>
       : <>
         <div className="ut-table-wrap"><table className="ut-table lra-impact-table">

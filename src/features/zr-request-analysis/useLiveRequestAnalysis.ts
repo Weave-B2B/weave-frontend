@@ -129,14 +129,15 @@ export function useLiveRequestAnalysis(projectId: string, requestId: string) {
     return () => controller.abort()
   }, [reload, refreshKey])
 
-  // 견적(제안) 버전과 전달·고객 응답 이력. 검토 버전이 바뀌거나 견적 화면에서 기록한 뒤에만 읽는다 (작성·편집은 기존 작업 화면에서 한다)
+  // 견적(제안) 버전과 전달·고객 응답 이력. 검토 버전이 바뀌거나 견적을 쓰거나 기록한 뒤에만 읽는다. 견적이 없으면 서버가 404를 줄 수 있어 빈 목록으로 본다
   const reviewId = review?.reviewVersionId
   useEffect(() => {
     if (!reviewId) { setQuotes(null); return }
     const controller = new AbortController()
-    void Promise.all([listProposals(reviewId, controller.signal), getAgreementHistory(reviewId, controller.signal)])
+    const orEmpty = <T,>(error: unknown): T[] => { if (error instanceof ApiError && error.status === 404) return []; throw error }
+    void Promise.all([listProposals(reviewId, controller.signal).catch(orEmpty<ProposalResponse>), getAgreementHistory(reviewId, controller.signal).catch(orEmpty<HistoryEvent>)])
       .then(([versions, history]) => { if (!controller.signal.aborted) setQuotes({ status: 'ready', versions, history }) })
-      .catch((error) => { if (!controller.signal.aborted) setQuotes({ status: 'error', message: errorMessage(error) }) })
+      .catch((error) => { if (!controller.signal.aborted) setQuotes({ status: 'error', message: error instanceof ApiError && error.status >= 500 ? '서버에 일시적인 문제가 있어요.' : '' }) })
     return () => controller.abort()
   }, [reviewId, quotesKey])
   const reloadQuotes = useCallback(() => setQuotesKey((n) => n + 1), [])
