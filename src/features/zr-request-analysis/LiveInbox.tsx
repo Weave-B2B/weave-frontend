@@ -130,13 +130,14 @@ export function LiveInbox({ projectId, projectName, activeId, onOpen }: { projec
         {rows.map((r) => {
           const status = inboxStatus(r)
           const active = r.changeRequestId === activeId
+          const unread = r.isNew && !active
           const title = r.aiTitle || r.title
           return <li key={r.changeRequestId}>
-            <button type="button" className={`utr-inbox-row${active ? ' selected' : ''}${r.isNew ? ' unread' : ''}`} aria-current={active ? 'true' : undefined}
+            <button type="button" className={`utr-inbox-row${active ? ' selected' : ''}${unread ? ' unread' : ''}`} aria-current={active ? 'true' : undefined}
               title={`${title} · ${rowProject(r)}`} onClick={() => { patchLiveUi(() => ({ inboxScroll: scroll.current })); if (!active) onOpen(r.projectId || (shownProject === ALL ? projectId : shownProject), r.changeRequestId) }}>
               <span className="utr-src"><img src={channelIcon(r.channel)} alt={channelKorean(r.channel)} width={16} height={16} /></span>
               <span className="utr-inbox-body">
-                <span className="utr-line"><span className="utr-inbox-title">{title}</span>{r.isNew && <span className="utr-dot" role="img" aria-label="읽지 않음" />}</span>
+                <span className="utr-line"><span className="utr-inbox-title">{title}</span>{unread && <span className="utr-dot" role="img" aria-label="읽지 않음" />}</span>
                 <span className="utr-line sub"><span className="utr-ellipsis">{rowProject(r)}</span><span className="utr-no">{r.crNumber}</span></span>
                 <span className="utr-line meta">
                   <span className={`ut-badge ${TONE[status]}`}>{inboxStatusLabel(r)}</span>
