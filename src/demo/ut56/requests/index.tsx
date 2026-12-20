@@ -8,6 +8,7 @@ import { Inbox } from './Inbox'
 import { Checkbox } from './Checkbox'
 import { AiPanel } from './AiPanel'
 import { checkJudgment, cancelHold, loadHistory, newEventId, rerun, runningFor, saveJudgment, type Judgment } from './actions'
+import { ImpactMemoDialog, MinimalAgreementDialog, freeRecord } from './free'
 import { itemDetail, needsNote, requestSummary, responseHint, responseLabel, responseOrder, singleOnly, type CitationKind, type Response } from './detail'
 import { bindLocal, itemKey, patchLocal, useRequestsLocal } from './local'
 import { UtEstimate } from './estimate'
@@ -82,6 +83,7 @@ function RequestView({ request, route, snapshot, navigate, dispatch, back }: UtS
   const [historyFailed, setHistoryFailed] = useState(false)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [dialog, setDialog] = useState<DialogState | null>(null)
+  const [freeDialog, setFreeDialog] = useState<'impact' | 'agreement' | null>(null)
   const [dialogError, setDialogError] = useState('')
   const [cite, setCite] = useState<CiteState | null>(null)
   const [ring, setRing] = useState<string | null>(null)
@@ -252,7 +254,7 @@ function RequestView({ request, route, snapshot, navigate, dispatch, back }: UtS
                         {historyFailed ? <div className="utr-inline warning"><TriangleAlert size={16} strokeWidth={1.5} aria-hidden />판단은 저장됐어요. 이력을 다시 불러오세요.
                           <button type="button" className="utr-link" onClick={async () => setHistoryFailed(!(await loadHistory()))}>이력 다시 불러오기</button></div>
                           : <div className="utr-inline positive" role="status"><CircleCheck size={16} strokeWidth={1.5} aria-hidden />
-                            {entry.kind === 'hold' ? '보류로 저장했어요' : entry.kind === 'cancel-hold' ? '보류를 취소했어요' : '판단을 확정했어요'}. {entry.kind === 'judge' ? `${entry.label} · ` : ''}담당자 {entry.actor} · {utDateTimeLabel(entry.at)} · 이력에 남아요</div>}
+                            {entry.kind === 'hold' ? '보류로 저장했어요' : entry.kind === 'cancel-hold' ? '보류를 취소했어요' : '판단을 확정했어요'}. {entry.kind === 'judge' ? `${entry.label} · ` : ''}담당자 {entry.actor} · {utDateTimeLabel(entry.at)}{entry.kind === 'judge' && item.judgment?.response === 'free' ? ` · 추가 청구 없이 ${item.id}만 지원해요. 요청 전체나 다른 항목은 무상으로 바뀌지 않아요` : ''} · 이력에 남아요</div>}
                       </td></tr>,
                       open && <tr key={`${item.id}-detail`} className="utr-detail-row"><td colSpan={6}>
                         <div className="utr-detail">
@@ -265,6 +267,10 @@ function RequestView({ request, route, snapshot, navigate, dispatch, back }: UtS
                             {item.judgment?.response === 'extra' && hasEstimate(request.id, item.id) && <button type="button" className="utr-link" onClick={() => navigate({ screen: 'requests', requestId: request.id, itemId: item.id, tab: 'estimate' })}>산정 열기</button>}</div>
                           {item.status === 'held' && item.holdReason && <div className="utr-impact"><span>보류 사유</span><span>{item.holdReason}</span></div>}
                           {item.judgment?.note && <div className="utr-impact"><span>{item.judgment.response === 'ask' ? '고객 질문 초안' : '판단 메모'}</span><span>{item.judgment.note}</span></div>}
+                          {item.judgment?.response === 'free' && (() => { const free = freeRecord(snapshot, request.id, item.id); return <>
+                            {free.impact && <div className="utr-impact"><span>영향 메모</span><span className="ut-badge">{free.impact.size}</span><span>{free.impact.note} · {utDateTimeLabel(free.impact.at)}</span></div>}
+                            {free.agreement && <div className="utr-impact"><span>최소 협의</span><span>{free.agreement.method} · {free.agreement.scope} · {utDateTimeLabel(free.agreement.at)}</span></div>}
+                          </> })()}
                           <div className="utr-split">
                             <div>
                               <h3>고객 요구 요약</h3>
@@ -335,6 +341,10 @@ function RequestView({ request, route, snapshot, navigate, dispatch, back }: UtS
             <ChevronDown size={16} strokeWidth={1.5} aria-hidden />
           </label>
           <div className="utr-bar-actions">
+            {target?.status === 'decided' && target.judgment?.response === 'free' && !pending && <>
+              <UtButton variant="secondary" aria-haspopup="dialog" onClick={() => setFreeDialog('impact')}>영향 메모</UtButton>
+              <UtButton variant="secondary" aria-haspopup="dialog" onClick={() => setFreeDialog('agreement')}>최소 협의 기록</UtButton>
+            </>}
             {save.status === 'unknown' || save.status === 'checking' ? <UtButton variant="primary" disabled={save.status === 'checking'} onClick={check}>{save.status === 'checking' ? '확인 중' : '상태 확인'}</UtButton>
               : pending && target ? <>
                 <UtButton variant="secondary" aria-haspopup="menu" onClick={(e) => setMenu({ itemIds: [target.id], from: 'bar', trigger: e.currentTarget })}>{responseLabel[pending]}<ChevronDown size={16} strokeWidth={1.5} /></UtButton>
@@ -353,6 +363,8 @@ function RequestView({ request, route, snapshot, navigate, dispatch, back }: UtS
       onCite={(kind, trigger) => openCite(kind, target.id, trigger)}
       onMoveToAsk={(question) => { setTarget(target.id); setDialog({ kind: 'ask', itemId: target.id, text: question }) }} />}
 
+    {freeDialog && target && (freeDialog === 'impact' ? <ImpactMemoDialog request={request} item={target} snapshot={snapshot} dispatch={dispatch} onClose={() => setFreeDialog(null)} />
+      : <MinimalAgreementDialog request={request} item={target} snapshot={snapshot} dispatch={dispatch} onClose={() => setFreeDialog(null)} />)}
     {menu && <ProcessMenu menu={menu} items={items} onClose={() => { const t = menu.trigger; setMenu(null); requestAnimationFrame(() => t.focus()) }}
       onChoose={(response) => choose(response, menu.itemIds)} onUnhold={unhold} />}
 
