@@ -108,6 +108,16 @@ export type UtAction =
   | { type: 'setLocal'; key: string; value: unknown }
   | { type: 'reset' }
 
+/** 진행자가 켜는 시험 상황. 값은 snapshot.local[key] === true 로 읽고, 초기화하면 모두 꺼진다 */
+export const UT_FACILITATOR_FLAGS = [
+  { key: 'facilitator.homeMetricsFail', label: '업무 현황 · 사업 상태 조회 실패 (다시 불러올 때)' },
+  { key: 'facilitator.workLogFail', label: '프로젝트 · 투입 기록 조회 실패' },
+  { key: 'facilitator.judgeSaveFail', label: '요청 분석 · 판단 저장 실패' },
+  { key: 'facilitator.reanalyzeFail', label: '요청 분석 · AI 재분석 실패' },
+] as const
+export type UtFacilitatorFlag = (typeof UT_FACILITATOR_FLAGS)[number]['key']
+export const utFlag = (snapshot: UtSnapshot, key: UtFacilitatorFlag) => snapshot.local[key] === true
+
 export type UtScreenProps = {
   route: UtRoute
   snapshot: UtSnapshot

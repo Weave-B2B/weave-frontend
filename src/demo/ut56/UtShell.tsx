@@ -1,10 +1,8 @@
 /* UT(56) 공통 틀 — GNB 56 · 사이드바 240/64 · 본문. 본문은 화면이 .ut-workspace(흰 작업면)나 자체 패널로 채운다 */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronRight, ListTodo } from 'lucide-react'
+import { ChevronRight, Folder, Inbox, ListTodo } from 'lucide-react'
 import sidebarIcon from '../../shared/assets/icons/sidebar.svg'
-import folderIcon from '../../shared/assets/icons/folder.svg'
-import requestIcon from '../../shared/assets/icons/request.svg'
-import type { UtScreen } from './contract'
+import { UT_FACILITATOR_FLAGS, type UtScreen } from './contract'
 import { UtButton, UtModal } from './ui'
 
 const brandIcon = `${import.meta.env.BASE_URL}zipercent-logo.svg`
@@ -14,13 +12,14 @@ export const UT_GNB_SLOT_ID = 'ut56-gnb-slot'
 
 const menus: { id: UtScreen; label: string; icon: ReactNode }[] = [
   { id: 'home', label: '업무 현황', icon: <ListTodo size={20} strokeWidth={1.5} /> },
-  { id: 'projects', label: '프로젝트', icon: <img src={folderIcon} alt="" /> },
-  { id: 'requests', label: '요청 분석', icon: <img src={requestIcon} alt="" /> },
+  { id: 'projects', label: '프로젝트', icon: <Folder size={20} strokeWidth={1.5} /> },
+  { id: 'requests', label: '요청 분석', icon: <Inbox size={20} strokeWidth={1.5} /> },
 ]
 
-export function UtShell({ active, crumbs, requestCount, onMenu, resetOpen, onReset, onResetCancel, children }: {
+export function UtShell({ active, crumbs, requestCount, onMenu, resetOpen, onReset, onResetCancel, flags, onFlag, children }: {
   active: UtScreen; crumbs: string[]; requestCount: number; onMenu: (screen: UtScreen) => void
-  resetOpen: boolean; onReset: () => void; onResetCancel: () => void; children: ReactNode
+  resetOpen: boolean; onReset: () => void; onResetCancel: () => void
+  flags: Record<string, unknown>; onFlag: (key: string, value: boolean) => void; children: ReactNode
 }) {
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem(COLLAPSED_KEY) === '1' } catch { return false } })
   // 1200 이하에서는 본문 폭을 지키기 위해 접힌 레일로 시작한다 (사용자가 직접 펼치면 그 선택을 따른다)
@@ -55,9 +54,13 @@ export function UtShell({ active, crumbs, requestCount, onMenu, resetOpen, onRes
       </button>)}
     </aside>
     <main className="ut-main">{children}</main>
-    {resetOpen && <UtModal title="테스트를 처음 상태로 되돌릴까요?" onClose={onResetCancel}
-      footer={<><UtButton variant="secondary" onClick={onResetCancel}>취소</UtButton><UtButton variant="primary" onClick={onReset}>처음 상태로 되돌리기</UtButton></>}>
-      <p>선택·판단 결과·입력하던 내용·필터와 검색·AI 대화가 모두 지워지고 업무 현황 첫 화면으로 돌아갑니다.</p>
+    {resetOpen && <UtModal title="진행자 설정" width={480} onClose={onResetCancel} footer={<UtButton variant="secondary" onClick={onResetCancel}>닫기</UtButton>}>
+      <div className="ut-facilitator">
+        <section><h3>시험 상황</h3>
+          <ul>{UT_FACILITATOR_FLAGS.map((flag) => <li key={flag.key}><label><input type="checkbox" checked={flags[flag.key] === true} onChange={(event) => onFlag(flag.key, event.target.checked)} />{flag.label}</label></li>)}</ul></section>
+        <div className="ut-facilitator-reset"><p>선택·판단 결과·입력하던 내용·필터와 검색·AI 대화를 지우고 업무 현황 첫 화면으로 돌아갑니다.</p>
+          <UtButton variant="danger" onClick={onReset}>처음 상태로 되돌리기</UtButton></div>
+      </div>
     </UtModal>}
   </div>
 }

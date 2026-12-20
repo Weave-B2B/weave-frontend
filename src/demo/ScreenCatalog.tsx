@@ -35,6 +35,7 @@ export function ScreenCatalog({ containerRef, open, setOpen, screen, currentTab,
           setOpen(false)
           onDevScreen(hash)
         }}>{label}</button>)}</section>
+        <section><h2>UT (56)</h2><button type="button" onClick={() => { setOpen(false); window.location.hash = '/ut/home' }}>UT 시작 화면 · 업무 현황</button></section>
         <button type="button" className="wv-index-reset" onClick={() => { setOpen(false); onReset() }}>로그아웃하고 처음으로</button>
       </nav>}
     </div>

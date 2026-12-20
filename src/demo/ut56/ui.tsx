@@ -1,6 +1,6 @@
 /* UT(56) 공통 부품 — 버튼·배지·분할 선택·탭·지표·모달·상태 안내·고정 바. 모양은 ut56.css의 .ut-* 클래스 */
-import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { Check, ChevronDown, X } from 'lucide-react'
 
 export function UtButton({ variant = 'secondary', size = 'md', className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; size?: 'sm' | 'md' }) {
   return <button type="button" {...rest} className={`ut-button ${variant} ${size} ${className}`.trim()} />
@@ -73,4 +73,29 @@ export function UtActionBar({ children }: { children: ReactNode }) {
 /** 저장 결과 등 짧은 알림. 화면이 상태로 들고 있다가 지운다 */
 export function UtToast({ tone = 'neutral', children, onClose }: { tone?: 'neutral' | 'danger'; children: ReactNode; onClose?: () => void }) {
   return <div className={`ut-toast ${tone}`} role="status">{children}{onClose && <button type="button" aria-label="알림 닫기" onClick={onClose}><X size={16} strokeWidth={1.5} /></button>}</div>
+}
+
+/** 필터·정렬 선택. 버튼에는 prefix와 고른 값이 보이고, 누르면 목록이 열린다 */
+export function UtSelect<T extends string>({ label, prefix, value, options, onChange, size = 'sm', align = 'right' }: {
+  label: string; prefix?: string; value: T; options: { id: T; label: string }[]; onChange: (value: T) => void; size?: 'sm' | 'md'; align?: 'left' | 'right'
+}) {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false) }
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { setOpen(false); root.current?.querySelector('button')?.focus() } }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [open])
+  const selected = options.find((option) => option.id === value)
+  return <div className="ut-select" ref={root}>
+    <button type="button" className={`ut-select-trigger ${size}`} aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}: ${selected?.label || ''}`} onClick={() => setOpen((current) => !current)}>
+      <span>{prefix ? `${prefix}: ` : ''}{selected?.label || label}</span><ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+    </button>
+    {open && <ul className={`ut-select-menu ${align}`} role="listbox" aria-label={label}>{options.map((option) => <li key={option.id} role="option" aria-selected={option.id === value}>
+      <button type="button" onClick={() => { onChange(option.id); setOpen(false) }}><span>{option.label}</span>{option.id === value && <Check size={16} strokeWidth={1.5} aria-hidden="true" />}</button>
+    </li>)}</ul>}
+  </div>
 }

@@ -1,7 +1,7 @@
 /* UT(56) 진입점 — #/ut/… 주소에서만 그린다. 로그인·실서비스 화면과 상태를 공유하지 않는다 */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { utRequestStatus, type UtRoute, type UtScreenProps } from './contract'
-import { fallbackRoute, formatUtHash, isUtResetHash, parseUtHash } from './route'
+import { fallbackRoute, formatUtHash, isUtHash, isUtResetHash, parseUtHash } from './route'
 import { useUtStore } from './store'
 import { UtShell } from './UtShell'
 import { UtHome } from './home'
@@ -30,6 +30,8 @@ export function UtApp() {
 
   useEffect(() => {
     const sync = () => {
+      // UT 밖 주소로 나가는 중이면 App이 기존 화면으로 바꾼다 (주소를 되돌리지 않는다)
+      if (!isUtHash(window.location.hash)) return
       if (isUtResetHash(window.location.hash)) { setResetting(true); return }
       const next = readRoute()
       if (next) { setRoute(next); setResetting(false) } else navigate({ screen: 'home' }, { replace: true })
@@ -74,6 +76,7 @@ export function UtApp() {
   const props: UtScreenProps = { route, snapshot, navigate, dispatch, back }
 
   return <UtShell active={route.screen} crumbs={crumbs} requestCount={needsMe} onMenu={(screen) => navigate({ screen })}
+    flags={snapshot.local} onFlag={(key, value) => dispatch({ type: 'setLocal', key, value })}
     resetOpen={resetting} onReset={reset} onResetCancel={() => { if (isUtResetHash(window.location.hash)) navigate(route, { replace: true }); else setResetting(false) }}>
     {route.screen === 'home' && <UtHome {...props} />}
     {route.screen === 'projects' && <UtProjects {...props} />}
