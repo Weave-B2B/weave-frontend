@@ -102,9 +102,9 @@ export function ItemPage({ project, tab, itemId }: { project: ProjectView; tab: 
   }
 
   const origin = memory.detail.origin && memory.detail.origin !== 'list-revenue' ? memory.detail.origin : undefined
-  const fromHome = route.from === 'home' && !origin
-  const backLabel = fromHome ? '업무 현황으로 돌아가기' : origin ? BACK_LABEL[origin] : tab === 'work' && memory.detail.workView === 'all' ? '전체 기록으로 돌아가기' : BACK_LABEL[tab]
-  const onBack = fromHome ? back : () => closeItem(tab)
+  const outside = !origin && (route.from === 'home' || route.from === 'requests') ? route.from : null
+  const backLabel = outside === 'home' ? '업무 현황으로 돌아가기' : outside ? '요청 분석으로 돌아가기' : origin ? BACK_LABEL[origin] : tab === 'work' && memory.detail.workView === 'all' ? '전체 기록으로 돌아가기' : BACK_LABEL[tab]
+  const onBack = outside ? back : () => closeItem(tab)
   const crumbs = [{ label: project.name, onClick: () => go({ projectId: project.id, tab: 'overview', from: route.from }) }, { label: TAB_LABEL[tab], onClick: () => closeItem(tab) }]
   const header = (title: string, desc: string, extra?: PageContent['extra']) => <PageHeader crumbs={crumbs} title={title} desc={desc}
     action={<><button type="button" className="utp-link" onClick={onBack}>{backLabel}</button>{extra && <UtButton size="sm" onClick={extra.run}>{extra.label}</UtButton>}</>} />
