@@ -9,6 +9,7 @@ import opportunityIcon from '../../shared/assets/icons/opportunity.svg'
 import agreementIcon from '../../shared/assets/icons/agreement.svg'
 import invoiceIcon from '../../shared/assets/icons/invoice.svg'
 import settingsIcon from '../../shared/assets/icons/settings.svg'
+import { flagOn } from '../../shared/lib/featureFlags'
 
 const brandIcon = `${import.meta.env.BASE_URL}zipercent-logo.svg`
 
@@ -129,13 +130,13 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
     onFocus={(event) => showTip(event.target, true)} onBlur={() => setTip(null)} onClick={() => setTip(null)}>
     {tip && <div className="wv-sb-tip" role="tooltip" style={{ top: tip.top }}>{tip.text}</div>}
     <div className={`wv-sb-brand${holdLogo ? ' hold' : ''}`} onPointerLeave={() => setHoldLogo(false)}>
-      <span className="wv-sb-brand-name"><img src={brandIcon} alt="" /><span className="wv-sb-label">zipercent</span></span>
+      <span className="wv-sb-brand-name"><img src={brandIcon} alt="" /><span className="wv-sb-label">Ziper</span></span>
       <button type="button" className="wv-sb-toggle" aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'} data-tip="사이드바 펼치기" aria-expanded={!collapsed} onClick={() => { if (!collapsed) setHoldLogo(true); setCollapsed(!collapsed) }}><img src={sidebarIcon} alt="" /></button>
     </div>
     <nav className="wv-sb-nav">
-      <div className="wv-sb-group"><p>계약</p>
+      <div className="wv-sb-group main"><p>계약</p>
         <Item icon={folderIcon} label="프로젝트" active={active === '프로젝트'} onClick={onProjects ?? account.onProjects} />
-        <Item icon={requestIcon} label="변경 요청" active={active === '변경 요청'} onClick={onRequests ?? account.onRequests} count={account.newRequestCount} />
+        <Item icon={requestIcon} label={flagOn('shell') ? '요청 분석' : '변경 요청'} active={active === '변경 요청'} onClick={onRequests ?? account.onRequests} count={account.newRequestCount} />
         <Item icon={opportunityIcon} label="제안 기회" active={active === '제안 기회'} />
         <Item icon={agreementIcon} label="제안 합의" active={active === '제안 합의'} onClick={onAgreement} />
         <Item icon={invoiceIcon} label="청구" active={active === '청구'} onClick={onInvoice} />
