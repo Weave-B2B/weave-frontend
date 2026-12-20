@@ -9,12 +9,11 @@ export type ZrRequestDetailProps = {
   onOpenWorkspace?: () => void
   /** 기존 요청 상세(항목 편집·재분류·단계별 실행)를 이 요청에 한해 연다. 스위치는 그대로 둔다 */
   onUseLegacy: () => void
-  onHome?: () => void; onRequests?: () => void
   /** 설정(단가표·연동·보안·계정). 새 화면에서도 기존 설정으로 갈 수 있어야 한다 */
   onSettings: () => void
 }
 
-export function ZrRequestDetail({ projectId, requestId, onBack, onOpenWorkspace, onUseLegacy, onHome, onRequests, onSettings }: ZrRequestDetailProps) {
+export function ZrRequestDetail({ projectId, requestId, onBack, onOpenWorkspace, onUseLegacy, onSettings }: ZrRequestDetailProps) {
   return <RequestAnalysisLive projectId={projectId} requestId={requestId} onBack={onBack} onOpenWorkspace={onOpenWorkspace}
-    onHome={onHome} onRequests={onRequests} onSettings={onSettings} onUseLegacy={onUseLegacy} />
+    onSettings={onSettings} onUseLegacy={onUseLegacy} />
 }
