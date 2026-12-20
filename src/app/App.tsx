@@ -137,7 +137,9 @@ function MainApp() {
   }, [])
   // 사용 분석: 화면 이름만 보낸다 (주소의 프로젝트·요청 ID·토큰은 보내지 않는다)
   useEffect(() => { track('screen_viewed', { screen }) }, [screen])
-  useEffect(() => { document.title = `${screens.flatMap((group) => group.items).find(([id]) => id === screen)?.[1] || '설정'} | Weave` }, [screen])
+  // 기존 화면으로 바꿔 본 요청은 요청 화면 묶음을 벗어나면 다시 새 화면으로 연다
+  useEffect(() => { if (!['ai-analysis', 'impact-estimate', 'ai-task-judgment', 'reply-mail'].includes(screen)) setLegacyRequestId(null) }, [screen])
+  useEffect(() => { document.title = `${screens.flatMap((group) => group.items).find(([id]) => id === screen)?.[1] || '설정'} | Ziper` }, [screen])
 
   /** 로그인 완료: 소속 회사가 없으면 온보딩, 있으면 프로젝트 홈 */
   const enter = useCallback((profile: MyProfile | LoginResponse, provider: Provider, target?: Screen) => {
