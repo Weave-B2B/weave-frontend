@@ -31,6 +31,8 @@ import { readHash, readQuery, readTarget, readAiSubview, readReplyDraftKind, rea
 import { ScreenCatalog, screens } from '../demo/ScreenCatalog'
 import { UtApp } from '../demo/ut56/UtApp'
 import { isUtHash } from '../demo/ut56/route'
+import { flagOn, syncFlagsFromHash } from '../shared/lib/featureFlags'
+import { ZrRequestDetail } from '../features/zr-request-analysis'
 
 type Provider = 'google' | 'email'
 type User = { name: string; email: string; provider: Provider }
@@ -59,9 +61,10 @@ const redirectsWithoutSession = (screen: Screen) => !publicScreens.includes(scre
 
 /** #/ut/… 는 로그인·백엔드와 분리된 UT 데모다. 그 밖의 주소는 기존 앱이 그대로 처리한다 */
 export default function App() {
-  const [ut, setUt] = useState(() => isUtHash(window.location.hash))
+  const [ut, setUt] = useState(() => { syncFlagsFromHash(); return isUtHash(window.location.hash) })
+  const [, setFlagVersion] = useState(0)
   useEffect(() => {
-    const sync = () => setUt(isUtHash(window.location.hash))
+    const sync = () => { if (syncFlagsFromHash()) setFlagVersion((value) => value + 1); setUt(isUtHash(window.location.hash)) }
     window.addEventListener('hashchange', sync)
     window.addEventListener('popstate', sync)
     return () => { window.removeEventListener('hashchange', sync); window.removeEventListener('popstate', sync) }
@@ -601,6 +604,8 @@ function MainApp() {
       : !targetProjectValid ? <main className="wv-page"><h1>프로젝트를 열 수 없습니다</h1><p className="wv-empty" role="alert">현재 워크스페이스에 없는 프로젝트이거나 조회 권한이 없습니다.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로 →</button></main>
       : target.impact ? <LiveImpactProposalScreen key={`${companyId || 'anon'}:${target.requestId}-impact`} projectId={target.projectId} requestId={target.requestId}
           requestTitle={(request?.id === target.requestId && request.title) || projects.find((item) => item.id === target.projectId)?.name || ''} onBack={() => goAnalysis({ ...target, impact: false })} />
+      : flagOn('requestAnalysis') ? <ZrRequestDetail key={`zr:${companyId || 'anon'}:${target.requestId}`} projectId={target.projectId} requestId={target.requestId} projectName={projects.find((item) => item.id === target.projectId)?.name || ''}
+          onBack={() => backToProject(target.projectId)} onOpenImpact={() => goAnalysis({ ...target, impact: true })} />
       : <LiveRequestDetail key={`${companyId || 'anon'}:${target.requestId}`} projectId={target.projectId} requestId={target.requestId} projectName={projects.find((item) => item.id === target.projectId)?.name || ''}
           onBack={() => backToProject(target.projectId)} onOpenImpact={() => goAnalysis({ ...target, impact: true })} />)}
     {screen === 'impact-estimate' && (user && company && target
