@@ -75,8 +75,8 @@ export const buildHomeHistory = (snapshot: UtSnapshot, scope: HomeScope, filterP
 /** 프로젝트별 사업 상태. null은 확인하지 못한 값이며 합계에서 빼고 따로 알린다 */
 type Facts = { needsCheck: string | null; agreements: Record<HomePeriod, number | null>; freeHours: Record<HomePeriod, number | null>; freeCount: Record<HomePeriod, number | null>; unbilled: number | null; unpaid: number | null }
 const facts: Record<string, Facts> = {
-  'P-01': { needsCheck: null, agreements: { month: 1, total: 3 }, freeHours: { month: 4, total: 9.5 }, freeCount: { month: 2, total: 5 }, unbilled: 1, unpaid: 0 },
-  'P-02': { needsCheck: '기준 범위의 투입 기록이 12. 3. 이후 갱신되지 않았어요', agreements: { month: 0, total: 1 }, freeHours: { month: 2.5, total: 2.5 }, freeCount: { month: 1, total: 1 }, unbilled: 0, unpaid: 0 },
+  'P-01': { needsCheck: '기준 범위의 투입 기록이 12. 3. 이후 갱신되지 않았어요', agreements: { month: 1, total: 1 }, freeHours: { month: 4, total: 4 }, freeCount: { month: 2, total: 2 }, unbilled: 1, unpaid: 0 },
+  'P-02': { needsCheck: null, agreements: { month: 0, total: 1 }, freeHours: { month: 2.5, total: 2.5 }, freeCount: { month: 1, total: 1 }, unbilled: 0, unpaid: 0 },
   'P-03': { needsCheck: null, agreements: { month: 1, total: 2 }, freeHours: { month: 1.5, total: 6 }, freeCount: { month: 1, total: 4 }, unbilled: 1, unpaid: 1 },
   'P-04': { needsCheck: '투입 기록을 확인하지 못했어요', agreements: { month: 0, total: 0 }, freeHours: { month: null, total: null }, freeCount: { month: null, total: null }, unbilled: null, unpaid: null },
 }
