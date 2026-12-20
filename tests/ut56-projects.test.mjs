@@ -126,3 +126,15 @@ test('원가 권한은 기본으로 없고 시험할 때만 켠다', () => {
   assert.equal(projectSource.access('P-01').cost, false)
   assert.equal(projectSource.access('P-01', true).cost, true)
 })
+
+test('합의 결과가 합의일 때만 실행 항목이 생기고 문서 상태가 바뀐다', async () => {
+  const execution = await server.ssrLoadModule('/src/demo/ut56/projects/execution.ts')
+  const items = projectSource.records('P-01').executions
+  const v2 = projectSource.records('P-01').agreements.find((doc) => doc.id === 'EST-042-v2')
+  const record = (result) => ({ agreement: { docId: 'EST-042-v2', result, evidence: 'MAIL-1210', at: '2026-12-21T02:05:00.000Z' } })
+  assert.equal(execution.agreementStatus(v2, {}), '합의 확인 필요')
+  assert.equal(execution.agreementStatus(v2, record('합의')), '합의됨')
+  assert.equal(execution.executionItems(items, record('합의')).length, 1)
+  assert.equal(execution.executionItems(items, record('보류')).length, 0)
+  assert.equal(execution.agreementStatus(v2, record('거절')), '합의 안 함')
+})
