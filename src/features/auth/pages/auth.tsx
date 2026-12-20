@@ -41,8 +41,9 @@ function AuthV3({ title, description, onSubmit, footer, children }: { title: str
   </div></main>
 }
 
-function AuthCard({ title, description, children }: { title: string; description: ReactNode; children: ReactNode }) {
-  if (flagOn('auth')) return <AuthV3 title={title} description={description}>{children}</AuthV3>
+/** footer: 새 디자인(v3)에서만 카드 하단에 두는 되돌아가기 링크. 기존 화면에는 영향 없다 */
+function AuthCard({ title, description, footer, children }: { title: string; description: ReactNode; footer?: ReactNode; children: ReactNode }) {
+  if (flagOn('auth')) return <AuthV3 title={title} description={description} footer={footer}>{children}</AuthV3>
   return <main className="wv-auth-page"><section className="wv-auth-card"><BrandPanel /><div className="wv-auth-form"><h2>{title}</h2>{description !== '' && <p className="wv-auth-desc">{description}</p>}{children}</div></section></main>
 }
 
@@ -112,9 +113,9 @@ export function LoginScreen({ onLogin, onGoogle }: { onLogin: (email: string, pa
   if (flagOn('auth')) return <AuthV3 title="만나서 반가워요" description="업무용 이메일로 로그인하세요." onSubmit={submit}
     footer={<><button type="button" className="zr-a3-outline" onClick={() => go('signup-profile')}>새 계정 만들기</button><button type="button" className="zr-a3-link" onClick={() => go('password-reset')}>비밀번호 찾기</button></>}>
     <div className="zr-a3-fields">
+      {error && <p className="zr-a3-inline zr-a3-danger" role="alert">{error}</p>}
       <Field label="이메일"><input type="email" name="email" placeholder="username@company.com" autoComplete="username" required /></Field>
       <Field label="비밀번호"><input type="password" name="password" placeholder="••••••••••••" autoComplete="current-password" required /></Field>
-      {error && <p className="wv-field-error" role="alert">{error}</p>}
     </div>
     <div className="zr-a3-actions">
       <button className="zr-a3-cta" type="submit" disabled={busy}>로그인</button>
@@ -178,7 +179,8 @@ export function SignupVerifyScreen({ email, onVerify, onResend }: { email: strin
     setCode((current) => current.map((item, position) => position === index ? digits : item))
     if (digits && index < 5) refs.current[index + 1]?.focus()
   }
-  return <AuthCard title="이메일을 확인해 주세요" description={`${email || 'username@company.com'}으로 보낸 인증번호를 입력하세요.`}>
+  return <AuthCard title="이메일을 확인해 주세요" description={`${email || 'username@company.com'}으로 보낸 인증번호를 입력하세요.`}
+    footer={<button type="button" className="zr-a3-link" onClick={() => go('signup-profile')}>다른 이메일로 가입</button>}>
     <form className="wv-auth-fields" onSubmit={(event) => { event.preventDefault(); setNotice(''); if (code.join('').length === 6) void run(() => onVerify(code.join('')), () => go('signup-password')); else setNotice('인증번호 6자리를 모두 입력해 주세요.') }}>
       <fieldset className="wv-code"><legend className="wv-field-label">인증번호 6자리</legend><div>{code.map((digit, index) => <input key={index} ref={(node) => { refs.current[index] = node }} aria-label={`인증번호 ${index + 1}번째 자리`} inputMode="numeric" autoComplete={index === 0 ? 'one-time-code' : 'off'} value={digit} onChange={(event) => setDigit(index, event.target.value)} onKeyDown={(event) => { if (event.key === 'Backspace' && !digit && index > 0) refs.current[index - 1]?.focus() }} />)}</div></fieldset>
       <p className="wv-notice" role="status">{error || notice}</p>
@@ -230,14 +232,16 @@ export function PasswordResetScreen({ onRequest }: { onRequest: (email: string) 
 }
 
 export function PasswordResetSentScreen({ onResend }: { onResend: () => Promise<string | null> }) {
+  const { go } = useNav()
   const [notice, setNotice] = useState('')
   const { busy, error, run } = useRequest()
-  return <AuthCard title="메일을 보냈어요" description="받은 메일에서 비밀번호 재설정을 이어가세요.">
+  return <AuthCard title="메일을 보냈어요" description="받은 메일에서 비밀번호 재설정을 이어가세요."
+    footer={<button type="button" className="zr-a3-link" onClick={() => go('login')}>로그인으로 돌아가기</button>}>
     <div className="wv-auth-fields">
       <div className="wv-info-box"><strong>메일이 도착하지 않았나요?</strong><span>스팸함을 확인하거나 아래에서 다시 보내기를 눌러주세요.</span></div>
       {/* 메일의 일회용 링크(#/password-new?token=...)로 새 비밀번호 화면에 들어간다 */}
       <p className="wv-notice" role="status">{error || notice}</p>
-      <button className="wv-primary wv-block wv-push" type="button" disabled={busy} onClick={() => { setNotice(''); void run(onResend, () => setNotice('재설정 메일을 다시 보냈어요.')) }}>재설정 링크 다시 보내기</button>
+      <button className={flagOn('auth') ? 'wv-primary wv-block wv-push zr-a3-outline-cta' : 'wv-primary wv-block wv-push'} type="button" disabled={busy} onClick={() => { setNotice(''); void run(onResend, () => setNotice('재설정 메일을 다시 보냈어요.')) }}>재설정 링크 다시 보내기</button>
     </div>
   </AuthCard>
 }

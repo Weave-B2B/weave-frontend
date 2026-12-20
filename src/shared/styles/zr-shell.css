@@ -125,3 +125,23 @@ html.zr-on .zr-settings-frame>.wv-settings{flex:1}
 .zr-on .wv-pd-outline.zr-create{background:var(--wv-brand,#3182f6);border-color:var(--wv-brand,#3182f6);color:#fff}
 .zr-on .wv-pd-outline.zr-create:hover:not(:disabled){filter:brightness(.95)}
 .zr-on .wv-pd-ai{background:#fff;color:var(--wv-text-strong,#191f28);border:1px solid var(--wv-border,#e5e8eb);box-shadow:none}
+/* 인증 v3 확장 화면 (변경분 1): 인증번호·비밀번호 설정·메일 보냄·새 비밀번호를 같은 틀·간격으로 */
+.zr-a3-inline{display:flex;align-items:flex-start;gap:8px;margin:0;font-size:13px;line-height:18px;font-weight:500}
+.zr-a3-danger{color:#d11f2e}
+.zr-a3-main>.wv-auth-fields{display:flex;flex-direction:column;gap:24px;margin:0;flex:none}
+.zr-a3-main .wv-primary{height:56px;margin-top:8px;border:0;border-radius:8px;background:#3182f6;color:#fff;font-family:inherit;font-size:14px;line-height:20px;font-weight:500}
+.zr-a3-main .wv-primary:hover:not(:disabled){background:#2272eb}
+.zr-a3-main .wv-primary.zr-a3-outline-cta{border:1px solid #d1d6db;background:#fff;color:#4e5968}
+.zr-a3-main .wv-primary+.wv-text{margin-top:-12px}
+.zr-a3-main .wv-text{align-self:center;height:56px;padding:0 16px;font-family:inherit;font-size:14px;line-height:20px;font-weight:500;color:var(--a3-sub-color)}
+.zr-a3-main .wv-field-hint{align-self:stretch;text-align:left;margin-top:-4px;font-size:12px;line-height:16px;color:#6b7684}
+.zr-a3-main .wv-field .wv-field-error{align-self:stretch;text-align:left;margin-top:-4px;font-size:12px;line-height:16px}
+.zr-a3-main .wv-field input[aria-invalid=true]{border-color:#d11f2e}
+.zr-a3-main .wv-code{display:flex;flex-direction:column;gap:12px;margin:0;padding:0;border:0}
+.zr-a3-main .wv-code legend{margin-bottom:12px;padding:0}
+.zr-a3-main .wv-code>div{display:flex;gap:12px}
+.zr-a3-main .wv-code input{box-sizing:border-box;flex:1;min-width:0;height:56px;border:1px solid #d1d6db;border-radius:8px;text-align:center;font-size:18px}
+.zr-a3-main .wv-notice:empty{display:none}
+.zr-a3-main .wv-notice{margin:0;font-size:13px;line-height:18px;color:#4e5968}
+.zr-a3-main .wv-checks{display:flex;flex-direction:column;gap:12px;font-size:14px;line-height:20px;color:#4e5968}
+.zr-a3-main .wv-info-box{display:flex;flex-direction:column;gap:4px;padding:0;border:0;background:none;font-size:13px;line-height:18px;color:#4e5968}
