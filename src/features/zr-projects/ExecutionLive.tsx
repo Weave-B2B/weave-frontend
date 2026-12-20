@@ -11,6 +11,9 @@ import { api } from '../../shared/api/client'
 import { getLinkedWork, getWorkDetail, workLink, type WorkItem, type WorkPage } from '../projects/api/linkedWork'
 import { liveStage, toRecords, type LiveInvoice, type LiveBillingRecord } from '../zr-billing/source'
 import { UtButton } from '../../demo/ut56/ui'
+import { ProjectBudgetTab } from '../projects/ProjectBudgetTab'
+import { ProjectWorkTab } from '../projects/ProjectWorkTab'
+import type { Project } from '../../shared/types/domain'
 import { Metric, SectionHead, StateBox, Tag } from '../../demo/ut56/projects/ui'
 import { money, yearDate } from './model'
 
@@ -43,14 +46,13 @@ function HoursSummary({ start }: { start: string | null }) {
 }
 
 /* 08-6 예산·정산 */
-export function BudgetLive({ projectId, start, onBilling }: { projectId: string; start: string | null; onBilling: (recordId: string, tab: 'records' | 'pending' | 'unpaid') => void }) {
+export function BudgetLive({ projectId, start, live, canManage, onBilling, onTab, onDocs }: { projectId: string; start: string | null; live: boolean; canManage: boolean; onBilling: (recordId: string, tab: 'records' | 'pending' | 'unpaid') => void; onTab: (tab: 'overview' | 'requests') => void; onDocs: () => void }) {
   const [margin, retryMargin] = useLoad((signal) => getProjectBudget(projectId, signal), [projectId])
   const [settle, retrySettle] = useLoad(async (signal) => {
     const [plan, invoices] = await Promise.all([getSettlementPlan(projectId, signal), api<LiveInvoice[]>(`/api/v1/billing/projects/${encodeURIComponent(projectId)}/invoices`, { signal })])
     return { plan, records: toRecords(projectId, plan, invoices) }
   }, [projectId])
   return <>
-    <div className="utp-row utp-tab-actions"><span className="utp-grow" /><LegacyLink href={legacyHash(projectId, 'budget')}>원가 기준·정산 일정 등록은 기존 예산·정산에서</LegacyLink></div>
     <section className="ut-section utp-section">
       <SectionHead title="기준 범위 요약" desc="기준 범위 · 작업·일정과 프로젝트 목록 수익·투입과 같은 값이에요" />
       <HoursSummary start={start} />
@@ -75,6 +77,10 @@ export function BudgetLive({ projectId, start, onBilling }: { projectId: string;
         ? <div className="ut-table-wrap"><StateBox kind="locked" title="정산 기록을 볼 권한이 없어요" desc="청구와 입금 기록은 권한이 있는 사람에게만 보여요." /></div>
         : <div className="ut-table-wrap"><StateBox kind="error" title="정산 기록을 불러오지 못했어요" desc={`다시 불러오기 전에는 청구가 없다고 보지 않아요. ${settle.message}`} action="다시 불러오기" onAction={retrySettle} /></div>)}
       {settle.state === 'ready' && <SettlementBlock plan={settle.data.plan} records={settle.data.records} onBilling={onBilling} />}
+    </section>
+    <section className="ut-section utp-section" aria-label="예산·정산 관리">
+      <SectionHead title="예산·정산 관리" desc="원가 기준 등록, 변경 요청별 예산 영향, 정산 일정 등록·입금 기록이에요 · 저장하면 위 값도 다시 불러와 주세요" />
+      <div className="utp-legacy"><ProjectBudgetTab projectId={projectId} live={live} canManage={canManage} onOverview={() => onTab('overview')} onRequests={() => onTab('requests')} onDocs={onDocs} /></div>
     </section>
   </>
 }
@@ -116,7 +122,8 @@ function SettlementBlock({ plan, records, onBilling: open }: { plan: SettlementP
 
 /* 08-10 작업·일정 */
 const WORK_PAGE = 10
-export function WorkLive({ projectId, start }: { projectId: string; start: string | null }) {
+export function WorkLive({ project, start, live, canEditSchedule }: { project: Project; start: string | null; live: boolean; canEditSchedule: boolean }) {
+  const projectId = project.id
   const [view, setView] = useState<'recent' | 'all'>('recent')
   const [pages, setPages] = useState<WorkPage[]>([])
   const [state, setState] = useState<{ kind: 'loading' | 'ready' | 'more' } | { kind: 'error'; message: string; denied: boolean }>({ kind: 'loading' })
@@ -146,10 +153,14 @@ export function WorkLive({ projectId, start }: { projectId: string; start: strin
   return <>
     <div className="utp-row utp-tab-actions"><span className="utp-grow" />
       <LegacyLink href="#/settings-integration">연동 설정</LegacyLink>
-      <LegacyLink href={legacyHash(projectId, 'tasks')}>일정 캘린더·일정 등록은 기존 작업·일정에서</LegacyLink></div>
+</div>
     <section className="ut-section utp-section">
       <SectionHead title="이 프로젝트 작업만" desc={`기준 범위${start ? ` · 계약 누적 ${yearDate(start)}부터` : ''}${synced ? ` · ${synced}` : ''}`} />
       <HoursSummary start={start} />
+    </section>
+    <section className="ut-section utp-section" aria-label="일정">
+      <SectionHead title="일정" desc="프로젝트 기간, 연동 업무 마감, 공수 일정이에요 · 일정 등록·수정은 이 프로젝트의 PM만 할 수 있어요" />
+      <div className="utp-legacy"><ProjectWorkTab project={project} live={live} canEditSchedule={canEditSchedule} view="schedule" /></div>
     </section>
     <section className="ut-section utp-section">
       <SectionHead title="실행 항목" desc="합의된 범위 항목을 누가 언제 할지 정하는 곳이에요" />

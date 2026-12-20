@@ -22,7 +22,7 @@ export const PM_SCOPE_LABELS: Record<PmScopeChoice, string> = {
   UNCLEAR: '판단 보류',
 }
 
-const STRATEGY_OPTIONS = [
+export const STRATEGY_OPTIONS = [
   { id: 'paid_change', label: '유상 변경합의 · 추가 공수를 산정하고 견적서를 작성합니다.' },
   { id: 'trade_off', label: '기존 과업과 맞교환 · 계약 범위 안에서 가능한 다른 방법을 제안합니다. 제외 과업·일정 비교' },
   { id: 'absorb_free', label: '무상 지원 · 추가 청구 없이 지원합니다. 내부 부담 공수·마진을 검토합니다.' },

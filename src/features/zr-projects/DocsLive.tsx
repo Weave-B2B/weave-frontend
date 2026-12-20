@@ -1,13 +1,15 @@
 /* 프로젝트 상세 · 문서·기준선 탭 (새 디자인, 실서비스).
  * 08-7-1 표, 05-D1 문서 버전 기록, 05-D2 기준선 구성 비교(두 기준선의 실제 구성을 화면에서 대조), 05-D4~D6 새 기준선 버전(기존 기준선 API로 저장).
- * 05-D3 문서 버전 비교·나란히 보기와 05-D7 AI 다중 문서 검토는 서버 기능이 없거나 보류라 미지원 상태로 둔다 (AI 호출 없음).
- * 문서 등록·문서함·휴지통·AI 추천 등 나머지 기능은 기존 문서·기준선 화면(onDocs)에 그대로 있다 */
+ * 문서 등록·문서함·문서 상세·버전 비교·AI 다중 문서 검토·기준선 이력·휴지통·AI 추천은 기존 문서·기준선 기능(BaselineDocsScreen)을
+ * 이 탭 안에 그대로 연다 (기존 API·상태·오류 처리 재사용) */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, ChevronDown, ChevronRight, ExternalLink, Info, X } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, Info, X } from 'lucide-react'
 import { errorMessage } from '../../shared/api/client'
 import { getCurrentBaseline, listDocuments, type BaselineDetail, type BaselineDocument, type DocumentSummary, type JudgmentRole } from '../documents/api/documents'
 import { createConfirmedBaseline, getBaseline, listBaselines, listDocumentVersions, type BaselineSummary, type DocumentVersion } from '../documents/api/baselineDocs'
-import { UtButton, UtModal } from '../../demo/ut56/ui'
+import { UtButton, UtModal, UtSegment } from '../../demo/ut56/ui'
+import { BaselineDocsScreen } from '../documents/BaselineDocsScreen'
+import { hashWithView, type BaselineDocsProject } from '../documents/baselineDocsModel'
 import { SectionHead, StateBox, Tag } from '../../demo/ut56/projects/ui'
 import { yearDate } from './model'
 
@@ -24,7 +26,25 @@ const ROLE_USE: Record<JudgmentRole, [string, string]> = { BASELINE: ['범위 �
 type Panel = { kind: 'versions'; doc: { documentId: string; documentTitle: string } } | { kind: 'compare'; title: string; from: number; to: number }
   | { kind: 'baseline-compare' } | { kind: 'new-start' } | { kind: 'new-edit'; fromCurrent: boolean } | { kind: 'review' }
 
-export function DocsLive({ projectId, canManage, onDocs }: { projectId: string; canManage: boolean; onDocs: () => void }) {
+export type DocsManage = { project: BaselineDocsProject; live: boolean; memberName: string; roleLabel: string; canJudge: boolean; canManageDocs: boolean }
+/** 문서 작업 공간(기존 문서·기준선 기능 전체)을 탭 안에서 연다. view는 그 화면의 주소 값 (archive, detail:<id>, ai:, history, trash …) */
+const readDocsView = () => new URLSearchParams(window.location.hash.split('?')[1] || '').get('view')
+export function DocsLive({ projectId, canManage, manage }: { projectId: string; canManage: boolean; manage: DocsManage }) {
+  const [workspace, setWorkspace] = useState<string | null>(() => readDocsView())
+  const openWorkspace = (view: string) => { window.history.pushState(window.history.state, '', hashWithView(view || 'baseline:')); setWorkspace(view || 'baseline:') }
+  const closeWorkspace = () => { window.history.pushState(window.history.state, '', hashWithView('')); setWorkspace(null) }
+  useEffect(() => { const sync = () => setWorkspace(readDocsView()); window.addEventListener('popstate', sync); return () => window.removeEventListener('popstate', sync) }, [])
+  if (workspace !== null) return <BaselineDocsScreen key={projectId} embedded {...manage} onProject={closeWorkspace}
+    top={(sub) => <div className="utp-row utp-docs-top">
+      <UtSegment label="문서 작업" size="sm" value={sub.sub} options={sub.subTabs} onChange={sub.onSub} />
+      <span className="utp-grow" />
+      <button type="button" className="utp-link" onClick={closeWorkspace}>기준선과 문서 요약으로</button>
+    </div>} />
+  return <DocsSummary projectId={projectId} canManage={canManage} onWorkspace={openWorkspace} />
+}
+
+function DocsSummary({ projectId, canManage, onWorkspace }: { projectId: string; canManage: boolean; onWorkspace: (view: string) => void }) {
+  const onDocs = () => onWorkspace('archive')
   const [load, setLoad] = useState<Load<{ baseline: BaselineDetail | null; documents: DocumentSummary[] }>>({ state: 'loading' })
   const [reload, setReload] = useState(0)
   const [panel, setPanel] = useState<Panel | null>(null)
@@ -42,7 +62,7 @@ export function DocsLive({ projectId, canManage, onDocs }: { projectId: string; 
   const reviewable = data ? data.documents.filter((doc) => doc.latestVersion) : []
   return <section className="ut-section utp-section">
     <SectionHead title="기준선과 문서" count={baseline ? baseline.documents.length + 1 : undefined} desc="현재 적용 중인 기준과 원본 위치예요 · 판단과 산정은 각 기록 당시 버전을 따로 보관해요">
-      <UtButton size="sm" disabled={!reviewable.length} onClick={() => setPanel({ kind: 'review' })}>AI로 함께 검토</UtButton>
+      <UtButton size="sm" disabled={!reviewable.length} onClick={() => onWorkspace('ai:')}>AI로 함께 검토</UtButton>
       <UtButton size="sm" onClick={onDocs}>문서함</UtButton>
       <UtButton size="sm" variant="primary" onClick={onDocs}>문서 등록</UtButton>
     </SectionHead>
@@ -68,16 +88,15 @@ export function DocsLive({ projectId, canManage, onDocs }: { projectId: string; 
       <button type="button" className="utp-link" onClick={() => setPanel({ kind: 'baseline-compare' })}>이전 기준선과 비교</button>
       {canManage && <button type="button" className="utp-link" onClick={() => setPanel({ kind: 'new-start' })}>새 기준선 버전</button>}
       <span className="utp-grow" />
-      <button type="button" className="utp-link" onClick={onDocs}><ExternalLink size={13} strokeWidth={1.5} aria-hidden="true" /> 기준선 이력·휴지통·AI 추천은 문서·기준선 관리에서</button>
+      <button type="button" className="utp-link" onClick={() => onWorkspace('history')}>기준선 이력·휴지통</button>
+      <button type="button" className="utp-link" onClick={() => onWorkspace('baseline:')}>기준선 관리 (AI 추천·판단 근거 바꾸기)</button>
     </div>}
-    {panel?.kind === 'versions' && <VersionDrawer projectId={projectId} doc={panel.doc} currentNo={baseline?.baselineVersionNo ?? null} onClose={() => setPanel(null)} onCompare={(from, to) => setPanel({ kind: 'compare', title: panel.doc.documentTitle, from, to })} />}
-    {panel?.kind === 'compare' && <CompareDrawer {...panel} onClose={() => setPanel(null)} />}
-    {panel?.kind === 'baseline-compare' && baseline && <BaselineCompareDrawer projectId={projectId} current={baseline} onClose={() => setPanel(null)} />}
+    {panel?.kind === 'versions' && <VersionDrawer projectId={projectId} doc={panel.doc} currentNo={baseline?.baselineVersionNo ?? null} onClose={() => setPanel(null)} onCompare={() => onWorkspace(`detail:${panel.doc.documentId}`)} />}
+        {panel?.kind === 'baseline-compare' && baseline && <BaselineCompareDrawer projectId={projectId} current={baseline} onClose={() => setPanel(null)} />}
     {panel?.kind === 'new-start' && baseline && <NewBaselineStart current={baseline} onClose={() => setPanel(null)} onNext={(fromCurrent) => setPanel({ kind: 'new-edit', fromCurrent })} />}
     {panel?.kind === 'new-edit' && data && <NewBaselineDrawer projectId={projectId} current={baseline} fromCurrent={panel.fromCurrent} documents={data.documents}
       onClose={() => setPanel(null)} onSaved={(no) => { setPanel(null); setNotice(`기준선 v${no}${reul(no)} 저장했어요 · 지난 판단·산정은 저장 당시 기준선을 계속 참조해요`); setReload((count) => count + 1) }} />}
-    {panel?.kind === 'review' && <ReviewDialog documents={reviewable} onClose={() => setPanel(null)} />}
-  </section>
+      </section>
 }
 
 function DocRow({ doc, onOpen }: { doc: BaselineDocument; onOpen: () => void }) {
@@ -139,20 +158,10 @@ function VersionDrawer({ projectId, doc, currentNo, onClose, onCompare }: { proj
       return <li key={version.documentVersionId}>
         <div><strong>v{version.documentVersionNo}</strong>{currentNo != null && version.includedBaselineVersionNos.includes(currentNo) && <Tag tone="brand">현재</Tag>}{index === 0 && !(currentNo != null && version.includedBaselineVersionNos.includes(currentNo)) && <Tag>최신 · 기준선 밖</Tag>}{version.documentApprovalStatus === 'DRAFT' && <Tag>초안</Tag>}
           <p>{[stamp(version.createdAt), version.createdByName, version.versionNote, version.includedBaselineVersionNos.length ? `기준선 ${version.includedBaselineVersionNos.map((no) => `v${no}`).join('·')}에 포함` : '기준선에 없음'].filter(Boolean).join(' · ')}</p></div>
-        {previous && <button type="button" className="utp-link" onClick={() => onCompare(previous.documentVersionNo, version.documentVersionNo)}>v{previous.documentVersionNo}{wa(previous.documentVersionNo)} 비교</button>}
+        {previous && <button type="button" className="utp-link" onClick={() => onCompare(previous.documentVersionNo, version.documentVersionNo)} title="문서 상세에서 두 버전을 비교해요">v{previous.documentVersionNo}{wa(previous.documentVersionNo)} 비교</button>}
       </li>
     })}</ul>}
     <Callout title="버전을 되돌리지 않아요">이전 버전 내용을 다시 쓰려면 새 버전으로 등록해요. 판단과 산정은 그때 참조한 버전에 고정돼요.</Callout>
-  </Drawer>
-}
-
-/* 05-D3·D3b 문서 버전 비교 — 비교 서버 기능이 없어 결과를 만들어 내지 않는다 */
-function CompareDrawer({ title, from, to, onClose }: { title: string; from: number; to: number; onClose: () => void }) {
-  const [side, setSide] = useState(false)
-  return <Drawer title="문서 버전 비교" desc={`${title} · v${from} ↔ v${to}`} onClose={onClose}
-    footer={<><UtButton onClick={() => setSide(!side)}>{side ? '요약 보기' : '나란히 보기'}</UtButton><UtButton onClick={onClose}>닫기</UtButton></>}>
-    <div className="ut-table-wrap"><div className="ut-state restricted" role="status"><strong>{side ? '나란히 보기는 준비 중이에요' : '버전 비교는 준비 중이에요'}</strong>
-      <p>두 버전의 바뀐 곳을 찾는 서버 기능이 아직 없어요. 바뀐 곳을 추측해 보여 주지 않아요. 각 버전 원본은 문서·기준선 관리에서 열어 볼 수 있어요.</p></div></div>
   </Drawer>
 }
 
@@ -287,27 +296,4 @@ function FocusButton({ onClick, children }: { onClick: () => void; children: Rea
   const ref = useRef<HTMLButtonElement>(null)
   useEffect(() => { const frame = requestAnimationFrame(() => ref.current?.focus()); return () => cancelAnimationFrame(frame) }, [])
   return <button ref={ref} type="button" className="ut-button primary md" onClick={onClick}>{children}</button>
-}
-
-/* 05-D7 AI 다중 문서 검토 — 실서비스에서는 아직 열지 않는다 (AI 호출 비용·신규 기능 보류). 대상만 보여 주고 시작은 막는다 */
-function ReviewDialog({ documents, onClose }: { documents: DocumentSummary[]; onClose: () => void }) {
-  const [picked, setPicked] = useState<string[]>(documents.slice(0, 2).map((doc) => doc.documentId))
-  const [baseline, setBaseline] = useState(false)
-  const [question, setQuestion] = useState('')
-  const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((item) => item !== id) : [...picked, id])
-  const scopeError = baseline ? '프로젝트 기준선은 검토 대상이 아니에요. 기준선에 든 문서를 하나씩 골라 주세요.' : picked.length < 2 ? '문서를 2개 이상 골라 주세요.' : ''
-  return <UtModal title={`문서 ${picked.length}개를 AI로 함께 검토할까요?`} onClose={onClose} width={560}
-    footer={<><UtButton onClick={onClose}>닫기</UtButton><UtButton variant="primary" disabled title="준비 중이에요">검토 시작</UtButton></>}>
-    <p className="utp-muted">고른 문서끼리 어긋나는 내용과 빠진 내용을 찾는 기능이에요. 결과는 참고용이고 문서와 기준선은 바뀌지 않아요.</p>
-    <fieldset className="utp-pick-body" style={{ padding: '12px 0 0', border: 0, margin: 0 }}><legend className="wv-sr-only">검토할 문서</legend>
-      {documents.map((doc) => <label key={doc.documentId}><input type="checkbox" checked={picked.includes(doc.documentId)} onChange={() => toggle(doc.documentId)} />
-        <strong>{doc.documentTitle}</strong><Tag>v{doc.latestVersion!.documentVersionNo}</Tag></label>)}
-      <label><input type="checkbox" checked={baseline} onChange={() => setBaseline(!baseline)} /><strong>프로젝트 기준선</strong></label>
-    </fieldset>
-    {scopeError && <p role="alert" className="utp-field-error">{scopeError}</p>}
-    <label className="utp-field" style={{ marginTop: 16 }}><span>무엇을 확인할까요? (선택)</span>
-      <textarea rows={3} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="예) 결제 실패 안내 횟수가 두 문서에서 같은지 확인해 줘" />
-      <small>비워 두면 어긋나는 내용 전체를 찾아요.</small></label>
-    <Callout tone="warning" title="이 화면에서는 아직 검토를 시작할 수 없어요">새 화면의 AI 다중 문서 검토(진행·결과)는 준비 중이에요. 실제 AI를 부르지 않았고 사용량도 들지 않았어요.</Callout>
-  </UtModal>
 }

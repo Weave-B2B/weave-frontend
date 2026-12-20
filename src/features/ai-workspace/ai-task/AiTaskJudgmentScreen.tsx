@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { ApiError, errorMessage } from '../../../shared/api/client'
 import { getChangeRequest, listChangeRequests, type ChangeRequestListItem } from '../../requests/api/changeRequests'
 import { getCurrentBaseline, listDocuments, type BaselineDetail, type DocumentSummary } from '../../documents/api/documents'
-import { getEstimateSummary, updateEstimateLine, type EstimateSummaryResponse } from '../../agreements/api/estimateAgreement'
+import { getEstimateSummary, type EstimateSummaryResponse } from '../../agreements/api/estimateAgreement'
+import { makeEstimateNonBillable } from '../freeSupport'
 import { getProjectDetail, type ProjectDetailData } from '../../projects/api/projects'
 import {
   getJudgments,
@@ -495,17 +496,9 @@ export function AiTaskJudgmentScreen(props: AiTaskJudgmentScreenProps) {
   /** 대응 전략 확정. 무상 지원은 산정 줄을 모두 비청구로 바꾼 뒤(영향 산정 화면과 같은 API) 승인한다. 유상·맞교환은 기존 승인 그대로 */
   const handleConfirmStrategy = async (strategy: StrategyId) => {
     if (strategy === 'absorb_free') {
-      const reviewVersionId = requestDetail?.reviewVersionId
       try {
         setToast({ kind: 'saving', message: '산정 항목을 비청구로 바꾸고 있습니다…' })
-        const summary = reviewVersionId ? await getEstimateSummary(reviewVersionId) : null
-        for (const line of summary?.lines ?? []) {
-          if (line.billable === false) continue
-          await updateEstimateLine(line.estimateLineId, {
-            task: line.task, jobRoleId: line.jobRoleId, roleRateId: line.roleRateId, estimatedMd: line.estimatedMd,
-            assumptions: line.assumptions, estimateEditReason: '대응 전략 무상 지원', billable: false,
-          })
-        }
+        await makeEstimateNonBillable(requestDetail?.reviewVersionId)
       } catch (error) {
         setToast({ kind: 'notice', isError: true, message: errorMessage(error), onRetry: () => void handleConfirmStrategy(strategy) })
         return
