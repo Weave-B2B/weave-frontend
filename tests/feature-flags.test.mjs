@@ -5,8 +5,8 @@ const server = await createServer({ optimizeDeps: { noDiscovery: true }, server:
 after(() => server.close())
 const { parseOverrides, applyFlagParam, resolveFlag, stripFlagParam, FLAG_NAMES } = await server.ssrLoadModule('/src/shared/lib/featureFlags.ts')
 
-test('전환 스위치: 기본값은 전환한 묶음(1단계 shell·home·projects, 2단계 requestAnalysis, 3단계 billing·opportunities·agreements)만 켜짐', () => {
-  const stage1 = ['shell', 'home', 'projects', 'requestAnalysis', 'billing', 'opportunities', 'agreements']
+test('전환 스위치: 기본값은 전환한 묶음(1단계 shell·home·projects, 2단계 requestAnalysis, 3단계 billing·opportunities·agreements, 4단계 auth)만 켜짐', () => {
+  const stage1 = ['shell', 'home', 'projects', 'requestAnalysis', 'billing', 'opportunities', 'agreements', 'auth']
   for (const name of FLAG_NAMES) assert.equal(resolveFlag(name, {}), stage1.includes(name), name)
   assert.equal(resolveFlag('analytics', {}), false)
 })
