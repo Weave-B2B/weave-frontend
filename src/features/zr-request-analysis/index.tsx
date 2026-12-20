@@ -8,5 +8,6 @@ export type ZrRequestDetailProps = { projectId: string; projectName: string; req
 export function ZrRequestDetail({ projectId, requestId, onBack, onOpenWorkspace }: ZrRequestDetailProps) {
   return <RequestAnalysisLive projectId={projectId} requestId={requestId} onBack={onBack} onOpenWorkspace={onOpenWorkspace}
     onHome={() => { window.location.hash = '/home' }} onRequests={() => { window.location.hash = '/requests' }}
+    onOpenRateCards={() => { window.location.hash = '/settings-rate-cards' }} onOpenDocs={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(projectId)}` }}
     onUseLegacy={() => { window.location.hash = `${window.location.hash.replace(/^#/, '')}${window.location.hash.includes('?') ? '&' : '?'}zrFlag=requestAnalysis:off` }} />
 }
