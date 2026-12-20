@@ -29,6 +29,8 @@ import { CompanyEmailVerification } from '../features/settings'
 import { ProjectAccessNotice } from '../features/projects'
 import { readHash, readQuery, readTarget, readAiSubview, readReplyDraftKind, readImpactEstimateTab, readImpactGuide, readStep, readResetToken, type AnalysisTarget } from './routes'
 import { ScreenCatalog, screens } from '../demo/ScreenCatalog'
+import { UtApp } from '../demo/ut56/UtApp'
+import { isUtHash } from '../demo/ut56/route'
 
 type Provider = 'google' | 'email'
 type User = { name: string; email: string; provider: Provider }
@@ -55,7 +57,19 @@ const toProject = (item: ProjectListItem): Project => {
 const publicScreens: Screen[] = ['login', 'signup-profile', 'signup-verify', 'signup-password', 'password-reset', 'password-reset-sent', 'password-new']
 const redirectsWithoutSession = (screen: Screen) => !publicScreens.includes(screen) && screen !== 'impact-estimate' && screen !== 'ai-task-judgment' && screen !== 'reply-mail' && screen !== 'baseline-docs'
 
+/** #/ut/… 는 로그인·백엔드와 분리된 UT 데모다. 그 밖의 주소는 기존 앱이 그대로 처리한다 */
 export default function App() {
+  const [ut, setUt] = useState(() => isUtHash(window.location.hash))
+  useEffect(() => {
+    const sync = () => setUt(isUtHash(window.location.hash))
+    window.addEventListener('hashchange', sync)
+    window.addEventListener('popstate', sync)
+    return () => { window.removeEventListener('hashchange', sync); window.removeEventListener('popstate', sync) }
+  }, [])
+  return ut ? <UtApp /> : <MainApp />
+}
+
+function MainApp() {
   const [screen, setScreen] = useState<Screen>(readHash)
   const [projects, setProjects] = useState<Project[]>(initialProjects)
   const [projectId, setProjectId] = useState('p1')

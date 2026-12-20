@@ -36,3 +36,8 @@ import '../features/auth/components/account-departure.css'
 import '../features/projects/project-work.css'
 
 import '../features/projects/project-members.css'
+// UT(56) 데모 — 토큰·공통 틀 뒤에 화면 전용 스타일
+import '../demo/ut56/zr-tokens.css'
+import '../demo/ut56/ut56.css'
+import '../demo/ut56/projects/ut-projects.css'
+import '../demo/ut56/requests/ut-requests.css'
