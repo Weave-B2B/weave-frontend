@@ -2,7 +2,7 @@
  * 견적은 고객에게 보내지 않고, 합의 기록은 청구를 만들지 않는다 */
 import { useCallback, useState } from 'react'
 import { Check } from 'lucide-react'
-import type { UtAgreementResult, UtRoute, UtScreenProps } from '../../contract'
+import { utFlag, type UtAgreementResult, type UtRoute, type UtScreenProps } from '../../contract'
 import { UtButton, UtModal, UtState } from '../../ui'
 import { newEventId } from '../actions'
 import { mockEstimates } from './mock'
@@ -12,8 +12,6 @@ import { ScheduleDrawer, VersionDrawer, compareEstimates, compareQuotes, estimat
 import { AGREEMENT_RESULTS, UT_APPROVER, approvalOf, assumptions, clock, docVersion, josa, latest, needsNote, quoteDocId, stamp, totalHours, undecided, type EstimateCase, type DeliveryInput, type EstimateRepository, type EstimateTab, type QuoteFields, type QuoteVersion, type WorkRow } from './model'
 
 const repository: EstimateRepository = mockEstimates
-/** 진행자가 켜면 승인 권한자(박도윤 팀장) 화면으로 본다 */
-const APPROVER_FLAG = 'facilitator.quoteApprover'
 
 type ViewProps = UtScreenProps & { data: EstimateCase; go: (tab: EstimateTab) => void; open: (target: UtRoute) => void }
 
@@ -294,7 +292,7 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
     if (saved.ok) setDelivering(false); else setDeliverFailed(true)
   }
   const approval = approvalOf(data, q)
-  const approverView = snapshot.local[APPROVER_FLAG] === true
+  const approverView = utFlag(snapshot, 'facilitator.quoteApprover')
   const [approving, setApproving] = useState<'request' | 'approve' | null>(null)
   const [approvalSaving, setApprovalSaving] = useState(false)
   const [approvalFailed, setApprovalFailed] = useState('')
