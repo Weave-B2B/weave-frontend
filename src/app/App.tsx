@@ -33,6 +33,7 @@ import { UtApp } from '../demo/ut56/UtApp'
 import { AppFrame } from '../layouts/AppLayout'
 import { NotFound } from './NotFound'
 import { ErrorScreen, ScreenBoundary } from './ErrorScreen'
+import { SearchResults } from '../features/zr-search/SearchResults'
 
 /** 로그인 만료(E4) 때 보던 화면 주소 (같은 탭 sessionStorage) */
 const RETURN_KEY = 'zr.returnHash.v1'
@@ -167,7 +168,7 @@ function MainApp() {
       : screen === 'project' && flagOn('projects') ? '프로젝트'
       : screen === 'home' && flagOn('home') && user ? (readQuery().get('view') === 'projects' ? '프로젝트' : '업무 현황')
       : null
-    document.title = `${zrName || catalog || (screen === 'billing' ? '청구' : screen === 'opportunities' ? '제안 기회' : screen === 'agreements' ? '제안·합의' : screen === 'not-found' ? '주소를 찾을 수 없어요' : '설정')} | Ziper`
+    document.title = `${zrName || catalog || (screen === 'billing' ? '청구' : screen === 'opportunities' ? '제안 기회' : screen === 'agreements' ? '제안·합의' : screen === 'not-found' ? '주소를 찾을 수 없어요' : screen === 'search' ? '검색 결과' : '설정')} | Ziper`
   }, [screen, hashTick, user])
 
   /** 로그인 완료: 소속 회사가 없으면 온보딩, 있으면 프로젝트 홈 */
@@ -696,6 +697,8 @@ function MainApp() {
     {screen === 'agreements' && (zrAgreements ? <ZrAgreements onBack={() => go('home')} onOpenRequest={(nextProjectId, nextRequestId) => { setProjectId(nextProjectId); openLiveRequest(nextProjectId, nextRequestId) }} />
       : framed('제안 합의', <main className="wv-page"><h1>제안·합의</h1><p className="wv-empty">제안·합의 목록은 아직 새 화면으로 전환하지 않았어요. 각 변경 요청의 견적·합의에서 볼 수 있어요.</p><button type="button" className="wv-text" onClick={() => go(user ? 'home' : 'login')}>{user ? '프로젝트 홈으로' : '로그인하기'} →</button></main>))}
     {/* 잘못된 주소: 로그인 화면으로 바꾸지 않고 안내한 뒤 업무 현황(로그인 전이면 로그인)으로 보낸다 */}
+    {screen === 'search' && (user && flagOn('shell') ? <SearchResults onBack={() => go('home')} onSearch={() => document.querySelector<HTMLButtonElement>('[data-search-trigger]')?.click()} />
+      : <NotFound signedIn={!!user} shell={flagOn('shell')} onHome={() => go(user ? 'home' : 'login')} />)}
     {screen === 'not-found' && <NotFound signedIn={!!user} shell={flagOn('shell')} onHome={() => go(user ? 'home' : 'login')} />}
     {/* 새 디자인 제안 기회 (스위치 opportunities). 서버 기능이 없어 연결 준비 중 상태만 보여 준다 */}
     {screen === 'opportunities' && (zrOpportunities ? <ZrOpportunities onBack={() => go('home')} />
