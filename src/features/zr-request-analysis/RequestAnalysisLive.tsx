@@ -19,6 +19,7 @@ type Props = {
   onRequests: () => void
   onBack: () => void
   onUseLegacy: () => void
+  onOpenWorkspace?: () => void
 }
 
 const VARIANT_LABEL: Record<OrchestrationScreenVariant, string> = {
@@ -59,6 +60,7 @@ export function RequestAnalysisLive(props: Props) {
                 <button type="button" className="ut-button ghost sm" onClick={onBack}><ChevronLeft size={16} strokeWidth={1.5} />프로젝트로 돌아가기</button>
                 <span>새 디자인 화면을 시험하고 있어요</span>
                 <button type="button" className="lra-link" onClick={props.onUseLegacy}>이전 화면으로 보기</button>
+                {props.onOpenWorkspace && <button type="button" className="lra-link" onClick={props.onOpenWorkspace}>산정·견적·회신 메일은 기존 작업 화면에서 열기</button>}
               </div>
               <header className="ut-page-header">
                 <div>
@@ -101,7 +103,7 @@ export function RequestAnalysisLive(props: Props) {
 function Shell({ crumbs, onHome, onRequests, children }: Props & { crumbs: string[]; children: ReactNode }) {
   return <div className="ut56 lra">
     <header className="ut-gnb">
-      <div className="ut-gnb-brand"><span className="ut-gnb-logo"><strong>Zipper</strong></span></div>
+      <div className="ut-gnb-brand"><span className="ut-gnb-logo"><strong>Ziper</strong></span></div>
       <nav className="ut-gnb-crumbs" aria-label="현재 위치">{crumbs.map((label, index) => <span key={`${label}-${index}`} aria-current={index === crumbs.length - 1 ? 'page' : undefined}>
         {index > 0 && <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />}<em title={label}>{label}</em></span>)}</nav>
     </header>

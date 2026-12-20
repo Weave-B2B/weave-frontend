@@ -609,7 +609,7 @@ function MainApp() {
       : target.impact ? <LiveImpactProposalScreen key={`${companyId || 'anon'}:${target.requestId}-impact`} projectId={target.projectId} requestId={target.requestId}
           requestTitle={(request?.id === target.requestId && request.title) || projects.find((item) => item.id === target.projectId)?.name || ''} onBack={() => goAnalysis({ ...target, impact: false })} />
       : flagOn('requestAnalysis') ? <ZrRequestDetail key={`zr:${companyId || 'anon'}:${target.requestId}`} projectId={target.projectId} requestId={target.requestId} projectName={projects.find((item) => item.id === target.projectId)?.name || ''}
-          onBack={() => backToProject(target.projectId)} onOpenImpact={() => goAnalysis({ ...target, impact: true })} />
+          onBack={() => backToProject(target.projectId)} onOpenImpact={() => goAnalysis({ ...target, impact: true })} onOpenWorkspace={() => goAiTaskJudgment(target.projectId, target.requestId)} />
       : <LiveRequestDetail key={`${companyId || 'anon'}:${target.requestId}`} projectId={target.projectId} requestId={target.requestId} projectName={projects.find((item) => item.id === target.projectId)?.name || ''}
           onBack={() => backToProject(target.projectId)} onOpenImpact={() => goAnalysis({ ...target, impact: true })} />)}
     {screen === 'impact-estimate' && (user && company && target

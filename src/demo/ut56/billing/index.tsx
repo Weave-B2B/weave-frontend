@@ -195,7 +195,7 @@ function BillingDetail({ route, snapshot, navigate, back, record }: UtScreenProp
       action={<><button type="button" className="utp-link" onClick={onBack}>{backLabel}</button>
         {!fromProject && project && <UtButton size="sm" onClick={() => navigate({ screen: 'projects', projectId: project.id, tab: 'budget', from: 'billing' })}>프로젝트 예산·정산 보기</UtButton>}</>} />
     <section className="ut-section utp-section utp-even-cards" aria-label="상태와 이력">
-      <SectionHead title="상태와 이력" desc={stage === 'pending' ? '조회만 해요 · 청구서 발행과 발송은 Zipper에서 하지 않아요' : '조회만 해요 · 청구와 입금은 외부 청구 기록을 가져와 보여요'} />
+      <SectionHead title="상태와 이력" desc={stage === 'pending' ? '조회만 해요 · 청구서 발행과 발송은 Ziper에서 하지 않아요' : '조회만 해요 · 청구와 입금은 외부 청구 기록을 가져와 보여요'} />
       <Cards cards={cards} />
     </section>
   </>

@@ -41,7 +41,7 @@ export const projectCommands = {
     await wait(500)
     if (fail) throw new Error('assign failed')
   },
-  /** 연동 도구에 이미 있는 업무만 고를 수 있다. Zipper는 업무를 만들거나 고치지 않는다 */
+  /** 연동 도구에 이미 있는 업무만 고를 수 있다. Ziper는 업무를 만들거나 고치지 않는다 */
   linkableTasks: async (_executionId: string): Promise<LinkableTask[]> => {
     await wait(400)
     return []

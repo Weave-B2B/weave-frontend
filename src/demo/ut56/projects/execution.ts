@@ -12,13 +12,18 @@ export type ExecutionView = ExecutionItem & { status: ExecutionStatus; assignee?
 
 export const storedExecution = (snapshot: UtSnapshot) => (snapshot.local[EXECUTION_KEY] || {}) as StoredExecution
 export const executionState = (snapshot: UtSnapshot): ExecutionState => ({ ...storedExecution(snapshot), agreements: snapshot.agreements })
-/** 문서의 가장 최근 합의 기록 */
-export const latestAgreement = (state: ExecutionState, docId: string) => state.agreements?.find((record) => record.docId === docId)
+/** EST-042-v3 → EST-042. 견적을 고쳐 저장하면 버전만 바뀐다 */
+const docFamily = (docId: string) => docId.replace(/-v\d+$/, '')
+/** 문서의 가장 최근 합의 기록. family면 같은 문서의 다른 버전(새로 저장한 버전 포함) 기록도 찾는다 */
+export const latestAgreement = (state: ExecutionState, docId: string, family = false) =>
+  state.agreements?.find((record) => family ? docFamily(record.docId) === docFamily(docId) : record.docId === docId)
+/** 대체된 버전은 자기 기록만, 현재 버전은 같은 문서의 가장 최근 기록을 따른다 */
+export const docAgreement = (state: ExecutionState, doc: { id: string; status: string }) => latestAgreement(state, doc.id, doc.status !== '대체됨')
 export const assigneeLabel = (id?: string) => EXECUTION_ASSIGNEES.find((item) => item.id === id)?.label
 
 /** 합의로 기록된 문서의 항목만 실행 항목이 된다 */
 export const executionItems = (items: ExecutionItem[], state: ExecutionState): ExecutionView[] =>
-  items.filter((item) => state.agreed || latestAgreement(state, item.docId)?.result === '합의').map((item) => ({
+  items.filter((item) => state.agreed || latestAgreement(state, item.docId, true)?.result === '합의').map((item) => ({
     ...item, assignee: state.assignee, task: state.task,
     status: !state.assignee ? '담당 지정 대기' : !state.task ? '연동 업무 연결 대기' : '연결됨',
   }))
@@ -42,6 +47,6 @@ export const executionTodo = (projectId: string, state: ExecutionState) => {
 const RESULT_STATUS: Record<UtAgreementRecord['result'], string> = { 합의: '합의됨', 보류: '합의 보류', 거절: '합의 안 함' }
 /** 합의 결과를 기록한 문서는 기록한 결과로 상태를 보인다 */
 export const agreementStatus = (doc: { id: string; status: string }, state: ExecutionState) => {
-  const record = latestAgreement(state, doc.id)
-  return record ? RESULT_STATUS[record.result] : doc.status
+  const record = docAgreement(state, doc)
+  return record ? `${RESULT_STATUS[record.result]}${record.docId !== doc.id ? ` (${record.docId.slice(record.docId.lastIndexOf('-') + 1)})` : ''}` : doc.status
 }
