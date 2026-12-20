@@ -22,8 +22,9 @@ export const dismissedRows = (items: Awaited<ReturnType<typeof listDismissedRequ
   reason: i.intake?.reason, reviewVersionId: i.reviewVersionId, itemCount: i.scopeSummary?.totalItems ?? 0,
 }))
 
-export function RequestBins({ projectId, projectName, bin, onSwitch, onClose, onChanged }: {
+export function RequestBins({ projectId, projectName, bin, onSwitch, onClose, onChanged, canPurge = true }: {
   projectId: string; projectName: string; bin: RequestBin; onSwitch: (bin: RequestBin) => void; onClose: () => void; onChanged: () => void
+  /** 완전 삭제 권한 (담당 PM·관리자). 모르면 true로 두고 서버 403에 안내한다 */ canPurge?: boolean
 }) {
   const trash = bin === 'trash'
   const [rows, setRows] = useState<Row[] | null>(null)
@@ -62,7 +63,8 @@ export function RequestBins({ projectId, projectName, bin, onSwitch, onClose, on
         <button type="button" className="ut-button secondary" disabled={!!busy} onClick={onClose}>닫기</button>
       </>}>
       <div className="lra-notice info" role="note"><Info size={20} strokeWidth={1.5} aria-hidden />
-        <div>{trash ? <><strong>복원하면 수신함으로 돌아가요</strong><p>항목과 판단 기록도 함께 돌아와요. 완전 삭제는 되돌릴 수 없어요.</p></>
+        <div>{trash && !canPurge ? <><strong>완전 삭제는 담당 PM 또는 관리자만 할 수 있어요</strong><p>복원은 할 수 있어요. 완전 삭제가 필요하면 담당 PM에게 요청해 주세요.</p></>
+          : trash ? <><strong>복원하면 수신함으로 돌아가요</strong><p>항목과 판단 기록도 함께 돌아와요. 완전 삭제는 되돌릴 수 없어요.</p></>
           : <><strong>되돌리면 변경 요청으로 수신함에 들어가요</strong><p>항목이 없으면 AI 분석으로 항목을 나눌 수 있어요. 개인정보는 가린 채로 보여 줘요.</p></>}</div></div>
       {status && <p className={status.tone === 'ok' ? 'lra-note' : 'lra-error'} role={status.tone === 'ok' ? 'status' : 'alert'}>{status.tone === 'error' && <CircleAlert size={16} strokeWidth={1.5} aria-hidden />}{status.text}</p>}
       {loadError ? <div className="lra-bin-state"><p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{trash ? '휴지통을' : '제외된 메일을'} 불러오지 못했어요. {loadError}</p>
@@ -74,7 +76,7 @@ export function RequestBins({ projectId, projectName, bin, onSwitch, onClose, on
             {row.locked && <span className="lra-bin-lock">제안·합의에 쓰인 요청이라 완전 삭제할 수 없어요</span>}</div>
           {trash ? <>
             <button type="button" className="ut-button secondary sm" disabled={!!busy} aria-busy={busy === row.id} onClick={() => void act(row, '복원')}>복원</button>
-            <button type="button" className="ut-button ghost sm" disabled={!!busy || row.locked} title={row.locked ? '제안·합의에 쓰인 요청은 완전 삭제할 수 없어요' : undefined} onClick={() => { setStatus(null); setPurging(row) }}>완전 삭제</button>
+            <button type="button" className="ut-button ghost sm" disabled={!!busy || row.locked || !canPurge} title={row.locked ? '제안·합의에 쓰인 요청은 완전 삭제할 수 없어요' : !canPurge ? PURGE_DENIED : undefined} onClick={() => { setStatus(null); setPurging(row) }}>완전 삭제</button>
           </> : <button type="button" className="ut-button secondary sm" disabled={!!busy} aria-busy={busy === row.id} onClick={() => void act(row, '되돌리기')}>되돌리기</button>}
         </li>)}</ul>}
     </Drawer>
