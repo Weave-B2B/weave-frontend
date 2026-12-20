@@ -1,0 +1,81 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowUpDown, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react'
+import { UtBadge, UtButton, UtSectionHeader, UtState, type UtTone } from '../ui'
+
+export type Tone = UtTone
+export const Tag = ({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) => <UtBadge tone={tone}>{children}</UtBadge>
+
+export function PageHeader({ crumbs, title, desc, action }: { crumbs?: { label: string; onClick?: () => void }[]; title: string; desc?: ReactNode; action?: ReactNode }) {
+  return <header className="ut-page-header">
+    <div>
+      {crumbs && <nav className="ut-breadcrumb" aria-label="경로">{crumbs.map((crumb, index) => <span key={`${crumb.label}-${index}`} className="utp-crumb">
+        {index > 0 && <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />}
+        {crumb.onClick ? <button type="button" onClick={crumb.onClick}>{crumb.label}</button> : <span aria-current="page">{crumb.label}</span>}
+      </span>)}</nav>}
+      <h1 className="ut-page-title">{title}</h1>
+      {desc && <p className="ut-page-desc">{desc}</p>}
+    </div>
+    {action && <div className="ut-page-actions">{action}</div>}
+  </header>
+}
+
+export const SectionHead = ({ title, count, desc, children }: { title: string; count?: number; desc?: ReactNode; children?: ReactNode }) =>
+  <UtSectionHeader title={title} count={count} description={desc} actions={children} />
+
+/** 지표 카드. 값이 숫자가 아닌 상태 문구(확인 필요·미확인 등)도 그대로 보인다 */
+export function Metric({ label, value, unit, desc, descTone, muted, onClick, children }: { label: ReactNode; value?: ReactNode; unit?: string; desc?: ReactNode; descTone?: 'warn'; muted?: boolean; onClick?: () => void; children?: ReactNode }) {
+  const body = <>
+    <span className="ut-metric-label">{label}{onClick && <i aria-hidden="true">›</i>}</span>
+    {value !== undefined && (muted ? <span className="ut-metric-unknown">{value}</span> : <span className="ut-metric-value"><strong>{value}</strong>{unit && <small>{unit}</small>}</span>)}
+    {children}
+    {desc && <span className={`ut-metric-desc${descTone ? ' utp-warn' : ''}`}>{desc}</span>}
+  </>
+  return onClick ? <button type="button" className="ut-metric" onClick={onClick}>{body}</button> : <div className="ut-metric">{body}</div>
+}
+
+export function StateBox({ kind, title, desc, action, onAction }: { kind: 'error' | 'empty' | 'locked' | 'loading'; title: string; desc?: ReactNode; action?: string; onAction?: () => void }) {
+  return <UtState kind={kind === 'locked' ? 'restricted' : kind} title={title} description={desc}
+    action={action && onAction ? <UtButton size="sm" onClick={onAction}>{kind === 'error' && <RotateCcw size={14} strokeWidth={1.5} aria-hidden="true" />}{action}</UtButton> : undefined} />
+}
+
+/** 바깥을 누르거나 Esc로 닫히는 작은 메뉴 */
+export function usePopover() {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    const onDown = (event: PointerEvent) => { if (!ref.current?.contains(event.target as Node)) setOpen(false) }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onDown)
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDown) }
+  }, [open])
+  return { open, setOpen, ref }
+}
+
+export function SortMenu<T extends string>({ value, options, onChange, icon = true }: { value: T; options: { id: T; label: string }[]; onChange: (value: T) => void; icon?: boolean }) {
+  const { open, setOpen, ref } = usePopover()
+  const current = options.find((option) => option.id === value) || options[0]
+  return <div className="utp-popover-wrap" ref={ref}>
+    <UtButton aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      {icon && <ArrowUpDown size={16} strokeWidth={1.5} aria-hidden="true" />}{current.label}<ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+    </UtButton>
+    {open && <div className="utp-popover right" role="menu">{options.map((option) =>
+      <button key={option.id} type="button" role="menuitemradio" aria-checked={option.id === value} onClick={() => { onChange(option.id); setOpen(false) }}>{option.label}</button>)}</div>}
+  </div>
+}
+
+export function Pager({ current, pages, total, onChange }: { current: number; pages: number; total: string; onChange: (page: number) => void }) {
+  const start = Math.max(1, Math.min(current - 2, pages - 4))
+  const numbers = Array.from({ length: Math.min(5, pages) }, (_, index) => start + index)
+  return <div className="utp-pager">
+    <span>{total}</span>
+    <nav aria-label="쪽 이동">
+      <button type="button" disabled={current === 1} onClick={() => onChange(1)}>처음</button>
+      <button type="button" disabled={current === 1} onClick={() => onChange(current - 1)}>이전</button>
+      {numbers.map((page) => <button key={page} type="button" aria-label={`${page}쪽`} aria-current={page === current ? 'page' : undefined} onClick={() => onChange(page)}>{page}</button>)}
+      <button type="button" disabled={current === pages} onClick={() => onChange(current + 1)}>다음</button>
+      <button type="button" disabled={current === pages} onClick={() => onChange(pages)}>마지막</button>
+    </nav>
+  </div>
+}
