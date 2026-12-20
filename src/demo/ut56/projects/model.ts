@@ -9,10 +9,9 @@ export const shortDate = (value: string) => {
   const [, month, day] = value.slice(0, 10).split('-').map(Number)
   return `${month}. ${day}.`
 }
-export const periodLabel = (start: string, end: string) => {
-  const part = (value: string) => { const [year, month, day] = value.split('-').map(Number); return `${String(year).slice(2)}. ${month}. ${day}.` }
-  return `${part(start)} – ${part(end)}`
-}
+/** 26. 7. 1. 처럼 연도를 붙인 날짜 */
+export const yearDate = (value: string) => { const [year, month, day] = value.slice(0, 10).split('-').map(Number); return `${String(year).slice(2)}. ${month}. ${day}.` }
+export const periodLabel = (start: string, end: string) => `${yearDate(start)} – ${yearDate(end)}`
 export const daysLeft = (end: string, now = UT_NOW) => Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${kstDay(now)}T00:00:00Z`)) / DAY)
 export const hours = (value: number) => `${Number.isInteger(value) ? value : value.toFixed(1)}h`
 

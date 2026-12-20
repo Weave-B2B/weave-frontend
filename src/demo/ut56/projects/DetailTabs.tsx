@@ -3,7 +3,7 @@ import { Lock } from 'lucide-react'
 import type { UtProjectTab } from '../contract'
 import { UtButton } from '../ui'
 import { SCOPE_LABEL, type DetailLink, type InfoCard, type WorkScope } from './data'
-import { hours, shortDate, sumHours, workRows, type ProjectView } from './model'
+import { hours, shortDate, sumHours, workRows, yearDate, type ProjectView } from './model'
 import { useProjects } from './state'
 import { AgreementSection } from './AgreementSection'
 import { agreementStatus } from './execution'
@@ -196,7 +196,7 @@ export function BudgetTab() {
   )
   return <>
     <section className="ut-section utp-section">
-      <SectionHead title="기준 범위 요약" desc={`기준 범위 · 계약 누적 ${shortDate(project.start)}부터 · 실제 투입은 12. 3.까지 기록 · 작업·일정과 프로젝트 목록 수익·투입과 같은 값이에요`} />
+      <SectionHead title="기준 범위 요약" desc={`기준 범위 · 계약 누적 ${yearDate(project.start)}부터 · 실제 투입은 12. 3.까지 기록 · 작업·일정과 프로젝트 목록 수익·투입과 같은 값이에요`} />
       <BaseSummary project={project} />
     </section>
     <section className="ut-section utp-section">
