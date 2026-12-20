@@ -200,6 +200,7 @@ html.zr-on .zr-settings-frame>.wv-settings{flex:1}
 .zr-error-state svg{color:var(--zr-icon-default)}
 .zr-error-state h1{font:600 24px/32px var(--zr-font-family);color:var(--zr-fg-primary)}
 .ut-state.zr-error-state p{max-width:none;font:400 14px/20px var(--zr-font-family);color:var(--zr-fg-secondary)}
+.ut-state.zr-error-state p.zr-error-detail{font-size:13px;line-height:18px;color:var(--zr-fg-tertiary,#8b95a1)}
 .zr-error-actions{display:flex;gap:8px;padding-top:12px}
 .zr-error-state .zr-error-actions .ut-button{margin-top:0}
 .ut56.zr-error-page{position:relative;display:flex;min-height:100vh;flex:1}

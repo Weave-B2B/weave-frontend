@@ -5,8 +5,10 @@ import type { AiTaskSubview } from '../features/ai-workspace'
 import { screens } from '../demo/ScreenCatalog'
 
 export const allScreens = screens.flatMap((group) => group.items.map(([id]) => id)).concat(['settings-integration', 'settings-security', 'billing', 'opportunities', 'agreements'])
-export const readHash = (): Screen => {
-  const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0] as Screen
+export const readHash = (): Screen => readHashOf(window.location.hash)
+/** 주소 조각(#/home?…)의 화면 이름 */
+export const readHashOf = (hash: string): Screen => {
+  const raw = hash.replace(/^#\/?/, '').split('?')[0] as Screen
   // 비어 있으면 로그인(로그인 상태면 홈으로 보낸다), 모르는 화면 이름이면 안내 화면
   return allScreens.includes(raw) ? raw : raw ? 'not-found' : 'login'
 }
