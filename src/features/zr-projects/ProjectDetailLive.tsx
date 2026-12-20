@@ -1,6 +1,7 @@
 /* 새 디자인 프로젝트 상세 (실서비스). 개요·요청은 새 디자인으로 그리고, 새 디자인에 아직 없는 기존 기능(작업·일정, 예산·정산, 멤버)은
  * 기존 탭 화면을 그대로 연다. 서버가 지원하지 않는 탭은 '준비 중'으로 두고 예시 값으로 채우지 않는다 */
 import { useContext, useEffect, useState, type ReactNode } from 'react'
+import { ProjectAgreements } from '../zr-agreements/ProjectAgreements'
 import { errorMessage } from '../../shared/api/client'
 import type { Project } from '../../shared/types/domain'
 import type { CompanyMembership } from '../auth/api/auth'
@@ -114,8 +115,7 @@ export function ProjectDetailLive(props: ProjectDetailLiveProps) {
       {tab === 'overview' && <OverviewLive overview={overview} requests={requests} onRetry={retryOverview} onSaved={retryOverview} onTab={selectTab} onOpenRequest={(id) => props.onOpenRequest(project.id, id)} projectId={project.id} />}
       {tab === 'requests' && <RequestsLive projectId={project.id} canManage={props.canManage} requests={requests} onRetry={retryRequests} onOpen={(id) => props.onOpenRequest(project.id, id)} />}
       {tab === 'opportunities' && <NotReady title="제안 기회" desc="제안 기회를 저장·조회하는 서버 기능이 아직 없어요. 요청 분석에서 AI가 짚은 후보는 요청 화면에서 확인해요." />}
-      {tab === 'proposal' && <NotReady title="제안·합의" desc="프로젝트 단위로 제안·견적·합의를 모아 보는 서버 기능이 아직 없어요. 요청별 산정·견적·합의는 요청을 열어 진행해요."
-        action={<UtButton size="sm" onClick={() => selectTab('requests')}>요청 목록 보기</UtButton>} />}
+      {tab === 'proposal' && <ProjectAgreements projectId={project.id} onOpenRequest={(id) => props.onOpenRequest(project.id, id)} onDocs={() => selectTab('docs')} />}
       {tab === 'docs' && <DocsLive projectId={project.id} canManage={props.canManage} manage={docsManage} />}
       {tab === 'budget' && <BudgetLive projectId={project.id} start={detail?.startDate || null} live={live} canManage={props.canManage} onTab={selectTab} onDocs={props.onDocs} onBilling={(id, billingTab) => { window.location.hash = `/billing?${new URLSearchParams({ tab: billingTab, item: id, from: 'project' })}` }} />}
       {tab === 'tasks' && <WorkLive project={{ ...project, name, start: detail?.startDate || project.start, end: detail?.endDate || project.end }} start={detail?.startDate || null} live={live} canEditSchedule={live && props.isProjectPm} />}
