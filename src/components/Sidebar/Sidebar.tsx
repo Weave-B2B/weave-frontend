@@ -27,6 +27,10 @@ export type SidebarAccount = {
   onHome?: () => void
   /** 청구 (새 디자인). 화면이 넘긴 onInvoice 가 없을 때 쓴다 */
   onInvoice?: () => void
+  /** 로그아웃 (GNB 계정 메뉴). 로그인 후에만 있다 */
+  onLogout?: () => void
+  /** 로그인 사용자 이름·이메일 (GNB 계정 메뉴) */
+  userName?: string; userEmail?: string
   /** 로그인 후: 내 즐겨찾기 프로젝트와 이동. 없으면(로그인 전 미리보기) 화면이 넘긴 favorite을 쓴다 */
   favorites?: { id: string; name: string }[]; onOpenFavorite?: (projectId: string) => void
   /** 로그인 후: 아직 열지 않은 신규 변경 요청 수 ("변경 요청" 메뉴의 빨간 숫자) */

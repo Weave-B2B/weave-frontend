@@ -524,6 +524,7 @@ function MainApp() {
     workspaces: sidebarWorkspaces,
     selectedWorkspaceId: company?.companyId || null,
     onSelectWorkspace: user ? switchWorkspace : undefined,
+    onLogout: user ? () => void logout() : undefined, userName: user?.name, userEmail: user?.email,
     onInvoice: zrBilling ? () => { setScreen('billing'); window.location.hash = '/billing' } : undefined,
     onHome: zrHome ? () => { setScreen('home'); window.location.hash = '/home' } : undefined,
     onProjects: zrHome ? openProjectList : () => go('home'), onRequests: () => go('requests'), onSettings: () => go('settings-profile'),

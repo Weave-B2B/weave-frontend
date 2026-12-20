@@ -88,15 +88,18 @@ export function LoginScreen({ onLogin, onGoogle }: { onLogin: (email: string, pa
   const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!event.currentTarget.reportValidity()) return; const data = new FormData(event.currentTarget); void run(() => onLogin(String(data.get('email')).trim().toLowerCase(), String(data.get('password')))) }
   // 새 디자인(스위치 auth): 순서만 바꾼다. 이메일 로그인, 비밀번호 찾기, Google 로그인, 가입 모두 그대로 있다
   if (flagOn('auth')) return <AuthCard title="로그인" description="">
-    <form className="wv-auth-fields wv-tight" onSubmit={submit}>
-      <Field label="이메일"><input type="email" name="email" placeholder="회사 이메일" autoComplete="username" required /></Field>
-      <Field label="비밀번호"><input type="password" name="password" placeholder="비밀번호" autoComplete="current-password" required /></Field>
-      {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
-      <button className="wv-primary wv-block" type="submit" disabled={busy}>로그인</button>
-      <button type="button" className="wv-text wv-left" onClick={() => go('password-reset')}>비밀번호를 잊었어요</button>
-      <OrDivider />
-      <GoogleButton label="Google로 계속" text="signin_with" onCredential={onGoogle} />
-      <button type="button" className="wv-text wv-left" onClick={() => go('signup-profile')}>계정이 없어요 · 가입하기</button>
+    <form className="wv-auth-fields wv-tight zr-auth-login" onSubmit={submit}>
+      <div className="zr-auth-group">
+        <Field label="이메일"><input type="email" name="email" placeholder="회사 이메일" autoComplete="username" required /></Field>
+        <Field label="비밀번호"><input type="password" name="password" placeholder="비밀번호" autoComplete="current-password" required /></Field>
+        {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
+      </div>
+      <div className="zr-auth-actions">
+        <button className="wv-primary wv-block" type="submit" disabled={busy}>로그인</button>
+        <button type="button" className="wv-text wv-left" onClick={() => go('password-reset')}>비밀번호를 잊었어요</button>
+      </div>
+      <div className="zr-auth-social"><OrDivider /><GoogleButton label="Google로 계속" text="signin_with" onCredential={onGoogle} /></div>
+      <button type="button" className="wv-text zr-auth-footer" onClick={() => go('signup-profile')}>계정이 없어요 · 가입하기</button>
     </form>
   </AuthCard>
   return <AuthCard title="만나서 반가워요" description="업무용 이메일로 로그인하세요.">
