@@ -150,7 +150,7 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
         <Item icon={folderIcon} label="프로젝트" active={active === '프로젝트'} onClick={onProjects ?? account.onProjects} />
         <Item icon={requestIcon} label={flagOn('shell') ? '요청 분석' : '변경 요청'} active={active === '변경 요청'} onClick={onRequests ?? account.onRequests} count={account.newRequestCount} />
         <Item icon={opportunityIcon} label="제안 기회" active={active === '제안 기회'} onClick={account.onOpportunities} />
-        <Item icon={agreementIcon} label="제안 합의" active={active === '제안 합의'} onClick={onAgreement} />
+        <Item icon={agreementIcon} label={flagOn('shell') ? '제안·합의' : '제안 합의'} active={active === '제안 합의'} onClick={onAgreement} />
         <Item icon={invoiceIcon} label="청구" active={active === '청구'} onClick={onInvoice ?? account.onInvoice} />
       </div>
       {favorites.length > 0 && <>
