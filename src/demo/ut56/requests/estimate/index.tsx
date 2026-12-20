@@ -6,7 +6,7 @@ import type { UtAgreementResult, UtRoute, UtScreenProps } from '../../contract'
 import { UtButton, UtModal, UtState } from '../../ui'
 import { newEventId } from '../actions'
 import { mockEstimates } from './mock'
-import { AGREEMENT_RESULTS, assumptions, clock, latest, needsNote, quoteDocId, stamp, totalHours, undecided, type EstimateCase, type EstimateRepository, type EstimateTab, type QuoteFields, type QuoteVersion, type WorkRow } from './model'
+import { AGREEMENT_RESULTS, assumptions, clock, docVersion, latest, needsNote, quoteDocId, stamp, totalHours, undecided, type EstimateCase, type EstimateRepository, type EstimateTab, type QuoteFields, type QuoteVersion, type WorkRow } from './model'
 
 const repository: EstimateRepository = mockEstimates
 
@@ -231,6 +231,8 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
   const quote = latest(data.quotes)
   const q = quote.version
   const record = data.agreement
+  const recordVersion = record && docVersion(record.docId)
+  const target = data.quotes.find((row) => row.version === data.agreementVersion) || quote
   const itemLabel = `${data.itemId} ${data.itemTitle}`
   const [draft, setDraft] = useState<QuoteFields | null>(null)
   const [saving, setSaving] = useState(false)
@@ -255,12 +257,12 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
   const submitRecord = async (result: UtAgreementResult, evidence: string, note: string) => {
     if (recordSaving) return
     setRecordSaving(true); setRecordFailed(false)
-    const saved = await repository.recordAgreement({ docId: quoteDocId(data.requestId, q), projectId: data.projectId, result, evidence, note: note.trim() || undefined, eventId }, { snapshot, dispatch })
+    const saved = await repository.recordAgreement({ docId: quoteDocId(data.requestId, target.version), projectId: data.projectId, result, evidence, note: note.trim() || undefined, eventId }, { snapshot, dispatch })
     setRecordSaving(false)
     if (saved.ok) { setRecording(false); setEventId(newEventId()) } else setRecordFailed(true)
   }
   const keepEditing = useCallback(() => setLeaving(false), [])
-  const recordedNotice = record && <Notice tone={record.result === '합의' ? 'positive' : 'info'} role="status" title={`${record.result === '합의' ? '합의' : record.result}를 기록했어요 · ${stamp(record.at)} · 김하늘 PM`}>
+  const recordedNotice = record && <Notice tone={record.result === '합의' ? 'positive' : 'info'} role="status" title={`${record.result}${record.result === '거절' ? '을' : '를'} 기록했어요 · ${stamp(record.at)} · 김하늘 PM${recordVersion !== q ? ` · 견적 v${recordVersion}` : ''}`}>
     근거: {record.evidence}{record.note ? ` · 메모: ${record.note}` : ''} · 청구는 만들지 않았고 고객에게 보내지 않았어요.</Notice>
 
   return <>
@@ -268,7 +270,7 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
       <div className="ut-scroll"><div className="ut-page ute-page ute-quote">
         {!draft && recordedNotice}
         <Header backLabel="견적 검토로 돌아가기" onBack={() => draft && changed.length ? setLeaving(true) : (discard(), go('review'))} title={`추가 비용 협의 견적 초안 · ${data.itemId}`}
-          badge={draft ? `견적 초안 v${q} · 편집 중` : record ? `견적 v${q} · ${record.result}` : `견적 초안 v${q}`} badgeTone={!draft && record?.result === '합의' ? 'success' : 'brand'}
+          badge={draft ? `견적 초안 v${q} · 편집 중` : record && recordVersion === q ? `견적 v${q} · ${record.result}` : `견적 초안 v${q}`} badgeTone={!draft && record?.result === '합의' && recordVersion === q ? 'success' : 'brand'}
           meta={draft ? `${data.requestId} · 견적 초안 v${q} (${stamp(quote.savedAt)})를 고치고 있어요 · 저장하면 v${q + 1}이 생기고 v${q}는 이력에 남아요 · 범위 ${data.itemId}만`
             : `견적 초안 v${q} · ${stamp(quote.savedAt)} 저장 · ${quote.by} · 범위 ${data.itemId}만 (${data.targets.filter((t) => !t.included).map((t) => t.id).join(' · ')} 제외) · 보기 상태예요`}
           action={!draft && <UtButton variant="secondary" onClick={() => setDraft(pickFields(quote))}>편집</UtButton>} />
@@ -300,10 +302,10 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
         <UtButton variant="secondary" disabled={saving} onClick={() => changed.length ? setLeaving(true) : discard()}>취소</UtButton>
         <UtButton variant="primary" disabled={!changed.length || missing || saving} aria-busy={saving} onClick={save}>{saving ? '저장 중' : failed ? '다시 저장' : `견적 초안 v${q + 1}로 저장`}</UtButton>
       </Bar>
-        : record?.result === '합의' ? <Bar label="견적 초안" target={itemLabel} next={`합의를 기록했어요 · 프로젝트 개요와 실행 항목에 ${data.itemId}가 반영됐어요`}>
+        : record?.result === '합의' ? <Bar label="견적 초안" target={itemLabel} next={`합의를 기록했어요 · 실행 항목 '${itemLabel}'이 생겼어요 · ${data.execution}`}>
           <UtButton variant="secondary" onClick={() => open({ screen: 'projects', projectId: data.projectId, tab: 'work', from: 'requests' })}>실행 항목 보기</UtButton>
         </Bar>
-        : <Bar label="견적 초안" target={itemLabel} next={record ? `${record.result}를 기록했어요 · 변경 이력에 남았어요 · 고객 응답이 바뀌면 다시 기록해요` : '고객 응답을 받았으면 합의 결과를 기록해요 · 고객에게 보내지 않아요'}>
+        : <Bar label="견적 초안" target={itemLabel} next={record ? `${record.result}${record.result === '거절' ? '을' : '를'} 기록했어요 · 변경 이력에 남았어요 · 고객 응답이 바뀌면 다시 기록해요` : '고객 응답을 받았으면 합의 결과를 기록해요 · 고객에게 보내지 않아요'}>
           <UtButton variant="primary" aria-haspopup="dialog" onClick={() => setRecording(true)}>{record ? '합의 결과 다시 기록' : '합의 결과 기록'}</UtButton>
         </Bar>}
     </section>
@@ -319,7 +321,7 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
       </dl>
     </aside>
     {leaving && <DiscardDialog text={`끝내면 고친 ${changed.map((f) => f.label).join(', ')}이 사라지고 견적 초안 v${q}가 그대로 남아요. 계속 편집하면 고친 내용이 그대로 있어요.`} onKeep={keepEditing} onDiscard={discard} />}
-    {recording && <AgreementDialog data={data} quote={quote} saving={recordSaving} failed={recordFailed} onClose={closeRecord} onSubmit={submitRecord} />}
+    {recording && <AgreementDialog data={data} quote={target} saving={recordSaving} failed={recordFailed} onClose={closeRecord} onSubmit={submitRecord} />}
   </>
 }
 

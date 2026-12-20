@@ -15,6 +15,7 @@ export type EstimateVersion = { version: number; savedAt: string; by: string; wo
 export type QuoteFields = { title: string; scope: string; conditions: string; exclusions: string }
 export type QuoteVersion = QuoteFields & { version: number; savedAt: string; by: string; estimateVersion: number }
 export type Evidence = { id: string; label: string; quote: string }
+export type ExecutionStatus = '담당 지정 대기' | '연동 업무 연결 대기' | '연결됨'
 
 export type EstimateCase = {
   requestId: string
@@ -29,8 +30,11 @@ export type EstimateCase = {
   estimates: EstimateVersion[]
   review: { startedAt: string; savedAt?: string }
   quotes: QuoteVersion[]
+  /** 고객 응답이 가리키는 견적 버전. 합의 결과는 이 버전에 기록한다 */
+  agreementVersion: number
   evidence: Evidence[]
   agreement?: UtAgreementRecord
+  execution?: ExecutionStatus
 }
 
 export type SaveResult = { ok: true } | { ok: false }
@@ -52,6 +56,7 @@ export const needsNote = (result?: UtAgreementResult) => result === '보류' || 
 
 export const latest = <T extends { version: number }>(rows: T[]) => rows[rows.length - 1]
 export const quoteDocId = (requestId: string, version: number) => `EST-${requestId.replace(/\D/g, '')}-v${version}`
+export const docVersion = (docId: string) => Number(docId.slice(docId.lastIndexOf('-v') + 2))
 export const totalHours = (work: WorkRow[]) => work.reduce((sum, row) => sum + (row.hours ?? 0), 0)
 export const undecided = (work: WorkRow[]) => work.filter((row) => row.hours === null).length
 export const assumptions = (work: WorkRow[]) => work.filter((row) => row.assumption)
