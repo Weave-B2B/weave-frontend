@@ -221,3 +221,9 @@
 .zs .zs-departure .account-departure-confirm button.wv-primary{background:var(--zr-bg-danger)}
 .zs .zs-departure .account-departure-confirm label{color:var(--zr-fg-primary)}
 .zs .zs-departure .account-departure-confirm label input:not([type=checkbox]){flex:1}
+/* 08 상세: 탭선에서 첫 섹션 제목까지 Figma 40px(+선 1px). 첫 섹션의 섹션 간격은 빼고 패널 위 여백으로만 둔다 */
+.utp-live-panel{margin-top:36px}
+.utp-live-panel>.ut-section:first-child,.utp-live-panel>:first-child>.ut-section:first-child{margin-top:0}
+/* 멤버 탭: 기존 탭을 그대로 넣을 때 여백이 두 번 들어가지 않게 */
+.utp-live-panel>.utp-legacy.wv-pd-content{padding:0;margin:0}
+.utp-live-panel>.utp-legacy>.wv-project-members{padding:0;border:0;box-shadow:none;background:none}

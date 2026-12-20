@@ -44,7 +44,6 @@ export function DocsLive({ projectId, canManage, manage }: { projectId: string; 
 }
 
 function DocsSummary({ projectId, canManage, onWorkspace }: { projectId: string; canManage: boolean; onWorkspace: (view: string) => void }) {
-  const onDocs = () => onWorkspace('archive')
   const [load, setLoad] = useState<Load<{ baseline: BaselineDetail | null; documents: DocumentSummary[] }>>({ state: 'loading' })
   const [reload, setReload] = useState(0)
   const [panel, setPanel] = useState<Panel | null>(null)
@@ -63,8 +62,6 @@ function DocsSummary({ projectId, canManage, onWorkspace }: { projectId: string;
   return <section className="ut-section utp-section">
     <SectionHead title="기준선과 문서" count={baseline ? baseline.documents.length + 1 : undefined} desc="현재 적용 중인 기준과 원본 위치예요 · 판단과 산정은 각 기록 당시 버전을 따로 보관해요">
       <UtButton size="sm" disabled={!reviewable.length} onClick={() => onWorkspace('ai:')}>AI로 함께 검토</UtButton>
-      <UtButton size="sm" onClick={onDocs}>문서함</UtButton>
-      <UtButton size="sm" variant="primary" onClick={onDocs}>문서 등록</UtButton>
     </SectionHead>
     {notice && <div className="utp-origin utp-origin-block" role="status"><Info size={16} strokeWidth={1.5} aria-hidden="true" /><span><strong>{notice}</strong></span>
       <button type="button" className="utp-link" onClick={() => setNotice('')}>닫기</button></div>}

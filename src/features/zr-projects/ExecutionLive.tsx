@@ -2,8 +2,8 @@
  * 실제 투입 시간·계획 공수·귀속별 기록과 실행 담당 지정은 서버 기능이 없어(N6 등) '확인 불가'·'준비 중'으로 둔다. 0h로 채우지 않는다.
  * 있는 값만 읽는다: 원가 기준(margin-basis), 정산 계획·청구서(billing), 연동 업무(Jira). 쓰기(원가 기준·정산 일정·입금 기록·일정 등록)는
  * 기존 예산·정산, 작업·일정 화면(legacy=1)에 그대로 있다 */
-import { useEffect, useState, type ReactNode } from 'react'
-import { ExternalLink, Filter, Lock, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Filter, Lock, X } from 'lucide-react'
 import { ApiError, errorMessage } from '../../shared/api/client'
 import { getProjectBudget, type MarginPreview } from '../billing/api/projectMargin'
 import { getSettlementPlan, type SettlementPlan } from '../billing/api/settlement'
@@ -33,8 +33,6 @@ function useLoad<T>(run: (signal: AbortSignal) => Promise<T>, deps: unknown[]) {
 }
 export const legacyHash = (projectId: string, tab: string) => `#/project?${new URLSearchParams({ project: projectId, tab, legacy: '1' })}`
 const md = (iso?: string | null) => iso ? `${+iso.slice(5, 7)}. ${+iso.slice(8, 10)}.` : '없음'
-const LegacyLink = ({ href, children }: { href: string; children: ReactNode }) =>
-  <a className="utp-link" href={href}><ExternalLink size={13} strokeWidth={1.5} aria-hidden="true" /> {children}</a>
 
 /** 기준 범위 실제 투입·계획 공수 — 실제 투입 시간 API(N6)가 없어 확인 불가로 둔다. 예산·정산과 작업·일정이 같은 값을 쓴다 */
 function HoursSummary({ start }: { start: string | null }) {
@@ -153,9 +151,6 @@ export function WorkLive({ project, start, live, canEditSchedule }: { project: P
   const shown = view === 'recent' ? sorted.slice(0, 4) : sorted.slice((page - 1) * WORK_PAGE, page * WORK_PAGE)
   const synced = last?.fetchedAt ? `연동 ${md(last.fetchedAt)} ${last.fetchedAt.slice(11, 16)} 조회` : ''
   return <>
-    <div className="utp-row utp-tab-actions"><span className="utp-grow" />
-      <LegacyLink href="#/settings-integration">연동 설정</LegacyLink>
-</div>
     <section className="ut-section utp-section">
       <SectionHead title="이 프로젝트 작업만" desc={`기준 범위${start ? ` · 계약 누적 ${yearDate(start)}부터` : ''}${synced ? ` · ${synced}` : ''}`} />
       <HoursSummary start={start} />
