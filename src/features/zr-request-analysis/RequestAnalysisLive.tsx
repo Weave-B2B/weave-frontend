@@ -25,6 +25,16 @@ const VARIANT_LABEL: Record<OrchestrationScreenVariant, string> = {
   retrying: '다시 시도 중', needs_info: '담당자 확인 필요', cancelled: '중단됨', completed: '분석 완료',
 }
 const VARIANT_TONE: Partial<Record<OrchestrationScreenVariant, string>> = { completed: 'success', failed: 'danger', partial_failure: 'danger', needs_info: 'warning', delayed: 'warning', running: 'brand', accepted: 'brand', retrying: 'brand' }
+/** 서버 failureCode별 안내. 모르는 코드는 서버 메시지를 그대로 보인다 */
+const FAILURE: Record<string, { text: string; retry: boolean }> = {
+  UPSTREAM_NOT_READY: { text: '외부 전송 정책이나 개인정보 검사 확인이 필요해 분석을 멈췄어요. 관리자에게 확인을 요청해 주세요.', retry: false },
+  BASELINE_SUPERSEDED: { text: '기준선이 바뀌었어요. 현재 기준선으로 다시 분석해 주세요.', retry: true },
+  MODEL_TIMEOUT: { text: 'AI 응답이 늦어 멈췄어요. 다시 시도해 주세요.', retry: true },
+  RETRIEVAL_UNAVAILABLE: { text: '계약 문서 검색이 잠시 안 돼요. 다시 시도해 주세요.', retry: true },
+  INDEXING_UNAVAILABLE: { text: '문서 색인이 잠시 안 돼요. 다시 시도해 주세요.', retry: true },
+  OUTPUT_INVALID: { text: 'AI 결과가 형식 검사를 통과하지 못했어요. 다시 시도하고, 반복되면 관리자에게 알려 주세요.', retry: true },
+  STATE_CONFLICT: { text: '다른 화면에서 먼저 바뀌었어요. 최신 상태를 다시 불러왔어요.', retry: false },
+}
 const SCOPE_TONE: Record<string, string> = { IN_SCOPE: 'success', OUT_OF_SCOPE: 'warning', UNCLEAR: 'neutral', APPROVED_CHANGE: 'success' }
 const CHOICES: PmScopeChoice[] = ['IN_SCOPE', 'OUT_OF_SCOPE', 'UNCLEAR']
 const when = (iso?: string | null) => iso ? new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : ''
@@ -109,16 +119,31 @@ function State({ title, description, action }: { title: string; description?: st
 function RunPanel({ live }: { live: ReturnType<typeof useLiveRequestAnalysis> }) {
   const { run } = live
   const started = !run.notStarted
+  const status = run.view?.status
+  const failure = status === 'error' ? FAILURE[run.view?.failureCode || ''] : undefined
+  const closed = status === 'completed'
+  const running = run.busy || status === 'ready' || status === 'running'
+  const [confirming, setConfirming] = useState<'analyze' | 'resume' | null>(null)
+  const limitReached = /호출 한도/.test(run.errorDetail?.message || '')
   return <section className="lra-section" aria-labelledby="lra-run">
     <div className="lra-section-head">
       <h2 id="lra-run">AI 분석</h2>
       <span className={`ut-badge ${VARIANT_TONE[run.variant] || 'neutral'}`} role="status">{run.loadingInitial ? '상태 확인 중' : VARIANT_LABEL[run.variant]}</span>
-      <button type="button" className={`ut-button ${started ? 'secondary' : 'primary'} sm`} disabled={run.busy || run.loadingInitial} aria-busy={run.busy} onClick={live.analyze}>
-        {run.busy ? '실행 중' : started ? 'AI 재분석' : 'AI 분석 시작'}</button>
-      {(run.variant === 'failed' || run.variant === 'partial_failure') && <button type="button" className="ut-button ghost sm" disabled={run.busy} onClick={() => void live.runner.resume()}>이어서 실행</button>}
+      <button type="button" className={`ut-button ${started ? 'secondary' : 'primary'} sm`} disabled={running || run.loadingInitial || closed || (failure && !failure.retry)} aria-busy={run.busy} onClick={() => setConfirming('analyze')}>
+        {running ? '실행 중' : started ? 'AI 재분석' : 'AI 분석 시작'}</button>
+      {(run.variant === 'failed' || run.variant === 'partial_failure') && <button type="button" className="ut-button ghost sm" disabled={running || limitReached} onClick={() => setConfirming('resume')}>이어서 실행</button>}
       <p>요청 구조화(Agent 1) · 계약 범위 판단(Agent 2) · 영향 산정(Agent 3)을 총괄이 이어서 실행해요. 결과는 제안이고 고객에게 보내지 않아요. 분석 시작은 PM·관리자만 할 수 있어요.</p>
     </div>
-    {run.errorDetail && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{run.errorDetail.stageTitle} · {run.errorDetail.message}</p>}
+    {confirming && !running && <div className="lra-confirm" role="group" aria-label="AI 실행 확인">
+      <p>{confirming === 'resume' ? '실패한 단계부터 다시 실행해요.' : started ? '영향 산정과 문서 초안을 다시 만들어요. 담당자 범위 판단은 그대로예요.' : '원문을 항목으로 나누고 계약 범위와 영향을 분석해요.'} 실제 AI를 호출해 사용량이 들어요.</p>
+      <button type="button" className="ut-button primary sm" onClick={() => { setConfirming(null); if (confirming === 'resume') void live.runner.resume(); else live.analyze() }}>실행</button>
+      <button type="button" className="ut-button ghost sm" onClick={() => setConfirming(null)}>취소</button>
+    </div>}
+    {closed && <p className="lra-note">최종 검토가 끝난 요청이에요. 다시 분석할 수 없어요.</p>}
+    {status === 'waiting' && run.view?.reason && <p className="lra-error" role="status"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />분석을 보류했어요 · {run.view.reason}</p>}
+    {status === 'error' && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{failure?.text || run.view?.reason || '분석이 실패했어요.'}</p>}
+    {limitReached && <p className="lra-error" role="status"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />이 요청은 AI 호출 한도에 도달했어요. 더 실행할 수 없어요. 새 요청으로 검토해 주세요.</p>}
+    {run.errorDetail && status !== 'error' && !limitReached && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{run.errorDetail.stageTitle} · {run.errorDetail.message}</p>}
     {run.steps.length > 0 && <ol className="lra-steps">{run.steps.map((step) => <li key={step.key} className={`is-${step.tone}`}>
       <strong>{step.title}</strong><span className="ut-badge">{step.badgeLabel}</span>
       <p>{step.liveMessage || step.summary}</p>
@@ -138,7 +163,8 @@ function QuestionCard({ question, onAnswer }: { question: OrchestrationQuestionD
     finally { setSaving(false) }
   }
   return <div className="lra-question">
-    <p><strong>{question.text}</strong>{question.blocking !== false && <span className="ut-badge warning">답해야 분석이 이어져요</span>}</p>
+    <p>{question.target === 'client' && <span className="ut-badge brand">고객에게 확인할 질문</span>}<strong>{question.text}</strong>{question.blocking !== false && <span className="ut-badge warning">답해야 분석이 이어져요</span>}</p>
+    {question.target === 'client' && <p className="lra-note">고객에게 보내지 않아요. 고객에게 받은 답을 담당자가 적어요.</p>}
     {question.choices?.length ? <div className="lra-choices">{question.choices.map((choice) => <button key={choice} type="button" className="ut-button secondary sm" disabled={saving} onClick={() => void submit(choice, 'provided')}>{choice}</button>)}</div> : null}
     {(question.allow_other !== false || !question.choices?.length) && <div className="lra-answer">
       <textarea rows={2} value={text} disabled={saving} placeholder="답을 적어 주세요" aria-label={`${question.text} 답변`} onChange={(e) => setText(e.target.value)} />
@@ -169,12 +195,12 @@ function ItemRow({ item, judgments, onJudge }: { item: MergedWorkspaceItem; judg
     <div className="lra-item-head">
       <span className="lra-no">{item.displayNo}</span>
       <button type="button" className="lra-item-title" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{item.text}</button>
-      <span className={`ut-badge ${item.aiLabel ? SCOPE_TONE[item.aiLabel] : 'neutral'}`} title="AI 제안">AI · {ai.main}</span>
+      <span className={`ut-badge ${item.aiLabel ? SCOPE_TONE[item.aiLabel] : 'neutral'}`} title="AI 제안">AI · {ai.main}{ai.tag ? ` · ${ai.tag}` : ''}</span>
       <span className={`ut-badge ${latest ? SCOPE_TONE[latest.scopeStatus] : 'neutral'}`}>{latest ? `담당자 · ${PM_SCOPE_LABELS[latest.scopeStatus]}` : '담당자 판단 전'}</span>
     </div>
     {open && <div className="lra-item-body">
       <dl>
-        <dt>AI 범위 제안</dt><dd>{ai.main} · {ai.sub}{item.rationale ? ` · ${item.rationale}` : ''}</dd>
+        <dt>AI 범위 제안</dt><dd>{ai.main} · {ai.sub}{item.aiLabel === 'APPROVED_CHANGE' ? ' · 이미 승인된 변경이라 다시 청구하지 않아요' : ''}{item.rationale ? ` · ${item.rationale}` : ''}</dd>
         {item.missingInfo.length > 0 && <><dt>부족한 정보</dt><dd>{item.missingInfo.join(' · ')}</dd></>}
         {item.uncertainties.length > 0 && <><dt>불확실한 점</dt><dd>{item.uncertainties.join(' · ')}</dd></>}
         <dt>계약 근거 {item.evidences.length}</dt>
