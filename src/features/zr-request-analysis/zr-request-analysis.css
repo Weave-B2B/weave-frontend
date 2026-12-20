@@ -92,3 +92,15 @@
 .zr-on .lra-frame .wv-pd-crumbs i{width:6px;height:6px;border-radius:0;background:none;border:solid #8b95a1;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin-right:2px}
 .zr-on .lra-frame .wv-pd-crumbs>span:last-child{color:#191f28;font-weight:600}
 .zr-on .lra-frame .utr-inbox{border-left:0}
+.lra-final-actions{display:flex;justify-content:flex-end;gap:8px}
+.lra-final .lra-error .lra-link{margin-left:8px}
+.lra-strategies{display:flex;flex-direction:column;gap:8px}
+.lra-strategy{display:flex;align-items:flex-start;gap:12px;padding:12px 16px;border:1px solid var(--zr-stroke-divider);border-radius:8px;cursor:pointer}
+.lra-strategy.on{border-color:#3182f6;background:#f2f8ff}
+.lra-strategy input{margin:3px 0 0;accent-color:#3182f6}
+.lra-strategy span{display:flex;flex-direction:column;gap:2px}
+.lra-strategy strong{font-size:14px;line-height:20px;font-weight:600;color:#191f28}
+.lra-strategy small{font-size:13px;line-height:18px;color:#6b7684}
+.lra-intake{background:var(--zr-bg-subtle,#f9fafb);margin:0 0 8px}
+.lra-intake-actions{display:flex;gap:8px;flex:none}
+.lra-intake .lra-error{margin-top:4px}
