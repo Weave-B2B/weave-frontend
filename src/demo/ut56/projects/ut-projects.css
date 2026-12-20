@@ -171,7 +171,7 @@
 .zs .zs-label{font-size:13px;color:var(--zr-fg-secondary)}
 .zs .zs-value{min-width:0;overflow-wrap:anywhere}
 .zs .zs-field{display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--zr-fg-secondary)}
-.zs .zs-field input{height:40px;padding:0 12px;border:var(--zr-border-default) solid var(--zr-stroke-default);border-radius:var(--zr-radius-md);font:inherit;font-size:14px;color:var(--zr-fg-primary);background:var(--zr-bg-surface)}
+.zs .zs-field input{height:var(--zr-control-md);padding:0 12px;border:var(--zr-border-default) solid var(--zr-stroke-default);border-radius:var(--zr-radius-md);font:inherit;font-size:14px;color:var(--zr-fg-primary);background:var(--zr-bg-surface)}
 .zs .zs-field input:focus-visible{outline:2px solid var(--zr-stroke-focus);outline-offset:-1px}
 .zs .zs-field input:disabled{background:var(--zr-bg-surface-subtle);color:var(--zr-fg-secondary);cursor:not-allowed}
 .zs .zs-actions{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px}

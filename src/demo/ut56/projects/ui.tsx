@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronsUpDown, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import { UtBadge, UtButton, UtSectionHeader, UtState, type UtTone } from '../ui'
 import { hours, type ProjectView } from './model'
 import type { InfoCard } from './data'
@@ -8,12 +9,17 @@ export type Tone = UtTone
 export const Tag = ({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) => <UtBadge tone={tone}>{children}</UtBadge>
 
 export function PageHeader({ crumbs, title, desc, action }: { crumbs?: { label: string; onClick?: () => void }[]; title: string; desc?: ReactNode; action?: ReactNode }) {
+  // 새 셸(Guide R57): 상위 경로는 Page Header 위가 아니라 GNB 경로 자리(#zr-gnb-crumbs)에 둔다. 그래서 상세 제목도 목록과 같은 좌표에 온다
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  useEffect(() => { setSlot(document.getElementById('zr-gnb-crumbs')) }, [])
+  const trail = crumbs && <nav className="ut-breadcrumb" aria-label="경로">{crumbs.map((crumb, index) => <span key={`${crumb.label}-${index}`} className="utp-crumb">
+    {index > 0 && <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />}
+    {crumb.onClick ? <button type="button" onClick={crumb.onClick}>{crumb.label}</button> : <span aria-current="page">{crumb.label}</span>}
+  </span>)}</nav>
   return <header className="ut-page-header">
+    {slot && trail && createPortal(trail, slot)}
     <div>
-      {crumbs && <nav className="ut-breadcrumb" aria-label="경로">{crumbs.map((crumb, index) => <span key={`${crumb.label}-${index}`} className="utp-crumb">
-        {index > 0 && <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />}
-        {crumb.onClick ? <button type="button" onClick={crumb.onClick}>{crumb.label}</button> : <span aria-current="page">{crumb.label}</span>}
-      </span>)}</nav>}
+      {!slot && trail}
       <h1 className="ut-page-title">{title}</h1>
       {desc && <p className="ut-page-desc">{desc}</p>}
     </div>
