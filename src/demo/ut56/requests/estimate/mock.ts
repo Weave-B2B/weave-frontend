@@ -3,14 +3,14 @@
 import { UT_ME, type UtSnapshot } from '../../contract'
 import { takeFault, virtualNow } from '../actions'
 import { storedExecution } from '../../projects/execution'
-import { latest, quoteDocId, type EstimateCase, type EstimateRepository, type EstimateVersion, type QuoteVersion } from './model'
+import { latest, quoteDocId, type EstimateCase, type Delivery, type EstimateRepository, type EstimateVersion, type QuoteVersion } from './model'
 
 const LOCAL_KEY = 'estimate.data'
 const kst = (date: string, time: string) => `${date}T${time}:00+09:00`
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const BY = `${UT_ME} PM`
 
-type Overlay = { estimates?: EstimateVersion[]; quotes?: QuoteVersion[]; reviewSavedAt?: string }
+type Overlay = { estimates?: EstimateVersion[]; quotes?: QuoteVersion[]; reviewSavedAt?: string; deliveries?: Delivery[] }
 const overlays = (snapshot: UtSnapshot) => (snapshot.local[LOCAL_KEY] || {}) as Record<string, Overlay>
 const key = (requestId: string, itemId: string) => `${requestId}/${itemId}`
 
@@ -25,7 +25,7 @@ const QUOTE = {
   exclusions: 'VIP 고객용 SMS 추가(R-2)와 기존 결제 실패 안내 문구 변경(R-1)은 이번 견적에 넣지 않았어요.',
 }
 
-type Base = Omit<EstimateCase, 'estimates' | 'quotes' | 'review' | 'agreement' | 'execution'> & { estimates: EstimateVersion[]; quotes: QuoteVersion[]; reviewStartedAt: string }
+type Base = Omit<EstimateCase, 'estimates' | 'quotes' | 'review' | 'agreement' | 'execution' | 'deliveries'> & { estimates: EstimateVersion[]; quotes: QuoteVersion[]; reviewStartedAt: string }
 const back = { from: 'requests' as const }
 const BASES: Base[] = [{
   requestId: 'CR-042', itemId: 'R-3', itemTitle: '2회 연속 결제 실패 시 추가 발송', projectId: 'P-01', requestTitle: '결제 실패 안내 메시지 변경 요청',
@@ -84,16 +84,30 @@ export const mockEstimates: EstimateRepository = {
     const family = quoteDocId(requestId, 0).replace(/-v0$/, '-v')
     const agreement = snapshot.agreements.find((record) => record.docId.startsWith(family))
     const stored = storedExecution(snapshot)
-    return { ...rest, estimates: [...base.estimates, ...(overlay.estimates || [])], quotes: [...base.quotes, ...(overlay.quotes || [])], review: { startedAt: reviewStartedAt, savedAt: overlay.reviewSavedAt },
+    return { ...rest, estimates: [...base.estimates, ...(overlay.estimates || [])], quotes: [...base.quotes, ...(overlay.quotes || [])], review: { startedAt: reviewStartedAt, savedAt: overlay.reviewSavedAt }, deliveries: [...(overlay.deliveries || [])].reverse(),
       agreement, execution: agreement?.result === '합의' ? !stored.assignee ? '담당 지정 대기' : !stored.task ? '연동 업무 연결 대기' : '연결됨' : undefined }
   },
-  saveEstimate({ requestId, itemId, work }, { snapshot, dispatch }) {
-    return guarded('estimate', () => {
-      const all = overlays(snapshot)
-      const current = all[key(requestId, itemId)] || {}
-      const version = latest(mockEstimates.load(snapshot, requestId, itemId)!.estimates).version + 1
-      dispatch({ type: 'setLocal', key: LOCAL_KEY, value: { ...all, [key(requestId, itemId)]: { ...current, estimates: [...(current.estimates || []), { version, savedAt: virtualNow(), by: BY, work }] } } })
-    })
+  async saveEstimate({ requestId, itemId, work, baseVersion }, { snapshot, dispatch }) {
+    if (busy) return { ok: false }
+    busy = true
+    await wait(1200)
+    busy = false
+    const all = overlays(snapshot)
+    const current = all[key(requestId, itemId)] || {}
+    const saved = [...(current.estimates || [])]
+    const push = (rows: typeof work) => saved.push({ version: latest(mockEstimates.load(snapshot, requestId, itemId)!.estimates).version + saved.length - (current.estimates?.length || 0) + 1, savedAt: virtualNow(), by: BY, work: rows })
+    // 진행자 시험: 다른 탭에서 먼저 저장한 버전이 생긴 것으로 만든다
+    if (takeFault('est-conflict')) {
+      const head = latest(mockEstimates.load(snapshot, requestId, itemId)!.estimates)
+      push(head.work.map((row) => row.id === 'W-2' ? { ...row, note: `${row.note} · 기존 SMS 발송 모듈을 쓰는 전제` } : { ...row }))
+      dispatch({ type: 'setLocal', key: LOCAL_KEY, value: { ...all, [key(requestId, itemId)]: { ...current, estimates: saved } } })
+      return { ok: false, conflict: true }
+    }
+    if (takeFault('estimate')) return { ok: false }
+    if (baseVersion && baseVersion !== latest(mockEstimates.load(snapshot, requestId, itemId)!.estimates).version) return { ok: false, conflict: true }
+    push(work)
+    dispatch({ type: 'setLocal', key: LOCAL_KEY, value: { ...all, [key(requestId, itemId)]: { ...current, estimates: saved } } })
+    return { ok: true }
   },
   saveReview({ requestId, itemId }, { snapshot, dispatch }) {
     return guarded('est-review', () => {
@@ -108,6 +122,14 @@ export const mockEstimates: EstimateRepository = {
       const loaded = mockEstimates.load(snapshot, requestId, itemId)!
       const quote = { ...fields, version: latest(loaded.quotes).version + 1, savedAt: virtualNow(), by: BY, estimateVersion: latest(loaded.estimates).version }
       dispatch({ type: 'setLocal', key: LOCAL_KEY, value: { ...all, [key(requestId, itemId)]: { ...current, quotes: [...(current.quotes || []), quote] } } })
+    })
+  },
+  recordDelivery({ requestId, itemId, ...input }, { snapshot, dispatch }) {
+    return guarded('deliver', () => {
+      const all = overlays(snapshot)
+      const current = all[key(requestId, itemId)] || {}
+      const delivery: Delivery = { ...input, to: input.to.trim(), at: input.at.trim(), note: input.note?.trim() || undefined, savedAt: virtualNow(), by: BY }
+      dispatch({ type: 'setLocal', key: LOCAL_KEY, value: { ...all, [key(requestId, itemId)]: { ...current, deliveries: [...(current.deliveries || []), delivery] } } })
     })
   },
   recordAgreement({ eventId, ...record }, { dispatch }) {

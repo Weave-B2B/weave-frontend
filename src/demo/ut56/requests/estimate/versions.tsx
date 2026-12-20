@@ -11,11 +11,13 @@ export type Comparison = { from: number; to: number; title: string; rows: Compar
 type Props = {
   title: string; desc: string; entries: VersionEntry[]; note: { title: string; text: string }
   compare: (from: number, to: number) => Comparison; prefix: string; onClose: () => void
+  /** 목록 대신 이 두 버전의 비교부터 연다 */
+  initial?: [number, number]
 }
 
-export function VersionDrawer({ title, desc, entries, note, compare, prefix, onClose }: Props) {
+export function VersionDrawer({ title, desc, entries, note, compare, prefix, onClose, initial }: Props) {
   const panel = useRef<HTMLDivElement>(null)
-  const [pair, setPair] = useState<[number, number] | null>(null)
+  const [pair, setPair] = useState<[number, number] | null>(initial || null)
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null
     panel.current?.focus()
@@ -102,6 +104,7 @@ export const quoteEntries = (data: EstimateCase): VersionEntry[] => {
     const agreed = recorded === quote.version && data.agreement
     return { version: quote.version, label: `견적 v${quote.version}`, badge: agreed ? { text: agreed.result, tone: agreed.result === '합의' ? 'success' : 'neutral' } : undefined,
       meta: [stamp(quote.savedAt), quote.by, previous ? (changes.length ? `${changes.join(', ')} 수정` : '바뀐 내용 없음') : '처음 저장', `산정 v${quote.estimateVersion} 참조`,
+        ...data.deliveries.filter((d) => d.quoteVersion === quote.version).slice(0, 1).map((d) => `고객 전달 ${d.method} ${d.at}`),
         ...(agreed ? [`${agreed.result} 기록 ${stamp(agreed.at)}`] : [])].join(' · ') }
   })
 }
@@ -112,6 +115,8 @@ export const compareQuotes = (data: EstimateCase, from: number, to: number): Com
     ? { label: QUOTE_LABEL[id], changed: false, same: sameText(b[id] || '없음') } : { label: QUOTE_LABEL[id], changed: true, before: a[id], after: b[id] })
   rows.push(a.estimateVersion === b.estimateVersion ? { label: '참조 산정', changed: false, same: sameText(`${data.itemId} 산정 초안 v${b.estimateVersion}`) }
     : { label: '참조 산정', changed: true, before: `산정 초안 v${a.estimateVersion}`, after: `산정 초안 v${b.estimateVersion}` })
+  const sent = (v: number) => data.deliveries.filter((d) => d.quoteVersion === v).length
+  rows.push({ label: '고객 전달', changed: false, same: !sent(from) && !sent(to) ? '두 버전 모두 전달 기록 없음' : [from, to].map((v) => `v${v} ${sent(v) ? `전달 기록 ${sent(v)}건` : '전달 기록 없음'}`).join(' · ') })
   const recorded = data.agreement && docVersion(data.agreement.docId)
   rows.push({ label: '합의 기록', changed: false, same: recorded && [from, to].includes(recorded) ? `${data.agreement!.result} 결과는 v${recorded}에만 기록돼 있어요` : '두 버전 모두 합의 기록 없음' })
   return { from, to, title: '견적 버전 비교', rows, savedAt: (v) => data.quotes.find((q) => q.version === v)!.savedAt }

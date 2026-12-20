@@ -6,8 +6,9 @@ import type { UtAgreementResult, UtRoute, UtScreenProps } from '../../contract'
 import { UtButton, UtModal, UtState } from '../../ui'
 import { newEventId } from '../actions'
 import { mockEstimates } from './mock'
+import { DeliveryDrawer } from './delivery'
 import { VersionDrawer, compareEstimates, compareQuotes, estimateEntries, quoteEntries } from './versions'
-import { AGREEMENT_RESULTS, assumptions, clock, docVersion, latest, needsNote, quoteDocId, stamp, totalHours, undecided, type EstimateCase, type EstimateRepository, type EstimateTab, type QuoteFields, type QuoteVersion, type WorkRow } from './model'
+import { AGREEMENT_RESULTS, assumptions, clock, docVersion, josa, latest, needsNote, quoteDocId, stamp, totalHours, undecided, type EstimateCase, type DeliveryInput, type EstimateRepository, type EstimateTab, type QuoteFields, type QuoteVersion, type WorkRow } from './model'
 
 const repository: EstimateRepository = mockEstimates
 
@@ -21,7 +22,7 @@ export function UtEstimate(props: UtScreenProps & { tab: EstimateTab }) {
       action={<UtButton variant="secondary" onClick={() => navigate({ screen: 'requests', requestId: route.requestId, itemId: route.itemId })}>판단 기록으로 돌아가기</UtButton>} />
   </section>
   const view: ViewProps = { ...props, data, go: (next) => navigate({ ...route, tab: next }), open: (target) => navigate(target) }
-  return tab === 'estimate' ? <EstimateView key={`e${latest(data.estimates).version}`} {...view} />
+  return tab === 'estimate' ? <EstimateView {...view} />
     : tab === 'review' ? <ReviewView {...view} />
     : <QuoteView key={`q${latest(data.quotes).version}`} {...view} />
 }
@@ -45,9 +46,10 @@ function Section({ id, title, desc, children }: { id: string; title: string; des
     {children}
   </section>
 }
-function Notice({ tone, title, children, role }: { tone: 'positive' | 'warning' | 'danger' | 'info'; title: string; children?: ReactNode; role?: 'alert' | 'status' }) {
+function Notice({ tone, title, children, role, actions }: { tone: 'positive' | 'warning' | 'danger' | 'info'; title: string; children?: ReactNode; role?: 'alert' | 'status'; actions?: ReactNode }) {
   const Icon = tone === 'positive' ? CircleCheck : tone === 'info' ? Info : TriangleAlert
-  return <div className={`ute-notice ${tone}`} role={role}><Icon size={20} strokeWidth={1.5} aria-hidden /><div><strong>{title}</strong>{children && <p>{children}</p>}</div></div>
+  return <div className={`ute-notice ${tone}`} role={role}><Icon size={20} strokeWidth={1.5} aria-hidden /><div><strong>{title}</strong>{children && <p>{children}</p>}
+    {actions && <div className="ute-notice-actions">{actions}</div>}</div></div>
 }
 function Rows({ rows, open }: { rows: { label: string; value: string; link?: { label: string; target: UtRoute } }[]; open: (target: UtRoute) => void }) {
   return <dl className="ute-rows">{rows.map((row) => <div key={row.label}>
@@ -97,37 +99,57 @@ function DiscardDialog({ text, onKeep, onDiscard }: { text: string; onKeep: () =
 
 /* 산정 (보기 · 편집) */
 function EstimateView({ data, snapshot, dispatch, go, open }: ViewProps) {
-  const estimate = latest(data.estimates)
-  const v = estimate.version
+  const head = latest(data.estimates)
   const [draft, setDraft] = useState<WorkRow[] | null>(null)
+  const [base, setBase] = useState(head.version)
+  const estimate = draft ? data.estimates.find((e) => e.version === base) || head : head
+  const v = estimate.version
+  const next = head.version + 1
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [conflict, setConflict] = useState(false)
   const [leaving, setLeaving] = useState<null | (() => void)>(null)
-  const changed = draft ? draft.filter((row, i) => row.note !== estimate.work[i].note || row.hours !== estimate.work[i].hours).length : 0
+  const edited = (rows: WorkRow[]) => rows.filter((row, i) => row.note !== estimate.work[i].note || row.hours !== estimate.work[i].hours)
+  const changed = draft ? edited(draft).length : 0
   const work = draft || estimate.work
   const itemLabel = `${data.itemId} ${data.itemTitle}`
-  const guard = (then: () => void) => () => { if (draft && changed) setLeaving(() => then); else { setDraft(null); then() } }
-  const save = async () => {
-    if (!draft || saving) return
+  const startEdit = () => { setBase(head.version); setConflict(false); setDraft(head.work.map((row) => ({ ...row }))) }
+  const endEdit = () => { setDraft(null); setFailed(false); setConflict(false) }
+  const guard = (then: () => void) => () => { if (draft && changed) setLeaving(() => then); else { endEdit(); then() } }
+  const save = async (rows = draft, from = base) => {
+    if (!rows || saving) return
     setSaving(true); setFailed(false)
-    const result = await repository.saveEstimate({ requestId: data.requestId, itemId: data.itemId, work: draft }, { snapshot, dispatch })
+    const result = await repository.saveEstimate({ requestId: data.requestId, itemId: data.itemId, work: rows, baseVersion: from }, { snapshot, dispatch })
     setSaving(false)
-    if (!result.ok) setFailed(true)
+    if (result.ok) endEdit()
+    else if (result.conflict) { setConflict(true); document.querySelector('.ute-page')?.parentElement?.scrollTo({ top: 0 }) }
+    else setFailed(true)
   }
+  // 최신 버전 위에 내가 고친 작업만 다시 얹는다. 다른 곳에서 고친 작업은 덮어쓰지 않는다
+  const rebase = () => {
+    if (!draft) return
+    const mine = edited(draft).map((row) => row.id)
+    const rows = head.work.map((row) => mine.includes(row.id) ? { ...draft.find((d) => d.id === row.id)! } : { ...row })
+    setDraft(rows); setBase(head.version); setConflict(false)
+    void save(rows, head.version)
+  }
+  const [compareOpen, setCompareOpen] = useState(false)
   const back = guard(() => open({ screen: 'requests', requestId: data.requestId, itemId: data.itemId }))
   const keepEditing = useCallback(() => setLeaving(null), [])
   const [versionsOpen, setVersionsOpen] = useState(false)
   const closeVersions = useCallback(() => setVersionsOpen(false), [])
+  const closeCompare = useCallback(() => setCompareOpen(false), [])
 
   return <>
     <section className="ut-workspace" aria-label={`${itemLabel} 산정`}>
       <div className="ut-scroll"><div className="ut-page ute-page">
+        {draft && conflict && <Notice tone="warning" role="alert" title="먼저 저장된 버전이 있어요">다른 곳에서 {stamp(head.savedAt)}에 초안 v{head.version}가 먼저 저장됐어요({head.by}). 내가 고친 작업 {changed}건은 그대로 있어요. 최신 v{head.version}와 비교한 뒤 v{head.version}를 바탕으로 다시 저장해요. 덮어쓰지 않아요.</Notice>}
         <Header backLabel={`판단 기록으로 돌아가기 (${data.itemId})`} onBack={back} title={`${itemLabel} · 산정`}
           badge={draft ? `초안 v${v} · 편집 중` : `초안 v${v}`}
-          meta={draft ? `초안 v${v}를 고치고 있어요. 저장하면 초안 v${v + 1}가 생기고, 초안 v${v}는 이력에 그대로 남아요.`
+          meta={draft ? `초안 v${v}를 고치고 있어요. 저장하면 초안 v${next}가 생기고, 초안 v${v}는 이력에 그대로 남아요.`
             : `초안 v${v} · ${stamp(estimate.savedAt)} 저장 · ${estimate.by} · ${v > 2 ? `초안 v1${Array.from({ length: v - 2 }, (_, i) => ` · v${i + 2}`).join('')}은` : '초안 v1은'} 저장 이력에 남아요. 보기 상태예요.`}
-          action={!draft && <UtButton variant="secondary" onClick={() => setDraft(estimate.work.map((row) => ({ ...row })))}>편집</UtButton>} />
-        {failed && <Notice tone="danger" role="alert" title={`초안 v${v + 1}를 저장하지 못했어요`}>고친 작업 근거와 조건은 그대로 있어요. 연결을 확인한 뒤 다시 저장해요. 초안 v{v}는 바뀌지 않았어요.</Notice>}
+          action={!draft && <UtButton variant="secondary" onClick={startEdit}>편집</UtButton>} />
+        {failed && <Notice tone="danger" role="alert" title={`초안 v${next}를 저장하지 못했어요`}>고친 작업 근거와 조건은 그대로 있어요. 연결을 확인한 뒤 다시 저장해요. 초안 v{v}는 바뀌지 않았어요.</Notice>}
         <div className="ute-columns">
           <Section id="ute-targets" title="산정 대상" desc="추가 비용 협의로 확정한 항목만 고를 수 있어요. 고른 항목만 견적 후보로 묶고, 전체를 자동으로 넣지 않아요.">
             <Targets data={data} mode="estimate" />
@@ -153,21 +175,26 @@ function EstimateView({ data, snapshot, dispatch, go, open }: ViewProps) {
           </div>
         </div>
       </div></div>
-      {draft ? <Bar label="산정 대상" target={itemLabel} next={changed ? `편집 중이에요 · 작업 ${changed}건 수정 · 저장하면 초안 v${v + 1}가 생겨요` : '편집 중이에요 · 아직 고친 내용이 없어요'}>
+      {draft && conflict ? <Bar label="산정 대상" target={itemLabel} next={`먼저 저장된 초안 v${head.version}가 있어요 · 내가 고친 작업 ${changed}건은 그대로예요 · 덮어쓰지 않아요`}>
+        <UtButton variant="secondary" disabled={saving} onClick={guard(() => undefined)}>편집 끝내기</UtButton>
+        <UtButton variant="secondary" disabled={saving} aria-haspopup="dialog" onClick={() => setCompareOpen(true)}>최신 v{head.version}와 비교</UtButton>
+        <UtButton variant="primary" disabled={saving} aria-busy={saving} onClick={rebase}>{saving ? '저장 중' : `v${head.version} 바탕으로 다시 저장`}</UtButton>
+      </Bar>
+        : draft ? <Bar label="산정 대상" target={itemLabel} next={changed ? `편집 중이에요 · 작업 ${changed}건 수정 · 저장하면 초안 v${next}가 생겨요` : '편집 중이에요 · 아직 고친 내용이 없어요'}>
         <UtButton variant="secondary" disabled={saving} onClick={guard(() => undefined)}>끝내기</UtButton>
-        <UtButton variant="primary" disabled={!changed || saving} aria-busy={saving} onClick={save}>{saving ? '저장 중' : failed ? '다시 저장' : `초안 v${v + 1}로 저장`}</UtButton>
+        <UtButton variant="primary" disabled={!changed || saving} aria-busy={saving} onClick={() => void save()}>{saving ? '저장 중' : failed ? '다시 저장' : `초안 v${next}로 저장`}</UtButton>
       </Bar>
         : <Bar label="산정 대상" target={itemLabel} next={v > 2 ? `초안 v${v}를 저장했어요 · 넘기면 견적 검토가 초안 v${v}를 참조해요` : `조건이 모두 정해졌어요 · 넘기면 견적 검토가 초안 v${v}를 참조해요`}>
           <UtButton variant="secondary" aria-haspopup="dialog" onClick={() => setVersionsOpen(true)}>버전 기록</UtButton>
           <UtButton variant="primary" onClick={() => go('review')}>견적 검토로 넘기기</UtButton>
         </Bar>}
     </section>
-    {versionsOpen && <VersionDrawer title="산정 버전 기록" prefix="초안 v" onClose={closeVersions}
+    {(versionsOpen || compareOpen) && <VersionDrawer title="산정 버전 기록" prefix="초안 v" onClose={compareOpen ? closeCompare : closeVersions} initial={compareOpen ? [base, head.version] : undefined}
       desc={`${data.itemId} 산정 · 저장한 버전만 보여요 · 새 버전을 저장해도 이전 버전은 남아요`} entries={estimateEntries(data)}
       note={{ title: '버전을 되돌리지 않아요', text: '이전 버전으로 바꾸려면 그 내용으로 새 버전을 저장해요. 견적과 합의는 각자 참조한 버전에 고정돼요.' }}
       compare={(from, to) => compareEstimates(data, from, to)} />}
     {leaving && <DiscardDialog text={`끝내면 고친 작업 ${changed}건이 사라지고 초안 v${v}가 그대로 남아요. 계속 편집하면 고친 내용이 그대로 있어요.`}
-      onKeep={keepEditing} onDiscard={() => { const then = leaving; setLeaving(null); setDraft(null); setFailed(false); then() }} />}
+      onKeep={keepEditing} onDiscard={() => { const then = leaving; setLeaving(null); endEdit(); then() }} />}
   </>
 }
 
@@ -272,6 +299,23 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
   const keepEditing = useCallback(() => setLeaving(false), [])
   const [versionsOpen, setVersionsOpen] = useState(false)
   const closeVersions = useCallback(() => setVersionsOpen(false), [])
+  const [estimateCompare, setEstimateCompare] = useState(false)
+  const closeEstimateCompare = useCallback(() => setEstimateCompare(false), [])
+  const headEstimate = latest(data.estimates)
+  const usedEstimate = data.estimates.find((e) => e.version === quote.estimateVersion) || headEstimate
+  const stale = headEstimate.version > quote.estimateVersion
+  const deliveries = data.deliveries.filter((d) => d.quoteVersion === q)
+  const [delivering, setDelivering] = useState(false)
+  const [deliverSaving, setDeliverSaving] = useState(false)
+  const [deliverFailed, setDeliverFailed] = useState(false)
+  const closeDelivery = useCallback(() => { if (!deliverSaving) { setDelivering(false); setDeliverFailed(false) } }, [deliverSaving])
+  const submitDelivery = async (input: DeliveryInput) => {
+    if (deliverSaving) return
+    setDeliverSaving(true); setDeliverFailed(false)
+    const saved = await repository.recordDelivery({ requestId: data.requestId, itemId: data.itemId, ...input }, { snapshot, dispatch })
+    setDeliverSaving(false)
+    if (saved.ok) setDelivering(false); else setDeliverFailed(true)
+  }
   const versionsButton = <UtButton variant="secondary" aria-haspopup="dialog" onClick={() => setVersionsOpen(true)}>버전 기록</UtButton>
   const recordedNotice = record && <Notice tone={record.result === '합의' ? 'positive' : 'info'} role="status" title={`${record.result}${record.result === '거절' ? '을' : '를'} 기록했어요 · ${stamp(record.at)} · 김하늘 PM${recordVersion !== q ? ` · 견적 v${recordVersion}` : ''}`}>
     근거: {record.evidence}{record.note ? ` · 메모: ${record.note}` : ''} · 청구는 만들지 않았고 고객에게 보내지 않았어요.</Notice>
@@ -280,6 +324,14 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
     <section className="ut-workspace" aria-label={`${itemLabel} 견적 초안`}>
       <div className="ut-scroll"><div className="ut-page ute-page ute-quote">
         {!draft && recordedNotice}
+        {!draft && stale && <Notice tone="warning" role="status" title="견적 재검토가 필요해요"
+          actions={<>
+            <UtButton variant="secondary" size="sm" aria-haspopup="dialog" onClick={() => setEstimateCompare(true)}>산정 v{usedEstimate.version}{josa(usedEstimate.version, '과', '와')} v{headEstimate.version} 비교</UtButton>
+            <UtButton variant="secondary" size="sm" onClick={() => go('review')}>새 산정으로 다시 검토</UtButton>
+          </>}>
+          이 견적 v{q}는 {data.itemId} 산정 초안 v{usedEstimate.version}({stamp(usedEstimate.savedAt)})를 참조해요. 더 새 산정 초안 v{headEstimate.version}({stamp(headEstimate.savedAt)})가 있어 작업 근거가 달라졌어요. 견적 v{q}는 그대로이고, 다시 검토하면 새 견적 검토가 시작돼요.</Notice>}
+        {!draft && deliveries[0] && <Notice tone="info" role="status" title={`고객 전달을 기록했어요 · 견적 v${q}`}>
+          {deliveries[0].method} · {deliveries[0].to} · {deliveries[0].at}{deliveries[0].note ? ` · 메모: ${deliveries[0].note}` : ''} · Ziper는 보내지 않았고, 합의는 따로 기록해요.</Notice>}
         <Header backLabel="견적 검토로 돌아가기" onBack={() => draft && changed.length ? setLeaving(true) : (discard(), go('review'))} title={`추가 비용 협의 견적 초안 · ${data.itemId}`}
           badge={draft ? `견적 초안 v${q} · 편집 중` : record && recordVersion === q ? `견적 v${q} · ${record.result}` : `견적 초안 v${q}`} badgeTone={!draft && record?.result === '합의' && recordVersion === q ? 'success' : 'brand'}
           meta={draft ? `${data.requestId} · 견적 초안 v${q} (${stamp(quote.savedAt)})를 고치고 있어요 · 저장하면 v${q + 1}이 생기고 v${q}는 이력에 남아요 · 범위 ${data.itemId}만`
@@ -306,6 +358,7 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
             <Rows open={open} rows={[
               { label: '참조 산정', value: `${data.itemId} 산정 초안 v${quote.estimateVersion} · ${stamp(data.estimates.find((e) => e.version === quote.estimateVersion)?.savedAt || quote.savedAt)} · 이 초안에 고정`, link: { label: '산정 열기', target: { screen: 'requests', requestId: data.requestId, itemId: data.itemId, tab: 'estimate' } } },
               { label: '참조 판단', value: `${data.itemId} 판단 v1 · 12. 20. 12:46 · 추가 비용 협의`, link: data.basis[0].link },
+              { label: '고객 전달', value: deliveries.length ? deliveries.map((d) => `${d.method} · ${d.to} · ${d.at}`).join(' / ') : `견적 v${q} 전달 기록 없음` },
             ]} /></div>
         </Section>
       </div></div>
@@ -319,6 +372,7 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
         </Bar>
         : <Bar label="견적 초안" target={itemLabel} next={record ? `${record.result}${record.result === '거절' ? '을' : '를'} 기록했어요 · 변경 이력에 남았어요 · 고객 응답이 바뀌면 다시 기록해요` : '고객 응답을 받았으면 합의 결과를 기록해요 · 고객에게 보내지 않아요'}>
           {versionsButton}
+          <UtButton variant="secondary" aria-haspopup="dialog" onClick={() => setDelivering(true)}>고객 전달 기록</UtButton>
           <UtButton variant="primary" aria-haspopup="dialog" onClick={() => setRecording(true)}>{record ? '합의 결과 다시 기록' : '합의 결과 기록'}</UtButton>
         </Bar>}
     </section>
@@ -339,6 +393,11 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
       desc={`${data.itemId} 견적 · 합의는 기록한 버전에 고정돼요`} entries={quoteEntries(data)}
       note={{ title: '합의한 버전은 덮어쓰지 않아요', text: `견적을 다시 고치면 v${q + 1}이 생기고, 합의 기록은 기록한 버전에 그대로 남아요.` }}
       compare={(from, to) => compareQuotes(data, from, to)} />}
+    {estimateCompare && <VersionDrawer title="산정 버전 기록" prefix="초안 v" onClose={closeEstimateCompare} initial={[usedEstimate.version, headEstimate.version]}
+      desc={`${data.itemId} 산정 · 저장한 버전만 보여요 · 새 버전을 저장해도 이전 버전은 남아요`} entries={estimateEntries(data)}
+      note={{ title: '버전을 되돌리지 않아요', text: '이전 버전으로 바꾸려면 그 내용으로 새 버전을 저장해요. 견적과 합의는 각자 참조한 버전에 고정돼요.' }}
+      compare={(from, to) => compareEstimates(data, from, to)} />}
+    {delivering && <DeliveryDrawer quoteVersion={q} saving={deliverSaving} failed={deliverFailed} onClose={closeDelivery} onSubmit={submitDelivery} />}
   </>
 }
 
