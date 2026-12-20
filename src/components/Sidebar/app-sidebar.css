@@ -16,8 +16,12 @@ body:has(.wv-frame){margin:0}
 
 /* 아이콘은 펼침·접힘 모두 왼쪽 20px에 둔다 (64px 막대의 가운데) — 접었다 펴도 아이콘과 줄 위치가 움직이지 않는다 */
 .wv-sb-brand{position:relative;display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 20px}
-.wv-sb-brand-name{display:flex;align-items:center;gap:12px;min-width:0;font-size:16px;font-weight:600;line-height:22px}
-.wv-sb-brand img{display:block;width:24px;height:24px;object-fit:contain}
+.wv-sb-brandbar{position:fixed;top:0;left:0;z-index:12;display:flex;align-items:center;gap:8px;height:56px;padding-left:22px;font-family:var(--wv-font-sans);color:var(--wv-fg-strong)}
+.wv-sb-wordmark{margin:0;padding:0 2px;border:0;border-radius:4px;background:none;color:inherit;font:600 16px/22px var(--wv-font-sans);letter-spacing:0;cursor:pointer}
+.wv-sb-wordmark:focus-visible,.wv-sb-brandbar .wv-sb-toggle:focus-visible{outline:2px solid #3182f6;outline-offset:2px}
+.wv-sb-brandbar .wv-sb-toggle{position:relative}
+.wv-sb-brandbar .wv-sb-toggle::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);left:0;padding:4px 8px;border-radius:6px;background:#191f28;color:#fff;font:500 12px/16px var(--wv-font-sans);white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .1s}
+.wv-sb-brandbar .wv-sb-toggle:is(:hover,:focus-visible)::after{opacity:1}
 .wv-sb-toggle{display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;height:24px;padding:0;border:0;border-radius:4px;background:none;cursor:pointer}
 .wv-sb-toggle:hover{background:var(--sb-fill)}
 
@@ -66,9 +70,6 @@ body:has(.wv-frame){margin:0}
 .wv-sb.collapsed .wv-sb-group>p{visibility:hidden}
 .wv-sb.collapsed .wv-sb-count{position:absolute;top:2px;right:2px;margin:0}
 /* 로고 자리에 펼치기 버튼을 겹쳐 두고, 마우스를 올리거나 키보드로 이동하면 버튼을 보여 준다 */
-.wv-sb.collapsed .wv-sb-toggle{position:absolute;top:16px;left:20px;opacity:0}
-.wv-sb.collapsed .wv-sb-brand:not(.hold):hover .wv-sb-toggle,.wv-sb.collapsed .wv-sb-toggle:focus-visible{opacity:1}
-.wv-sb.collapsed .wv-sb-brand:is(:not(.hold):hover,:has(.wv-sb-toggle:focus-visible)) .wv-sb-brand-name{visibility:hidden}
 .wv-sb.collapsed .wv-sb-workspace-menu{left:72px;bottom:12px;width:232px}
 
 /* 신규 변경 요청 수: 빨간 동그라미 */
