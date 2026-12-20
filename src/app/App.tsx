@@ -34,6 +34,7 @@ import { isUtHash } from '../demo/ut56/route'
 import { flagOn, syncFlagsFromHash } from '../shared/lib/featureFlags'
 import { refreshAnalytics, track } from '../shared/lib/analytics'
 import { ZrRequestDetail } from '../features/zr-request-analysis'
+import { ZrProjectList } from '../features/zr-projects'
 
 type Provider = 'google' | 'email'
 type User = { name: string; email: string; provider: Provider }
@@ -595,7 +596,10 @@ function MainApp() {
     {screen === 'onboarding-invitation' && <OnboardingInvitationScreen load={loadInvitations} onJoin={joinInvitation} />}
     {screen === 'home' && (user
       /* 로그인: Figma "프로젝트" 목록 — 요약 4개·조건 패널·6열 표. 모든 값은 서버 결과를 쓴다 */
-      ? <ProjectListScreen key={companyId || 'anon'} managers={managers} newRequestCounts={newRequestByProject} newInquiryCounts={newInquiryByProject}
+      ? flagOn('projects') ? <ZrProjectList key={`zr:${companyId || 'anon'}`} managers={managers} newRequestCounts={newRequestByProject}
+          onFavoriteChange={(id, favorite) => setProjects((current) => current.map((item) => item.id === id ? { ...item, favorite } : item))}
+          onOpen={openProject} onCreate={(values, pm) => createProjectForFlow(values, pm)} />
+      : <ProjectListScreen key={companyId || 'anon'} managers={managers} newRequestCounts={newRequestByProject} newInquiryCounts={newInquiryByProject}
           onFavoriteChange={(id, favorite) => setProjects((current) => current.map((item) => item.id === id ? { ...item, favorite } : item))}
           onOpen={openProject}
           onCreate={(values, pm) => user ? createProjectForFlow(values, pm) : Promise.resolve(null)}
