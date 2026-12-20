@@ -10,7 +10,7 @@ import { PM_SCOPE_LABELS, type PmScopeChoice } from '../ai-workspace/ai-task/AiT
 import { useRequestChat } from '../ai-workspace/ai-task/useRequestChat'
 import * as workflow from '../ai-workspace/api/workflow'
 import type { OrchestrationQuestionDto } from '../ai-workspace/api/workflow'
-import type { OrchestrationScreenVariant } from '../ai-workspace/ai-task/orchestrationTypes'
+import type { ExecutionStepItem, OrchestrationScreenVariant } from '../ai-workspace/ai-task/orchestrationTypes'
 import { UtModal, UtState } from '../../demo/ut56/ui'
 import { Checkbox } from '../../demo/ut56/requests/Checkbox'
 import { AppFrame } from '../../layouts/AppLayout'
@@ -22,8 +22,10 @@ import { patchLiveUi, useLiveUi } from './liveUi'
 import { UnsupportedProcessMenu, type ProcessMenuState } from './UnsupportedProcessMenu'
 import { QuoteLive, quoteWon } from './QuoteLive'
 import { QuoteEditor, quoteWriteBlock } from './QuoteEditor'
-import { FinalReview } from './FinalReview'
+import { FinalReview, FinalReviewActions, finalReviewBlock, useFinalReview } from './FinalReview'
 import { IntakeNotice, RequestMenu } from './RequestActions'
+import { ReplyDraft } from './ReplyDraft'
+import { ProgressDrawer } from './ProgressDrawer'
 import { ItemEditor } from './ItemEditor'
 import { QuestionDrafts } from './QuestionDrafts'
 import { EffortEditor } from './EffortEditor'
@@ -43,6 +45,9 @@ type Props = {
   onOpenImpact?: () => void
   onSettings?: () => void
 }
+
+/** 하단 바 대상: 요청 전체 최종 검토 */
+const FINAL_TARGET = '__final'
 
 const VARIANT_LABEL: Record<OrchestrationScreenVariant, string> = {
   idle: '분석 전', accepted: '분석 요청됨', running: '분석 중', delayed: '평소보다 오래 걸려요', partial_failure: '일부 단계 실패', failed: '분석 실패',
@@ -75,13 +80,18 @@ export function RequestAnalysisLive(props: Props) {
   const [editingEffort, setEditingEffort] = useState(false)
   const [creatingQuote, setCreatingQuote] = useState(false)
   const [askAnalyze, setAskAnalyze] = useState(0)
+  const [replying, setReplying] = useState(false)
   const title = live.request?.aiTitle || live.request?.title || '변경 요청'
   const projectName = live.project?.projectName || props.projectName || '프로젝트'
   const openRequest = props.onOpenRequest ?? openRequestByHash
   const items = live.items
   const at = (key: string) => `${requestId}/${key}`
   const selection = (ui.selection[requestId] || []).filter((key) => items.some((i) => i.key === key))
-  const targetKey = items.some((i) => i.key === ui.target[requestId]) ? ui.target[requestId] : items[0]?.key
+  const finalOpen = live.run.view?.status === 'waiting_final_review'
+  const final = useFinalReview(live.runner, live.review, () => void live.reload())
+  const itemNo = (requestItemId: string) => items.find((i) => i.requestItemId === requestItemId)?.displayNo || ''
+  const targetKey = finalOpen && (!ui.target[requestId] || ui.target[requestId] === FINAL_TARGET) ? FINAL_TARGET
+    : items.some((i) => i.key === ui.target[requestId]) ? ui.target[requestId] : items[0]?.key
   const setSelection = (keys: string[]) => patchLiveUi((u) => ({ selection: { ...u.selection, [requestId]: keys } }))
   const labelOf = (key: string) => items.find((i) => i.key === key)?.displayNo || key
   const closeMenu = useCallback(() => setMenu((current) => { const trigger = current?.trigger; requestAnimationFrame(() => trigger?.focus()); return null }), [])
@@ -129,7 +139,7 @@ export function RequestAnalysisLive(props: Props) {
                 </button>
                 <RequestMenu projectId={projectId} requestId={requestId} crNumber={live.request?.crNumber || '이 요청'} onRemoved={onBack} onUseLegacy={props.onUseLegacy}
                   onEditItems={live.review ? () => setEditingItems(true) : undefined} editItemsBlock={live.review && live.review.reviewStatus !== 'DRAFT' ? '확정된 검토 버전은 항목을 바꿀 수 없어요' : ''}
-                  onReplyMail={props.onOpenWorkspace} />
+                  onReplyMail={live.request ? () => setReplying(true) : undefined} />
               </header>
 
               <section className="utr-original" aria-label="고객 원문">
@@ -144,9 +154,9 @@ export function RequestAnalysisLive(props: Props) {
 
               {live.request?.intake && <IntakeNotice projectId={projectId} requestId={requestId} reviewVersionId={live.request.reviewVersionId} itemCount={items.length}
                 intake={live.request.intake} started={!!live.run.view?.runId} onDismissed={onBack} onAccepted={() => void live.reload()} />}
-              <RunPanel live={live} crNumber={live.request?.crNumber || '이 요청'} projectId={projectId} onSettings={props.onSettings} askAnalyze={askAnalyze} />
-              {live.run.view?.status === 'waiting_final_review' && <FinalReview runner={live.runner} review={live.review} judgments={live.judgments} canApprove={props.canApprove === true}
-                crNumber={live.request?.crNumber || '이 요청'} onSaved={() => void live.reload()}
+              <RunPanel live={live} crNumber={live.request?.crNumber || '이 요청'} projectId={projectId} onSettings={props.onSettings} askAnalyze={askAnalyze} onOpenWorkspace={props.onOpenWorkspace} />
+              {finalOpen && <FinalReview state={final} review={live.review} judgments={live.judgments} canApprove={props.canApprove === true}
+                crNumber={live.request?.crNumber || '이 요청'} itemNo={itemNo} amount={live.estimate?.supplyAmount != null ? quoteWon(live.estimate.supplyAmount, live.estimate.currency || 'KRW') : null}
                 onFocusItem={(id) => { const key = items.find((i) => i.requestItemId === id)?.key; if (key) goJudge(key) }} />}
 
               {live.questions.length > 0 && <section className="lra-section" aria-labelledby="lra-questions">
@@ -207,13 +217,15 @@ export function RequestAnalysisLive(props: Props) {
               <label className="utr-select">
                 <span className="utr-sr-only">처리할 항목</span>
                 <select value={targetKey} onChange={(e) => { const key = e.target.value; patchLiveUi((u) => ({ target: { ...u.target, [requestId]: key } })) }}>
+                  {finalOpen && <option value={FINAL_TARGET}>{live.request?.crNumber || '이 요청'} 요청 전체 · 최종 검토</option>}
                   {items.map((i) => <option key={i.key} value={i.key}>{i.displayNo} {i.text}</option>)}
                 </select>
                 <ChevronDown size={16} strokeWidth={1.5} aria-hidden />
               </label>
               <div className="utr-bar-actions">
-                <button type="button" className="ut-button primary" aria-haspopup="menu" aria-expanded={menu?.from === 'bar'} disabled={!targetKey}
-                  onClick={(e) => targetKey && setMenu({ keys: [targetKey], labels: [labelOf(targetKey)], from: 'bar', trigger: e.currentTarget })}>처리<ChevronDown size={16} strokeWidth={1.5} /></button>
+                {targetKey === FINAL_TARGET ? <FinalReviewActions state={final} blocked={!!finalReviewBlock(live.review, live.judgments)} canApprove={props.canApprove === true} />
+                  : <button type="button" className="ut-button primary" aria-haspopup="menu" aria-expanded={menu?.from === 'bar'} disabled={!targetKey}
+                    onClick={(e) => targetKey && setMenu({ keys: [targetKey], labels: [labelOf(targetKey)], from: 'bar', trigger: e.currentTarget })}>처리<ChevronDown size={16} strokeWidth={1.5} /></button>}
               </div>
             </>}
           </div>}
@@ -226,6 +238,7 @@ export function RequestAnalysisLive(props: Props) {
           onSaved={() => { setEditingEffort(false); void live.reload() }} onOpenLegacy={props.onOpenImpact} />}
         {creatingQuote && live.review && live.estimate && <QuoteEditor reviewId={live.review.reviewVersionId} estimate={live.estimate} base={null} mode="create" defaultTitle={title}
           onClose={() => setCreatingQuote(false)} onSaved={(saved) => { setCreatingQuote(false); live.reloadQuotes(); openQuote(saved.proposalVersionId) }} />}
+        {replying && live.request && <ReplyDraft projectId={projectId} requestId={requestId} crNumber={live.request.crNumber || '이 요청'} request={live.request} view={live.run.view} onClose={() => setReplying(false)} />}
         {menu && <UnsupportedProcessMenu menu={menu} onJudge={goJudge} onClose={closeMenu} />}
       </>}
   </Shell>
@@ -257,7 +270,7 @@ function State({ title, description, action }: { title: string; description?: st
 export const runReason = (text: string | null | undefined, fallback: string) => text && /[가-힣]/.test(text) ? text : fallback
 const RUN_FAILED = '분석 중 문제가 생겨 멈췄어요. 멈춘 단계부터 이어서 실행하거나 요청 전체를 다시 분석해 주세요.'
 
-function RunPanel({ live, crNumber, projectId, onSettings, askAnalyze }: { live: ReturnType<typeof useLiveRequestAnalysis>; crNumber: string; projectId: string; onSettings?: () => void; askAnalyze: number }) {
+function RunPanel({ live, crNumber, projectId, onSettings, askAnalyze, onOpenWorkspace }: { live: ReturnType<typeof useLiveRequestAnalysis>; crNumber: string; projectId: string; onSettings?: () => void; askAnalyze: number; onOpenWorkspace?: () => void }) {
   const { run } = live
   const started = !!run.view?.runId
   const status = run.view?.status
@@ -267,6 +280,8 @@ function RunPanel({ live, crNumber, projectId, onSettings, askAnalyze }: { live:
   const closed = status === 'completed'
   const running = run.busy || status === 'ready' || status === 'running'
   const [confirming, setConfirming] = useState<'analyze' | 'resume' | 'recalculate' | 'cancel' | null>(null)
+  const [record, setRecord] = useState(false)
+  const stepText = (step: ExecutionStepItem) => step.tone === 'error' ? runReason(step.liveMessage || step.summary, '이 단계에서 멈췄어요.') : step.liveMessage || step.summary
   const failureCode = run.errorDetail?.code || run.view?.failureCode
   const baselineRequired = run.variant === 'failed' && failureCode === 'PROJECT_BASELINE_NOT_FOUND'
   const workbookChanged = run.variant === 'failed' && failureCode === 'IMPACT_WORKBOOK_CHANGED'
@@ -321,8 +336,10 @@ function RunPanel({ live, crNumber, projectId, onSettings, askAnalyze }: { live:
     {run.errorDetail && !blocked && status !== 'error' && !limitReached && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{run.errorDetail.stageTitle} · {runReason(run.errorDetail.message, RUN_FAILED)}</p>}
     {!blocked && run.steps.length > 0 && <ol className="lra-steps">{run.steps.map((step) => <li key={step.key} className={`is-${step.tone}`}>
       <strong>{step.title}</strong><span className="ut-badge">{step.badgeLabel}</span>
-      <p>{step.tone === 'error' ? runReason(step.liveMessage || step.summary, '이 단계에서 멈췄어요.') : step.liveMessage || step.summary}</p>
+      <p>{stepText(step)}</p>
     </li>)}</ol>}
+    {!blocked && run.steps.length > 0 && <button type="button" className="lra-link" onClick={() => setRecord(true)}>진행 기록 펼치기</button>}
+    {record && <ProgressDrawer crNumber={crNumber} state={VARIANT_LABEL[run.variant]} steps={run.steps} reason={stepText} onOpenWorkspace={onOpenWorkspace} onClose={() => setRecord(false)} />}
   </section>
 }
 
