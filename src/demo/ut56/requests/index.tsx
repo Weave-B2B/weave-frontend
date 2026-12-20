@@ -9,10 +9,13 @@ import { AiPanel } from './AiPanel'
 import { checkJudgment, cancelHold, loadHistory, newEventId, rerun, runningFor, saveJudgment, type Judgment } from './actions'
 import { itemDetail, needsNote, requestSummary, responseHint, responseLabel, responseOrder, singleOnly, type CitationKind, type Response } from './detail'
 import { bindLocal, itemKey, patchLocal, useRequestsLocal } from './local'
+import { UtEstimate } from './estimate'
+import { hasEstimate } from './estimate/mock'
+import { isEstimateTab } from './estimate/model'
 
 type SaveState = { status: 'idle' } | { status: 'saving' | 'failed' | 'unknown' | 'checking'; judgment: Judgment }
 type MenuState = { itemIds: string[]; from: 'bar' | 'row'; trigger: HTMLElement }
-type DialogState = { kind: 'note'; response: Response; itemIds: string[]; text: string } | { kind: 'ask'; itemId: string; text: string } | { kind: 'rerun'; itemId?: string }
+type DialogState = { kind: 'note'; response: Response; itemIds: string[]; text: string } | { kind: 'ask'; itemId: string; text: string } | { kind: 'rerun' }
 type CiteState = { kind: CitationKind; itemId: string; trigger: HTMLElement | null }
 
 const statusBadge = (item: UtRequestItem) => item.status === 'decided' ? { tone: 'success', label: `확정 · ${item.judgment?.label || ''}` }
@@ -25,6 +28,7 @@ export function UtRequests({ route, snapshot, navigate, dispatch, back }: UtScre
   bindLocal(snapshot, dispatch)
   const local = useRequestsLocal()
   const request = route.requestId ? snapshot.requests.find((r) => r.id === route.requestId) : undefined
+  const estimateTab = isEstimateTab(route.tab) ? route.tab : undefined
 
   // 주소에 요청이 없으면 대표 요청을 연다 (뒤로 가기 기록은 늘리지 않는다)
   useEffect(() => {
@@ -35,8 +39,8 @@ export function UtRequests({ route, snapshot, navigate, dispatch, back }: UtScre
   }, [route.requestId, snapshot.requests, navigate])
   // AI 패널이 열려 있는 동안 사이드바를 레일로 접는다 (사용자 접힘 설정은 바꾸지 않는다)
   useEffect(() => {
-    dispatch({ type: 'setLocal', key: UT_SHELL_RAIL_KEY, value: local.aiOpen })
-  }, [local.aiOpen, dispatch])
+    dispatch({ type: 'setLocal', key: UT_SHELL_RAIL_KEY, value: local.aiOpen && !estimateTab })
+  }, [local.aiOpen, estimateTab, dispatch])
   useEffect(() => () => dispatch({ type: 'setLocal', key: UT_SHELL_RAIL_KEY, value: false }), [dispatch])
   useEffect(() => { if (request?.unread) dispatch({ type: 'markRead', requestId: request.id }) }, [request?.id, request?.unread, dispatch])
 
@@ -46,6 +50,7 @@ export function UtRequests({ route, snapshot, navigate, dispatch, back }: UtScre
     navigate({ screen: 'requests', requestId, ...(keepFrom ? { from: route.from, projectId: route.projectId } : {}) })
   }
 
+  if (estimateTab) return <UtEstimate tab={estimateTab} route={route} snapshot={snapshot} navigate={navigate} dispatch={dispatch} back={back} />
   return <>
     {local.inboxOpen && <Inbox requests={snapshot.requests} projects={snapshot.projects} activeId={request?.id} onOpen={openRequest} />}
     {request ? <RequestView key={request.id} request={request} route={route} snapshot={snapshot} navigate={navigate} dispatch={dispatch} back={back} />
@@ -68,7 +73,7 @@ function RequestView({ request, route, snapshot, navigate, dispatch, back }: UtS
   const selection = (local.selection[request.id] || []).filter((id) => items.some((i) => i.id === id))
   const pending = local.pending[request.id]
   const running = local.runs.find((r) => r.requestId === request.id && r.status === 'running')
-  const lastRequestRun = local.runs.find((r) => r.requestId === request.id && !r.itemId)
+  const lastRequestRun = local.runs.find((r) => r.requestId === request.id)
 
   const [save, setSave] = useState<SaveState>({ status: 'idle' })
   const saving = useRef(false)
@@ -193,7 +198,7 @@ function RequestView({ request, route, snapshot, navigate, dispatch, back }: UtS
             <p className={`utr-original-body${expanded(`${request.id}/original`) ? ' open' : ''}`}>{request.body}</p>
             <div className="utr-summary">
               <p><Info size={16} strokeWidth={1.5} aria-hidden />AI 종합 분석 · {lastRequestRun?.status === 'done' ? `${utDateTimeLabel(lastRequestRun.startedAt)} 다시 분석 · ${lastRequestRun.note}` : requestSummary[request.id] || (request.itemsState === 'counting' ? '원문을 읽고 항목을 나누고 있어요.' : '항목을 나누기 전이에요.')}</p>
-              <RerunControl running={!!running && !running.itemId} failed={lastRequestRun?.status === 'failed'} otherRunning={!!running?.itemId}
+              <RerunControl running={!!running} failed={lastRequestRun?.status === 'failed'}
                 onStart={() => setDialog({ kind: 'rerun' })} disabled={request.itemsState === 'counting'} />
             </div>
           </section>
@@ -230,8 +235,6 @@ function RequestView({ request, route, snapshot, navigate, dispatch, back }: UtS
                     const detail = itemDetail(request, item)
                     const entry = latestEntry(item.id)
                     const checked = selection.includes(item.id)
-                    const itemRunning = running?.itemId === item.id
-                    const itemFailed = local.runs.find((r) => r.requestId === request.id && r.itemId === item.id)?.status === 'failed'
                     return [
                       <tr key={item.id} ref={(el) => { rowRefs.current[item.id] = el }} className={`${checked ? 'selected' : ''}${ring === item.id ? ' ring' : ''}`} onBlur={() => ring === item.id && setRing(null)}>
                         <td><Checkbox checked={checked} label={`${item.id} 선택`} onChange={(on) => setSelection(on ? [...selection, item.id] : selection.filter((id) => id !== item.id))} /></td>
@@ -254,11 +257,11 @@ function RequestView({ request, route, snapshot, navigate, dispatch, back }: UtS
                         <div className="utr-detail">
                           <div className="utr-ai-block">
                             <div className="utr-ai-label"><span>AI 분석</span>
-                              <RerunControl running={itemRunning} failed={itemFailed} otherRunning={!!running && !itemRunning} onStart={() => setDialog({ kind: 'rerun', itemId: item.id })} />
                             </div>
                             <p>{detail.ai}</p>
                           </div>
-                          <div className="utr-impact"><span>영향 산정</span><span className="ut-badge">{detail.impact}</span></div>
+                          <div className="utr-impact"><span>영향 산정</span><span className="ut-badge">{detail.impact}</span>
+                            {item.judgment?.response === 'extra' && hasEstimate(request.id, item.id) && <button type="button" className="utr-link" onClick={() => navigate({ screen: 'requests', requestId: request.id, itemId: item.id, tab: 'estimate' })}>산정 열기</button>}</div>
                           {item.status === 'held' && item.holdReason && <div className="utr-impact"><span>보류 사유</span><span>{item.holdReason}</span></div>}
                           {item.judgment?.note && <div className="utr-impact"><span>{item.judgment.response === 'ask' ? '고객 질문 초안' : '판단 메모'}</span><span>{item.judgment.note}</span></div>}
                           <div className="utr-split">
@@ -387,11 +390,11 @@ function RequestView({ request, route, snapshot, navigate, dispatch, back }: UtS
       {dialogError && <p className="utr-dialog-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{dialogError}</p>}
     </UtModal>}
 
-    {dialog?.kind === 'rerun' && <UtModal title={dialog.itemId ? `${dialog.itemId} 분석을 다시 할까요?` : '고객 원문을 다시 분석할까요?'} width={480} onClose={() => setDialog(null)}
+    {dialog?.kind === 'rerun' && <UtModal title={`${request.id} 요청 전체를 다시 분석할까요?`} width={480} onClose={() => setDialog(null)}
       footer={<><UtButton variant="secondary" onClick={() => setDialog(null)}>취소</UtButton>
-        <UtButton variant="primary" disabled={!!runningFor(request.id)} onClick={() => { void rerun(request.id, dialog.itemId, utFlag(snapshot, 'facilitator.reanalyzeFail')); setDialog(null) }}>다시 분석</UtButton></>}>
-      <p>{dialog.itemId ? `${request.id} ${dialog.itemId}의 원문 문단과 계약 근거만 다시 읽어요.` : `${request.id} 고객 원문과 첨부만 다시 읽어요.`} 판단, 처리 결과, 산정은 바뀌지 않아요.</p>
-      <div className="utr-alert info"><Info size={18} strokeWidth={1.5} aria-hidden /><div><strong>이전 분석은 그대로 남아요</strong><p>새 분석이 끝나면 이전 분석과 달라진 점을 표시해요. 반영할지는 담당자가 정해요.</p></div></div>
+        <UtButton variant="primary" disabled={!!runningFor(request.id)} onClick={() => { void rerun(request.id, utFlag(snapshot, 'facilitator.reanalyzeFail')); setDialog(null) }}>다시 분석</UtButton></>}>
+      <p>{request.id}의 기존 범위 판단은 유지하고 영향 산정과 문서 초안을 다시 생성해요. 담당자 판단과 처리 결과는 바뀌지 않아요.</p>
+      <div className="utr-alert info"><Info size={18} strokeWidth={1.5} aria-hidden /><div><strong>담당자 범위 판단은 그대로예요</strong><p>새 영향 산정과 문서 초안이 만들어지면 결과를 확인해요. 고객에게는 아무것도 보내지 않아요.</p></div></div>
     </UtModal>}
 
     {cite && <CitationSheet kind={cite.kind} request={request} item={items.find((i) => i.id === cite.itemId)!} onClose={closeCite} />}
@@ -405,12 +408,11 @@ function Checkbox({ checked, mixed, label, onChange }: { checked: boolean; mixed
   </label>
 }
 
-function RerunControl({ running, failed, otherRunning, disabled, onStart }: { running: boolean; failed: boolean; otherRunning: boolean; disabled?: boolean; onStart: () => void }) {
+function RerunControl({ running, failed, disabled, onStart }: { running: boolean; failed: boolean; disabled?: boolean; onStart: () => void }) {
   if (running) return <span className="utr-rerun busy" role="status"><span className="utr-btn-spinner dark" aria-hidden />분석 중</span>
-  if (otherRunning) return <span className="utr-rerun"><button type="button" className="ut-button ghost sm" disabled><RefreshCw size={16} strokeWidth={1.5} />다시 분석</button><small>원문 분석 중</small></span>
   return <span className="utr-rerun">
-    {failed && <span className="utr-rerun-failed">분석 실패 · 이전 결과 유지</span>}
-    <button type="button" className="ut-button ghost sm" disabled={disabled} onClick={onStart}><RefreshCw size={16} strokeWidth={1.5} />{failed ? '다시 시도' : '다시 분석'}</button>
+    {failed && <span className="utr-rerun-failed">분석 실패 · 저장된 범위 판단은 그대로예요</span>}
+    <button type="button" className="ut-button ghost sm" disabled={disabled} onClick={onStart}><RefreshCw size={16} strokeWidth={1.5} />{failed ? '다시 시도' : '요청 전체 재분석'}</button>
   </span>
 }
 

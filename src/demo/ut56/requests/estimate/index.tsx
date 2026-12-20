@@ -1,0 +1,362 @@
+/* 산정 → 견적 검토 → 견적 초안 → 합의 결과 기록. 버전은 저장할 때마다 새로 생기고 이전 버전은 이력에 남는다.
+ * 견적은 고객에게 보내지 않고, 합의 기록은 청구를 만들지 않는다 */
+import { useCallback, useState, type ReactNode } from 'react'
+import { Check, ChevronLeft, CircleCheck, Info, TriangleAlert } from 'lucide-react'
+import type { UtAgreementResult, UtRoute, UtScreenProps } from '../../contract'
+import { UtButton, UtModal, UtState } from '../../ui'
+import { newEventId } from '../actions'
+import { mockEstimates } from './mock'
+import { AGREEMENT_RESULTS, assumptions, clock, latest, needsNote, quoteDocId, stamp, totalHours, undecided, type EstimateCase, type EstimateRepository, type EstimateTab, type QuoteFields, type QuoteVersion, type WorkRow } from './model'
+
+const repository: EstimateRepository = mockEstimates
+
+type ViewProps = UtScreenProps & { data: EstimateCase; go: (tab: EstimateTab) => void; open: (target: UtRoute) => void }
+
+export function UtEstimate(props: UtScreenProps & { tab: EstimateTab }) {
+  const { route, snapshot, navigate, tab } = props
+  const data = route.requestId && route.itemId ? repository.load(snapshot, route.requestId, route.itemId) : null
+  if (!data) return <section className="ut-workspace">
+    <UtState kind="error" title="산정을 찾을 수 없어요" description={`${route.requestId || ''} ${route.itemId || ''}에 저장된 산정이 없거나 볼 수 있는 권한이 없어요.`}
+      action={<UtButton variant="secondary" onClick={() => navigate({ screen: 'requests', requestId: route.requestId, itemId: route.itemId })}>판단 기록으로 돌아가기</UtButton>} />
+  </section>
+  const view: ViewProps = { ...props, data, go: (next) => navigate({ ...route, tab: next }), open: (target) => navigate(target) }
+  return tab === 'estimate' ? <EstimateView key={`e${latest(data.estimates).version}`} {...view} />
+    : tab === 'review' ? <ReviewView {...view} />
+    : <QuoteView key={`q${latest(data.quotes).version}`} {...view} />
+}
+
+/* 공통 조각 */
+function Header({ backLabel, onBack, title, badge, badgeTone = 'brand', meta, action }: { backLabel: string; onBack: () => void; title: string; badge: string; badgeTone?: string; meta: string; action?: ReactNode }) {
+  return <>
+    <div className="ute-back"><UtButton variant="ghost" size="sm" onClick={onBack}><ChevronLeft size={16} strokeWidth={1.5} />{backLabel}</UtButton></div>
+    <header className="ute-header">
+      <div>
+        <h1>{title}<span className={`ut-badge ute-badge ${badgeTone}`}>{badge}</span></h1>
+        <p>{meta}</p>
+      </div>
+      {action}
+    </header>
+  </>
+}
+function Section({ id, title, desc, children }: { id: string; title: string; desc?: string; children: ReactNode }) {
+  return <section className="ute-section" aria-labelledby={id}>
+    <div className="ute-section-head"><h2 id={id}>{title}</h2>{desc && <p>{desc}</p>}</div>
+    {children}
+  </section>
+}
+function Notice({ tone, title, children, role }: { tone: 'positive' | 'warning' | 'danger' | 'info'; title: string; children?: ReactNode; role?: 'alert' | 'status' }) {
+  const Icon = tone === 'positive' ? CircleCheck : tone === 'info' ? Info : TriangleAlert
+  return <div className={`ute-notice ${tone}`} role={role}><Icon size={20} strokeWidth={1.5} aria-hidden /><div><strong>{title}</strong>{children && <p>{children}</p>}</div></div>
+}
+function Rows({ rows, open }: { rows: { label: string; value: string; link?: { label: string; target: UtRoute } }[]; open: (target: UtRoute) => void }) {
+  return <dl className="ute-rows">{rows.map((row) => <div key={row.label}>
+    <dt>{row.label}</dt><dd>{row.value}</dd>
+    {row.link && <button type="button" className="ute-text-button" onClick={() => open(row.link!.target)}>{row.link.label}</button>}
+  </div>)}</dl>
+}
+function Targets({ data, mode }: { data: EstimateCase; mode: 'estimate' | 'review' }) {
+  const estimate = latest(data.estimates)
+  return <ul className="ute-targets">{data.targets.map((t) => <li key={t.id} className={t.included ? 'selected' : 'disabled'} aria-disabled={!t.included || undefined}>
+    <span className="ute-check" aria-hidden>{t.included && <Check size={14} strokeWidth={2} />}</span>
+    <div>
+      <strong>{t.id} {t.title}</strong>
+      <span className={`ut-badge ${mode === 'review' && t.included ? 'success' : t.tone}`}>{mode === 'review' && t.included ? `포함 · 초안 v${estimate.version}` : t.badge}</span>
+      {t.included ? mode === 'review' && <small>조건 확정 · 합계 {totalHours(estimate.work)}h</small>
+        : <small>{t.reason} {mode === 'review' ? '견적에 넣지 않아요' : '산정 제외'}</small>}
+    </div>
+  </li>)}</ul>
+}
+function WorkTable({ work, edit, onChange }: { work: WorkRow[]; edit?: boolean; onChange?: (id: string, patch: Partial<WorkRow>) => void }) {
+  return <div className="ut-table-wrap"><table className="ut-table ute-table">
+    <thead><tr><th className="c-work">작업</th><th className="c-role">역할</th><th className="c-hours num">시간</th><th className="c-tag">근거</th></tr></thead>
+    <tbody>{work.map((row) => <tr key={row.id}>
+      <td><span className="ut-cell-title">{row.title}</span>
+        {edit ? <textarea className="ute-input" rows={2} aria-label={`${row.title} 근거`} value={row.note} onChange={(e) => onChange?.(row.id, { note: e.target.value })} />
+          : <span className="ut-cell-sub">{row.note}</span>}</td>
+      <td>{row.role}</td>
+      <td className="num">{edit ? <input className="ute-input ute-hours" inputMode="numeric" aria-label={`${row.title} 시간`} value={row.hours ?? ''}
+        onChange={(e) => { const v = e.target.value.replace(/\D/g, ''); onChange?.(row.id, { hours: v ? Number(v) : null }) }} /> : row.hours === null ? '미정' : `${row.hours}h`}</td>
+      <td><span className={`ut-badge ${row.assumption ? 'warning' : 'success'}`}>{row.assumption ? '가정' : '조건 확인됨'}</span></td>
+    </tr>)}</tbody>
+  </table></div>
+}
+function Bar({ label, target, next, children }: { label: string; target: string; next: ReactNode; children: ReactNode }) {
+  return <div className="ut-action-bar ute-bar">
+    <div className="ute-bar-target"><span>{label}</span><strong>{target}</strong></div>
+    <p className="ute-bar-next" role="status">{next}</p>
+    {children}
+  </div>
+}
+function DiscardDialog({ text, onKeep, onDiscard }: { text: string; onKeep: () => void; onDiscard: () => void }) {
+  return <UtModal title="편집을 끝낼까요?" onClose={onKeep} footer={<>
+    <UtButton variant="secondary" onClick={onKeep}>계속 편집</UtButton>
+    <UtButton variant="danger" onClick={onDiscard}>끝내기</UtButton>
+  </>}><p>{text}</p></UtModal>
+}
+
+/* 산정 (보기 · 편집) */
+function EstimateView({ data, snapshot, dispatch, go, open }: ViewProps) {
+  const estimate = latest(data.estimates)
+  const v = estimate.version
+  const [draft, setDraft] = useState<WorkRow[] | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [leaving, setLeaving] = useState<null | (() => void)>(null)
+  const changed = draft ? draft.filter((row, i) => row.note !== estimate.work[i].note || row.hours !== estimate.work[i].hours).length : 0
+  const work = draft || estimate.work
+  const itemLabel = `${data.itemId} ${data.itemTitle}`
+  const guard = (then: () => void) => () => { if (draft && changed) setLeaving(() => then); else { setDraft(null); then() } }
+  const save = async () => {
+    if (!draft || saving) return
+    setSaving(true); setFailed(false)
+    const result = await repository.saveEstimate({ requestId: data.requestId, itemId: data.itemId, work: draft }, { snapshot, dispatch })
+    setSaving(false)
+    if (!result.ok) setFailed(true)
+  }
+  const back = guard(() => open({ screen: 'requests', requestId: data.requestId, itemId: data.itemId }))
+  const keepEditing = useCallback(() => setLeaving(null), [])
+
+  return <>
+    <section className="ut-workspace" aria-label={`${itemLabel} 산정`}>
+      <div className="ut-scroll"><div className="ut-page ute-page">
+        <Header backLabel={`판단 기록으로 돌아가기 (${data.itemId})`} onBack={back} title={`${itemLabel} · 산정`}
+          badge={draft ? `초안 v${v} · 편집 중` : `초안 v${v}`}
+          meta={draft ? `초안 v${v}를 고치고 있어요. 저장하면 초안 v${v + 1}가 생기고, 초안 v${v}는 이력에 그대로 남아요.`
+            : `초안 v${v} · ${stamp(estimate.savedAt)} 저장 · ${estimate.by} · ${v > 2 ? `초안 v1${Array.from({ length: v - 2 }, (_, i) => ` · v${i + 2}`).join('')}은` : '초안 v1은'} 저장 이력에 남아요. 보기 상태예요.`}
+          action={!draft && <UtButton variant="secondary" onClick={() => setDraft(estimate.work.map((row) => ({ ...row })))}>편집</UtButton>} />
+        {failed && <Notice tone="danger" role="alert" title={`초안 v${v + 1}를 저장하지 못했어요`}>고친 작업 근거와 조건은 그대로 있어요. 연결을 확인한 뒤 다시 저장해요. 초안 v{v}는 바뀌지 않았어요.</Notice>}
+        <div className="ute-columns">
+          <Section id="ute-targets" title="산정 대상" desc="추가 비용 협의로 확정한 항목만 고를 수 있어요. 고른 항목만 견적 후보로 묶고, 전체를 자동으로 넣지 않아요.">
+            <Targets data={data} mode="estimate" />
+          </Section>
+          <div className="ute-main">
+            <Section id="ute-basis" title="판단과 근거" desc="판단 당시 버전이에요. 여기서는 고칠 수 없고, 출처를 열어 확인해요.">
+              <div className="ute-panel"><p className="ute-summary">{data.basisSummary}</p><Rows rows={data.basis} open={open} /></div>
+            </Section>
+            <Section id="ute-conditions" title="적용 조건" desc="정해지지 않은 값은 0으로 계산하지 않아요. 확인해서 정하면 값을 넣고 새 버전으로 저장해요.">
+              {draft ? <Notice tone="info" title={`조건은 초안 v${v} 그대로예요`}>{changed ? `이번 편집에서는 작업 ${changed}건을 고쳤어요. 저장하기 전에는 초안 v${v} 값이 그대로예요.` : '아직 고친 내용이 없어요. 고친 내용이 생기면 저장할 수 있어요.'}</Notice>
+                : <Notice tone="positive" title="산정 조건이 모두 정해졌어요">집계 기간과 자동 재시도 포함 여부가 정해져 견적 검토로 넘길 수 있어요.</Notice>}
+              <dl className="ute-conditions">{data.conditions.map((c) => <div key={c.label}><dt>{c.label}</dt><dd><strong>{c.value}</strong><small>{c.source}</small></dd></div>)}</dl>
+            </Section>
+            <Section id="ute-work" title="작업시간" desc="작업마다 역할, 시간, 근거를 적어요. 시간이 정해지지 않은 작업은 합계에 넣지 않아요.">
+              <WorkTable work={work} edit={!!draft && !saving} onChange={(id, patch) => setDraft((rows) => rows && rows.map((row) => row.id === id ? { ...row, ...patch } : row))} />
+              <p className="ute-note">합계 {totalHours(work)}h · 미정 {undecided(work)}건 · 가정 {assumptions(work).length}건은 견적 검토 때 함께 보이고, 확인되면 적용 조건으로 옮겨요.</p>
+            </Section>
+            <Section id="ute-result" title="산정 결과">
+              <div className="ute-panel"><strong className="ute-total">{totalHours(work)}h · 미정 {undecided(work)}건</strong>
+                <p className="ute-small">금액은 계산 기준(통화, VAT, 산식)이 정해진 뒤 보여요.</p>
+                {!draft && <p className="ute-small">초안 v{v} · {stamp(estimate.savedAt)} 저장 · {estimate.by} · {data.itemId} 판단 v1에 연결됨</p>}</div>
+            </Section>
+          </div>
+        </div>
+      </div></div>
+      {draft ? <Bar label="산정 대상" target={itemLabel} next={changed ? `편집 중이에요 · 작업 ${changed}건 수정 · 저장하면 초안 v${v + 1}가 생겨요` : '편집 중이에요 · 아직 고친 내용이 없어요'}>
+        <UtButton variant="secondary" disabled={saving} onClick={guard(() => undefined)}>끝내기</UtButton>
+        <UtButton variant="primary" disabled={!changed || saving} aria-busy={saving} onClick={save}>{saving ? '저장 중' : failed ? '다시 저장' : `초안 v${v + 1}로 저장`}</UtButton>
+      </Bar>
+        : <Bar label="산정 대상" target={itemLabel} next={v > 2 ? `초안 v${v}를 저장했어요 · 넘기면 견적 검토가 초안 v${v}를 참조해요` : `조건이 모두 정해졌어요 · 넘기면 견적 검토가 초안 v${v}를 참조해요`}>
+          <UtButton variant="primary" onClick={() => go('review')}>견적 검토로 넘기기</UtButton>
+        </Bar>}
+    </section>
+    {leaving && <DiscardDialog text={`끝내면 고친 작업 ${changed}건이 사라지고 초안 v${v}가 그대로 남아요. 계속 편집하면 고친 내용이 그대로 있어요.`}
+      onKeep={keepEditing} onDiscard={() => { const then = leaving; setLeaving(null); setDraft(null); setFailed(false); then() }} />}
+  </>
+}
+
+/* 견적 검토 */
+function ReviewView({ data, snapshot, dispatch, go, open }: ViewProps) {
+  const estimate = latest(data.estimates)
+  const quote = latest(data.quotes)
+  const v = estimate.version
+  const startedAt = v === 2 ? data.review.startedAt : estimate.savedAt
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const itemLabel = `${data.itemId} ${data.itemTitle}`
+  const excluded = data.targets.filter((t) => !t.included)
+  const save = async () => {
+    if (saving) return
+    setSaving(true); setFailed(false)
+    const result = await repository.saveReview({ requestId: data.requestId, itemId: data.itemId }, { snapshot, dispatch })
+    setSaving(false)
+    if (!result.ok) setFailed(true)
+  }
+  return <section className="ut-workspace" aria-label={`${itemLabel} 견적 검토`}>
+    <div className="ut-scroll"><div className="ut-page ute-page">
+      <Header backLabel={`산정으로 돌아가기 (${data.itemId} 초안 v${v})`} onBack={() => go('estimate')} title={`추가 비용 협의 견적 검토 · ${data.itemId}`} badge="내부 검토 중"
+        meta={`${data.requestId} ${data.requestTitle} · ${data.itemId} 산정 초안 v${v} (${stamp(estimate.savedAt)})에서 넘어왔어요 · ${stamp(startedAt)} 검토 시작`} />
+      {failed && <Notice tone="danger" role="alert" title="검토 상태를 저장하지 못했어요">검토 범위와 근거는 그대로 있어요. 연결을 확인한 뒤 다시 저장해요.</Notice>}
+      <div className="ute-columns">
+        <Section id="ute-scope" title="검토 범위" desc="이번 검토에 넣은 항목과 빠진 이유예요. 판단에서 정한 범위를 그대로 써요.">
+          <Targets data={data} mode="review" />
+        </Section>
+        <div className="ute-main">
+          <Section id="ute-basis" title={`근거 (산정 초안 v${v}에서 가져옴)`} desc="산정에 저장된 값이에요. 여기서는 고칠 수 없고, 바꾸려면 산정에서 새 버전을 저장해요.">
+            <div className="ute-panel"><p className="ute-summary">{data.itemId}만 검토해요. {excluded.map((t) => `${t.id}는 ${t.badge.replace('확정 · ', '')}`).join(', ')}이라 이번 견적에서 빠졌어요.</p>
+              <Rows open={open} rows={[
+                { label: '판단', value: `${data.itemId} 판단 v1 · 12. 20. 12:46 · 추가 비용 협의 · 김하늘 PM`, link: data.basis[0].link },
+                { label: '산정', value: `${data.itemId} 산정 초안 v${v} · ${stamp(estimate.savedAt)} 저장 · 이 검토에 고정`, link: { label: '산정 열기', target: { screen: 'requests', requestId: data.requestId, itemId: data.itemId, tab: 'estimate' } } },
+                { label: '적용 조건', value: '집계 기간 결제 주기 1회 · 자동 재시도 포함 안 함 · SMS' },
+                { label: '가정', value: '기존 SMS 발송 모듈과 발송 이력 화면을 그대로 써요' },
+              ]} /></div>
+          </Section>
+          <Section id="ute-work" title={`포함 작업 (산정 초안 v${v} 기준)`} desc={`시간은 산정 초안 v${v}에 저장된 값이에요. 고치려면 산정에서 새 버전을 저장해요.`}>
+            <WorkTable work={estimate.work} />
+            <p className="ute-note">합계 {totalHours(estimate.work)}h · {data.itemId}만 · 가정 {assumptions(estimate.work).length}건({assumptions(estimate.work).map((row) => `${row.title} ${row.hours ?? '미정'}${row.hours === null ? '' : 'h'}`).join(', ')})은 고객 확인 전 전제예요.</p>
+          </Section>
+          <Section id="ute-amount" title="금액">
+            <div className="ute-panel"><strong className="ute-total">대외 금액 · 계산 전</strong>
+              <p className="ute-small">통화, VAT, 산식이 정해지지 않아 아직 계산하지 않았어요. 이 계정은 대외 금액만 볼 수 있고, 내부 원가와 마진은 보이지 않아요.</p></div>
+            <p className="ute-note">내부 검토 중 · {stamp(startedAt)} 시작{data.review.savedAt ? ` · ${clock(data.review.savedAt)} 저장` : ''} · 김하늘 PM</p>
+          </Section>
+        </div>
+      </div>
+    </div></div>
+    <Bar label="견적 검토" target={itemLabel} next={data.review.savedAt ? `검토 중으로 저장했어요 · ${clock(data.review.savedAt)} · 고객 전달, 합의, 청구는 생기지 않아요` : '검토 단계에서는 고객 전달, 합의, 청구가 생기지 않아요'}>
+      <UtButton variant="secondary" disabled={saving} aria-busy={saving} onClick={save}>{saving ? '저장 중' : failed ? '다시 저장' : '검토 중으로 저장'}</UtButton>
+      <UtButton variant="primary" disabled={saving} onClick={() => go('quote')}>견적 초안 v{quote.version} 보기</UtButton>
+    </Bar>
+  </section>
+}
+
+/* 견적 초안 (보기 · 편집 · 합의 결과 기록) */
+const QUOTE_FIELDS: { id: keyof QuoteFields; label: string; required?: boolean; rows?: number }[] = [
+  { id: 'title', label: '견적 제목', required: true },
+  { id: 'scope', label: '범위', required: true, rows: 4 },
+  { id: 'conditions', label: '조건', rows: 4 },
+  { id: 'exclusions', label: '제외 사항', rows: 3 },
+]
+const pickFields = (q: QuoteVersion): QuoteFields => ({ title: q.title, scope: q.scope, conditions: q.conditions, exclusions: q.exclusions })
+
+function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
+  const quote = latest(data.quotes)
+  const q = quote.version
+  const record = data.agreement
+  const itemLabel = `${data.itemId} ${data.itemTitle}`
+  const [draft, setDraft] = useState<QuoteFields | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const [recording, setRecording] = useState(false)
+  const [recordSaving, setRecordSaving] = useState(false)
+  const [recordFailed, setRecordFailed] = useState(false)
+  const [eventId, setEventId] = useState(newEventId)
+  const fields = draft || pickFields(quote)
+  const changed = draft ? QUOTE_FIELDS.filter((f) => draft[f.id] !== quote[f.id]) : []
+  const missing = QUOTE_FIELDS.some((f) => f.required && !fields[f.id].trim())
+  const discard = () => { setDraft(null); setFailed(false); setLeaving(false) }
+  const save = async () => {
+    if (!draft || saving || missing) return
+    setSaving(true); setFailed(false)
+    const result = await repository.saveQuote({ requestId: data.requestId, itemId: data.itemId, fields: draft }, { snapshot, dispatch })
+    setSaving(false)
+    if (!result.ok) setFailed(true)
+  }
+  const closeRecord = useCallback(() => { if (!recordSaving) { setRecording(false); setRecordFailed(false) } }, [recordSaving])
+  const submitRecord = async (result: UtAgreementResult, evidence: string, note: string) => {
+    if (recordSaving) return
+    setRecordSaving(true); setRecordFailed(false)
+    const saved = await repository.recordAgreement({ docId: quoteDocId(data.requestId, q), projectId: data.projectId, result, evidence, note: note.trim() || undefined, eventId }, { snapshot, dispatch })
+    setRecordSaving(false)
+    if (saved.ok) { setRecording(false); setEventId(newEventId()) } else setRecordFailed(true)
+  }
+  const keepEditing = useCallback(() => setLeaving(false), [])
+  const recordedNotice = record && <Notice tone={record.result === '합의' ? 'positive' : 'info'} role="status" title={`${record.result === '합의' ? '합의' : record.result}를 기록했어요 · ${stamp(record.at)} · 김하늘 PM`}>
+    근거: {record.evidence}{record.note ? ` · 메모: ${record.note}` : ''} · 청구는 만들지 않았고 고객에게 보내지 않았어요.</Notice>
+
+  return <>
+    <section className="ut-workspace" aria-label={`${itemLabel} 견적 초안`}>
+      <div className="ut-scroll"><div className="ut-page ute-page ute-quote">
+        {!draft && recordedNotice}
+        <Header backLabel="견적 검토로 돌아가기" onBack={() => draft && changed.length ? setLeaving(true) : (discard(), go('review'))} title={`추가 비용 협의 견적 초안 · ${data.itemId}`}
+          badge={draft ? `견적 초안 v${q} · 편집 중` : record ? `견적 v${q} · ${record.result}` : `견적 초안 v${q}`} badgeTone={!draft && record?.result === '합의' ? 'success' : 'brand'}
+          meta={draft ? `${data.requestId} · 견적 초안 v${q} (${stamp(quote.savedAt)})를 고치고 있어요 · 저장하면 v${q + 1}이 생기고 v${q}는 이력에 남아요 · 범위 ${data.itemId}만`
+            : `견적 초안 v${q} · ${stamp(quote.savedAt)} 저장 · ${quote.by} · 범위 ${data.itemId}만 (${data.targets.filter((t) => !t.included).map((t) => t.id).join(' · ')} 제외) · 보기 상태예요`}
+          action={!draft && <UtButton variant="secondary" onClick={() => setDraft(pickFields(quote))}>편집</UtButton>} />
+        {failed && <Notice tone="danger" role="alert" title={`견적 초안 v${q + 1}을 저장하지 못했어요`}>고친 내용은 그대로 있어요. 연결을 확인하고 다시 저장해 주세요. 견적 초안 v{q}는 바뀌지 않았고, 고객에게는 아무것도 전달되지 않았어요.</Notice>}
+        <Notice tone="info" title="고객에게는 표시한 내용만 보여요">내부 원가, 마진, 내부 메모, AI 판단, 내부 링크는 고객용 미리보기와 고객 문서에 들어가지 않아요.</Notice>
+        <Section id="ute-customer" title="고객에게 보일 내용" desc={draft ? '이 내용만 고객용 미리보기와 고객 문서에 들어가요. 견적 제목과 범위는 꼭 적어요.' : '이 내용만 고객용 미리보기와 고객 문서에 들어가요. 고치려면 편집을 눌러요.'}>
+          {draft ? <div className="ute-form">{QUOTE_FIELDS.map((f) => <label key={f.id} className="ute-field">
+            <span>{f.label}{f.required && ' (필수)'}</span>
+            {f.rows ? <textarea rows={f.rows} value={draft[f.id]} disabled={saving} aria-invalid={(f.required && !draft[f.id].trim()) || undefined} onChange={(e) => setDraft({ ...draft, [f.id]: e.target.value })} />
+              : <input value={draft[f.id]} disabled={saving} aria-invalid={(f.required && !draft[f.id].trim()) || undefined} onChange={(e) => setDraft({ ...draft, [f.id]: e.target.value })} />}
+            {f.required && !draft[f.id].trim() ? <small className="danger">{f.label}을 적어야 저장할 수 있어요.</small> : f.id === 'conditions' && <small>적용 조건(산정 초안 v{quote.estimateVersion})에서 가져왔어요. 고치면 이 초안에만 반영돼요.</small>}
+          </label>)}</div>
+            : <div className="ute-panel"><p className="ute-small">견적 초안 v{q} · {stamp(quote.savedAt)} 저장 · {quote.by} · 견적과 산정 버전은 따로 올라가요</p>
+              <Rows open={open} rows={QUOTE_FIELDS.map((f) => ({ label: f.label, value: quote[f.id] || '없음' }))} /></div>}
+        </Section>
+        <Section id="ute-amount" title="금액" desc="금액이 비어 있어도 초안은 저장돼요. 금액 확정과 고객 전달 기록은 다음 단계예요.">
+          <div className="ute-panel"><span className="ute-small">고객 문서에는 대외 금액만 들어가요.</span>
+            <Rows open={open} rows={[{ label: '대외 금액', value: '계산 전 · 통화, VAT, 산식이 정해지면 채워져요' }]} /></div>
+        </Section>
+        <Section id="ute-internal" title="내부에만 보여요" desc="고객용 미리보기와 고객 문서에는 들어가지 않아요.">
+          <div className="ute-panel"><p className="ute-summary">{data.itemId} 견적 검토({stamp(data.review.startedAt)})에서 만들었어요. 산정이 새로 저장돼도 이 초안의 시간과 범위는 바뀌지 않아요.</p>
+            <Rows open={open} rows={[
+              { label: '참조 산정', value: `${data.itemId} 산정 초안 v${quote.estimateVersion} · ${stamp(data.estimates.find((e) => e.version === quote.estimateVersion)?.savedAt || quote.savedAt)} · 이 초안에 고정`, link: { label: '산정 열기', target: { screen: 'requests', requestId: data.requestId, itemId: data.itemId, tab: 'estimate' } } },
+              { label: '참조 판단', value: `${data.itemId} 판단 v1 · 12. 20. 12:46 · 추가 비용 협의`, link: data.basis[0].link },
+            ]} /></div>
+        </Section>
+      </div></div>
+      {draft ? <Bar label="견적 초안" target={itemLabel} next={`편집 중이에요 · ${changed.length ? `${changed.map((f) => f.label).join(', ')} 수정` : '아직 고친 내용이 없어요'} · 저장해도 고객에게 전달되지 않아요`}>
+        <UtButton variant="secondary" disabled={saving} onClick={() => changed.length ? setLeaving(true) : discard()}>취소</UtButton>
+        <UtButton variant="primary" disabled={!changed.length || missing || saving} aria-busy={saving} onClick={save}>{saving ? '저장 중' : failed ? '다시 저장' : `견적 초안 v${q + 1}로 저장`}</UtButton>
+      </Bar>
+        : record?.result === '합의' ? <Bar label="견적 초안" target={itemLabel} next={`합의를 기록했어요 · 프로젝트 개요와 실행 항목에 ${data.itemId}가 반영됐어요`}>
+          <UtButton variant="secondary" onClick={() => open({ screen: 'projects', projectId: data.projectId, tab: 'work', from: 'requests' })}>실행 항목 보기</UtButton>
+        </Bar>
+        : <Bar label="견적 초안" target={itemLabel} next={record ? `${record.result}를 기록했어요 · 변경 이력에 남았어요 · 고객 응답이 바뀌면 다시 기록해요` : '고객 응답을 받았으면 합의 결과를 기록해요 · 고객에게 보내지 않아요'}>
+          <UtButton variant="primary" aria-haspopup="dialog" onClick={() => setRecording(true)}>{record ? '합의 결과 다시 기록' : '합의 결과 기록'}</UtButton>
+        </Bar>}
+    </section>
+    <aside className="ute-preview" aria-label="고객용 미리보기">
+      <h2>고객용 미리보기</h2>
+      <p>{draft ? '고객에게 보일 모습이에요 · 읽기 전용 · 입력하면 바로 바뀌어요' : `고객에게 보일 모습이에요 · 읽기 전용 · 견적 초안 v${q}`}</p>
+      <dl>
+        <dt>견적 (초안)</dt><dd>{fields.title || '제목 없음'}</dd>
+        <dt>범위</dt><dd>{fields.scope || '범위 없음'}</dd>
+        {fields.conditions && <><dt>조건</dt><dd>{fields.conditions}</dd></>}
+        {fields.exclusions && <><dt>제외 사항</dt><dd>{fields.exclusions}</dd></>}
+        <dt>금액</dt><dd>확정 전</dd>
+      </dl>
+    </aside>
+    {leaving && <DiscardDialog text={`끝내면 고친 ${changed.map((f) => f.label).join(', ')}이 사라지고 견적 초안 v${q}가 그대로 남아요. 계속 편집하면 고친 내용이 그대로 있어요.`} onKeep={keepEditing} onDiscard={discard} />}
+    {recording && <AgreementDialog data={data} quote={quote} saving={recordSaving} failed={recordFailed} onClose={closeRecord} onSubmit={submitRecord} />}
+  </>
+}
+
+function AgreementDialog({ data, quote, saving, failed, onClose, onSubmit }: { data: EstimateCase; quote: QuoteVersion; saving: boolean; failed: boolean; onClose: () => void; onSubmit: (result: UtAgreementResult, evidence: string, note: string) => void }) {
+  const [evidence, setEvidence] = useState<string>()
+  const [result, setResult] = useState<UtAgreementResult>()
+  const [note, setNote] = useState('')
+  const noteMissing = needsNote(result) && !note.trim()
+  const picked = data.evidence.find((e) => e.id === evidence)
+  return <UtModal title="합의 결과를 기록할까요?" width={560} onClose={onClose}
+    footer={<>
+      <UtButton variant="secondary" disabled={saving} onClick={onClose}>취소</UtButton>
+      <UtButton variant="primary" disabled={!picked || !result || noteMissing || saving} aria-busy={saving}
+        onClick={() => picked && result && onSubmit(result, `${picked.label} "${picked.quote}"`, note)}>{saving ? '저장 중' : failed ? '다시 저장' : '기록 저장'}</UtButton>
+    </>}>
+    <p className="ute-dialog-sub">고객이 답한 내용을 담당자가 기록해요. 고객에게 보내지 않아요.</p>
+    {failed && <Notice tone="danger" role="alert" title="합의 결과를 기록하지 못했어요">고른 근거와 결과, 메모는 그대로 있어요. 견적과 프로젝트는 바뀌지 않았어요. 다시 저장해 주세요.</Notice>}
+    <dl className="ute-dl"><dt>견적</dt><dd>{data.requestId} · {data.itemId} 견적 초안 v{quote.version} · {quote.title}</dd></dl>
+    <fieldset className="ute-radios" disabled={saving}>
+      <legend>고객 응답 근거</legend>
+      {data.evidence.map((e) => <label key={e.id}>
+        <input type="radio" name="ute-evidence" value={e.id} checked={evidence === e.id} onChange={() => setEvidence(e.id)} />
+        <span><strong>{e.label}</strong><small>"{e.quote}"</small></span>
+      </label>)}
+    </fieldset>
+    <fieldset className="ute-radios" disabled={saving}>
+      <legend>결과</legend>
+      {AGREEMENT_RESULTS.map((option) => <label key={option.id}>
+        <input type="radio" name="ute-result" value={option.id} checked={result === option.id} onChange={() => setResult(option.id)} />
+        <span><strong>{option.id}</strong><small>{option.description || `견적 v${quote.version} 범위로 진행해요. 프로젝트 실행 항목에 ${data.itemId}가 생겨요.`}</small></span>
+      </label>)}
+    </fieldset>
+    <label className="ute-field">
+      <span>메모{needsNote(result) ? '' : ' (선택)'}</span>
+      <textarea rows={3} value={note} disabled={saving} aria-invalid={noteMissing || undefined} placeholder="보류·거절은 이유를 꼭 적어요." onChange={(e) => setNote(e.target.value)} />
+      <small className={noteMissing ? 'danger' : undefined}>{noteMissing ? `${result}는 이유를 적어야 저장할 수 있어요.` : '메모는 변경 이력에 남아요.'}</small>
+    </label>
+    <div className="ute-unchanged"><strong>바뀌지 않는 것</strong><p>청구는 만들지 않아요. 고객에게 아무것도 보내지 않아요. 금액이 정해지지 않았으면 확정 전으로 남아요.</p></div>
+  </UtModal>
+}

@@ -8,7 +8,7 @@ export const LOCAL_KEY = 'requests.ui'
 
 export type InboxTab = 'all' | 'needs-me' | 'waiting'
 export type ChatMessage = { id: string; role: 'ai' | 'user'; text: string; at: string; citations?: CitationKind[]; draft?: string; failed?: boolean; prompt?: string }
-export type AiRun = { id: string; requestId: string; itemId?: string; status: 'running' | 'done' | 'failed'; startedAt: string; endedAt?: string; note?: string }
+export type AiRun = { id: string; requestId: string; status: 'running' | 'done' | 'failed'; startedAt: string; endedAt?: string; note?: string }
 
 export type RequestsLocal = {
   tab: InboxTab
