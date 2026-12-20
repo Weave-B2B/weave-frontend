@@ -9,12 +9,11 @@ import { getProjectOverview, type ProjectOverviewDetail } from '../projects/api/
 import { listChangeRequests, type ChangeRequestListItem } from '../requests/api/changeRequests'
 import { statusLabel, isOpenRequest } from '../requests/statusLabel'
 import { REQUEST_KIND_LABELS, kindOf } from '../requests/requestKind'
-import { ProjectWorkTab } from '../projects/ProjectWorkTab'
-import { ProjectBudgetTab } from '../projects/ProjectBudgetTab'
 import { ProjectMembersTab } from '../projects/ProjectMembersTab'
 import { UtButton, UtSegment, UtTabs } from '../../demo/ut56/ui'
 import { Metric, PageHeader, SectionHead, StateBox, Tag } from '../../demo/ut56/projects/ui'
 import { DocsLive } from './DocsLive'
+import { BudgetLive, WorkLive } from './ExecutionLive'
 import { countLabel, deadlineLabel, money, periodLabel, STATUS_LABEL, yearDate } from './model'
 
 export type LiveTab = 'overview' | 'requests' | 'opportunities' | 'proposal' | 'budget' | 'docs' | 'tasks' | 'members'
@@ -59,6 +58,15 @@ const shortDay = (iso?: string | null) => iso ? `${+iso.slice(5, 7)}. ${+iso.sli
 export function ProjectDetailLive(props: ProjectDetailLiveProps) {
   const { project, live, initialTab, onHome } = props
   const [tab, setTab] = useState<LiveTab>(parseLiveTab(initialTab))
+  // 뒤로가기·주소 이동으로 tab만 바뀌면 같은 화면에서 탭을 따라간다
+  useEffect(() => {
+    const sync = () => {
+      const params = new URLSearchParams(window.location.hash.split('?')[1] || '')
+      if (window.location.hash.startsWith('#/project') && params.get('project') === project.id) setTab(parseLiveTab(params.get('tab')))
+    }
+    window.addEventListener('hashchange', sync); window.addEventListener('popstate', sync)
+    return () => { window.removeEventListener('hashchange', sync); window.removeEventListener('popstate', sync) }
+  }, [project.id])
   const [overview, retryOverview] = useLoad((signal) => getProjectOverview(project.id, signal), [project.id])
   const [requests, retryRequests] = useLoad((signal) => listChangeRequests(project.id, signal), [project.id])
   const selectTab = (next: LiveTab) => {
@@ -79,8 +87,8 @@ export function ProjectDetailLive(props: ProjectDetailLiveProps) {
       {tab === 'proposal' && <NotReady title="제안·합의" desc="프로젝트 단위로 제안·견적·합의를 모아 보는 서버 기능이 아직 없어요. 요청별 산정·견적·합의는 요청을 열어 진행해요."
         action={<UtButton size="sm" onClick={() => selectTab('requests')}>요청 목록 보기</UtButton>} />}
       {tab === 'docs' && <DocsLive projectId={project.id} canManage={props.canManage} onDocs={props.onDocs} />}
-      {tab === 'budget' && <Legacy><ProjectBudgetTab projectId={project.id} live={live} canManage={props.canManage} onOverview={() => selectTab('overview')} onRequests={() => selectTab('requests')} onDocs={props.onDocs} /></Legacy>}
-      {tab === 'tasks' && <WorkLive project={{ ...project, name, start: detail?.startDate || project.start, end: detail?.endDate || project.end }} live={live} canEdit={live && props.isProjectPm} />}
+      {tab === 'budget' && <BudgetLive projectId={project.id} start={detail?.startDate || null} onBilling={(id) => { window.location.hash = `/billing?${new URLSearchParams({ tab: 'records', item: id })}` }} />}
+      {tab === 'tasks' && <WorkLive projectId={project.id} start={detail?.startDate || null} />}
       {tab === 'members' && <Legacy><ProjectMembersTab projectId={project.id} live={live} company={props.company} /></Legacy>}
     </div>
   </>
@@ -171,12 +179,4 @@ function RequestsLive({ requests, onRetry, onOpen, onManage }: { requests: Load<
       {requests.state === 'ready' && !rows.length && <StateBox kind="empty" title={filter === 'open' ? '열린 요청이 없어요' : '요청이 없어요'} desc={filter === 'open' ? '끝나지 않은 요청이 0건이에요. 전체에서 끝난 요청을 볼 수 있어요.' : '이 프로젝트에 등록된 요청이 없어요.'} />}
     </div>
   </section>
-}
-
-function WorkLive({ project, live, canEdit }: { project: Project; live: boolean; canEdit: boolean }) {
-  const [view, setView] = useState<'schedule' | 'linked'>('schedule')
-  return <>
-    <UtSegment label="작업·일정 보기" size="sm" value={view} options={[{ id: 'schedule', label: '일정' }, { id: 'linked', label: '연동 업무' }] as { id: 'schedule' | 'linked'; label: string }[]} onChange={setView} />
-    <Legacy><ProjectWorkTab key={`${project.id}-${view}`} project={project} live={live} canEditSchedule={canEdit} view={view} /></Legacy>
-  </>
 }
