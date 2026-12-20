@@ -20,6 +20,7 @@ type Props = {
   onBack: () => void
   onUseLegacy: () => void
   onOpenWorkspace?: () => void
+  onSettings?: () => void
 }
 
 const VARIANT_LABEL: Record<OrchestrationScreenVariant, string> = {
@@ -59,7 +60,8 @@ export function RequestAnalysisLive(props: Props) {
               <div className="lra-origin">
                 <button type="button" className="ut-button ghost sm" onClick={onBack}><ChevronLeft size={16} strokeWidth={1.5} />프로젝트로 돌아가기</button>
                 <span>새 디자인 화면을 시험하고 있어요</span>
-                <button type="button" className="lra-link" onClick={props.onUseLegacy}>이전 화면으로 보기</button>
+                <button type="button" className="lra-link" onClick={props.onUseLegacy}>기존 요청 상세로 보기 (항목 편집·재분류)</button>
+                {props.onSettings && <button type="button" className="lra-link" onClick={props.onSettings}>설정 (단가표·연동)</button>}
                 {props.onOpenWorkspace && <button type="button" className="lra-link" onClick={props.onOpenWorkspace}>산정·견적·회신 메일은 기존 작업 화면에서 열기</button>}
               </div>
               <header className="ut-page-header">
