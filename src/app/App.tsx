@@ -32,7 +32,7 @@ import { ScreenCatalog, screens } from '../demo/ScreenCatalog'
 import { UtApp } from '../demo/ut56/UtApp'
 import { AppFrame } from '../layouts/AppLayout'
 import { NotFound } from './NotFound'
-import { ErrorScreen } from './ErrorScreen'
+import { ErrorScreen, ScreenBoundary } from './ErrorScreen'
 
 /** 로그인 만료(E4) 때 보던 화면 주소 (같은 탭 sessionStorage) */
 const RETURN_KEY = 'zr.returnHash.v1'
@@ -154,6 +154,8 @@ function MainApp() {
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
+  // 로그인 없이 주소를 바꾸거나 로그아웃 뒤 뒤로 가기로 로그인 필요한 화면에 오면 로그인 화면으로 (예시 데이터 화면을 띄우지 않는다)
+  useEffect(() => { if (!restoring && !user && !serverDown && redirectsWithoutSession(screen)) go('login') }, [restoring, user, serverDown, screen, go])
   // 사용 분석: 화면 이름만 보낸다 (주소의 프로젝트·요청 ID·토큰은 보내지 않는다)
   useEffect(() => { track('screen_viewed', { screen }) }, [screen])
   // 기존 화면으로 바꿔 본 요청은 요청 화면 묶음을 벗어나면 다시 새 화면으로 연다
@@ -635,6 +637,7 @@ function MainApp() {
   return <Providers nav={nav} sidebar={sidebar} aiActivity={aiActivity}><div className="wv-app">
     <CompanyEmailVerification companyId={!restoring && user ? (companyId ?? null) : null} userName={userName} workspace={workspace} onLogout={logout}>
     <ProjectAccessNotice key={companyId || 'anon'} inline={screen === 'project'} projectId={accessProjectId}>
+    <ScreenBoundary resetKey={`${screen}:${hashTick}`} shell={flagOn('shell')} signedIn={!!user}>
     {sessionExpired && user ? <ErrorScreen kind="expired" shell={flagOn('shell')} signedIn onAction={relogin} />
     : serverDown && !user && !publicScreens.includes(screen) && flagOn('shell') ? <ErrorScreen kind="server" shell={false} signedIn={false} onAction={() => window.location.reload()} />
     : serverDown && !user && !publicScreens.includes(screen) ? <main className="wv-auth-page"><h1>서버에 연결하지 못했어요</h1>
@@ -827,6 +830,7 @@ function MainApp() {
     {screen.startsWith('settings-') && <Settings key={companyId || 'anon'} workspace={workspace} userName={userName} email={user?.email} provider={user?.provider} company={company} project={user && company ? liveProjects.find(item => item.id === projectId) : undefined} onHome={() => go('home')} onLogout={logout} onMembershipChanged={profile => enter(profile, user?.provider || 'email')} onPasswordChanged={() => { disableGoogleAutoSelect(); resetWorkspaceState(); setSelectedCompanyId(null); setUser(null); setCompanies([]); go('login') }} />}
     </>}
 
+    </ScreenBoundary>
     </ProjectAccessNotice>
     </CompanyEmailVerification>
 

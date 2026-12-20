@@ -1,5 +1,5 @@
 /* Figma "04-요청 수신함-목록" — 공통 틀 (GNB·LNB·헤더·탭; 사이드바는 components/Sidebar). GNB 액션은 아직 기능이 없어 비활성으로 둔다 */
-import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AiActivityContext, AiActivityPanel } from '../features/ai-workspace/aiActivity'
 import {
   AlarmClock, Bell, CircleHelp, Sparkles, ChevronLeft, ChevronRight, CircleUserRound, Copy, Ellipsis, Link, Plus, Search, Share2, UserPlus, type LucideIcon,
@@ -9,6 +9,7 @@ import { ZrBot, ZrQuestionMark } from '../shared/ui/zrIcons'
 import { CompanyVerificationNotice } from '../features/settings/CompanyEmailVerification'
 import { SidebarContext } from '../components/Sidebar'
 import { flagOn } from '../shared/lib/featureFlags'
+import { HelpMenu } from '../components/HelpMenu'
 
 /** 상단 GNB 동작 — 모든 화면 공통 기본 동작(AiActivityContext)을 쓰고, 넘긴 값이 있으면 그 화면 동작으로 바꾼다.
  * [AI 작업] = AI 작업 현황, [알림] = 시스템 알림 목록, [AI] = AI 대화, [검색] = 실행 기록, [빠른 생성] = 변경 요청 등록 팝업. [앞으로]는 비활성 */
@@ -33,6 +34,7 @@ export function AppGnb({ onBack, projectId, requestId, onActivity, activityBadge
   // 새 디자인: 검색은 통합 검색(서버 기능 준비 중)이라 실행 기록을 열지 않는다. 실행 기록은 [AI 작업]에서 연다
   const [searchNotice, setSearchNotice] = useState(false)
   const [helpNotice, setHelpNotice] = useState(false)
+  const closeHelp = useCallback(() => setHelpNotice(false), [])
   const search = onSearch || (shell ? () => setSearchNotice((value) => !value) : openAi && (() => openAi('runs', { projectId, requestId })))
   const create = onQuickCreate || (quickCreate && (() => quickCreate(projectId)))
   // 새 디자인 GNB (Figma GNB 1955:30652 · 07-1-1): 왼쪽은 사이드바 로고 줄과 이어지는 빈 영역, 오른쪽은 검색·만들기 | AI 실행 현황·알림·도움말 | 계정.
@@ -53,8 +55,8 @@ export function AppGnb({ onBack, projectId, requestId, onActivity, activityBadge
         {notificationOpen && <NotificationPanel items={notifications} onClose={() => setNotificationOpen(false)} />}
       </span>
       <span className="wv-pd-notify-wrap">
-        <button type="button" className="zr-gnb-icon" aria-label="도움말" onClick={() => setHelpNotice((value) => !value)} aria-expanded={helpNotice}><ZrQuestionMark size={20} /></button>
-        {helpNotice && <div className="wv-pd-notify" role="dialog" aria-label="도움말"><p>도움말 문서는 준비 중이에요.</p></div>}
+        <button type="button" className="zr-gnb-icon" aria-label="도움말" aria-haspopup="menu" data-help-trigger onClick={() => setHelpNotice((value) => !value)} aria-expanded={helpNotice}><ZrQuestionMark size={20} /></button>
+        {helpNotice && <HelpMenu onClose={closeHelp} />}
       </span>
       <span className="zr-gnb-gap" aria-hidden="true" />
       <AccountMenu />

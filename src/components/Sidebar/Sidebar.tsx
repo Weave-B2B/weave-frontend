@@ -1,6 +1,6 @@
 /* 전 화면 공통 사이드바 (Figma Navigation/Sidebar 240 / 64) — 프로젝트 상세·통합 수신함·문서·기준선·AI 작업 화면이 같이 쓴다.
  * 화면 CSS가 새지 않도록 각 화면 최상위 요소 바깥(AppFrame)에 그리고, 접힘 상태는 화면을 옮겨도 그대로 유지한다 */
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Check, ChevronDown, CircleHelp, Star, type LucideIcon } from 'lucide-react'
 import sidebarIcon from '../../shared/assets/icons/sidebar.svg'
 import { Folder, Handshake, Inbox, ListTodo, PanelLeft, PanelLeftClose, Settings } from 'lucide-react'
@@ -12,6 +12,7 @@ import agreementIcon from '../../shared/assets/icons/agreement.svg'
 import invoiceIcon from '../../shared/assets/icons/invoice.svg'
 import settingsIcon from '../../shared/assets/icons/settings.svg'
 import { flagOn } from '../../shared/lib/featureFlags'
+import { HelpMenu } from '../HelpMenu'
 
 const brandIcon = `${import.meta.env.BASE_URL}zipercent-logo.svg`
 
@@ -120,8 +121,9 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
   const openFavorite = (id: string) => account.favorites ? account.onOpenFavorite?.(id) : onFavorite?.()
   // 접힘 상태 즐겨찾기: 별 아이콘 하나만 두고, 누르면 오른쪽 보조창에서 프로젝트를 고른다
   const [favMenu, setFavMenu] = useState<{ top: number } | null>(null)
-  // 도움말: 도움말 문서가 아직 없어 설정으로 보내지 않고 GNB 도움말과 같은 안내를 연다
+  // 도움말: 설정으로 보내지 않고 GNB '?'와 같은 도움말 메뉴(G5)를 연다
   const [helpOpen, setHelpOpen] = useState(false)
+  const closeHelp = useCallback(() => setHelpOpen(false), [])
   const favRef = useRef<HTMLDivElement>(null)
   useEffect(() => { setFavMenu(null) }, [collapsed])
   useEffect(() => {
@@ -187,11 +189,8 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
       </>}
     </nav>
     <div className="wv-sb-group utility">
-      <Item icon={zr ? ZrQuestionMark : CircleHelp} label="도움말" active={helpOpen} onClick={() => setHelpOpen((open) => !open)} />
-      {helpOpen && <div className="wv-sb-help" role="dialog" aria-label="도움말">
-        <p>도움말 문서는 준비 중이에요.</p>
-        <button type="button" className="wv-sb-help-close" onClick={() => setHelpOpen(false)}>닫기</button>
-      </div>}
+      <span className="wv-sb-help-anchor" data-help-trigger><Item icon={zr ? ZrQuestionMark : CircleHelp} label="도움말" active={helpOpen} onClick={() => setHelpOpen((open) => !open)} /></span>
+      {helpOpen && <HelpMenu placement="sidebar" onClose={closeHelp} />}
       <Item icon={zr ? Settings : settingsIcon} label="설정" active={active === '설정'} onClick={account.onSettings} />
     </div>
     {/* 새 디자인: 워크스페이스 전환은 GNB 계정 메뉴(아바타)로 옮긴다 */}
