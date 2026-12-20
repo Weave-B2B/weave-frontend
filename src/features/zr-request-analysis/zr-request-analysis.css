@@ -104,3 +104,10 @@
 .lra-intake{background:var(--zr-bg-subtle,#f9fafb);margin:0 0 8px}
 .lra-intake-actions{display:flex;gap:8px;flex:none}
 .lra-intake .lra-error{margin-top:4px}
+.lra-inbox-item{position:relative}
+.lra-inbox-item .utr-inbox-row .utr-line:first-child{padding-right:24px}
+.lra-fav{position:absolute;top:16px;right:16px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:none;color:var(--zr-fg-tertiary,#b0b8c1);cursor:pointer}
+.lra-fav:hover{background:var(--zr-bg-hover)}
+.lra-fav.on{color:#ffb331}
+.lra-fav.on svg{fill:currentColor}
+.lra-fav:focus-visible{outline:2px solid #3182f6;outline-offset:1px}
