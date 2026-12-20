@@ -26,3 +26,15 @@
 .zr-search-result small{font-size:12px;line-height:16px;color:#6b7684}
 .zr-search-open{padding:0;border:0;background:transparent;color:#3182f6;font-size:13px;font-weight:500;line-height:18px;cursor:pointer}
 .zr-search-note{margin:12px 0 0;font-size:12px;line-height:16px;color:#8b95a1}
+/* G9 AI 실행 기록 · G10 실행 상세 */
+.zr-runs-table tbody tr{cursor:pointer}
+.zr-runs-table tbody tr:hover{background:#f9fafb}
+.zr-runs-table tbody tr:focus-visible{outline:2px solid #3182f6;outline-offset:-2px}
+.zr-runs-table td strong{display:block;font-weight:500;color:#191f28}
+.zr-runs-table td small{display:block;margin-top:2px;font-size:12px;line-height:16px;color:#6b7684}
+.zr-runs-foot{margin:12px 0 0;font-size:12px;line-height:16px;color:#6b7684}
+.zr-runs-sec+.zr-runs-sec{margin-top:24px}
+.zr-runs-sec h3{margin:0 0 8px;font-size:14px;line-height:20px;font-weight:600;color:#191f28}
+.zr-runs-sec dl{display:grid;grid-template-columns:96px 1fr;gap:8px 12px;margin:0;font-size:13px;line-height:18px}
+.zr-runs-sec dt{color:#6b7684}
+.zr-runs-sec dd{margin:0;color:#333d4b}
