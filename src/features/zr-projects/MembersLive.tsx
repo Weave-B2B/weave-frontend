@@ -2,10 +2,10 @@
  * 조회: 프로젝트 멤버 목록. 추가: 같은 회사의 활성 구성원만, 회사 소유자·관리자 또는 이 프로젝트의 관리자만 (읽기 전용 접근 제외) */
 import { useEffect, useRef, useState } from 'react'
 import { listMembers, type CompanyMember, type CompanyMembership } from '../auth/api/auth'
-import { errorMessage } from '../../shared/api/client'
+import { userMessage } from '../../shared/api/client'
 import { addProjectMember, listProjectMembers, projectRoleName, type ProjectMember, type ProjectMemberRole } from '../projects/api/projectMembers'
 import { useProjectAccess } from '../projects/ProjectAccessNotice'
-import { UtButton, UtModal } from '../../demo/ut56/ui'
+import { UtButton, UtModal, UtToast } from '../../demo/ut56/ui'
 import { SectionHead, StateBox } from '../../demo/ut56/projects/ui'
 
 const ROLE_OPTIONS: { id: ProjectMemberRole; label: string; desc: string }[] = [
@@ -26,9 +26,11 @@ export function MembersLive({ projectId, live, company }: { projectId: string; l
     setMembers(undefined); setError('')
     if (!live) { setMembers([]); return }
     listProjectMembers(projectId, controller.signal).then((value) => { if (!controller.signal.aborted) setMembers(value) })
-      .catch((reason) => { if (!controller.signal.aborted) { setMembers(null); setError(errorMessage(reason)) } })
+      .catch((reason) => { if (!controller.signal.aborted) { setMembers(null); setError(userMessage(reason)) } })
     return () => controller.abort()
   }, [projectId, live, retry])
+  // 추가 완료 안내는 Toast로 잠깐 보여 준다
+  useEffect(() => { if (!notice) return; const timer = window.setTimeout(() => setNotice(''), 4000); return () => window.clearTimeout(timer) }, [notice])
   const ownRole = members?.find((member) => member.companyMemberId === company?.companyMemberId)?.projectRole
   const canManage = live && !!company && !access?.readOnly && (
     ['OWNER', 'ADMIN', 'COMPANY_ADMIN'].includes(company.memberRole) || ['PM', 'PROJECT_MANAGER'].includes(ownRole || ''))
@@ -36,7 +38,7 @@ export function MembersLive({ projectId, live, company }: { projectId: string; l
     <SectionHead title="프로젝트 멤버" count={members ? members.length : undefined} desc="이 프로젝트에 배정된 구성원이에요. 워크스페이스 가입과 프로젝트 참여 권한은 따로 관리해요">
       {members && <UtButton variant="primary" disabled={!canManage} title={canManage ? undefined : '멤버 추가는 회사 소유자·관리자 또는 이 프로젝트의 관리자가 할 수 있어요'} onClick={() => setAdding(true)}>멤버 추가</UtButton>}
     </SectionHead>
-    {notice && <div className="utp-origin utp-origin-block" role="status"><span><strong>{notice}</strong></span><button type="button" className="utp-link" onClick={() => setNotice('')}>닫기</button></div>}
+    {notice && <UtToast onClose={() => setNotice('')}>{notice}</UtToast>}
     <div className="ut-table-wrap">
       {!live ? <StateBox kind="empty" title="로그인 후 실제 프로젝트에서 멤버를 볼 수 있어요" />
         : members === undefined ? <StateBox kind="loading" title="멤버를 불러오고 있어요" />
@@ -64,7 +66,7 @@ function AddMemberModal({ projectId, companyId, members, onClose, onAdded }: { p
     const controller = new AbortController()
     setCandidates(undefined); setCandidateError('')
     listMembers(companyId, controller.signal).then((value) => { if (!controller.signal.aborted) setCandidates(value.filter((member) => member.memberStatus === 'ACTIVE')) })
-      .catch((reason) => { if (!controller.signal.aborted) { setCandidates(null); setCandidateError(errorMessage(reason)) } })
+      .catch((reason) => { if (!controller.signal.aborted) { setCandidates(null); setCandidateError(userMessage(reason)) } })
     return () => controller.abort()
   }, [companyId, retry])
   const available = (candidates || []).filter((candidate) => !members.some((member) => member.companyMemberId === candidate.companyMemberId))
@@ -72,7 +74,7 @@ function AddMemberModal({ projectId, companyId, members, onClose, onAdded }: { p
     if (sending.current || !target) return
     sending.current = true; setSaving(true); setError('')
     try { onAdded(await addProjectMember(projectId, target, role)) }
-    catch (reason) { setError(errorMessage(reason)) }
+    catch (reason) { setError(userMessage(reason)) }
     finally { sending.current = false; setSaving(false) }
   }
   return <UtModal title="멤버 추가" onClose={onClose} width={400}
