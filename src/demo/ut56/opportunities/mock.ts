@@ -2,11 +2,15 @@
  * 바뀐 상태는 snapshot.local에만 두어 진행자 초기화로 함께 지워진다 */
 import { UT_ME, type UtAction, type UtRequest, type UtSnapshot } from '../contract'
 import { newEventId, takeFault, virtualNow } from '../requests/actions'
-import { STATUS_LABEL, canLink, stamp, type Evidence, type Opportunity, type OpportunityEvent, type OpportunityRepository, type OpportunityStatus, type Relation } from './model'
+import { STATUS_LABEL, canLink, stamp, type Evidence, type Opportunity, type OpportunityEvent, type OpportunityRepository, type OpportunityStatus, type RegisterInput, type Relation } from './model'
 
 const LOCAL_KEY = 'opportunities.data'
 const kst = (date: string, time: string) => `${date}T${time}:00+09:00`
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const ADDED_KEY = 'opportunities.added'
+type Added = { id: string; at: string } & RegisterInput
+const added = (snapshot: UtSnapshot) => (snapshot.local[ADDED_KEY] || []) as Added[]
 
 type Overlay = { status?: OpportunityStatus; owner?: string; updatedAt?: string; linkedRequestId?: string; history?: OpportunityEvent[] }
 const overlays = (snapshot: UtSnapshot) => (snapshot.local[LOCAL_KEY] || {}) as Record<string, Overlay>
@@ -96,6 +100,17 @@ const BASE: Base[] = [
     history: [{ at: kst('2026-12-19', '16:05'), label: '기각 · 김하늘 PM · 기존 계약 범위' }, { at: kst('2026-12-19', '14:20'), label: '새 후보 · AI 탐색' }] },
 ]
 
+const registered = (snapshot: UtSnapshot, item: Added): Base => ({
+  id: item.id, title: item.title, origin: 'pm', projectId: item.projectId, customer: snapshot.projects.find((p) => p.id === item.projectId)?.customer || '', status: 'new', owner: `${UT_ME} PM`, updatedAt: item.at,
+  evidenceSummary: `근거 1건${item.relatedRequestId ? ` · ${item.relatedRequestId}` : ''}`, evidenceNote: 'PM이 직접 등록',
+  discovery: item.evidence, analysisNote: `PM 등록 · ${stamp(item.at)} · 담당자가 적은 근거예요. AI 분석 결과가 아니에요`,
+  evidence: (s) => item.relatedRequestId ? original(s, item.relatedRequestId, '함께 보면 좋은 기존 요청이에요') : [],
+  relations: (s) => [...(item.relatedRequestId ? [relatedRequest(item.relatedRequestId, undefined, itemTitle(s, item.relatedRequestId))] : []), ...noEstimate],
+  checks: ['고객 실제 필요 · 확인 전', '계약 범위 · 확인 전', '금액·공수 · 미산정'],
+  history: [{ at: item.at, label: `새 후보 · PM 등록 · ${UT_ME} PM` }],
+})
+const bases = (snapshot: UtSnapshot) => [...added(snapshot).map((item) => registered(snapshot, item)).reverse(), ...BASE]
+
 const linkedRelation = (snapshot: UtSnapshot, requestId: string): Relation => {
   const request = snapshot.requests.find((r) => r.id === requestId)
   return { badge: '고객 요청 연결', title: `${requestId} ${request?.title || ''}`.trim(), description: '새 요청 · 원문 검토 전',
@@ -131,7 +146,7 @@ const nextRequestId = (snapshot: UtSnapshot) => `CR-${String(Math.max(...snapsho
 const busy = new Set<string>()
 
 export const mockOpportunities: OpportunityRepository = {
-  list: (snapshot) => BASE.map((base) => build(snapshot, base)),
+  list: (snapshot) => bases(snapshot).map((base) => build(snapshot, base)),
 
   review: async ({ opportunityId, status, reason }, { snapshot, dispatch }) => {
     if (busy.has(opportunityId)) return { ok: false, reason: 'duplicate' }
@@ -146,7 +161,7 @@ export const mockOpportunities: OpportunityRepository = {
   },
 
   linkRequest: async ({ opportunityId, title }, { snapshot, dispatch }) => {
-    const base = BASE.find((b) => b.id === opportunityId)
+    const base = bases(snapshot).find((b) => b.id === opportunityId)
     const current = base && build(snapshot, base)
     if (!base || !current || !canLink(current) || !title.trim() || busy.has(opportunityId)) return { ok: false, reason: 'not-allowed' }
     busy.add(opportunityId)
@@ -163,5 +178,17 @@ export const mockOpportunities: OpportunityRepository = {
     patch(snapshot, dispatch, opportunityId, (overlay) => ({ ...overlay, linkedRequestId: request.id,
       history: [{ at, label: `고객 요청 ${request.id} 연결 · ${UT_ME} PM` }, ...(overlay.history || [])] }))
     return { ok: true, requestId: request.id }
+  },
+
+  register: async (input, { snapshot, dispatch }) => {
+    if (!input.title.trim() || !input.evidence.trim() || busy.has('register')) return { ok: false, reason: 'not-allowed' }
+    busy.add('register')
+    await wait(800)
+    busy.delete('register')
+    if (takeFault('register')) return { ok: false, reason: 'failed' }
+    const id = `OPP-${Math.max(...bases(snapshot).map((b) => Number(b.id.replace('OPP-', '')) || 0)) + 1}`
+    const item: Added = { id, at: virtualNow(), title: input.title.trim(), projectId: input.projectId, evidence: input.evidence.trim(), relatedRequestId: input.relatedRequestId || undefined }
+    dispatch({ type: 'setLocal', key: ADDED_KEY, value: [...added(snapshot), item] })
+    return { ok: true, opportunityId: id }
   },
 }
