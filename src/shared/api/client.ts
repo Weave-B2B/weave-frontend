@@ -88,6 +88,9 @@ export const errorMessage = (error: unknown) => error instanceof ApiError
   : error instanceof TypeError && /fetch|network|load failed/i.test(error.message) ? '서버에 연결하지 못했어요. 인터넷 연결이나 서버 상태를 확인한 뒤 다시 시도해 주세요.'
   : error instanceof Error ? error.message : '처리 중 오류가 발생했습니다.'
 
+/** 화면 안내용: 개발 코드([CODE · 상태])를 빼고 사람이 읽는 문장만 */
+export const userMessage = (error: unknown) => errorMessage(error).replace(/\s*\[[A-Z0-9_]+(?: · \d+)?\]$/, '')
+
 export type Page<T> = { content: T[]; totalPages: number }
 export async function allPages<T>(path: string, signal?: AbortSignal): Promise<T[]> {
   const result: T[] = []
