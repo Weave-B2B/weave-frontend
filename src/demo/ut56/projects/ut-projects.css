@@ -370,3 +370,19 @@
 .zs .zs-legacy .wv-rate-card__tabs>span,.zs .zs-legacy .wv-rate-card__tabs>button{height:32px!important;padding:0 12px!important;border:0!important;border-radius:var(--zr-radius-md)!important;font:600 13px/32px var(--wv-font-sans)!important;background:none!important;color:var(--zr-fg-tertiary,#8b95a1)!important}
 .zs .zs-legacy .wv-rate-card__tabs>span{background:var(--zr-bg-tint-neutral)!important;color:var(--zr-fg-primary)!important}
 .zs .zs-legacy .wv-rate-card__tabs>button:disabled{opacity:1;cursor:not-allowed}
+/* 08-6-7~10 예산·정산 금액 보기 */
+.utp-subtabs{margin:-8px 0 20px}
+.utp-subtabs+.utp-section,.utp-subtabs+.ut-section{margin-top:0!important}
+.utp-subtabs .ut-tabs{gap:8px}
+.utp-subtabs .ut-tabs button{height:40px;padding:0 8px;font-size:14px}
+.utp-fin-table td.num,.utp-fin-table th.num{text-align:right;white-space:nowrap}
+.utp-fin-table td small{display:block;margin-top:4px;font-size:13px;line-height:18px;color:var(--zr-fg-secondary)}
+.utp-fin-table td strong{font-weight:600}
+.utp-fin-empty{text-align:center;color:var(--zr-fg-secondary)}
+.utp-fin-empty-actions{display:flex;justify-content:center;gap:8px;padding:0 0 24px}
+.utp-fin-note{display:flex;align-items:center;gap:6px;margin:0;font:400 13px/20px var(--wv-font-sans);color:var(--zr-fg-secondary)}
+.utp-fin-callout{align-items:flex-start;margin-top:24px}
+.utp-fin-callout>div:first-of-type{flex:1;min-width:0}
+.utp-fin-callout-action{flex:none;align-self:center}
+.utp-fin-values{display:grid;grid-template-columns:96px 1fr;gap:8px 16px;margin:0;font:400 14px/20px var(--wv-font-sans)}
+.utp-fin-values dt{color:var(--zr-fg-secondary)}.utp-fin-values dd{margin:0}
