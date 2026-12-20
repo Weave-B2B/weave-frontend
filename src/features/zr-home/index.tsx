@@ -1,6 +1,7 @@
 /* 업무 현황 (실서비스, 새 디자인) — 전환 스위치 home 이 켜졌을 때만 App이 연다.
  * 기존 API만 쓴다: 프로젝트 목록의 검토 현황(attention)과 프로젝트별 요청 목록. 열 때 쓰기 요청은 하지 않는다.
- * 서버에 없는 값(추가 합의, 무상 지원 부담, 청구, 지난 결정 모아 보기)은 '확인 불가'·'준비 중'으로 구분해 보여 준다 */
+ * 청구 전·미입금은 프로젝트별 정산·청구 조회 API를 모아 센다.
+ * 서버에 없는 값(추가 합의, 무상 지원 부담, 지난 결정 모아 보기)은 '확인 불가'·'준비 중'으로 구분해 보여 준다 */
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { ZrPage } from '../../layouts/ZrPage'
@@ -10,6 +11,7 @@ import { listChangeRequests, type ChangeRequestListItem } from '../requests/api/
 import { errorMessage } from '../../shared/api/client'
 import { UtBadge, UtButton, UtMetric, UtSectionHeader, UtSegment, UtSelect, UtState, UtTabs, type UtTone } from '../../demo/ut56/ui'
 import { buildLiveTasks, type LiveTask, type LiveTaskType } from './homeLive'
+import { liveBillingSource, liveStage, type BillingLoad } from '../zr-billing/source'
 
 const typeTone: Record<LiveTaskType, UtTone> = { '요청 판단': 'brand', '요청 재판단': 'warning', '신규 요청': 'neutral' }
 const dateLabel = (value: string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? '-' : `${date.getMonth() + 1}. ${date.getDate()}.` }
@@ -50,6 +52,24 @@ export function ZrHome({ onOpenRequest, onProjects, onNeedsReview, onBilling }: 
       .catch(() => { if (!controller.signal.aborted) setRequests(null) })
     return () => controller.abort()
   }, [projectKey, retry])
+
+  /** 청구 전·미입금: 프로젝트별 정산 회차·청구서 API(읽기 전용)를 모아 센다. undefined: 불러오는 중, null: 전부 실패 */
+  const [billing, setBilling] = useState<BillingLoad | null | undefined>(undefined)
+  useEffect(() => {
+    const controller = new AbortController(); setBilling(undefined)
+    const ids = projects.map((project) => project.id)
+    liveBillingSource.load(ids, controller.signal)
+      .then((value) => { if (!controller.signal.aborted) setBilling(ids.length && value.failures.length === ids.length ? null : value) })
+      .catch(() => { if (!controller.signal.aborted) setBilling(null) })
+    return () => controller.abort()
+  }, [projectKey, retry])
+  const billingCounts = billing ? billing.records.reduce((sum, record) => {
+    const stage = liveStage(record)
+    return stage === 'unpaid' ? { ...sum, unpaid: sum.unpaid + 1 } : stage === 'paid' ? sum : { ...sum, before: sum.before + 1 }
+  }, { before: 0, unpaid: 0 }) : null
+  const billingDesc = billing === undefined ? '정산 회차와 청구서를 불러오는 중'
+    : billing === null ? '청구 기록을 불러오지 못했거나 볼 권한이 없어요'
+    : `볼 수 있는 프로젝트의 정산 회차 기준${billing.failures.length ? ` · ${billing.failures.length}개 프로젝트는 확인 못 함` : ''}`
 
   const loading = list === undefined || requests === undefined
   const attention = list?.attention
@@ -98,7 +118,7 @@ export function ZrHome({ onOpenRequest, onProjects, onNeedsReview, onBilling }: 
           <UtMetric label="확인 필요 프로젝트" value={attention?.available && attention.needsReviewProjects != null ? attention.needsReviewProjects : null} unit="개" description="고객 요청이 들어온 프로젝트" onOpen={onNeedsReview || onProjects} />
           <UtMetric label="요청 대응 추가 합의" value={null} description="합의 기록을 모으는 서버 기능 준비 중" />
           <UtMetric label="무상 지원 실제 부담" value={null} description="작업 기록 집계 서버 기능 준비 중" />
-          <UtMetric label="청구 전 · 미입금" value={null} description={onBilling ? '회사 단위 집계 준비 중 · 프로젝트별 청구는 청구 화면에서' : '청구 기록 서버 기능 준비 중'} onOpen={onBilling} />
+          <UtMetric label="청구 전 · 미입금" value={billingCounts ? `${billingCounts.before} · ${billingCounts.unpaid}` : null} unit={billingCounts ? '건' : undefined} description={billingDesc} onOpen={onBilling} />
         </div>}
       </div>
 
