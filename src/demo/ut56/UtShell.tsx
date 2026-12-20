@@ -1,6 +1,6 @@
 /* UT(56) 공통 틀 — GNB 56 · 사이드바 240/64 · 본문. 본문은 화면이 .ut-workspace(흰 작업면)나 자체 패널로 채운다 */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronRight, Folder, Inbox, Lightbulb, ListTodo } from 'lucide-react'
+import { ChevronRight, Folder, Inbox, Lightbulb, Receipt, ListTodo } from 'lucide-react'
 import sidebarIcon from '../../shared/assets/icons/sidebar.svg'
 import { UT_FACILITATOR_FLAGS, type UtScreen } from './contract'
 import { UtButton, UtModal } from './ui'
@@ -15,6 +15,7 @@ const menus: { id: UtScreen; label: string; icon: ReactNode }[] = [
   { id: 'projects', label: '프로젝트', icon: <Folder size={20} strokeWidth={1.5} /> },
   { id: 'requests', label: '요청 분석', icon: <Inbox size={20} strokeWidth={1.5} /> },
   { id: 'opportunities', label: '제안 기회', icon: <Lightbulb size={20} strokeWidth={1.5} /> },
+  { id: 'billing', label: '청구', icon: <Receipt size={20} strokeWidth={1.5} /> },
 ]
 
 export function UtShell({ active, crumbs, requestCount, onMenu, resetOpen, onReset, onResetCancel, flags, onFlag, forceRail = false, children }: {
@@ -43,7 +44,7 @@ export function UtShell({ active, crumbs, requestCount, onMenu, resetOpen, onRes
   return <div className={`ut56${rail ? ' collapsed' : ''}`}>
     <header className="ut-gnb">
       <div className="ut-gnb-brand">
-        <span className="ut-gnb-logo"><img src={brandIcon} alt="" /><strong>Zipper</strong></span>
+        <span className="ut-gnb-logo"><img src={brandIcon} alt="" /><strong>Ziper</strong></span>
         <button type="button" className="ut-icon-button" aria-label={rail ? '사이드바 펼치기' : '사이드바 접기'} aria-expanded={!rail} disabled={forceRail && !collapsed} onClick={toggle}><img src={sidebarIcon} alt="" /></button>
       </div>
       <nav className="ut-gnb-crumbs" aria-label="현재 위치">{crumbs.map((label, index) => <span key={`${label}-${index}`} aria-current={index === crumbs.length - 1 ? 'page' : undefined}>

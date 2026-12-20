@@ -104,7 +104,7 @@ export function WorkspaceSidebarChatComposer({
           value={draft}
           disabled={loading || sending || locked}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder={locked ? '분석이 끝나면 질문할 수 있어요' : 'Zipper AI에게 물어보세요.'}
+          placeholder={locked ? '분석이 끝나면 질문할 수 있어요' : 'Ziper AI에게 물어보세요.'}
           aria-label="AI 대화 질문 입력"
         />
         <button
@@ -121,7 +121,7 @@ export function WorkspaceSidebarChatComposer({
   )
 }
 
-/** Zipper AI가 말하는 형태의 한 줄 안내 */
+/** Ziper AI가 말하는 형태의 한 줄 안내 */
 export function BotLine({ children }: { children: ReactNode }) {
   return (
     <p className="wv-aitask-ws__bot-line">

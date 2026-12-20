@@ -7,6 +7,7 @@ import { UtShell } from './UtShell'
 import { UtHome } from './home'
 import { UtProjects } from './projects'
 import { UtRequests } from './requests'
+import { estimateCrumb } from './requests/estimate/model'
 import { UtOpportunities } from './opportunities'
 import { UtBilling } from './billing'
 
@@ -65,14 +66,14 @@ export function UtApp() {
   const crumbs = useMemo(() => {
     if (route.screen === 'requests') {
       const owner = request ? snapshot.projects.find((item) => item.id === request.projectId) : undefined
-      return request ? ['요청 분석', ...(owner ? [owner.name] : []), request.id] : []
+      return request ? ['요청 분석', ...(owner ? [owner.name] : []), estimateCrumb(route) || request.id] : []
     }
     return []
-  }, [route.screen, request, snapshot.projects])
+  }, [route, request, snapshot.projects])
   useEffect(() => {
-    const title = route.screen === 'home' ? '업무 현황' : route.screen === 'projects' ? project?.name || '프로젝트' : route.screen === 'opportunities' ? '제안 기회' : route.screen === 'billing' ? '청구' : request ? `${request.id} ${request.title}` : '요청 분석'
-    document.title = `${title} | Zipper`
-  }, [route.screen, project, request])
+    const title = estimateCrumb(route) || (route.screen === 'home' ? '업무 현황' : route.screen === 'projects' ? project?.name || '프로젝트' : route.screen === 'opportunities' ? '제안 기회' : route.screen === 'billing' ? '청구' : request ? `${request.id} ${request.title}` : '요청 분석')
+    document.title = `${title} | Ziper`
+  }, [route, project, request])
 
   const needsMe = snapshot.requests.filter((item) => utRequestStatus(item) === 'needs-me').length
   const props: UtScreenProps = { route, snapshot, navigate, dispatch, back }

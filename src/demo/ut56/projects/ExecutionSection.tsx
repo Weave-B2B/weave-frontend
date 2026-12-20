@@ -77,6 +77,6 @@ function LinkDialog({ item, onClose }: { item: ExecutionView; onClose: () => voi
     <UtButton variant="primary" onClick={load} disabled={tasks === null}>{tasks === null ? '불러오는 중…' : '다시 불러오기'}</UtButton>
   </>}>
     <p className="utp-dialog-sub">{item.requestId} {item.itemId} · {item.title} · 담당 {assigneeLabel(item.assignee)}</p>
-    {tasks !== null && !tasks.length && <p className="utp-dialog-info"><Info size={16} strokeWidth={1.5} aria-hidden="true" />연결할 업무가 아직 없어요. 연동 도구에서 업무를 만든 뒤 다시 불러오면 여기서 고를 수 있어요. Zipper는 연동 도구에 업무를 만들거나 고치지 않아요.</p>}
+    {tasks !== null && !tasks.length && <p className="utp-dialog-info"><Info size={16} strokeWidth={1.5} aria-hidden="true" />연결할 업무가 아직 없어요. 연동 도구에서 업무를 만든 뒤 다시 불러오면 여기서 고를 수 있어요. Ziper는 연동 도구에 업무를 만들거나 고치지 않아요.</p>}
   </UtModal>
 }
