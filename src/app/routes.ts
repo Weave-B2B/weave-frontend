@@ -7,7 +7,8 @@ import { screens } from '../demo/ScreenCatalog'
 export const allScreens = screens.flatMap((group) => group.items.map(([id]) => id)).concat(['settings-integration', 'settings-security', 'billing', 'opportunities', 'agreements'])
 export const readHash = (): Screen => {
   const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0] as Screen
-  return allScreens.includes(raw) ? raw : 'login'
+  // 비어 있으면 로그인(로그인 상태면 홈으로 보낸다), 모르는 화면 이름이면 안내 화면
+  return allScreens.includes(raw) ? raw : raw ? 'not-found' : 'login'
 }
 export const readQuery = () => new URLSearchParams(window.location.hash.split('?')[1] || '')
 /** 실제 AI 분석 대상 (로그인 상태). 주소에 없으면 null */

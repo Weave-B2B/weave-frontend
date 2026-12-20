@@ -30,6 +30,7 @@ import { ProjectAccessNotice } from '../features/projects'
 import { readHash, readQuery, readTarget, readAiSubview, readReplyDraftKind, readImpactEstimateTab, readImpactGuide, readStep, readResetToken, type AnalysisTarget } from './routes'
 import { ScreenCatalog, screens } from '../demo/ScreenCatalog'
 import { UtApp } from '../demo/ut56/UtApp'
+import { AppFrame } from '../layouts/AppLayout'
 import { isUtHash } from '../demo/ut56/route'
 import { flagOn, syncFlagsFromHash } from '../shared/lib/featureFlags'
 import { refreshAnalytics, track } from '../shared/lib/analytics'
@@ -66,7 +67,7 @@ const toProject = (item: ProjectListItem): Project => {
 }
 /** 로그인 없이 볼 수 있는 화면. 나머지는 새로고침 시 로그인 상태를 확인한다 */
 const publicScreens: Screen[] = ['login', 'signup-profile', 'signup-verify', 'signup-password', 'password-reset', 'password-reset-sent', 'password-new']
-const redirectsWithoutSession = (screen: Screen) => !publicScreens.includes(screen) && screen !== 'impact-estimate' && screen !== 'ai-task-judgment' && screen !== 'reply-mail' && screen !== 'baseline-docs'
+const redirectsWithoutSession = (screen: Screen) => !publicScreens.includes(screen) && screen !== 'not-found' && screen !== 'impact-estimate' && screen !== 'ai-task-judgment' && screen !== 'reply-mail' && screen !== 'baseline-docs'
 
 /** #/ut/… 는 로그인·백엔드와 분리된 UT 데모다. 그 밖의 주소는 기존 앱이 그대로 처리한다 */
 export default function App() {
@@ -653,6 +654,11 @@ function MainApp() {
     {/* 새 디자인 제안·합의 전체 목록 (스위치 shell). 전용 API가 없어 기존 프로젝트·요청·견적 API를 모아 읽는다 */}
     {screen === 'agreements' && (zrAgreements ? <ZrAgreements onBack={() => go('home')} onOpenRequest={(nextProjectId, nextRequestId) => { setProjectId(nextProjectId); openLiveRequest(nextProjectId, nextRequestId) }} />
       : <main className="wv-page"><h1>제안·합의</h1><p className="wv-empty">제안·합의 목록은 요청 화면의 견적·합의에서 볼 수 있어요.</p><button type="button" className="wv-text" onClick={() => go(user ? 'home' : 'login')}>{user ? '프로젝트 홈으로' : '로그인하기'} →</button></main>)}
+    {/* 잘못된 주소: 로그인 화면으로 바꾸지 않고 안내한 뒤 업무 현황(로그인 전이면 로그인)으로 보낸다 */}
+    {screen === 'not-found' && (() => {
+      const notFound = <main className="wv-page" role="alert"><h1>주소를 찾을 수 없어요</h1><p className="wv-empty">주소가 바뀌었거나 잘못 입력됐어요. 메뉴에서 다시 찾아 주세요.</p><button type="button" className="wv-text" onClick={() => go(user ? 'home' : 'login')}>{user ? '업무 현황으로' : '로그인하기'} →</button></main>
+      return user ? <AppFrame sidebar={{}}>{notFound}</AppFrame> : notFound
+    })()}
     {/* 새 디자인 제안 기회 (스위치 opportunities). 서버 기능이 없어 연결 준비 중 상태만 보여 준다 */}
     {screen === 'opportunities' && (zrOpportunities ? <ZrOpportunities onBack={() => go('home')} />
       : <main className="wv-page"><h1>제안 기회</h1><p className="wv-empty">제안 기회는 아직 준비 중이에요.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로</button></main>)}
