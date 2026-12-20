@@ -5,9 +5,12 @@ import { Ctx, initialMemory, MEMORY_KEY, type ProjectsContext, type ProjectsMemo
 import { ProjectList } from './ProjectList'
 import { ProjectDetail } from './ProjectDetail'
 import { projectSource } from './source'
+import { EXECUTION_KEY, executionState } from './execution'
 
 /** 진행자 시험용 실패 상황: 주소 앞부분의 ?utFault=work,budget,requests,work-scope */
 const readFaults = () => new URLSearchParams(window.location.search).get('utFault')?.split(',').filter(Boolean) || []
+/** 합의 기록 화면이 생기기 전 실행 항목 시험용: ?utState=agreed */
+const agreedByUrl = () => new URLSearchParams(window.location.search).get('utState') === 'agreed'
 
 export function UtProjects({ route, snapshot, navigate, dispatch, back }: UtScreenProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -58,6 +61,8 @@ export function UtProjects({ route, snapshot, navigate, dispatch, back }: UtScre
     projects: useMemo(() => snapshot.projects.map(toProjectView), [snapshot.projects]),
     requests: snapshot.requests,
     records: projectSource.records(route.projectId || ''),
+    execution: { ...executionState(snapshot), agreed: executionState(snapshot).agreed || agreedByUrl() },
+    setExecution: (patch) => dispatch({ type: 'setLocal', key: EXECUTION_KEY, value: { ...executionState(snapshot), agreed: true, ...patch } }),
     setFavorite: (projectId, favorite) => dispatch({ type: 'setFavorite', projectId, favorite }),
     scroller: () => scrollRef.current,
   }

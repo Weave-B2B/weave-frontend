@@ -3,6 +3,7 @@ import type { UtProjectTab, UtRequest, UtRoute, UtSnapshot } from '../contract'
 import { emptyFilter, type ListFilter, type ListSort, type ProjectView, type RequestFilter, type WorkSort } from './model'
 import type { WorkScope } from './data'
 import type { ProjectRecords } from './source'
+import type { ExecutionState } from './execution'
 
 export type ListView = 'basic' | 'revenue'
 /** 탭 사이 이동에서 돌아갈 곳. 주소의 from 키로 담을 수 없는 프로젝트 내부 출처만 여기에 둔다 */
@@ -36,6 +37,9 @@ export type ProjectsContext = {
   requests: UtRequest[]
   /** 주소의 프로젝트 기록. 프로젝트가 없으면 빈 기록 */
   records: ProjectRecords
+  /** 실행 항목 진행 상태와 그 저장 */
+  execution: ExecutionState
+  setExecution: (patch: ExecutionState) => void
   memory: ProjectsMemory
   update: (patch: (memory: ProjectsMemory) => ProjectsMemory) => void
   go: (next: Omit<UtRoute, 'screen'> & { screen?: UtRoute['screen'] }, options?: { replace?: boolean }) => void

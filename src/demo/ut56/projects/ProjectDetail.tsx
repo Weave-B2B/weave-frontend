@@ -5,6 +5,7 @@ import { UtSegment, UtTabs } from '../ui'
 import { buildHomeTasks, type HomeTask } from '../home/homeData'
 import { filterRequests, parseTab, PROJECT_TABS, projectRequests, REQUEST_FILTERS, requestFilterLabel, shortDate, sumHours, type RequestFilter } from './model'
 import { useProjects } from './state'
+import { executionTodo } from './execution'
 import { AgreementsTab, BudgetTab, DocumentsTab, ItemPage, OpportunitiesTab, useItemNav } from './DetailTabs'
 import { WorkTab } from './WorkTab'
 import { Metric, PageHeader, SectionHead, SortMenu, StateBox, Tag, type Tone } from './ui'
@@ -48,8 +49,11 @@ export function ProjectDetail() {
   </>
 }
 
+/** 업무 현황 할 일에 이 화면의 실행 항목 할 일을 더한 줄 */
+type Todo = Omit<HomeTask, 'type'> & { type: string }
+
 function OverviewTab() {
-  const { route, go, openRequest, requests, update, projects, snapshot, records } = useProjects()
+  const { route, go, openRequest, requests, update, projects, snapshot, records, execution } = useProjects()
   const { openItem } = useItemNav()
   const project = projects.find((item) => item.id === route.projectId)!
   const [range, setRange] = useState<'month' | 'total'>('month')
@@ -57,13 +61,16 @@ function OverviewTab() {
   const mine = projectRequests(requests, project.id)
   // 업무 현황과 같은 원본: 요청 판단이 반영되면 여기서도 바로 줄어든다
   const tasks = buildHomeTasks(snapshot, 'all', project.id)
-  const allTodos = [...tasks.todo, ...tasks.doing]
+  const execTodo = executionTodo(project.id, execution)
+  const allTodos: Todo[] = [...tasks.todo, ...tasks.doing]
+  if (execTodo && !allTodos.some((todo) => todo.id === execTodo.id)) allTodos.unshift(execTodo)
   const todos = allTodos.filter((todo) => kind === '전체' || todo.type === kind)
   const dated = todos.filter((todo) => todo.due), undated = todos.filter((todo) => !todo.due)
   const needsCheck = mine.filter((request) => utRequestStatus(request) === 'needs-me')
-  const openTodo = (todo: HomeTask) => {
+  const openTodo = (todo: Todo) => {
     if (todo.open.screen === 'requests' && todo.open.requestId) openRequest(todo.open.requestId, todo.open.itemId)
     else if (todo.open.screen === 'projects' && todo.open.tab && todo.open.itemId) openItem(todo.open.tab as UtProjectTab, todo.open.itemId)
+    else if (todo.open.screen === 'projects' && todo.open.tab) go({ projectId: project.id, tab: todo.open.tab, from: route.from })
   }
   const toWork = (scope: 'base' | 'free') => {
     update((memory) => ({ ...memory, detail: { ...memory.detail, workView: scope === 'base' ? 'recent' : 'all', workScope: scope, workPage: 1, focusId: undefined } }))
@@ -72,7 +79,7 @@ function OverviewTab() {
   const billing = records.billing
   if (!records.detailed || !billing) return <OverviewLite needsCheck={needsCheck.length} total={mine.length} />
   const free = records.work.filter((row) => row.scope === 'free' && (range === 'total' || row.date >= '2026-12-01'))
-  const row = (todo: HomeTask) => <tr key={todo.id} className="clickable" onClick={() => openTodo(todo)}>
+  const row = (todo: Todo) => <tr key={todo.id} className="clickable" onClick={() => openTodo(todo)}>
     <td><Tag>{todo.type}</Tag> <span className="strong">{todo.title}</span><small>{todo.target}</small></td>
     <td className="nowrap">{todo.owner} PM</td>
     <td className="nowrap">{todo.due ? <>{shortDate(todo.due)} {todo.due < '2026-12-21' ? <Tag tone="danger">기한 지남</Tag> : todo.due === '2026-12-21' ? <Tag tone="warning">오늘</Tag> : null}</> : '기한 없음'}</td>

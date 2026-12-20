@@ -7,6 +7,8 @@ import { useProjects } from './state'
 import { PageHeader, SectionHead, StateBox, Tag } from './ui'
 
 const TAB_LABEL: Record<UtProjectTab, string> = { overview: '개요', requests: '요청', opportunities: '기회', proposal: '제안·합의', budget: '예산·정산', docs: '문서·기준선', work: '작업·일정' }
+/** 프로젝트 밖에서 상세로 바로 들어온 경우의 돌아가기 문구 */
+const OUTSIDE_BACK = { home: '업무 현황으로 돌아가기', requests: '요청 분석으로 돌아가기', opportunities: '제안 기회로 돌아가기' }
 const BACK_LABEL: Record<UtProjectTab, string> = { overview: '개요로 돌아가기', requests: '요청으로 돌아가기', opportunities: '기회로 돌아가기', proposal: '제안·합의로 돌아가기', budget: '예산·정산으로 돌아가기', docs: '문서·기준선으로 돌아가기', work: '작업 기록으로 돌아가기' }
 
 /** 탭 목록 ↔ 항목 상세 이동. 목록으로 돌아올 때 스크롤과 고른 행을 되살린다 */
@@ -95,8 +97,8 @@ export function ItemPage({ project, tab, itemId }: { project: ProjectView; tab: 
   }
 
   const origin = memory.detail.origin && memory.detail.origin !== 'list-revenue' ? memory.detail.origin : undefined
-  const outside = !origin && (route.from === 'home' || route.from === 'requests') ? route.from : null
-  const backLabel = outside === 'home' ? '업무 현황으로 돌아가기' : outside ? '요청 분석으로 돌아가기' : origin ? BACK_LABEL[origin] : tab === 'work' && memory.detail.workView === 'all' ? '전체 기록으로 돌아가기' : BACK_LABEL[tab]
+  const outside = !origin && route.from && route.from in OUTSIDE_BACK ? OUTSIDE_BACK[route.from as keyof typeof OUTSIDE_BACK] : null
+  const backLabel = outside || (origin ? BACK_LABEL[origin] : tab === 'work' && memory.detail.workView === 'all' ? '전체 기록으로 돌아가기' : BACK_LABEL[tab])
   const onBack = outside ? back : () => closeItem(tab)
   const crumbs = [{ label: project.name, onClick: () => go({ projectId: project.id, tab: 'overview', from: route.from }) }, { label: TAB_LABEL[tab], onClick: () => closeItem(tab) }]
   const header = (title: string, desc: string, page?: PageContent) => <PageHeader crumbs={crumbs} title={title} desc={desc}
