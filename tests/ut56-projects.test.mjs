@@ -138,3 +138,12 @@ test('합의 결과가 합의일 때만 실행 항목이 생기고 문서 상태
   assert.equal(execution.executionItems(items, record('보류')).length, 0)
   assert.equal(execution.agreementStatus(v2, record('거절')), '합의 안 함')
 })
+
+test('견적을 고쳐 v3로 합의해도 실행 항목이 생기고, 대체된 v1은 자기 기록만 본다', async () => {
+  const execution = await server.ssrLoadModule('/src/demo/ut56/projects/execution.ts')
+  const { agreements, executions } = projectSource.records('P-01')
+  const v3 = { agreements: [{ docId: 'EST-042-v3', projectId: 'P-01', result: '합의', evidence: 'mail', at: '2026-12-21T11:06:00+09:00' }] }
+  assert.equal(execution.executionItems(executions, v3).length, 1)
+  assert.equal(execution.agreementStatus(agreements.find((doc) => doc.id === 'EST-042-v2'), v3), '합의됨 (v3)')
+  assert.equal(execution.agreementStatus(agreements.find((doc) => doc.id === 'EST-042-v1'), v3), '대체됨')
+})

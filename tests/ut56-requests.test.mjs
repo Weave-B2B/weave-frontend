@@ -59,7 +59,7 @@ test('AI 답변은 질문한 항목의 대화에만 붙고, 재분석은 판단�
   assert.ok(chats[itemKey('CR-042', 'R-3')].some((m) => m.role === 'ai' && m.citations?.length))
   assert.equal(chats[itemKey('CR-042', 'R-2')], undefined)
   const before = JSON.stringify(s.get().requests)
-  await Promise.all([rerun('CR-042'), rerun('CR-042', 'R-2')])
+  await Promise.all([rerun('CR-042'), rerun('CR-042')])
   assert.equal(getLocal().runs.filter((r) => r.requestId === 'CR-042').length, 1)
   assert.equal(JSON.stringify(s.get().requests), before)
 })

@@ -1,5 +1,6 @@
 /* AI 분석 화면(features/ai-workspace) API — 변경 요청 상세·요청 항목·범위 분석(Agent 2)·영향 산정(Agent 3)·문서 옵션.
  * 프로젝트·문서·기준선 목록과 업로드는 api/projects.ts·api/documents.ts를 쓴다. */
+import { brandDeep } from '../../../shared/lib/brandText'
 import { api, jsonBody } from '../../../shared/api/client'
 import { track } from '../../../shared/lib/analytics'
 /** 서버가 분석 시작을 받아들였을 때만 기록한다 (실패·중복 거절은 기록하지 않음) */
@@ -376,7 +377,7 @@ export const getOrchestrationProgress = (id: string, requestId: string, afterSeq
   api<RunProgressResponse>(`${orchestrationPath(id, requestId)}/progress?afterSeq=${Math.max(0, Math.floor(afterSeq))}`, {
     signal,
     cache: 'no-store',
-  })
+  }).then(brandDeep)
 export const startOrchestration = (id: string, requestId: string) =>
   api<OrchestrationView>(`${orchestrationPath(id, requestId)}/start`, jsonBody({ autoExecute: true })).then(started('orchestration'))
 export const startOrchestrationStepMode = (id: string, requestId: string, rateCardId?: string | null, signal?: AbortSignal) =>

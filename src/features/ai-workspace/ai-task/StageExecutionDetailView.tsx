@@ -36,7 +36,7 @@ function stageAgentSubtitle(stepKey: string): string {
   if (stepKey === 'estimate_impact') return '영향·공수 산정 에이전트 · Agent 3'
   if (stepKey === 'draft_documents' || stepKey === 'finalize_review') return '안내·합의 초안 에이전트 · Agent 3'
   if (stepKey === 'waiting_input' || stepKey === 'waiting_hold') return '질문·보류 판단 · Clarifier Gate'
-  return '오케스트레이션 총괄 · Zipper AI'
+  return '오케스트레이션 총괄 · Ziper AI'
 }
 
 export function primaryStageIdForStep(stepKey: string): string {
