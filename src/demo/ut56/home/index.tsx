@@ -1,6 +1,6 @@
 /* 업무 현황 (Figma ZR 07-1-1 · 1934:20066) — 오늘 처리할 일과 지난 결정. 범위·프로젝트·기간·정렬과 스크롤 위치는 돌아왔을 때 그대로 둔다 */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronUp, RefreshCw } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronUp, RefreshCw } from 'lucide-react'
 import { UT_NOW, utDateTimeLabel, utFlag, type UtRoute, type UtScreenProps } from '../contract'
 import { UtBadge, UtButton, UtMetric, UtSectionHeader, UtSegment, UtSelect, UtState, UtTabs, type UtTone } from '../ui'
 import { buildHomeHistory, buildHomeMetrics, buildHomeTasks, type HomePeriod, type HomeScope, type HomeTask, type HomeTaskType } from './homeData'
@@ -114,9 +114,9 @@ export function UtHome({ snapshot, navigate, dispatch }: UtScreenProps) {
               description={unknownNote(metrics.freeHours.unknown, `작업 기록 기준 · 결정 ${metrics.freeCount.value ?? 0}건`)}
               onOpen={metrics.focusProjectId ? () => open('M-free', { screen: 'projects', projectId: metrics.focusProjectId, tab: 'work', from: 'home' }) : undefined} />
             <div className="ut-metric uth-pair">
-              <div><button type="button" className="ut-metric-label" data-open="M-unbilled" disabled={!metrics.focusProjectId} onClick={() => open('M-unbilled', { screen: 'projects', projectId: metrics.focusProjectId, tab: 'budget', from: 'home' })}>청구 전<i aria-hidden="true">›</i></button>
+              <div><button type="button" className="ut-metric-label" data-open="M-unbilled" disabled={!metrics.focusProjectId} onClick={() => open('M-unbilled', { screen: 'projects', projectId: metrics.focusProjectId, tab: 'budget', from: 'home' })}>청구 전<ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" /></button>
                 {metrics.unbilled.value === null ? <span className="ut-metric-unknown">확인 불가</span> : <span className="ut-metric-value"><strong>{metrics.unbilled.value}</strong><small>건</small></span>}</div>
-              <div><button type="button" className="ut-metric-label" data-open="M-unpaid" disabled={!metrics.focusProjectId} onClick={() => open('M-unpaid', { screen: 'projects', projectId: metrics.focusProjectId, tab: 'budget', from: 'home' })}>미입금<i aria-hidden="true">›</i></button>
+              <div><button type="button" className="ut-metric-label" data-open="M-unpaid" disabled={!metrics.focusProjectId} onClick={() => open('M-unpaid', { screen: 'projects', projectId: metrics.focusProjectId, tab: 'budget', from: 'home' })}>미입금<ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" /></button>
                 {metrics.unpaid.value === null ? <span className="ut-metric-unknown">확인 불가</span> : <span className="ut-metric-value"><strong>{metrics.unpaid.value}</strong><small>건</small></span>}</div>
               <span className="ut-metric-desc">{unknownNote(metrics.unbilled.unknown, '청구 기록 12. 20. 기준')}</span>
             </div>
