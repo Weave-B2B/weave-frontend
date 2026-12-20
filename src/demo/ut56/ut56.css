@@ -50,7 +50,8 @@ body:has(.ut56){margin:0;overflow:hidden}
 .ut-main{display:flex;min-width:0;min-height:0;padding:var(--surface-outer-gap)}
 .ut-workspace{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;border:var(--zr-border-default) solid var(--surface-workspace-border);border-radius:var(--surface-workspace-radius);background:var(--surface-workspace);overflow:hidden}
 .ut-scroll{flex:1;min-height:0;overflow:auto}
-.ut-page{max-width:calc(var(--zr-content-max-width) + var(--surface-workspace-padding-x) * 2);padding:var(--surface-workspace-padding-top) var(--surface-workspace-padding-x) var(--surface-workspace-padding-bottom)}
+.ut-page{padding:var(--surface-workspace-padding-top) var(--surface-workspace-padding-x) var(--surface-workspace-padding-bottom)}
+@media (min-width:1920px){.ut-page{max-width:calc(var(--zr-content-max-width) + var(--surface-workspace-padding-x) * 2)}}
 .ut-page-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:var(--zr-page-header-gap)}
 .ut-page-header>div:first-child{min-width:0}
 .ut-page-title{font:600 24px/32px var(--zr-font-family);padding:3px 0;overflow-wrap:anywhere}
@@ -167,7 +168,7 @@ button.ut-metric:hover{background:var(--zr-bg-row-hover)}
 
 /* 업무 현황 */
 .uth-asof{display:flex;align-items:center;gap:4px}
-.uth-asof .ut-icon-button{width:24px;height:24px}
+.uth-asof .ut-icon-button{width:20px;height:20px}
 .uth-spin{animation:ut-spin .8s linear infinite}
 .uth-pair{min-width:var(--metric-pair-min-width);display:grid;grid-template-columns:1fr 1fr;align-content:start;column-gap:16px;row-gap:var(--zr-metric-gap)}
 .uth-pair>div{display:flex;flex-direction:column;align-items:flex-start;gap:var(--zr-metric-gap);min-width:0}
