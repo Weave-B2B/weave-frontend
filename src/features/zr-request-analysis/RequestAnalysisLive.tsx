@@ -23,6 +23,8 @@ import { UnsupportedProcessMenu, type ProcessMenuState } from './UnsupportedProc
 import { QuoteLive, quoteWon } from './QuoteLive'
 import { FinalReview } from './FinalReview'
 import { IntakeNotice, RequestMenu } from './RequestActions'
+import { ItemEditor } from './ItemEditor'
+import { QuestionDrafts } from './QuestionDrafts'
 
 type Props = {
   projectId: string
@@ -67,6 +69,7 @@ export function RequestAnalysisLive(props: Props) {
   const live = useLiveRequestAnalysis(projectId, requestId)
   const ui = useLiveUi()
   const [menu, setMenu] = useState<ProcessMenuState | null>(null)
+  const [editingItems, setEditingItems] = useState(false)
   const title = live.request?.aiTitle || live.request?.title || '변경 요청'
   const projectName = live.project?.projectName || props.projectName || '프로젝트'
   const openRequest = props.onOpenRequest ?? openRequestByHash
@@ -108,7 +111,7 @@ export function RequestAnalysisLive(props: Props) {
             <div className="utr-page">
               <div className="lra-origin">
                 <button type="button" className="ut-button ghost sm" onClick={onBack}><ChevronLeft size={16} strokeWidth={1.5} />프로젝트로 돌아가기</button>
-                <button type="button" className="lra-link" onClick={props.onUseLegacy}>기존 요청 상세로 보기 (항목 편집·재분류)</button>
+                <button type="button" className="lra-link" onClick={props.onUseLegacy}>기존 요청 상세로 보기</button>
                 {props.onSettings && <button type="button" className="lra-link" onClick={props.onSettings}>설정 (단가표·연동)</button>}
                 {props.onOpenWorkspace && <button type="button" className="lra-link" onClick={props.onOpenWorkspace}>산정·견적·회신 메일은 기존 작업 화면에서 열기</button>}
               </div>
@@ -150,6 +153,8 @@ export function RequestAnalysisLive(props: Props) {
                 <div className="utr-section-head">
                   <h2>요청 항목 <span>{items.length || ''}</span></h2>
                   {items.length > 0 && <p>판단 필요 {pendingCount} · AI 범위 제안은 근거일 뿐이에요. 범위 판단은 담당자가 저장해요.</p>}
+                  {live.review && <button type="button" className="ut-button secondary sm lra-items-edit" disabled={live.review.reviewStatus !== 'DRAFT'}
+                    title={live.review.reviewStatus !== 'DRAFT' ? '확정된 검토 버전은 항목을 바꿀 수 없어요' : undefined} onClick={() => setEditingItems(true)}>항목 편집</button>}
                 </div>
                 {items.length ? <table className="utr-table lra-table">
                   <colgroup><col className="c-check" /><col className="c-expand" /><col className="c-no" /><col /><col className="c-status" /><col className="c-process" /></colgroup>
@@ -169,6 +174,7 @@ export function RequestAnalysisLive(props: Props) {
                     description={live.run.view?.runId ? '끝나면 이 자리에 항목이 나와요. 그동안 원문을 먼저 확인할 수 있어요.' : 'AI 분석을 시작하면 원문을 항목으로 나눠요.'} />}
               </section>
 
+              {live.review && <QuestionDrafts projectId={projectId} requestId={requestId} review={live.review} onSaved={() => void live.reload()} />}
               <JudgmentHistory items={items} judgments={live.judgments} />
               <ImpactSection impact={live.impact} estimate={live.estimate} view={live.run.view} items={items} onOpenImpact={props.onOpenImpact} />
               <QuoteSection quotes={live.quotes} onOpen={openQuote} onOpenWorkspace={props.onOpenWorkspace} />
@@ -202,6 +208,8 @@ export function RequestAnalysisLive(props: Props) {
           </div>}
         </section>
         {ui.aiOpen && <ChatPanel projectId={projectId} requestId={requestId} onClose={() => patchLiveUi(() => ({ aiOpen: false }))} />}
+        {editingItems && live.review && <ItemEditor projectId={projectId} requestId={requestId} review={live.review} sourceId={live.request?.sources[0]?.requestSourceId ?? null}
+          onClose={() => setEditingItems(false)} onSaved={() => { setEditingItems(false); void live.reload() }} />}
         {menu && <UnsupportedProcessMenu menu={menu} onJudge={goJudge} onClose={closeMenu} />}
       </>}
   </Shell>
