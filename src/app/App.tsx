@@ -3,7 +3,7 @@ import { hasInvitationEntry } from '../features/auth/invitationEntry'
 /* Weave 웹 앱 — 로그인(JWT) 후 모든 화면이 백엔드와 연동된다. 주소의 #/화면이름 으로 화면을 기억한다.
  * 로그인 전 왼쪽 아래 '화면 목록'으로 여는 화면은 Figma 확인용 데모 데이터를 보여 준다.
  * AI 분석: #/ai-analysis?project=<프로젝트 ID>&request=<변경 요청 ID>[&view=impact] (새로고침해도 같은 요청을 연다) */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError, errorMessage, saveFile } from '../shared/api/client'
 import { today } from '../shared/lib/format'
 import { type CompanyMembership, type Invitation, type LoginResponse, type MyProfile, acceptInvitation, activeCompaniesOf, getMe, confirmEmailVerification, createWorkspace, getSavedCompanyId, inviteMember, listInvitations, listMembers, confirmPasswordReset, disableGoogleAutoSelect, loginWithGoogle, loginWithPassword, logout as apiLogout, registerWithPassword, requestEmailVerification, requestPasswordReset, resolveActiveCompany, restoreSession, selectCompany } from '../features/auth'
@@ -31,6 +31,7 @@ import { readHash, readQuery, readTarget, readAiSubview, readReplyDraftKind, rea
 import { ScreenCatalog, screens } from '../demo/ScreenCatalog'
 import { UtApp } from '../demo/ut56/UtApp'
 import { AppFrame } from '../layouts/AppLayout'
+import type { SidebarMenu } from '../components/Sidebar'
 import { isUtHash } from '../demo/ut56/route'
 import { flagOn, syncFlagsFromHash } from '../shared/lib/featureFlags'
 import { refreshAnalytics, track } from '../shared/lib/analytics'
@@ -521,7 +522,10 @@ function MainApp() {
   const zrHome = flagOn('home') && !!user && !!companyId
   const zrBilling = flagOn('billing') && !!user && !!companyId
   const zrOpportunities = flagOn('opportunities') && !!user && !!companyId
-  const zrAgreements = flagOn('shell') && !!user && !!companyId
+  const zrAgreements = flagOn('shell') && flagOn('agreements') && !!user && !!companyId
+  /** 새 디자인 셸에서는 아직 전환하지 않은 메뉴도 목적지(준비 안내·기존 경로)를 갖는다 */
+  const shellMenus = flagOn('shell') && !!user
+  const framed = (active: SidebarMenu, page: ReactNode) => shellMenus ? <AppFrame sidebar={{ active }}>{page}</AppFrame> : page
   const openProjectList = useCallback(() => { setScreen('home'); window.location.hash = '/home?view=projects'; window.scrollTo(0, 0) }, [])
   const sidebarWorkspaces = useMemo(() => user
     ? activeCompanies.map((item) => ({
@@ -538,13 +542,13 @@ function MainApp() {
     selectedWorkspaceId: company?.companyId || null,
     onSelectWorkspace: user ? switchWorkspace : undefined,
     onLogout: user ? () => void logout() : undefined, userName: user?.name, userEmail: user?.email,
-    onAgreements: zrAgreements ? () => { setScreen('agreements'); window.location.hash = '/agreements' } : undefined,
-    onOpportunities: zrOpportunities ? () => { setScreen('opportunities'); window.location.hash = '/opportunities' } : undefined,
-    onInvoice: zrBilling ? () => { setScreen('billing'); window.location.hash = '/billing' } : undefined,
+    onAgreements: zrAgreements || shellMenus ? () => { setScreen('agreements'); window.location.hash = '/agreements' } : undefined,
+    onOpportunities: zrOpportunities || shellMenus ? () => { setScreen('opportunities'); window.location.hash = '/opportunities' } : undefined,
+    onInvoice: zrBilling || shellMenus ? () => { setScreen('billing'); window.location.hash = '/billing' } : undefined,
     onHome: zrHome ? () => { setScreen('home'); window.location.hash = '/home' } : undefined,
     onProjects: zrHome ? openProjectList : () => go('home'), onRequests: () => go('requests'), onSettings: () => go('settings-profile'),
     favorites: favoriteProjects, onOpenFavorite: openProject, newRequestCount: companyId ? newRequestCount : undefined,
-  }), [workspace, company, userName, sidebarWorkspaces, user, switchWorkspace, go, zrHome, zrBilling, zrOpportunities, zrAgreements, openProjectList, favoriteProjects, openProject, companyId, newRequestCount])
+  }), [workspace, company, userName, sidebarWorkspaces, user, switchWorkspace, go, zrHome, zrBilling, zrOpportunities, zrAgreements, shellMenus, openProjectList, favoriteProjects, openProject, companyId, newRequestCount])
 
   // GNB [AI 작업]: 실제 연동 프로젝트(liveProjects)의 실행 현황 → 고른 요청의 AI 작업 및 판단으로
   /** GNB [빠른 생성] 팝업: projectId 없으면 팝업에서 프로젝트를 고른다 */
@@ -653,7 +657,7 @@ function MainApp() {
     {/* 새 디자인 청구 (스위치 billing). 조회만 하고, 발행·입금 기록은 기존 프로젝트 예산·정산 화면으로 보낸다 */}
     {/* 새 디자인 제안·합의 전체 목록 (스위치 shell). 전용 API가 없어 기존 프로젝트·요청·견적 API를 모아 읽는다 */}
     {screen === 'agreements' && (zrAgreements ? <ZrAgreements onBack={() => go('home')} onOpenRequest={(nextProjectId, nextRequestId) => { setProjectId(nextProjectId); openLiveRequest(nextProjectId, nextRequestId) }} />
-      : <main className="wv-page"><h1>제안·합의</h1><p className="wv-empty">제안·합의 목록은 요청 화면의 견적·합의에서 볼 수 있어요.</p><button type="button" className="wv-text" onClick={() => go(user ? 'home' : 'login')}>{user ? '프로젝트 홈으로' : '로그인하기'} →</button></main>)}
+      : framed('제안 합의', <main className="wv-page"><h1>제안·합의</h1><p className="wv-empty">제안·합의 목록은 아직 새 화면으로 전환하지 않았어요. 각 변경 요청의 견적·합의에서 볼 수 있어요.</p><button type="button" className="wv-text" onClick={() => go(user ? 'home' : 'login')}>{user ? '프로젝트 홈으로' : '로그인하기'} →</button></main>))}
     {/* 잘못된 주소: 로그인 화면으로 바꾸지 않고 안내한 뒤 업무 현황(로그인 전이면 로그인)으로 보낸다 */}
     {screen === 'not-found' && (() => {
       const notFound = <main className="wv-page" role="alert"><h1>주소를 찾을 수 없어요</h1><p className="wv-empty">주소가 바뀌었거나 잘못 입력됐어요. 메뉴에서 다시 찾아 주세요.</p><button type="button" className="wv-text" onClick={() => go(user ? 'home' : 'login')}>{user ? '업무 현황으로' : '로그인하기'} →</button></main>
@@ -661,11 +665,11 @@ function MainApp() {
     })()}
     {/* 새 디자인 제안 기회 (스위치 opportunities). 서버 기능이 없어 연결 준비 중 상태만 보여 준다 */}
     {screen === 'opportunities' && (zrOpportunities ? <ZrOpportunities onBack={() => go('home')} />
-      : <main className="wv-page"><h1>제안 기회</h1><p className="wv-empty">제안 기회는 아직 준비 중이에요.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로</button></main>)}
+      : framed('제안 기회', <main className="wv-page"><h1>제안 기회</h1><p className="wv-empty">제안 기회는 서버 기능이 아직 없어 준비 중이에요. 저장된 기회가 0건이라는 뜻은 아니에요.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로</button></main>))}
     {screen === 'billing' && (zrBilling
       ? <ZrBilling ready={projectsReady && !!user} projects={liveProjects.map((item) => ({ id: item.id, name: item.name, customer: item.client }))} onHome={() => go('home')}
           onOpenProject={(id, tab) => { window.location.hash = `/project?project=${encodeURIComponent(id)}&tab=${tab}` }} />
-      : <main className="wv-page"><h1>청구</h1><p className="wv-empty">청구는 프로젝트 상세의 예산·정산에서 볼 수 있어요.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로</button></main>)}
+      : framed('청구', <main className="wv-page"><h1>청구</h1><p className="wv-empty">청구 목록은 아직 새 화면으로 전환하지 않았어요. 프로젝트 상세의 예산·정산에서 볼 수 있어요.</p><button type="button" className="wv-text" onClick={() => go('home')}>프로젝트 홈으로</button></main>))}
     {screen === 'requests' && <WorkspaceRequests key={companyId || 'anon'} projects={projects} live={!!companyId} newRequestCounts={newRequestByProject} newInquiryCounts={newInquiryByProject} onHome={() => go('home')}
       onOpen={openFromWorkspace} />}
     {screen === 'ai-analysis' && (!user ? <AiAnalysis key={`${activeRequest.id}-${aiStep}`} project={project} request={activeRequest} userName={userName.slice(1)} initialStep={aiStep} onChangeBaseline={() => go('project')} />
