@@ -21,3 +21,11 @@ test('정산 회차와 청구서·입금 기록을 묶어 단계를 나눈다 (�
   assert.deepEqual(records.map((r) => [r.title, liveStage(r)]), [['1차 착수금', 'paid'], ['2차 중도금', 'draft'], ['3차 잔금', 'pending'], ['변경 합의 청구', 'unpaid']])
   assert.equal(records[3].planAmount, null)
 })
+
+test('기준선 구성 비교는 버전 다름·같음·추가·제외를 실제 구성에서만 가린다', async () => {
+  const { diffBaselines } = await server.ssrLoadModule('/src/features/zr-projects/DocsLive.tsx')
+  const doc = (id, ver, no) => ({ documentId: id, documentTitle: id, documentVersionId: ver, documentVersionNo: no })
+  const prev = { baselineVersionNo: 1, documents: [doc('A', 'a1', 1), doc('B', 'b1', 1), doc('C', 'c1', 1)] }
+  const next = { baselineVersionNo: 2, documents: [doc('A', 'a2', 2), doc('B', 'b1', 1), doc('D', 'd1', 1)] }
+  assert.deepEqual(diffBaselines(prev, next).map((r) => `${r.title}:${r.kind}`), ['A:버전 다름', 'B:같음', 'D:추가', 'C:제외'])
+})
