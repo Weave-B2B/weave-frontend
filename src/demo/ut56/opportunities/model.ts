@@ -1,0 +1,64 @@
+/* 제안 기회 — 화면이 쓰는 모양과 데이터 접근 약속. 모의 구현은 mock.ts, 실제 API는 같은 약속으로 바꿔 끼운다 */
+import type { UtAction, UtRoute, UtSnapshot } from '../contract'
+
+export type OpportunityStatus = 'new' | 'reviewing' | 'adopted' | 'held' | 'rejected'
+export const STATUS_LABEL: Record<OpportunityStatus, string> = { new: '새 후보', reviewing: '검토 중', adopted: '채택', held: '보류', rejected: '기각' }
+export const STATUS_TONE: Record<OpportunityStatus, 'warning' | 'brand' | 'success' | 'neutral'> = { new: 'warning', reviewing: 'brand', adopted: 'success', held: 'neutral', rejected: 'neutral' }
+export const STATUS_ORDER: OpportunityStatus[] = ['new', 'reviewing', 'adopted', 'held', 'rejected']
+/** 보류·기각은 사유를 남겨야 바꿀 수 있다 */
+export const NEEDS_REASON: OpportunityStatus[] = ['held', 'rejected']
+
+export type Evidence = { kind: 'original' | 'judgment' | 'document'; title: string; description: string; badge: string; meta: string; action: string; target: UtRoute }
+export type Relation = { badge: string; title: string; description: string; action?: { label: string; target: UtRoute } }
+export type OpportunityEvent = { at: string; label: string }
+
+export type Opportunity = {
+  id: string
+  title: string
+  origin: 'ai' | 'pm'
+  projectId: string
+  customer: string
+  status: OpportunityStatus
+  owner?: string
+  updatedAt: string
+  updatedNote?: string
+  evidenceSummary: string
+  evidenceNote: string
+  discovery: string
+  analysisNote: string
+  evidence: Evidence[]
+  relations: Relation[]
+  checks: string[]
+  statusNote: string
+  history: OpportunityEvent[]
+  /** 고객이 실제로 요청했다고 확인한 출처. 없으면 요청으로 연결할 수 없다 */
+  customerInterest?: { source: string; at: string }
+  suggestedRequestTitle?: string
+  linkedRequestId?: string
+}
+
+export type SaveResult = { ok: true } | { ok: false; reason: 'failed' | 'duplicate' }
+export type LinkResult = { ok: true; requestId: string } | { ok: false; reason: 'failed' | 'not-allowed' }
+type Context = { snapshot: UtSnapshot; dispatch: (action: UtAction) => void }
+
+export type OpportunityRepository = {
+  list: (snapshot: UtSnapshot) => Opportunity[]
+  review: (input: { opportunityId: string; status: OpportunityStatus; reason?: string }, context: Context) => Promise<SaveResult>
+  /** 고객이 요청한 내용만 요청으로 등록한다. 계약·산정·견적·청구는 바꾸지 않고 고객에게 아무것도 보내지 않는다 */
+  linkRequest: (input: { opportunityId: string; title: string }, context: Context) => Promise<LinkResult>
+}
+
+/** 12. 21. 11:05 */
+export const stamp = (iso: string) => {
+  const kst = new Date(new Date(iso).getTime() + 9 * 3600_000)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${kst.getUTCMonth() + 1}. ${kst.getUTCDate()}. ${pad(kst.getUTCHours())}:${pad(kst.getUTCMinutes())}`
+}
+
+export const canLink = (opportunity: Opportunity) => opportunity.status === 'adopted' && !!opportunity.customerInterest && !opportunity.linkedRequestId
+
+export const filterOpportunities = (rows: Opportunity[], query: string, status: OpportunityStatus | 'all', project: string) => {
+  const q = query.trim().toLowerCase()
+  return rows.filter((row) => (status === 'all' || row.status === status) && (project === 'all' || row.projectId === project)
+    && (!q || row.title.toLowerCase().includes(q) || row.id.toLowerCase().includes(q) || row.evidenceSummary.toLowerCase().includes(q)))
+}

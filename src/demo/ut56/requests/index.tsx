@@ -154,7 +154,8 @@ function RequestView({ request, route, snapshot, navigate, dispatch, back }: UtS
   const closeCite = () => { const trigger = cite?.trigger; setCite(null); requestAnimationFrame(() => trigger?.focus()) }
 
   const nextOpen = pendingItems.find((i) => i.id !== targetId)
-  const fromProject = route.from === 'project-requests'
+  const origin = route.from === 'project-requests' ? { back: '프로젝트로 돌아가기', note: `프로젝트 요청 탭에서 열었어요 · ${project?.name}` }
+    : route.from === 'opportunities' ? { back: '제안 기회로 돌아가기', note: '제안 기회에서 열었어요' } : null
   const blocked = selection.map((id) => items.find((i) => i.id === id)!).filter((i) => i && !isOpen(i))
   const latestEntry = (itemId: string) => snapshot.history.find((h) => h.requestId === request.id && h.itemIds.includes(itemId))
   const history = snapshot.history.filter((h) => h.requestId === request.id)
@@ -164,9 +165,9 @@ function RequestView({ request, route, snapshot, navigate, dispatch, back }: UtS
     <section className="ut-workspace utr-workspace" aria-label={`${request.id} 요청 상세`}>
       <div className="ut-scroll">
         <div className="utr-page">
-          {fromProject && <div className="utr-origin">
-            <button type="button" className="ut-button ghost sm" onClick={back}><ChevronLeft size={16} strokeWidth={1.5} />프로젝트로 돌아가기</button>
-            <span>프로젝트 요청 탭에서 열었어요 · {project?.name}</span>
+          {origin && <div className="utr-origin">
+            <button type="button" className="ut-button ghost sm" onClick={back}><ChevronLeft size={16} strokeWidth={1.5} />{origin.back}</button>
+            <span>{origin.note}</span>
           </div>}
           <header className="utr-head">
             {!local.inboxOpen && <button type="button" className="utr-inbox-open" onClick={() => patchLocal(() => ({ inboxOpen: true }))} aria-label={`수신함 열기, 내 확인 필요 ${snapshot.requests.filter((r) => utPendingItems(r).length).length}건`}>

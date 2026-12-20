@@ -17,7 +17,7 @@ export const readFaults = (hash: string) => {
   raw?.split(',').map((f) => f.trim()).filter(Boolean).forEach((f) => faults.add(f))
 }
 if (typeof window !== 'undefined') readFaults(window.location.hash)
-const takeFault = (name: string) => faults.delete(name)
+export const takeFault = (name: string) => faults.delete(name)
 
 export type Judgment = { requestId: string; itemIds: string[]; response: Response; note?: string; eventId: string }
 export type SaveResult = 'saved' | 'failed' | 'unknown'
