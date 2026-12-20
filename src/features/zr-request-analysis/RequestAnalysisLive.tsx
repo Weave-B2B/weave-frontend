@@ -2,7 +2,7 @@
  * 원문 → AI 실행 상태(Agent 1·2·3·총괄) → PM 확인 질문 → 항목별 AI 범위 제안·계약 근거 → 담당자 판단 저장·이력, 오른쪽은 요청별 AI 채팅.
  * AI 제안과 담당자 판단을 나눠 보이고, 고객에게 보내거나 계약·청구를 바꾸는 동작은 없다 */
 import { useCallback, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, CircleAlert, FolderOpen, Inbox, LayoutDashboard, Send } from 'lucide-react'
+import { ChevronDown, ChevronLeft, CircleAlert, FolderOpen, Send } from 'lucide-react'
 import { errorMessage } from '../../shared/api/client'
 import { aiScopeText, channelKorean, type MergedWorkspaceItem } from '../ai-workspace/ai-task/workspaceItem'
 import { PM_SCOPE_LABELS, type PmScopeChoice } from '../ai-workspace/ai-task/AiTaskOverlays'
@@ -10,6 +10,8 @@ import { useRequestChat } from '../ai-workspace/ai-task/useRequestChat'
 import type { OrchestrationQuestionDto } from '../ai-workspace/api/workflow'
 import type { OrchestrationScreenVariant } from '../ai-workspace/ai-task/orchestrationTypes'
 import { UtModal } from '../../demo/ut56/ui'
+import { AppFrame } from '../../layouts/AppLayout'
+import { AppGnb, ProjectLnb } from '../../layouts/ProjectLayout'
 import { useLiveRequestAnalysis, type Judgments } from './useLiveRequestAnalysis'
 
 type Props = {
@@ -102,19 +104,17 @@ export function RequestAnalysisLive(props: Props) {
   </Shell>
 }
 
-function Shell({ crumbs, onHome, onRequests, children }: Props & { crumbs: string[]; children: ReactNode }) {
-  return <div className="ut56 lra">
-    <header className="ut-gnb">
-      <div className="ut-gnb-brand"><span className="ut-gnb-logo"><strong>Ziper</strong></span></div>
-      <nav className="ut-gnb-crumbs" aria-label="현재 위치">{crumbs.map((label, index) => <span key={`${label}-${index}`} aria-current={index === crumbs.length - 1 ? 'page' : undefined}>
-        {index > 0 && <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />}<em title={label}>{label}</em></span>)}</nav>
-    </header>
-    <aside className="ut-sidebar" aria-label="주 메뉴">
-      <button type="button" className="ut-sidebar-item" onClick={onHome}><span className="ut-sidebar-icon"><LayoutDashboard size={20} strokeWidth={1.5} /></span><span className="ut-sidebar-label">프로젝트</span></button>
-      <button type="button" className="ut-sidebar-item active" aria-current="page" onClick={onRequests}><span className="ut-sidebar-icon"><Inbox size={20} strokeWidth={1.5} /></span><span className="ut-sidebar-label">변경 요청</span></button>
-    </aside>
-    <main className="ut-main lra-body">{children}</main>
-  </div>
+/** 공용 사이드바·GNB 안에 본문만 그린다. 설정·로그아웃·회사 전환·AI 작업·알림은 공용 틀이 맡는다 */
+function Shell({ projectId, requestId, onBack, crumbs, children }: Props & { crumbs: string[]; children: ReactNode }) {
+  return <AppFrame sidebar={{ active: '변경 요청', favorite: crumbs[0], onFavorite: onBack }}>
+    <div className="wv-pd lra-frame">
+      <main className="wv-pd-main">
+        <AppGnb onBack={onBack} projectId={projectId} requestId={requestId} />
+        <ProjectLnb plain path={crumbs} />
+        <div className="ut56 lra"><div className="ut-main lra-body">{children}</div></div>
+      </main>
+    </div>
+  </AppFrame>
 }
 
 function State({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
