@@ -15,7 +15,7 @@ export const UT_PROJECT_TABS: { id: UtProjectTab; label: string }[] = [
   { id: 'budget', label: '예산·정산' }, { id: 'docs', label: '문서·기준선' }, { id: 'work', label: '작업·일정' },
 ]
 /** 어느 화면에서 들어왔는지. 주소에는 이 키만 쓴다 (돌아갈 곳을 고르는 데 쓴다) */
-export type UtFrom = 'home' | 'projects' | 'project-overview' | 'project-requests' | 'project-work' | 'requests' | 'opportunities' | 'billing'
+export type UtFrom = 'home' | 'projects' | 'project-overview' | 'project-requests' | 'project-work' | 'requests' | 'opportunities' | 'agreements' | 'billing'
 export const UT_FROM_KEYS: UtFrom[] = ['home', 'projects', 'project-overview', 'project-requests', 'project-work', 'requests', 'opportunities', 'billing']
 
 /** 주소 한 곳. 해시는 #/ut/<screen>?projectId=&requestId=&itemId=&opportunityId=&tab=&from= */

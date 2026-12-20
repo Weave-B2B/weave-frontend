@@ -63,6 +63,8 @@ const BASES: Base[] = [{
 }]
 
 export const hasEstimate = (requestId: string, itemId: string) => BASES.some((b) => b.requestId === requestId && b.itemId === itemId)
+/** 산정·견적이 있는 요청 항목 (제안·합의 목록용) */
+export const estimateKeys = () => BASES.map((b) => ({ requestId: b.requestId, itemId: b.itemId }))
 
 let busy = false
 const guarded = async (fault: string, run: () => void) => {
