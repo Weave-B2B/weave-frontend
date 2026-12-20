@@ -1,6 +1,7 @@
 /* Figma "Login & Sign up (v0.4)" — 로그인·회원가입·비밀번호 재설정·온보딩
  * 로그인·회원가입·비밀번호 재설정은 백엔드 인증 API(api/auth.ts)와 연동. 온보딩은 아직 데모 */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { TriangleAlert } from 'lucide-react'
 import { flagOn } from '../../../shared/lib/featureFlags'
 import { errorMessage } from '../../../shared/api/client'
 import { loadGoogleIdentity, setGoogleCredentialHandler, type Invitation } from '../api/auth'
@@ -113,7 +114,7 @@ export function LoginScreen({ onLogin, onGoogle }: { onLogin: (email: string, pa
   if (flagOn('auth')) return <AuthV3 title="만나서 반가워요" description="업무용 이메일로 로그인하세요." onSubmit={submit}
     footer={<><button type="button" className="zr-a3-outline" onClick={() => go('signup-profile')}>새 계정 만들기</button><button type="button" className="zr-a3-link" onClick={() => go('password-reset')}>비밀번호 찾기</button></>}>
     <div className="zr-a3-fields">
-      {error && <p className="zr-a3-inline zr-a3-danger" role="alert">{error}</p>}
+      {error && <p className="zr-a3-inline zr-a3-danger" role="alert"><TriangleAlert size={16} strokeWidth={1.5} aria-hidden="true" />{error}</p>}
       <Field label="이메일"><input type="email" name="email" placeholder="username@company.com" autoComplete="username" required /></Field>
       <Field label="비밀번호"><input type="password" name="password" placeholder="••••••••••••" autoComplete="current-password" required /></Field>
     </div>
@@ -179,6 +180,23 @@ export function SignupVerifyScreen({ email, onVerify, onResend }: { email: strin
     setCode((current) => current.map((item, position) => position === index ? digits : item))
     if (digits && index < 5) refs.current[index + 1]?.focus()
   }
+  // 새 디자인(v3): 6칸 대신 입력 1개 (붙여넣기·자동 채움 지원). 인증 호출은 같다
+  if (flagOn('auth')) {
+    const value = code.join('')
+    return <AuthV3 title="이메일을 확인해 주세요" description={`${email || 'username@company.com'}으로 보낸 인증번호를 입력하세요.`}
+      onSubmit={(event) => { event.preventDefault(); setNotice(''); if (value.length === 6) void run(() => onVerify(value), () => go('signup-password')); else setNotice('인증번호 6자리를 모두 입력해 주세요.') }}
+      footer={<button type="button" className="zr-a3-link" onClick={() => go('signup-profile')}>다른 이메일로 가입</button>}>
+      <div className="zr-a3-fields">
+        <Field label="인증번호"><input name="code" placeholder="000000" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={value}
+          onChange={(event) => { const digits = event.target.value.replace(/\D/g, '').slice(0, 6); setCode(Array.from({ length: 6 }, (_, index) => digits[index] || '')) }} /></Field>
+        {(error || notice) && <p className={error ? 'zr-a3-inline zr-a3-danger' : 'zr-a3-inline'} role={error ? 'alert' : 'status'}>{error || notice}</p>}
+      </div>
+      <div className="zr-a3-actions">
+        <button className="zr-a3-cta" type="submit" disabled={busy || value.length !== 6}>인증 완료</button>
+        <button type="button" className="zr-a3-sub" disabled={busy} onClick={() => { setNotice(''); void run(onResend, () => setNotice('인증 메일을 다시 보냈어요.')) }}>인증 메일 다시 보내기</button>
+      </div>
+    </AuthV3>
+  }
   return <AuthCard title="이메일을 확인해 주세요" description={`${email || 'username@company.com'}으로 보낸 인증번호를 입력하세요.`}
     footer={<button type="button" className="zr-a3-link" onClick={() => go('signup-profile')}>다른 이메일로 가입</button>}>
     <form className="wv-auth-fields" onSubmit={(event) => { event.preventDefault(); setNotice(''); if (code.join('').length === 6) void run(() => onVerify(code.join('')), () => go('signup-password')); else setNotice('인증번호 6자리를 모두 입력해 주세요.') }}>
@@ -200,8 +218,8 @@ export function SignupPasswordScreen({ onCreated }: { onCreated: (password: stri
   const mismatch = confirm.length > 0 && password !== confirm
   return <AuthCard title="정보를 입력해 주세요." description="계정을 만든 후 워크스페이스에 참여할 수 있어요.">
     <form className="wv-auth-fields" onSubmit={(event) => { event.preventDefault(); if (passwordRule(password) && !mismatch && confirm && terms) void run(() => onCreated(password)) }}>
-      <Field label="비밀번호" hint="최소 12자 / 영문·숫자 / 특수문자 포함"><input type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} required aria-invalid={password.length > 0 && !passwordRule(password)} /></Field>
-      <Field label="비밀번호 확인" error={mismatch ? '비밀번호가 일치하지 않습니다.' : undefined}><input type="password" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} required aria-invalid={mismatch} /></Field>
+      <Field label="비밀번호" hint="최소 12자 / 영문·숫자 / 특수문자 포함"><input type="password" autoComplete="new-password" placeholder={flagOn('auth') ? '비밀번호' : undefined} value={password} onChange={(event) => setPassword(event.target.value)} required aria-invalid={password.length > 0 && !passwordRule(password)} /></Field>
+      <Field label="비밀번호 확인" error={mismatch ? '비밀번호가 일치하지 않습니다.' : undefined}><input type="password" autoComplete="new-password" placeholder={flagOn('auth') ? '비밀번호를 한 번 더' : undefined} value={confirm} onChange={(event) => setConfirm(event.target.value)} required aria-invalid={mismatch} /></Field>
       <div className="wv-checks"><label><input type="checkbox" checked={terms} onChange={(event) => setTerms(event.target.checked)} required />[필수] 이용약관 및 개인정보 수집·이용에 동의</label><label><input type="checkbox" />[선택] 마케팅 정보 수신 동의</label></div>
       {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
       <button className="wv-primary wv-block" type="submit" disabled={busy || !passwordRule(password) || mismatch || !confirm || !terms}>동의하고 계정 만들기</button>
@@ -235,6 +253,11 @@ export function PasswordResetSentScreen({ onResend }: { onResend: () => Promise<
   const { go } = useNav()
   const [notice, setNotice] = useState('')
   const { busy, error, run } = useRequest()
+  if (flagOn('auth')) return <AuthV3 title="메일을 확인해 주세요" description={<>가입한 이메일이라면 재설정 링크를 보냈어요.<br />메일이 오지 않으면 스팸함을 확인하거나 다시 받아 주세요.</>}
+    footer={<button type="button" className="zr-a3-link" onClick={() => go('login')}>로그인으로 돌아가기</button>}>
+    {(error || notice) && <p className={error ? 'zr-a3-inline zr-a3-danger' : 'zr-a3-inline'} role={error ? 'alert' : 'status'}>{error || notice}</p>}
+    <button className="zr-a3-cta zr-a3-cta-outline" type="button" disabled={busy} onClick={() => { setNotice(''); void run(onResend, () => setNotice('재설정 메일을 다시 보냈어요.')) }}>메일 다시 받기</button>
+  </AuthV3>
   return <AuthCard title="메일을 보냈어요" description="받은 메일에서 비밀번호 재설정을 이어가세요."
     footer={<button type="button" className="zr-a3-link" onClick={() => go('login')}>로그인으로 돌아가기</button>}>
     <div className="wv-auth-fields">
@@ -254,8 +277,8 @@ export function PasswordNewScreen({ onReset }: { onReset: (password: string) => 
   const mismatch = confirm.length > 0 && password !== confirm
   return <AuthCard title="새 비밀번호 설정" description="계정에 사용할 새 비밀번호를 입력하세요.">
     <form className="wv-auth-fields" onSubmit={(event) => { event.preventDefault(); if (passwordRule(password) && password === confirm) void run(() => onReset(password), () => go('login')) }}>
-      <Field label="새 비밀번호" hint="최소 12자 / 영문·숫자 / 특수문자 포함"><input type="password" autoComplete="new-password" placeholder="••••••••••••" value={password} onChange={(event) => setPassword(event.target.value)} required /></Field>
-      <Field label="새 비밀번호 확인" error={mismatch ? '비밀번호가 일치하지 않습니다.' : undefined}><input type="password" autoComplete="new-password" placeholder="••••••••••••" value={confirm} onChange={(event) => setConfirm(event.target.value)} required /></Field>
+      <Field label="새 비밀번호" hint="최소 12자 / 영문·숫자 / 특수문자 포함"><input type="password" autoComplete="new-password" placeholder={flagOn('auth') ? '새 비밀번호' : '••••••••••••'} value={password} onChange={(event) => setPassword(event.target.value)} required /></Field>
+      <Field label="새 비밀번호 확인" error={mismatch ? '비밀번호가 일치하지 않습니다.' : undefined}><input type="password" autoComplete="new-password" placeholder={flagOn('auth') ? '한 번 더' : '••••••••••••'} value={confirm} onChange={(event) => setConfirm(event.target.value)} required /></Field>
       {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
       <button className="wv-primary wv-block wv-push" type="submit" disabled={busy || !passwordRule(password) || password !== confirm}>비밀번호 변경 후 로그인</button>
     </form>
