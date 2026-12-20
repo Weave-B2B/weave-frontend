@@ -9,6 +9,7 @@ import { UtProjects } from './projects'
 import { UtRequests } from './requests'
 import { UtOpportunities } from './opportunities'
 import { UtBilling } from './billing'
+import { track } from '../../shared/lib/analytics'
 
 const readRoute = () => parseUtHash(window.location.hash)
 const depthOf = () => Number((window.history.state as { ut56Depth?: number } | null)?.ut56Depth || 0)
@@ -17,6 +18,8 @@ export function UtApp() {
   const { snapshot, dispatch } = useUtStore()
   const [route, setRoute] = useState<UtRoute>(() => readRoute() || { screen: 'home' })
   const [resetting, setResetting] = useState(() => isUtResetHash(window.location.hash))
+  // 사용 분석: UT 화면 이름만 보낸다 (app_area=ut 로 실서비스와 나뉜다)
+  useEffect(() => { track('screen_viewed', { screen: route.screen }) }, [route.screen])
 
   const navigate = useCallback<UtScreenProps['navigate']>((next, options) => {
     const hash = formatUtHash(next)

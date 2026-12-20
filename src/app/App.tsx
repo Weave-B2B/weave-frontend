@@ -32,6 +32,7 @@ import { ScreenCatalog, screens } from '../demo/ScreenCatalog'
 import { UtApp } from '../demo/ut56/UtApp'
 import { isUtHash } from '../demo/ut56/route'
 import { flagOn, syncFlagsFromHash } from '../shared/lib/featureFlags'
+import { refreshAnalytics, track } from '../shared/lib/analytics'
 import { ZrRequestDetail } from '../features/zr-request-analysis'
 
 type Provider = 'google' | 'email'
@@ -61,10 +62,10 @@ const redirectsWithoutSession = (screen: Screen) => !publicScreens.includes(scre
 
 /** #/ut/… 는 로그인·백엔드와 분리된 UT 데모다. 그 밖의 주소는 기존 앱이 그대로 처리한다 */
 export default function App() {
-  const [ut, setUt] = useState(() => { syncFlagsFromHash(); return isUtHash(window.location.hash) })
+  const [ut, setUt] = useState(() => { syncFlagsFromHash(); refreshAnalytics(); return isUtHash(window.location.hash) })
   const [, setFlagVersion] = useState(0)
   useEffect(() => {
-    const sync = () => { if (syncFlagsFromHash()) setFlagVersion((value) => value + 1); setUt(isUtHash(window.location.hash)) }
+    const sync = () => { if (syncFlagsFromHash()) { refreshAnalytics(); setFlagVersion((value) => value + 1) } setUt(isUtHash(window.location.hash)) }
     window.addEventListener('hashchange', sync)
     window.addEventListener('popstate', sync)
     return () => { window.removeEventListener('hashchange', sync); window.removeEventListener('popstate', sync) }
@@ -132,6 +133,8 @@ function MainApp() {
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
+  // 사용 분석: 화면 이름만 보낸다 (주소의 프로젝트·요청 ID·토큰은 보내지 않는다)
+  useEffect(() => { track('screen_viewed', { screen }) }, [screen])
   useEffect(() => { document.title = `${screens.flatMap((group) => group.items).find(([id]) => id === screen)?.[1] || '설정'} | Weave` }, [screen])
 
   /** 로그인 완료: 소속 회사가 없으면 온보딩, 있으면 프로젝트 홈 */
@@ -192,8 +195,8 @@ function MainApp() {
     catch (error) { if (error instanceof ApiError && error.status >= 400 && error.status < 500) return error.message; throw error }
   }
   // Google 로그인·가입은 같은 API: 처음 보는 계정이면 서버가 가입까지 처리한다
-  const googleAuth = (idToken: string) => attempt(async () => enter(await loginWithGoogle(idToken), 'google'))
-  const login = (email: string, password: string) => attempt(async () => enter(await loginWithPassword(email, password), 'email'))
+  const googleAuth = (idToken: string) => attempt(async () => { enter(await loginWithGoogle(idToken), 'google'); track('login_completed', { method: 'google' }) })
+  const login = (email: string, password: string) => attempt(async () => { enter(await loginWithPassword(email, password), 'email'); track('login_completed', { method: 'email' }) })
   // 이메일 가입: ① 인증번호 발송 → ② 인증번호 확인(가입용 토큰 발급) → ③ 비밀번호와 함께 가입
   const startSignup = (name: string, email: string) => attempt(async () => { await requestEmailVerification(name, email); setPending({ name, email }); verificationToken.current = '' })
   // 새로고침 등으로 가입 정보가 없으면 처음 단계부터 다시
@@ -202,7 +205,7 @@ function MainApp() {
   const verifyCode = (code: string) => pending ? attempt(async () => { verificationToken.current = (await confirmEmailVerification(pending.email, code)).verificationToken }) : restartSignup
   const register = (password: string) => {
     if (!pending || !verificationToken.current) { go('signup-profile'); return Promise.resolve('이메일 인증부터 다시 진행해 주세요.') }
-    return attempt(async () => { enter(await registerWithPassword({ ...pending, password, verificationToken: verificationToken.current }), 'email'); setPending(null); verificationToken.current = '' })
+    return attempt(async () => { enter(await registerWithPassword({ ...pending, password, verificationToken: verificationToken.current }), 'email'); track('signup_completed', { method: 'email' }); setPending(null); verificationToken.current = '' })
   }
   // 비밀번호 재설정: 메일의 링크로 들어오면 주소의 token으로 새 비밀번호를 저장한다
   const sendReset = (email: string) => attempt(async () => { await requestPasswordReset(email); setResetEmail(email) })
@@ -228,6 +231,7 @@ function MainApp() {
   }, [])
   const logout = async () => {
     try { await apiLogout() } catch { /* 서버 세션이 이미 없어도 화면은 로그아웃 */ }
+    track('logout_completed')
     disableGoogleAutoSelect()
     resetWorkspaceState()
     setSelectedCompanyId(null)
@@ -294,7 +298,7 @@ function MainApp() {
   const viewedRequestId = screen === 'ai-task-judgment' ? target?.requestId : undefined
   useEffect(() => {
     if (!companyId || !viewedProjectId || !viewedRequestId) return
-    markChangeRequestViewed(viewedProjectId, viewedRequestId).then(refreshNewRequests).catch(() => undefined)
+    markChangeRequestViewed(viewedProjectId, viewedRequestId).then(() => { track('request_viewed', { source: 'ai_task_judgment' }); refreshNewRequests() }).catch(() => undefined)
   }, [companyId, viewedProjectId, viewedRequestId, refreshNewRequests])
   useEffect(() => {
     if (!companyId) return
@@ -358,6 +362,7 @@ function MainApp() {
     if (!companyId) return '먼저 워크스페이스를 만들어 주세요.'
     try {
       const created = await createProject({ projectName: values.name, customerName: values.client, companyRoleName: values.role, startDate: values.start, endDate: values.end, contractAmount: values.amount, pmCompanyMemberId, contractType: values.contractType, projectDescription: values.projectDescription })
+      track('project_created')
       // Refresh server memberships so PM-only document/analysis actions work immediately after creation.
       // A read failure must never turn an already saved project into a second creation attempt.
       try {
