@@ -57,7 +57,7 @@
 .utr-origin>span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .utr-head{display:flex;align-items:flex-start;gap:12px}
 .utr-title{flex:1;min-width:0}
-.utr-title h1{font:600 24px/32px var(--zr-font-family);padding:3px 0;overflow-wrap:anywhere}
+.utr-title h1{font:600 18px/24px var(--zr-font-family);overflow-wrap:anywhere}
 .utr-title p{margin-top:var(--zr-page-title-desc-gap);font:400 14px/20px var(--zr-font-family);color:var(--zr-fg-tertiary)}
 .utr-inbox-open,.utr-ai-toggle{flex:none;display:inline-flex;align-items:center;gap:6px;height:var(--zr-control-md);margin-top:3px;padding:0 12px;border:var(--zr-border-default) solid var(--zr-stroke-default);border-radius:var(--zr-radius-md);background:var(--zr-bg-surface);font:600 14px/20px var(--zr-font-family);color:var(--zr-fg-primary)}
 .utr-inbox-open:hover,.utr-ai-toggle:hover{background:var(--zr-bg-hover)}
