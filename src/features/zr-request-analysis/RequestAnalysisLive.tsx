@@ -3,7 +3,7 @@
  * AI 제안과 담당자 판단을 나눠 보이고, 고객에게 보내거나 계약·청구를 바꾸는 동작은 없다 */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { markChangeRequestViewed } from '../requests/api/changeRequests'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, FolderOpen, Inbox as InboxIcon, Send, Sparkles, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronUp, CircleAlert, FolderOpen, Inbox as InboxIcon, Send, Sparkles, X } from 'lucide-react'
 import { errorMessage } from '../../shared/api/client'
 import { aiScopeText, channelKorean, type MergedWorkspaceItem } from '../ai-workspace/ai-task/workspaceItem'
 import { PM_SCOPE_LABELS, type PmScopeChoice } from '../ai-workspace/ai-task/AiTaskOverlays'
@@ -14,7 +14,7 @@ import type { ExecutionStepItem, OrchestrationScreenVariant } from '../ai-worksp
 import { UtModal, UtState } from '../../demo/ut56/ui'
 import { Checkbox } from '../../demo/ut56/requests/Checkbox'
 import { AppFrame } from '../../layouts/AppLayout'
-import { AppGnb, ProjectLnb } from '../../layouts/ProjectLayout'
+import { AppGnb } from '../../layouts/ProjectLayout'
 import { useLiveRequestAnalysis, type Judgments, type LiveQuotes } from './useLiveRequestAnalysis'
 import { canOpenDocument, openDocument, type DocumentRef } from './openDocument'
 import { LiveInbox } from './LiveInbox'
@@ -124,9 +124,6 @@ export function RequestAnalysisLive(props: Props) {
         <section className="ut-workspace utr-workspace lra-main" aria-label={`${live.request?.crNumber || ''} 요청 상세`}>
           <div className="ut-scroll">
             <div className="utr-page">
-              <div className="lra-origin">
-                <button type="button" className="ut-button ghost sm" onClick={onBack}><ChevronLeft size={16} strokeWidth={1.5} />프로젝트로 돌아가기</button>
-              </div>
               <header className="utr-head">
                 {!ui.inboxOpen && <button type="button" className="utr-inbox-open" onClick={() => patchLiveUi(() => ({ inboxOpen: true }))}
                   aria-label={ui.needsMe === null ? '수신함 열기' : `수신함 열기, 내 확인 필요 ${ui.needsMe}건`}><InboxIcon size={16} strokeWidth={1.5} />수신함{ui.needsMe !== null && <span className="utr-count">{ui.needsMe}</span>}</button>}
@@ -255,7 +252,8 @@ function Shell({ projectId, requestId, onBack, crumbs, children }: Props & { cru
     <div className="wv-pd lra-frame">
       <main className="wv-pd-main">
         <AppGnb onBack={onBack} projectId={projectId} requestId={requestId} />
-        <ProjectLnb plain path={crumbs} />
+        <nav className="wv-pd-lnb" aria-label="현재 위치"><span className="wv-pd-crumbs">{crumbs.map((label, index) => <span key={`${label}-${index}`} aria-current={index === crumbs.length - 1 ? 'page' : undefined}>
+          {index > 0 && <i aria-hidden="true" />}{index === 1 ? <button type="button" className="lra-crumb" onClick={onBack}>{label}</button> : label}</span>)}</span></nav>
         <div className="ut56 lra"><div className="ut-main lra-body">{children}</div></div>
       </main>
     </div>
