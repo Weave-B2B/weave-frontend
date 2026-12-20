@@ -127,3 +127,8 @@
 .ute-compare p.after{margin-top:4px;font-size:14px;line-height:22px;color:var(--zr-fg-primary)}
 .ute-notice-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .ute-header-actions{flex:none;display:flex;align-items:center;gap:8px}
+.ute-dialog{display:flex;flex-direction:column;gap:16px}
+.ute-dialog>*,.ute-dialog .ute-dialog-sub{margin:0}
+.ute-dl-tags dt{display:flex;align-items:center;gap:6px;margin-top:12px}
+.ute-dl-tags dt:first-child{margin-top:0}
+.ute-dl-tags dd .danger{color:var(--zr-fg-danger)}

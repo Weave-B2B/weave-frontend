@@ -7,11 +7,13 @@ import { UtButton, UtModal, UtState } from '../../ui'
 import { newEventId } from '../actions'
 import { mockEstimates } from './mock'
 import { DeliveryDrawer } from './delivery'
-import { Bar, Header, Notice, Section } from './parts'
+import { ApprovalRequestDialog, ApproveDialog, Bar, Header, Notice, Section } from './parts'
 import { ScheduleDrawer, VersionDrawer, compareEstimates, compareQuotes, estimateEntries, quoteEntries } from './versions'
-import { AGREEMENT_RESULTS, assumptions, clock, docVersion, josa, latest, needsNote, quoteDocId, stamp, totalHours, undecided, type EstimateCase, type DeliveryInput, type EstimateRepository, type EstimateTab, type QuoteFields, type QuoteVersion, type WorkRow } from './model'
+import { AGREEMENT_RESULTS, UT_APPROVER, approvalOf, assumptions, clock, docVersion, josa, latest, needsNote, quoteDocId, stamp, totalHours, undecided, type EstimateCase, type DeliveryInput, type EstimateRepository, type EstimateTab, type QuoteFields, type QuoteVersion, type WorkRow } from './model'
 
 const repository: EstimateRepository = mockEstimates
+/** 진행자가 켜면 승인 권한자(박도윤 팀장) 화면으로 본다 */
+const APPROVER_FLAG = 'facilitator.quoteApprover'
 
 type ViewProps = UtScreenProps & { data: EstimateCase; go: (tab: EstimateTab) => void; open: (target: UtRoute) => void }
 
@@ -291,6 +293,20 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
     setDeliverSaving(false)
     if (saved.ok) setDelivering(false); else setDeliverFailed(true)
   }
+  const approval = approvalOf(data, q)
+  const approverView = snapshot.local[APPROVER_FLAG] === true
+  const [approving, setApproving] = useState<'request' | 'approve' | null>(null)
+  const [approvalSaving, setApprovalSaving] = useState(false)
+  const [approvalFailed, setApprovalFailed] = useState('')
+  const closeApproval = useCallback(() => { if (!approvalSaving) { setApproving(null); setApprovalFailed('') } }, [approvalSaving])
+  const submitApproval = async (run: () => Promise<{ ok: boolean }>) => {
+    if (approvalSaving) return
+    setApprovalSaving(true); setApprovalFailed('')
+    const saved = await run()
+    setApprovalSaving(false)
+    if (saved.ok) setApproving(null); else setApprovalFailed('연결을 확인하고 다시 시도해 주세요. 견적은 바뀌지 않았어요.')
+  }
+  const amount = quote.amount != null ? `${quote.amount.toLocaleString('ko-KR')}원` : null
   const versionsButton = <UtButton variant="secondary" aria-haspopup="dialog" onClick={() => setVersionsOpen(true)}>버전 기록</UtButton>
   const recordedNotice = record && <Notice tone={record.result === '합의' ? 'positive' : 'info'} role="status" title={`${record.result}${record.result === '거절' ? '을' : '를'} 기록했어요 · ${stamp(record.at)} · 김하늘 PM${recordVersion !== q ? ` · 견적 v${recordVersion}` : ''}`}>
     근거: {record.evidence}{record.note ? ` · 메모: ${record.note}` : ''} · 청구는 만들지 않았고 고객에게 보내지 않았어요.</Notice>
@@ -327,9 +343,9 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
             : <div className="ute-panel"><p className="ute-small">견적 초안 v{q} · {stamp(quote.savedAt)} 저장 · {quote.by} · 견적과 산정 버전은 따로 올라가요</p>
               <Rows open={open} rows={QUOTE_FIELDS.map((f) => ({ label: f.label, value: quote[f.id] || '없음' }))} /></div>}
         </Section>
-        <Section id="ute-amount" title="금액" desc="금액이 비어 있어도 초안은 저장돼요. 금액 확정과 고객 전달 기록은 다음 단계예요.">
+        <Section id="ute-amount" title="금액" desc={amount ? '고객 문서에 들어가는 금액이에요. 고치려면 편집을 눌러요.' : '금액이 비어 있어도 초안은 저장돼요. 금액 확정과 고객 전달 기록은 다음 단계예요.'}>
           <div className="ute-panel"><span className="ute-small">고객 문서에는 대외 금액만 들어가요.</span>
-            <Rows open={open} rows={[{ label: '대외 금액', value: '계산 전 · 통화, VAT, 산식이 정해지면 채워져요' }]} /></div>
+            <Rows open={open} rows={[{ label: '대외 금액', value: amount ? `${amount} · VAT 포함` : '계산 전 · 통화, VAT, 산식이 정해지면 채워져요' }]} /></div>
         </Section>
         <Section id="ute-internal" title="내부에만 보여요" desc="고객용 미리보기와 고객 문서에는 들어가지 않아요.">
           <div className="ute-panel"><p className="ute-summary">{data.itemId} 견적 검토({stamp(data.review.startedAt)})에서 만들었어요. 산정이 새로 저장돼도 이 초안의 시간과 범위는 바뀌지 않아요.</p>
@@ -348,10 +364,26 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
           {versionsButton}
           <UtButton variant="secondary" onClick={() => open({ screen: 'projects', projectId: data.projectId, tab: 'work', from: 'requests' })}>실행 항목 보기</UtButton>
         </Bar>
-        : <Bar label="견적 초안" target={itemLabel} next={record ? `${record.result}${record.result === '거절' ? '을' : '를'} 기록했어요 · 변경 이력에 남았어요 · 고객 응답이 바뀌면 다시 기록해요` : '고객 응답을 받았으면 합의 결과를 기록해요 · 고객에게 보내지 않아요'}>
+        : !record && !approval ? <Bar label="견적 초안" target={itemLabel} next="고객에게 전달하기 전에 내부 확인이 필요해요">
+          {versionsButton}
+          <UtButton variant="secondary" disabled>고객 전달 기록</UtButton>
+          <UtButton variant="primary" aria-haspopup="dialog" onClick={() => setApproving('request')}>내부 확인 요청</UtButton>
+        </Bar>
+        : !record && approval && !approval.approvedAt && approverView ? <Bar label="견적 초안" target={itemLabel} next={`${approval.requestedBy}이 내부 확인을 요청했어요 · ${stamp(approval.requestedAt)}`}>
+          {versionsButton}
+          <UtButton variant="primary" aria-haspopup="dialog" onClick={() => setApproving('approve')}>승인</UtButton>
+          <UtButton variant="secondary" disabled>반려 · 준비 중</UtButton>
+        </Bar>
+        : !record && approval && !approval.approvedAt ? <Bar label="견적 초안" target={itemLabel} next={`${approval.approver}에게 내부 확인을 요청했어요 · ${stamp(approval.requestedAt)} · 승인되면 전달과 응답을 기록해요`}>
+          {versionsButton}
+          <UtButton variant="secondary" disabled>고객 전달 기록</UtButton>
+          <UtButton variant="primary" disabled>고객 응답 기록</UtButton>
+        </Bar>
+        : <Bar label="견적 초안" target={itemLabel} next={record ? `${record.result}${record.result === '거절' ? '을' : '를'} 기록했어요 · 변경 이력에 남았어요 · 고객 응답이 바뀌면 다시 기록해요`
+          : `내부 확인 승인 · ${approval?.approver} · ${approval?.approvedAt ? stamp(approval.approvedAt) : ''} · ${deliveries.length ? `전달 기록 ${deliveries.length}건` : '발송 없음'}`}>
           {versionsButton}
           <UtButton variant="secondary" aria-haspopup="dialog" onClick={() => setDelivering(true)}>고객 전달 기록</UtButton>
-          <UtButton variant="primary" aria-haspopup="dialog" onClick={() => setRecording(true)}>{record ? '합의 결과 다시 기록' : '합의 결과 기록'}</UtButton>
+          <UtButton variant="primary" aria-haspopup="dialog" onClick={() => setRecording(true)}>{record ? '고객 응답 다시 기록' : '고객 응답 기록'}</UtButton>
         </Bar>}
     </section>
     <aside className="ute-preview" aria-label="고객용 미리보기">
@@ -362,7 +394,7 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
         <dt>범위</dt><dd>{fields.scope || '범위 없음'}</dd>
         {fields.conditions && <><dt>조건</dt><dd>{fields.conditions}</dd></>}
         {fields.exclusions && <><dt>제외 사항</dt><dd>{fields.exclusions}</dd></>}
-        <dt>금액</dt><dd>확정 전</dd>
+        <dt>금액</dt><dd>{amount || '확정 전'}</dd>
       </dl>
     </aside>
     {leaving && <DiscardDialog text={`끝내면 고친 ${changed.map((f) => f.label).join(', ')}이 사라지고 견적 초안 v${q}가 그대로 남아요. 계속 편집하면 고친 내용이 그대로 있어요.`} onKeep={keepEditing} onDiscard={discard} />}
@@ -375,6 +407,12 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
       desc={`${data.itemId} 산정 · 저장한 버전만 보여요 · 새 버전을 저장해도 이전 버전은 남아요`} entries={estimateEntries(data)}
       note={{ title: '버전을 되돌리지 않아요', text: '이전 버전으로 바꾸려면 그 내용으로 새 버전을 저장해요. 견적과 합의는 각자 참조한 버전에 고정돼요.' }}
       compare={(from, to) => compareEstimates(data, from, to)} />}
+    {approving === 'request' && <ApprovalRequestDialog version={q} title={`${data.itemId} ${quote.title}`} savedLabel={stamp(quote.savedAt)} amount={amount ? `${amount} · VAT 포함` : '확정 전'}
+      approver={`${UT_APPROVER} · 이 프로젝트에서 승인 권한이 있는 멤버에게 요청돼요`} saving={approvalSaving} failed={approvalFailed} onClose={closeApproval}
+      onSubmit={(memo) => submitApproval(() => repository.requestApproval({ requestId: data.requestId, itemId: data.itemId, quoteVersion: q, memo }, { snapshot, dispatch }))} />}
+    {approving === 'approve' && approval && <ApproveDialog version={q} title={`${data.itemId} ${quote.title}`} savedLabel={stamp(quote.savedAt)} amount={amount ? `${amount} · VAT 포함` : '확정 전'}
+      requested={`${approval.requestedBy} · ${stamp(approval.requestedAt)}`} saving={approvalSaving} failed={approvalFailed} onClose={closeApproval}
+      onSubmit={(reason) => submitApproval(() => repository.approveQuote({ requestId: data.requestId, itemId: data.itemId, quoteVersion: q, reason }, { snapshot, dispatch }))} />}
     {delivering && <DeliveryDrawer quoteVersion={q} saving={deliverSaving} failed={deliverFailed} onClose={closeDelivery} onSubmit={submitDelivery} />}
   </>
 }
@@ -385,7 +423,7 @@ function AgreementDialog({ data, quote, saving, failed, onClose, onSubmit }: { d
   const [note, setNote] = useState('')
   const noteMissing = needsNote(result) && !note.trim()
   const picked = data.evidence.find((e) => e.id === evidence)
-  return <UtModal title="합의 결과를 기록할까요?" width={560} onClose={onClose}
+  return <UtModal title="고객 응답을 기록할까요?" width={560} onClose={onClose}
     footer={<>
       <UtButton variant="secondary" disabled={saving} onClick={onClose}>취소</UtButton>
       <UtButton variant="primary" disabled={!picked || !result || noteMissing || saving} aria-busy={saving}

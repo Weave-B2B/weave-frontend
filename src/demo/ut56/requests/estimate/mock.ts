@@ -3,14 +3,14 @@
 import { UT_ME, type UtSnapshot } from '../../contract'
 import { takeFault, virtualNow } from '../actions'
 import { storedExecution } from '../../projects/execution'
-import { latest, quoteDocId, type EstimateCase, type Delivery, type EstimateRepository, type EstimateVersion, type QuoteVersion } from './model'
+import { latest, quoteDocId, UT_APPROVER, type EstimateCase, type Delivery, type EstimateRepository, type QuoteApproval, type EstimateVersion, type QuoteVersion } from './model'
 
 const LOCAL_KEY = 'estimate.data'
 const kst = (date: string, time: string) => `${date}T${time}:00+09:00`
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const BY = `${UT_ME} PM`
 
-type Overlay = { estimates?: EstimateVersion[]; quotes?: QuoteVersion[]; reviewSavedAt?: string; deliveries?: Delivery[] }
+type Overlay = { estimates?: EstimateVersion[]; quotes?: QuoteVersion[]; reviewSavedAt?: string; deliveries?: Delivery[]; approvals?: QuoteApproval[] }
 const overlays = (snapshot: UtSnapshot) => (snapshot.local[LOCAL_KEY] || {}) as Record<string, Overlay>
 const key = (requestId: string, itemId: string) => `${requestId}/${itemId}`
 
@@ -25,7 +25,7 @@ const QUOTE = {
   exclusions: 'VIP 고객용 SMS 추가(R-2)와 기존 결제 실패 안내 문구 변경(R-1)은 이번 견적에 넣지 않았어요.',
 }
 
-type Base = Omit<EstimateCase, 'estimates' | 'quotes' | 'review' | 'agreement' | 'execution' | 'deliveries'> & { estimates: EstimateVersion[]; quotes: QuoteVersion[]; reviewStartedAt: string }
+type Base = Omit<EstimateCase, 'estimates' | 'quotes' | 'review' | 'agreement' | 'execution' | 'deliveries' | 'approvals'> & { estimates: EstimateVersion[]; quotes: QuoteVersion[]; reviewStartedAt: string }
 const back = { from: 'requests' as const }
 const BASES: Base[] = [{
   requestId: 'CR-042', itemId: 'R-3', itemTitle: '2회 연속 결제 실패 시 추가 발송', projectId: 'P-01', requestTitle: '결제 실패 안내 메시지 변경 요청',
@@ -53,7 +53,7 @@ const BASES: Base[] = [{
   reviewStartedAt: kst('2026-12-21', '10:25'),
   quotes: [
     { version: 1, savedAt: kst('2026-12-21', '10:40'), by: BY, estimateVersion: 2, title: '2회 연속 결제 실패 시 SMS 추가 발송', ...QUOTE },
-    { version: 2, savedAt: kst('2026-12-21', '10:48'), by: BY, estimateVersion: 2, title: '결제 2회 연속 실패 회원 SMS 추가 발송', ...QUOTE },
+    { version: 2, savedAt: kst('2026-12-21', '10:48'), by: BY, estimateVersion: 2, title: '결제 2회 연속 실패 회원 SMS 추가 발송', ...QUOTE, amount: 1320000 },
   ],
   agreementVersion: 2,
   evidence: [
@@ -84,7 +84,7 @@ export const mockEstimates: EstimateRepository = {
     const family = quoteDocId(requestId, 0).replace(/-v0$/, '-v')
     const agreement = snapshot.agreements.find((record) => record.docId.startsWith(family))
     const stored = storedExecution(snapshot)
-    return { ...rest, estimates: [...base.estimates, ...(overlay.estimates || [])], quotes: [...base.quotes, ...(overlay.quotes || [])], review: { startedAt: reviewStartedAt, savedAt: overlay.reviewSavedAt }, deliveries: [...(overlay.deliveries || [])].reverse(),
+    return { ...rest, estimates: [...base.estimates, ...(overlay.estimates || [])], quotes: [...base.quotes, ...(overlay.quotes || [])], review: { startedAt: reviewStartedAt, savedAt: overlay.reviewSavedAt }, deliveries: [...(overlay.deliveries || [])].reverse(), approvals: overlay.approvals || [],
       agreement, execution: agreement?.result === '합의' ? !stored.assignee ? '담당 지정 대기' : !stored.task ? '연동 업무 연결 대기' : '연결됨' : undefined }
   },
   async saveEstimate({ requestId, itemId, work, baseVersion }, { snapshot, dispatch }) {
@@ -130,6 +130,21 @@ export const mockEstimates: EstimateRepository = {
       const current = all[key(requestId, itemId)] || {}
       const delivery: Delivery = { ...input, to: input.to.trim(), at: input.at.trim(), note: input.note?.trim() || undefined, savedAt: virtualNow(), by: BY }
       dispatch({ type: 'setLocal', key: LOCAL_KEY, value: { ...all, [key(requestId, itemId)]: { ...current, deliveries: [...(current.deliveries || []), delivery] } } })
+    })
+  },
+  requestApproval({ requestId, itemId, quoteVersion, memo }, { snapshot, dispatch }) {
+    return guarded('approval', () => {
+      const all = overlays(snapshot)
+      const current = all[key(requestId, itemId)] || {}
+      const approval: QuoteApproval = { quoteVersion, requestedAt: virtualNow(), requestedBy: BY, approver: UT_APPROVER, memo: memo?.trim() || undefined }
+      dispatch({ type: 'setLocal', key: LOCAL_KEY, value: { ...all, [key(requestId, itemId)]: { ...current, approvals: [...(current.approvals || []).filter((a) => a.quoteVersion !== quoteVersion), approval] } } })
+    })
+  },
+  approveQuote({ requestId, itemId, quoteVersion, reason }, { snapshot, dispatch }) {
+    return guarded('approve', () => {
+      const all = overlays(snapshot)
+      const current = all[key(requestId, itemId)] || {}
+      dispatch({ type: 'setLocal', key: LOCAL_KEY, value: { ...all, [key(requestId, itemId)]: { ...current, approvals: (current.approvals || []).map((a) => a.quoteVersion === quoteVersion ? { ...a, approvedAt: virtualNow(), reason: reason.trim() } : a) } } })
     })
   },
   recordAgreement({ eventId, ...record }, { dispatch }) {

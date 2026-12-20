@@ -6,10 +6,10 @@ import * as agreement from '../agreements/api/estimateAgreement'
 import type { EstimateSummaryDto } from '../ai-workspace/api/workflow'
 import { proposalIsStale } from '../ai-workspace/impactViewState'
 import { UtButton, UtModal } from '../../demo/ut56/ui'
-import { Bar, Header, Notice, Section } from '../../demo/ut56/requests/estimate/parts'
+import { ApprovalRequestDialog, ApproveDialog, Bar, Header, Notice, Section } from '../../demo/ut56/requests/estimate/parts'
 import { DeliveryDrawer } from '../../demo/ut56/requests/estimate/delivery'
 import type { DeliveryInput } from '../../demo/ut56/requests/estimate/model'
-import { josa, stamp } from '../../demo/ut56/requests/estimate/model'
+import { stamp } from '../../demo/ut56/requests/estimate/model'
 
 type Props = {
   reviewId: string; reviewStatus: string; crNumber: string
@@ -187,7 +187,7 @@ export function QuoteLive({ reviewId, reviewStatus, crNumber, versions, history,
     </UtModal>}
     {dialog === 'request' && <RequestDialog reviewId={reviewId} proposal={proposal} title={title} amount={amount} saving={saving} failed={failed} onClose={close}
       onSubmit={(reviewerMemberId, memo) => run(() => agreement.requestEstimateReview(proposal.proposalVersionId, { reviewerMemberId, expectedContentHash: proposal.contentHash, memo }))} />}
-    {dialog === 'approve' && current && <ApproveDialog proposal={proposal} title={title} amount={amount} requestedAt={current.requestedAt} saving={saving} failed={failed} onClose={close}
+    {dialog === 'approve' && current && <ApproveDialog version={v} title={title} savedLabel={stamp(proposal.createdAt)} amount={`${amount} · VAT 별도`} requested={`${stamp(current.requestedAt)} 요청`} saving={saving} failed={failed} onClose={close}
       onSubmit={(reason) => run(() => agreement.approveProposal(proposal.proposalVersionId, { expectedContentHash: proposal.contentHash, reason }))} />}
     {dialog === 'deliver' && <DeliveryDrawer quoteVersion={v} saving={saving} failed={!!failed} methods={DELIVERY_METHODS} timeInput nextStep="고객 응답 기록" onClose={close} onSubmit={submitDelivery} />}
     {dialog === 'respond' && deliveryId && <RespondDialog crNumber={crNumber} proposal={proposal} title={title} saving={saving} failed={failed} onClose={close}
@@ -205,7 +205,6 @@ function RequestDialog({ reviewId, proposal, title, amount, saving, failed, onCl
   const [reviewers, setReviewers] = useState<{ companyMemberId: string; memberName: string }[] | null>(null)
   const [loadError, setLoadError] = useState('')
   const [reviewer, setReviewer] = useState('')
-  const [memo, setMemo] = useState('')
   useEffect(() => {
     const controller = new AbortController()
     agreement.listEstimateReviewers(reviewId, controller.signal)
@@ -213,50 +212,14 @@ function RequestDialog({ reviewId, proposal, title, amount, saving, failed, onCl
       .catch((error) => { if (!controller.signal.aborted) setLoadError(errorMessage(error)) })
     return () => controller.abort()
   }, [reviewId])
-  const v = proposal.versionNo
-  return <UtModal title={`견적 v${v} 내부 확인을 요청할까요?`} width={560} onClose={onClose} footer={<>
-    <UtButton variant="secondary" disabled={saving} onClick={onClose}>취소</UtButton>
-    <UtButton variant="primary" disabled={!reviewer || saving} aria-busy={saving} onClick={() => onSubmit(reviewer, memo.trim())}>{saving ? '요청 중' : failed ? '다시 요청' : '확인 요청'}</UtButton>
-  </>}>
-    <div className="lra-dialog"><p className="ute-dialog-sub">승인되면 고객 전달 기록과 고객 응답 기록을 할 수 있어요. 고객에게는 아무것도 보내지 않아요.</p>
-    <Failed title="내부 확인을 요청하지 못했어요" message={failed} />
-    <dl className="ute-dl lra-dl">
-      <dt>견적 <span className="ut-badge neutral">v{v}</span></dt><dd>{title} · 견적 v{v} · {stamp(proposal.createdAt)}</dd>
-      <dt>금액 <span className="ut-badge neutral">대외 금액</span></dt><dd>{amount} · VAT 별도</dd>
-      <dt>확인하는 사람 <span className="ut-badge neutral">승인 권한</span></dt>
-      <dd>{loadError ? <span className="danger" role="alert">확인할 사람을 불러오지 못했어요. {loadError}</span>
-        : !reviewers ? '불러오는 중'
-        : !reviewers.length ? '이 프로젝트에 승인 권한이 있는 멤버가 없어요. 설정에서 멤버 권한을 확인해 주세요.'
-        : reviewers.length === 1 ? reviewers[0].memberName
-        : <select className="lra-select" aria-label="확인하는 사람" value={reviewer} disabled={saving} onChange={(e) => setReviewer(e.target.value)}>
-          {reviewers.map((r) => <option key={r.companyMemberId} value={r.companyMemberId}>{r.memberName}</option>)}</select>}</dd>
-    </dl>
-    <label className="ute-field"><span>확인할 사람에게 남길 말 (선택)</span>
-      <textarea rows={3} value={memo} disabled={saving} placeholder={`예) 금액은 산정 기준이에요`} onChange={(e) => setMemo(e.target.value)} />
-      <small>변경 이력에 남아요.</small></label>
-    <Notice tone="info" title="승인 전에는 전달·응답을 기록할 수 없어요">요청 뒤 견적을 고치면 다시 요청해야 해요.</Notice></div>
-  </UtModal>
-}
-
-function ApproveDialog({ proposal, title, amount, requestedAt, saving, failed, onClose, onSubmit }: DialogBase & { amount: string; requestedAt: string; onSubmit: (reason: string) => void }) {
-  const [reason, setReason] = useState('')
-  const v = proposal.versionNo
-  return <UtModal title={`견적 v${v}${josa(v, '을', '를')} 승인할까요?`} width={560} onClose={onClose} footer={<>
-    <UtButton variant="secondary" disabled={saving} onClick={onClose}>취소</UtButton>
-    <UtButton variant="primary" disabled={!reason.trim() || saving} aria-busy={saving} onClick={() => onSubmit(reason.trim())}>{saving ? '승인 중' : failed ? '다시 승인' : '승인'}</UtButton>
-  </>}>
-    <div className="lra-dialog"><p className="ute-dialog-sub">승인하면 담당자가 고객 전달과 고객 응답을 기록할 수 있어요. 고객에게는 아무것도 보내지 않아요.</p>
-    <Failed title="승인하지 못했어요" message={failed} />
-    <dl className="ute-dl lra-dl">
-      <dt>견적 <span className="ut-badge neutral">v{v}</span></dt><dd>{title} · 견적 v{v} · {stamp(proposal.createdAt)}</dd>
-      <dt>금액 <span className="ut-badge neutral">대외 금액</span></dt><dd>{amount} · VAT 별도</dd>
-      <dt>요청 <span className="ut-badge neutral">대기</span></dt><dd>{stamp(requestedAt)}</dd>
-    </dl>
-    <label className="ute-field"><span>승인 사유</span>
-      <textarea rows={3} value={reason} disabled={saving} placeholder="예) 산정 기준 금액 확인" onChange={(e) => setReason(e.target.value)} />
-      <small>승인 기록과 변경 이력에 남아요.</small></label>
-    <Notice tone="info" title="반려는 아직 준비 중이에요">고칠 점이 있으면 요청한 사람에게 따로 알려 주세요. 승인하지 않으면 견적은 대기로 남아요.</Notice></div>
-  </UtModal>
+  return <ApprovalRequestDialog version={proposal.versionNo} title={title} savedLabel={stamp(proposal.createdAt)} amount={`${amount} · VAT 별도`} ready={!!reviewer}
+    saving={saving} failed={failed} onClose={onClose} onSubmit={(memo) => onSubmit(reviewer, memo)}
+    approver={loadError ? <span className="danger" role="alert">확인할 사람을 불러오지 못했어요. {loadError}</span>
+      : !reviewers ? '불러오는 중'
+      : !reviewers.length ? '이 프로젝트에 승인 권한이 있는 멤버가 없어요. 설정에서 멤버 권한을 확인해 주세요.'
+      : reviewers.length === 1 ? reviewers[0].memberName
+      : <select className="lra-select" aria-label="확인하는 사람" value={reviewer} disabled={saving} onChange={(e) => setReviewer(e.target.value)}>
+        {reviewers.map((r) => <option key={r.companyMemberId} value={r.companyMemberId}>{r.memberName}</option>)}</select>} />
 }
 
 function RespondDialog({ crNumber, proposal, title, saving, failed, onClose, onSubmit }: DialogBase & { crNumber: string; onSubmit: (payload: agreement.CustomerResponseCreateRequest) => void }) {
@@ -273,7 +236,7 @@ function RespondDialog({ crNumber, proposal, title, saving, failed, onClose, onS
     <UtButton variant="primary" disabled={!ready || saving} aria-busy={saving}
       onClick={() => status && onSubmit({ status, responderName: name.trim(), responderPosition: position.trim() || null, confirmedAt: toIso(at), originalText: text.trim() || null })}>{saving ? '저장 중' : failed ? '다시 저장' : '기록 저장'}</UtButton>
   </>}>
-    <div className="lra-dialog"><p className="ute-dialog-sub">고객이 답한 내용을 담당자가 기록해요. 고객에게 보내지 않아요.</p>
+    <div className="ute-dialog"><p className="ute-dialog-sub">고객이 답한 내용을 담당자가 기록해요. 고객에게 보내지 않아요.</p>
     <Failed title="고객 응답을 기록하지 못했어요" message={failed} />
     <dl className="ute-dl"><dt>견적</dt><dd>{crNumber} · 견적 v{v} · {title}</dd></dl>
     <div className="lra-fields">
