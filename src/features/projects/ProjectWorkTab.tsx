@@ -9,10 +9,12 @@ import { getLinkedWork, getWorkDetail, filterWork, workLink, workOverdue, workTo
 import type { Project } from '../../shared/types/domain'
 import { ProjectTimeline } from './ProjectTimeline'
 import { listScheduleItems, scheduleCalendar, type ScheduleItem } from './api/scheduleItems'
-import { ScheduleItemDialog } from './ScheduleItemDialog'
+import { ScheduleItemDialog, type ScheduleDialogProps } from './ScheduleItemDialog'
+import type { ComponentType } from 'react'
 import { WorkGantt } from './WorkGantt'
 
-export function ProjectWorkTab({project, view, live, canEditSchedule = false}: {project: Project; view: 'schedule' | 'linked'; live: boolean; canEditSchedule?: boolean}) {
+/** ScheduleDialog를 넘기면 공수 일정 창만 그 화면으로 바꾼다(신규 디자인). 동작은 같다 */
+export function ProjectWorkTab({project, view, live, canEditSchedule = false, ScheduleDialog = ScheduleItemDialog}: {project: Project; view: 'schedule' | 'linked'; live: boolean; canEditSchedule?: boolean; ScheduleDialog?: ComponentType<ScheduleDialogProps>}) {
   const {go} = useNav()
   const moreAbort = useRef<AbortController|null>(null)
   const [page,setPage]=useState<WorkPage|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[more,setMore]=useState(false),[reload,setReload]=useState(0)
@@ -55,7 +57,7 @@ export function ProjectWorkTab({project, view, live, canEditSchedule = false}: {
           return canEditSchedule?<button type="button" key={lane} className={className} title={title} aria-label={`${title} 수정`} onClick={()=>setEditing(seg.item)}>{label}</button>:<span key={lane} className={className} title={title}>{label}</span>})}
         {plan[i].hidden>0&&<small className="wv-project-calendar-more">공수 일정 +{plan[i].hidden}</small>}
         {shown.jira&&items.filter(item=>item.dueDate===day).map(item=><button key={item.issue.key} className={workOverdue(item,today())?'is-overdue':''} onClick={()=>setSelected(item.issue.key)}>{item.issue.key} · {item.issue.title}</button>)}</>}</div>)})()}</div>
-      {editing&&<ScheduleItemDialog projectId={project.id} item={editing==='new'?null:editing} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);setScheduleReload(n=>n+1)}}/>}
+      {editing&&<ScheduleDialog projectId={project.id} item={editing==='new'?null:editing} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);setScheduleReload(n=>n+1)}}/>}
     </>}
     {!live?<p>로그인한 프로젝트에서 업무 진행 현황을 조회할 수 있습니다.</p>:loading?<p role="status">업무 진행 현황을 불러오는 중…</p>:!page&&error?<div role="alert"><p>업무 목록을 불러오지 못했습니다. {error}</p><button className="wv-pd-button" onClick={retry}>다시 시도</button></div>:!page?.scope.connected?<div className="wv-project-work-empty"><h3>연결된 Jira 업무가 없습니다</h3><p>{page?.scope.reason||'Jira를 연결하고 이 프로젝트에 표시할 업무 범위를 선택해 주세요.'}</p><button className="wv-pd-button" onClick={()=>go('settings-integration')}>연동 설정</button></div>:<>
       {view==='linked'&&<><div className="wv-project-work-filters"><div className="wv-tabs-small" role="tablist" aria-label="보기 방식">{([['list','목록'],['gantt','타임라인']] as const).map(([value,label])=><button type="button" role="tab" key={value} aria-selected={layout===value} className={layout===value?'active':''} onClick={()=>setLayout(value)}>{label}</button>)}</div><input aria-label="업무 키 또는 제목 검색" placeholder="업무 키 또는 제목 검색" value={query} onChange={e=>setQuery(e.target.value)}/>{([['외부 상태',status,setStatus,'status'],['담당자',assignee,setAssignee,'assignee'],['유형',type,setType,'issue_type']] as const).map(([label,value,setter,field])=><label key={label}>{label}<select aria-label={label} value={value} onChange={e=>setter(e.target.value)}><option value="">전체</option>{values(field).map(v=><option key={v}>{v}</option>)}</select></label>)}<button type="button" className="wv-pd-icon-button" aria-label="필터 초기화" title="필터 초기화" onClick={()=>{setQuery('');setStatus('');setAssignee('');setType('')}}><RotateCcw size={16} strokeWidth={1.5}/></button></div>

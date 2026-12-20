@@ -43,9 +43,9 @@ export function SettlementPlanLive({ projectId, current, invoices, onClose, onSa
       <p className="utp-muted">정산 대상 총액 {current.targetAmount == null ? '미확정' : amount(current.targetAmount, current.currency)} · VAT 별도. 계약 조건의 청구 회차를 적어 주세요.</p>
       {rows.map((row, index) => <fieldset key={row.id} className="utp-plan-row" disabled={saving}>
         <div className="utp-plan-head"><legend>정산 회차 {index + 1}</legend>
-          <button type="button" className="utp-link" disabled={saving || rows.length === 1} onClick={() => setRows((old) => old.filter((item) => item.id !== row.id))}>회차 삭제</button></div>
+          <button type="button" className="utp-text-button" disabled={saving || rows.length === 1} onClick={() => setRows((old) => old.filter((item) => item.id !== row.id))}>회차 삭제</button></div>
         <div className="utp-plan-grid">
-          <label className="utp-field"><span>회차</span><input className="utp-select-field" value={row.installment} placeholder="1차" onChange={(event) => change(row.id, { installment: event.target.value })} /></label>
+          <label className="utp-field"><span>회차</span><input className="utp-select-field" value={row.installment} placeholder={`${index + 1}차`} onChange={(event) => change(row.id, { installment: event.target.value })} /></label>
           <label className="utp-field"><span>구분</span><input className="utp-select-field" value={row.name} placeholder="착수금" onChange={(event) => change(row.id, { name: event.target.value })} /></label>
           <label className="utp-field"><span>청구 기준</span><input className="utp-select-field" value={row.basis} placeholder="계약 금액의 30%" onChange={(event) => change(row.id, { basis: event.target.value })} /></label>
           <label className="utp-field"><span>금액 (VAT 별도)</span><input className="utp-select-field" inputMode="decimal" value={row.amountText} placeholder="금액 입력" aria-invalid={tried && !row.amountText.trim()} onChange={(event) => change(row.id, { amountText: event.target.value })} />

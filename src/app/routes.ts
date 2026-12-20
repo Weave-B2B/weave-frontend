@@ -4,7 +4,7 @@ import type { AiStep } from '../demo/legacyAi'
 import type { AiTaskSubview } from '../features/ai-workspace'
 import { screens } from '../demo/ScreenCatalog'
 
-export const allScreens = screens.flatMap((group) => group.items.map(([id]) => id)).concat(['settings-integration', 'settings-security', 'billing', 'opportunities', 'agreements', 'search'])
+export const allScreens = screens.flatMap((group) => group.items.map(([id]) => id)).concat(['settings-integration', 'settings-security', 'billing', 'opportunities', 'agreements', 'search', 'ai-runs'])
 export const readHash = (): Screen => readHashOf(window.location.hash)
 /** 주소 조각(#/home?…)의 화면 이름 */
 export const readHashOf = (hash: string): Screen => {

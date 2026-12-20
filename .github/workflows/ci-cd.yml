@@ -156,12 +156,23 @@ jobs:
           aws s3 cp dist/index.html "s3://${BUCKET}/index.html" --no-progress \
             --cache-control "no-cache"
 
+      # 3-1) # 없는 주소(예: /home)로 들어와도 앱으로 보낸다. 객체가 없으면 S3가 403 XML을 돌려주기 때문
+      #      메뉴 첫 경로마다 작은 안내 페이지를 올려 /#/경로로 바꿔 연다 (검색어 등 ? 뒤 값은 그대로)
+      - name: 업로드 - 주소창 경로 안내
+        run: |
+          for P in home login signup project projects requests billing opportunities agreements settings search ai-runs ut; do
+            printf '%s' '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="robots" content="noindex"><title>Ziper</title><script>var m={"/settings":"/settings-profile","/projects":"/home?view=projects","/signup":"/signup-profile","/ut":"/ut/home"};var p=location.pathname.replace(/\/+$/,"");location.replace("/#"+(m[p]||p)+location.search)</script><a href="/">Ziper로 이동</a></html>' > /tmp/zr-path.html
+            aws s3 cp /tmp/zr-path.html "s3://${BUCKET}/${P}" --no-progress \
+              --content-type "text/html; charset=utf-8" --cache-control "no-cache"
+          done
+
       # 해시 없는 파일만 무효화한다 (assets/* 는 이름이 바뀌므로 필요 없음)
       # "/"는 기본 루트 객체(index.html)와 캐시가 따로라서 함께 무효화한다
       - name: CloudFront 캐시 무효화
         id: invalidate
         run: |
           mapfile -t PATHS < <(cd dist && find . -type f ! -path './assets/*' | sed 's|^\.||' | sort)
+          PATHS+=(/home /login /signup /project /projects /requests /billing /opportunities /agreements /settings /search /ai-runs /ut)
           echo "무효화 경로:"; printf '%s\n' "/" "${PATHS[@]}"
           ID=$(aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" \
             --paths "/" "${PATHS[@]}" --query 'Invalidation.Id' --output text)

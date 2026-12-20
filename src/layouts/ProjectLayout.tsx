@@ -42,6 +42,8 @@ export function AppGnb({ onBack, projectId, requestId, onActivity, activityBadge
   // 새 디자인 GNB (Figma GNB 1955:30652 · 07-1-1): 왼쪽은 사이드바 로고 줄과 이어지는 빈 영역, 오른쪽은 검색·만들기 | AI 실행 현황·알림·도움말 | 계정.
   // 뒤로·앞으로는 Figma에 없어 브라우저 이동으로 대신한다. AI 대화(기존 기능)는 쓸 수 있는 화면에서 보조 버튼으로 유지한다
   if (shell) return <><header className="wv-pd-gnb zr-gnb">
+    {/* GNB 경로 자리 (Guide R57, Start=Page): 상세 화면의 상위 경로가 여기로 온다. 사이드바 접힘과 무관하게 같은 좌표 */}
+    <div id="zr-gnb-crumbs" className="zr-gnb-crumbs" />
     <div className="zr-gnb-right">
       <span className="wv-pd-notify-wrap">
         <button type="button" className="zr-gnb-icon" aria-label="전체 검색" aria-haspopup="dialog" data-search-trigger aria-expanded={searchNotice} onClick={search}><Search size={20} strokeWidth={1.5} /></button>

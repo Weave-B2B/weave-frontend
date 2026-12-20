@@ -6,7 +6,8 @@ import { today } from '../../shared/lib/format'
 import { createScheduleItem, deleteScheduleItem, scheduleInputError, updateScheduleItem, type ScheduleItem } from './api/scheduleItems'
 
 /** 공수 일정 등록·수정 (프로젝트 PM). item이 없으면 새로 등록한다 */
-export function ScheduleItemDialog({projectId, item, onClose, onSaved}: {projectId: string; item: ScheduleItem | null; onClose: () => void; onSaved: () => void}) {
+export type ScheduleDialogProps = {projectId: string; item: ScheduleItem | null; onClose: () => void; onSaved: () => void}
+export function ScheduleItemDialog({projectId, item, onClose, onSaved}: ScheduleDialogProps) {
   const [values, setValues] = useState({name: item?.name ?? '', startDate: item?.startDate ?? today(), endDate: item?.endDate ?? today()})
   const [saving, setSaving] = useState(false), [error, setError] = useState('')
   const sending = useRef(false)

@@ -40,7 +40,7 @@ import { addSenderRule, disableSenderRule, disconnectMail, getMailAuthorizeUrl, 
 import { listProjects } from '../projects/api/projects'
 import { Modal } from '../../components/Modal'
 import { ServiceBrandLogo as ServiceLogo } from '../../shared/components/ServiceBrandLogo'
-import { GithubZr, JiraZr } from './IntegrationZr'
+import { GithubZr, GmailConsent, GmailZr, JiraZr, MailDialogZr } from './IntegrationZr'
 
 const JIRA_PENDING_PROJECT_KEY = 'weave.jira.pendingProjectId'
 const GITHUB_PENDING_PROJECT_KEY = 'weave.github.pendingProjectId'
@@ -301,8 +301,11 @@ export function IntegrationSettings({ companyId, memberRole, zr = false }: { com
       if (options.sync) setSyncing(false)
     }
   }
+  const [mailConsent, setMailConsent] = useState(false)
+  const [mailRedirecting, setMailRedirecting] = useState(false)
   const connect = () => run(async () => {
     const { authorizeUrl } = await getMailAuthorizeUrl()
+    setMailConsent(false); setMailRedirecting(true)
     window.location.assign(mailAuthorizeTarget(authorizeUrl))
   })
   const connectJira = (targetWeaveProjectId?: string) => run(async () => {
@@ -354,6 +357,11 @@ export function IntegrationSettings({ companyId, memberRole, zr = false }: { com
     {error && <div className="wv-int-message error" role="alert">{error}<button type="button" aria-label="오류 닫기" onClick={() => setError('')}><X size={16} /></button></div>}
     {notice && <p className="wv-int-message" role="status">{notice}</p>}
     {companyId && canAdminCompany && <CompanyMailPolicy key={companyId + ':' + refresh} companyId={companyId} />}
+    {zr ? <GmailZr loading={loading} available={available} syncing={syncing} redirecting={mailRedirecting} connection={connection} active={active} connected={connected} delayed={mailSyncDelayed}
+      rules={rules} projects={projects}
+      onConnect={() => { if (connected) void connect(); else setMailConsent(true) }} onSync={() => setDialog('sync')} onDisconnect={() => setDialog('disconnect')}
+      onAddRule={() => { setProjectId(''); setSender(''); setDialog('rule') }}
+      onToggleRule={(rule) => void run(async () => { if (rule.enabled) await disableSenderRule(rule.mailSenderRuleId); else await addSenderRule(rule.projectId, rule.senderEmail); await reload(); setNotice(rule.enabled ? '발신자 수집을 중지했어요. 기존 원문은 그대로예요.' : '발신자 수집을 다시 시작했어요.') })} /> : <>
     <section className="wv-int-service" aria-label="Gmail 연동">
       <div className="wv-int-service-head"><span className="wv-int-icon wv-int-logo-shell"><ServiceLogo name="gmail" /></span><div><h3>Gmail</h3><p>이메일 수집과 고객 회신·견적서 메일 임시저장 및 발송에 사용합니다.</p></div><span className={`wv-int-status ${mailStatusTone}`} role="status">{loading ? '확인 중' : syncing ? <><RefreshCw size={12} className="wv-int-status-spinner" /> 동기화 중</> : mailStatus === 'ERROR' ? '연결 오류' : mailStatus === 'EXPIRED' ? '재인증 필요' : mailSyncDelayed ? '동기화 지연' : active ? <><Check size={13} /> 연결됨</> : connected ? '일시 중지' : '연결 안 됨'}</span></div>
       <div className="wv-int-service-body"><div><strong>{connected ? connection?.emailAddress : 'Gmail 계정 연결'}</strong><p>{active ? '등록된 발신자의 메일만 지정한 프로젝트로 수집합니다.' : '한 번의 Google 동의에서 메일 읽기, 임시저장 및 발송 권한을 요청합니다.'}</p>
@@ -370,6 +378,9 @@ export function IntegrationSettings({ companyId, memberRole, zr = false }: { com
       <div className="wv-int-table-scroll"><table><thead><tr><th>발신자 이메일</th><th>프로젝트</th><th>수집 상태</th><th><span className="wv-int-sr">관리</span></th></tr></thead><tbody>{rules.map(rule => <tr key={rule.mailSenderRuleId}><td>{rule.senderEmail}</td><td>{projects.find(project => project.projectId === rule.projectId)?.projectName || '접근할 수 없는 프로젝트'}</td><td><span className={`wv-int-rule-status${!active || !rule.enabled ? ' paused' : ''}`}>{!rule.enabled ? '수집 중지' : active ? '수집 중' : '연결 후 재개'}</span></td><td><button type="button" disabled={!available || (!rule.enabled && !active)} aria-label={`${rule.senderEmail} ${rule.enabled ? '수집 중지' : '수집 재개'}`} onClick={() => void run(async () => { if (rule.enabled) await disableSenderRule(rule.mailSenderRuleId); else await addSenderRule(rule.projectId, rule.senderEmail); await reload(); setNotice(rule.enabled ? '발신자 수집을 중지했습니다. 기존 원문은 유지됩니다.' : '발신자 수집을 재개했습니다.') })}>{rule.enabled ? '수집 중지' : '수집 재개'}</button></td></tr>)}
         {!rules.length && <tr><td colSpan={4} className="wv-int-empty">{loading ? '불러오는 중…' : '등록된 수집 대상이 없습니다.'}<small>Gmail을 연결한 뒤 수집할 발신자를 추가해 주세요.</small></td></tr>}</tbody></table></div>
     </section>
+
+    </>}
+    {zr && mailConsent && <GmailConsent busy={busy} onCancel={() => setMailConsent(false)} onContinue={() => { setMailConsent(false); void connect() }} />}
 
     {zr ? <JiraZr companyId={companyId} loading={loading} available={available} busy={busy} canAdminCompany={canAdminCompany}
       connection={jiraConnection} active={jiraActive} connected={jiraConnected} projects={projects} mappings={jiraMappings} shared={sharedJiraMappings}
@@ -827,9 +838,14 @@ export function IntegrationSettings({ companyId, memberRole, zr = false }: { com
 
     </>}
 
-    <section className="wv-int-service unavailable" aria-label="Slack 연동"><div className="wv-int-service-head"><span className="wv-int-icon wv-int-logo-shell"><ServiceLogo name="slack" /></span><div><h3>Slack</h3><p>Slack 채널의 고객 요청 수집</p></div><span className="wv-int-status">지원 준비 중</span></div><p>현재 서버에서 Slack 수집 API를 지원하지 않습니다. 연결 및 연결 테스트는 아직 사용할 수 없습니다.</p></section>
-    <aside className="wv-int-help"><strong>Gmail 권한 안내</strong><ul><li>메일 읽기와 임시저장 권한을 요청합니다. Google은 임시저장 권한에 이메일 전송 기능도 포함해 표시합니다.</li><li>Weave에서 만드는 메일은 Gmail에 임시저장되며 자동 발송되지 않습니다.</li><li>수집 대상 등록 전 메일은 동기화에서 최근 1~30일 범위로 다시 수집할 수 있습니다.</li><li>연결을 해제해도 이미 수집된 변경 요청과 원문은 삭제되지 않습니다.</li></ul></aside>
-    {dialog && <Modal label={dialog === 'rule' ? '수집 대상 추가' : dialog === 'sync' ? '메일 동기화' : dialog === 'jira-disconnect' ? 'Jira 연결 해제' : dialog === 'github-disconnect' ? 'GitHub 연결 해제' : 'Gmail 연결 해제'} onClose={() => { if (!busy) setDialog(null) }} className="wv-int-modal">
+    <section className="wv-int-service unavailable" aria-label="Slack 연동"><div className="wv-int-service-head"><span className="wv-int-icon wv-int-logo-shell"><ServiceLogo name="slack" /></span><div><h3>Slack</h3><p>Slack 채널의 고객 요청 수집</p></div><span className="wv-int-status">지원 준비 중</span></div><p>Slack 수집은 아직 지원하지 않아요. 연결과 연결 테스트를 쓸 수 없어요.</p></section>
+    <aside className="wv-int-help"><strong>Gmail 권한 안내</strong><ul><li>메일 읽기와 임시저장 권한을 요청해요. Google은 임시저장 권한에 이메일 전송 기능도 포함해 표시해요.</li><li>Ziper에서 만든 메일은 Gmail 임시보관함에 저장되고 자동으로 보내지 않아요.</li><li>수집 대상 등록 전 메일은 동기화에서 최근 1~30일 범위로 다시 수집할 수 있어요.</li><li>연결을 해제해도 이미 수집된 변경 요청과 원문은 삭제되지 않아요.</li></ul></aside>
+    {zr && (dialog === 'rule' || dialog === 'sync' || dialog === 'disconnect') && <MailDialogZr kind={dialog} busy={busy} error={error} projects={projects} projectId={projectId} sender={sender} days={days} ruleMove={ruleMove || null}
+      onProjectId={setProjectId} onSender={setSender} onDays={setDays} onClose={() => { if (!busy) setDialog(null) }}
+      onAdd={() => void run(async () => { await addSenderRule(projectId, sender); await reload(); setDialog(null); setNotice(ruleMove?.kind === 'move' ? `발신자를 이 프로젝트로 옮겼어요. 이미 수집한 요청은 ${ruleMove.from}에 남아요.` : '수집 대상을 추가했어요.') })}
+      onSync={() => void run(async () => { const result = await syncMail(days || undefined); await reload(); setDialog(null); setNotice(syncResultMessage(result)) })}
+      onDisconnect={() => void run(async () => { await disconnectMail(); await reload(); setDialog(null); setNotice('Gmail 연결을 해제했어요.') })} />}
+    {dialog && !(zr && (dialog === 'rule' || dialog === 'sync' || dialog === 'disconnect')) && <Modal label={dialog === 'rule' ? '수집 대상 추가' : dialog === 'sync' ? '메일 동기화' : dialog === 'jira-disconnect' ? 'Jira 연결 해제' : dialog === 'github-disconnect' ? 'GitHub 연결 해제' : 'Gmail 연결 해제'} onClose={() => { if (!busy) setDialog(null) }} className="wv-int-modal">
       <h2>{dialog === 'rule' ? '수집 대상 추가' : dialog === 'sync' ? '메일 동기화' : dialog === 'jira-disconnect' ? 'Jira 연결을 해제할까요?' : dialog === 'github-disconnect' ? 'GitHub 연결을 해제할까요?' : 'Gmail 연결을 해제할까요?'}</h2>
       {dialog === 'rule' ? <form onSubmit={event => { event.preventDefault(); void run(async () => { await addSenderRule(projectId, sender); await reload(); setDialog(null); setNotice(ruleMove?.kind === 'move' ? `발신자를 이 프로젝트로 옮겼습니다. 이미 수집한 요청은 ${ruleMove.from}에 남습니다.` : '수집 대상을 추가했습니다.') }) }}>
         <label>프로젝트<select required value={projectId} onChange={event => setProjectId(event.target.value)}><option value="">프로젝트 선택</option>{projects.map(project => <option key={project.projectId} value={project.projectId}>{project.projectName}</option>)}</select></label>

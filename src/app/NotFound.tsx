@@ -24,5 +24,10 @@ export function NotFound({ signedIn, shell, onHome }: { signedIn: boolean; shell
     </div>
   </AppFrame>
   const page = <main className="ut56 zr-error-page"><section className="ut-workspace zr-error-surface">{body}</section></main>
-  return signedIn ? <AppFrame sidebar={{}}>{page}</AppFrame> : page
+  // 로그인 전 (Figma ZR 04 E1s 2215:251368): 위에 Ziper 글자 바(56, 흰 바탕, 아래 선), 아래는 회색 바탕 가운데 안내
+  if (!signedIn) return <div className="zr-anon-frame">
+    <header className="zr-anon-bar"><a href="#/login" className="zr-anon-wordmark">Ziper</a></header>
+    {page}
+  </div>
+  return <AppFrame sidebar={{}}>{page}</AppFrame>
 }

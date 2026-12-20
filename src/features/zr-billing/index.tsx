@@ -90,7 +90,7 @@ function ProjectFilter({ selected, projects, onChange }: { selected: string[]; p
   </div>
 }
 
-function BillingList({ projects, query, load, onRetry, onTab, onOpen, onHome }: ZrBillingProps & { query: Query; load: Load; onRetry: () => void; onTab: (tab: BillingTab) => void; onOpen: (id: string) => void }) {
+function BillingList({ projects, query, load, onRetry, onTab, onOpen }: ZrBillingProps & { query: Query; load: Load; onRetry: () => void; onTab: (tab: BillingTab) => void; onOpen: (id: string) => void }) {
   const [memory, setMemory] = useState(readMemory)
   const remember = (patch: Partial<Memory>) => setMemory((current) => { const next = { ...current, ...patch }; sessionStorage.setItem(MEMORY, JSON.stringify(next)); return next })
   const tab = query.tab
@@ -106,11 +106,11 @@ function BillingList({ projects, query, load, onRetry, onTab, onOpen, onHome }: 
   const desc = load.state === 'error' ? '청구 기록 조회 실패'
     : data ? `볼 수 있는 프로젝트 ${projects.length - data.failures.length}개 · ${clock(data.fetchedAt)} 조회${filtered ? ` · 필터 적용 결과 ${rows.length}건` : ''}` : '청구 기록을 불러오고 있어요'
   if (allDenied) return <>
-    <PageHeader crumbs={[{ label: '프로젝트', onClick: onHome }, { label: '청구' }]} title="청구" desc="청구 기록 권한 없음" />
+    <PageHeader title="청구" desc="청구 기록 권한 없음" />
     <div className="ut-table-wrap"><StateBox kind="locked" title="청구를 볼 권한이 없어요" desc="청구와 입금 기록은 프로젝트에서 권한이 있는 사람에게만 보여요." /></div>
   </>
   return <>
-    <PageHeader crumbs={[{ label: '프로젝트', onClick: onHome }, { label: '청구' }]} title="청구" desc={desc} />
+    <PageHeader title="청구" desc={desc} />
     <UtTabs label="청구" value={tab} tabs={BILLING_TABS.map((item) => ({ ...item, count: counts?.[item.id] }))} onChange={onTab} />
     {query.from === 'home' && counts && tab !== 'records' && <div className="utp-origin utp-origin-block" role="status">
       <Info size={16} strokeWidth={1.5} aria-hidden="true" />
