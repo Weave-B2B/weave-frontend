@@ -10,7 +10,7 @@ const loadedAt = Date.now()
 /** 기준 시각에 이 화면을 연 뒤 흐른 시간을 더한다 (대화·실행 기록 표시용) */
 export const virtualNow = () => new Date(Date.parse(UT_NOW) + (Date.now() - loadedAt)).toISOString()
 
-/** 진행자 오류 시험: 주소에 ?utFault=save,unknown,history,ai,chat,review,link,register,estimate,est-review,quote,agree 를 붙이면 각각 한 번씩 실패한다 */
+/** 진행자 오류 시험: 주소에 ?utFault=save,unknown,history,ai,chat,review,link,register,estimate,est-review,quote,agree,budget 를 붙이면 각각 한 번씩 실패한다 */
 const faults = new Set<string>()
 export const readFaults = (hash: string) => {
   const raw = new URLSearchParams(hash.split('?')[1] || '').get('utFault')

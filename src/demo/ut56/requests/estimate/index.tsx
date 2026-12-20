@@ -7,6 +7,7 @@ import { UtButton, UtModal, UtState } from '../../ui'
 import { newEventId } from '../actions'
 import { mockEstimates } from './mock'
 import { DeliveryDrawer } from './delivery'
+import { BudgetDialog, budgetAmountLabel } from './budget'
 import { ScheduleDrawer, VersionDrawer, compareEstimates, compareQuotes, estimateEntries, quoteEntries } from './versions'
 import { AGREEMENT_RESULTS, assumptions, clock, docVersion, josa, latest, needsNote, quoteDocId, stamp, totalHours, undecided, type EstimateCase, type DeliveryInput, type EstimateRepository, type EstimateTab, type QuoteFields, type QuoteVersion, type WorkRow } from './model'
 
@@ -320,6 +321,18 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
     setDeliverSaving(false)
     if (saved.ok) setDelivering(false); else setDeliverFailed(true)
   }
+  const [budgetOpen, setBudgetOpen] = useState(false)
+  const [budgetSaving, setBudgetSaving] = useState(false)
+  const [budgetFailed, setBudgetFailed] = useState(false)
+  const closeBudget = useCallback(() => { if (!budgetSaving) { setBudgetOpen(false); setBudgetFailed(false) } }, [budgetSaving])
+  const submitBudget = async () => {
+    if (budgetSaving || data.quoteAmount == null) return
+    setBudgetSaving(true); setBudgetFailed(false)
+    const saved = await repository.recordBudget({ requestId: data.requestId, itemId: data.itemId, quoteVersion: target.version, amount: data.quoteAmount }, { snapshot, dispatch })
+    setBudgetSaving(false)
+    if (saved.ok) setBudgetOpen(false); else setBudgetFailed(true)
+  }
+  const agreed = record?.result === '합의'
   const versionsButton = <UtButton variant="secondary" aria-haspopup="dialog" onClick={() => setVersionsOpen(true)}>버전 기록</UtButton>
   const recordedNotice = record && <Notice tone={record.result === '합의' ? 'positive' : 'info'} role="status" title={`${record.result}${record.result === '거절' ? '을' : '를'} 기록했어요 · ${stamp(record.at)} · 김하늘 PM${recordVersion !== q ? ` · 견적 v${recordVersion}` : ''}`}>
     근거: {record.evidence}{record.note ? ` · 메모: ${record.note}` : ''} · 청구는 만들지 않았고 고객에게 보내지 않았어요.</Notice>
@@ -340,7 +353,12 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
           badge={draft ? `견적 초안 v${q} · 편집 중` : record && recordVersion === q ? `견적 v${q} · ${record.result}` : `견적 초안 v${q}`} badgeTone={!draft && record?.result === '합의' && recordVersion === q ? 'success' : 'brand'}
           meta={draft ? `${data.requestId} · 견적 초안 v${q} (${stamp(quote.savedAt)})를 고치고 있어요 · 저장하면 v${q + 1}이 생기고 v${q}는 이력에 남아요 · 범위 ${data.itemId}만`
             : `견적 초안 v${q} · ${stamp(quote.savedAt)} 저장 · ${quote.by} · 범위 ${data.itemId}만 (${data.targets.filter((t) => !t.included).map((t) => t.id).join(' · ')} 제외) · 보기 상태예요`}
-          action={!draft && <UtButton variant="secondary" onClick={() => setDraft(pickFields(quote))}>편집</UtButton>} />
+          action={!draft && <div className="ute-header-actions">
+            {agreed && <UtButton variant="secondary" aria-haspopup="dialog" onClick={() => setBudgetOpen(true)}>예산에 기록</UtButton>}
+            <UtButton variant="secondary" onClick={() => setDraft(pickFields(quote))}>편집</UtButton>
+          </div>} />
+        {!draft && data.budget && <Notice tone="positive" role="status" title={`예산에 기록했어요 · ${budgetAmountLabel(data.budget.amount)} · ${stamp(data.budget.savedAt)} · ${data.budget.by}`}>
+          견적 v{data.budget.quoteVersion} 합의 금액을 예산·정산에 변경 합의 금액으로 남겼어요. 청구는 만들지 않았고 고객에게 보내지 않았어요.</Notice>}
         {failed && <Notice tone="danger" role="alert" title={`견적 초안 v${q + 1}을 저장하지 못했어요`}>고친 내용은 그대로 있어요. 연결을 확인하고 다시 저장해 주세요. 견적 초안 v{q}는 바뀌지 않았고, 고객에게는 아무것도 전달되지 않았어요.</Notice>}
         <Notice tone="info" title="고객에게는 표시한 내용만 보여요">내부 원가, 마진, 내부 메모, AI 판단, 내부 링크는 고객용 미리보기와 고객 문서에 들어가지 않아요.</Notice>
         <Section id="ute-customer" title="고객에게 보일 내용" desc={draft ? '이 내용만 고객용 미리보기와 고객 문서에 들어가요. 견적 제목과 범위는 꼭 적어요.' : '이 내용만 고객용 미리보기와 고객 문서에 들어가요. 고치려면 편집을 눌러요.'}>
@@ -392,6 +410,8 @@ function QuoteView({ data, snapshot, dispatch, go, open }: ViewProps) {
       </dl>
     </aside>
     {leaving && <DiscardDialog text={`끝내면 고친 ${changed.map((f) => f.label).join(', ')}이 사라지고 견적 초안 v${q}가 그대로 남아요. 계속 편집하면 고친 내용이 그대로 있어요.`} onKeep={keepEditing} onDiscard={discard} />}
+    {budgetOpen && record && <BudgetDialog quote={target} item={itemLabel} agreedAt={stamp(record.at)} amount={data.quoteAmount}
+      projectName={snapshot.projects.find((p) => p.id === data.projectId)?.name || '프로젝트'} saving={budgetSaving} failed={budgetFailed} onClose={closeBudget} onSubmit={submitBudget} />}
     {recording && <AgreementDialog data={data} quote={target} saving={recordSaving} failed={recordFailed} onClose={closeRecord} onSubmit={submitRecord} />}
     {versionsOpen && <VersionDrawer title="견적 버전 기록" prefix="v" onClose={closeVersions}
       desc={`${data.itemId} 견적 · 합의는 기록한 버전에 고정돼요`} entries={quoteEntries(data)}
