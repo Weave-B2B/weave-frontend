@@ -2,9 +2,10 @@
 import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AiActivityContext, AiActivityPanel } from '../features/ai-workspace/aiActivity'
 import {
-  AlarmClock, Bell, Bot, CircleHelp, Sparkles, ChevronLeft, ChevronRight, CircleUserRound, Copy, Ellipsis, Link, Plus, Search, Share2, UserPlus, type LucideIcon,
+  AlarmClock, Bell, CircleHelp, Sparkles, ChevronLeft, ChevronRight, CircleUserRound, Copy, Ellipsis, Link, Plus, Search, Share2, UserPlus, type LucideIcon,
 } from 'lucide-react'
 import { ProjectTimeline } from '../features/projects/ProjectTimeline'
+import { ZrBot, ZrQuestionMark } from '../shared/ui/zrIcons'
 import { CompanyVerificationNotice } from '../features/settings/CompanyEmailVerification'
 import { SidebarContext } from '../components/Sidebar'
 import { flagOn } from '../shared/lib/featureFlags'
@@ -44,7 +45,7 @@ export function AppGnb({ onBack, projectId, requestId, onActivity, activityBadge
       </span>
       <button type="button" className="zr-gnb-create" disabled={!create} onClick={create}><Plus size={16} strokeWidth={1.5} />만들기</button>
       <span className="zr-gnb-gap" aria-hidden="true" />
-      <button type="button" className="zr-gnb-ghost" aria-haspopup="dialog" onClick={showActivity}><Bot size={16} strokeWidth={1.5} />AI 실행 현황{activityBadge}</button>
+      <button type="button" className="zr-gnb-ghost" aria-haspopup="dialog" onClick={showActivity}><ZrBot size={16} />AI 실행 현황{activityBadge}</button>
       {ai && <button type="button" className="zr-gnb-ghost zr-gnb-ai" onClick={ai}><Sparkles size={16} strokeWidth={1.5} />AI</button>}
       <span className="wv-pd-notify-wrap">
         <button type="button" className={`zr-gnb-icon${notifications.length ? ' dot' : ''}`} aria-label={notifications.length ? `알림 ${notifications.length}건` : '알림'}
@@ -52,7 +53,7 @@ export function AppGnb({ onBack, projectId, requestId, onActivity, activityBadge
         {notificationOpen && <NotificationPanel items={notifications} onClose={() => setNotificationOpen(false)} />}
       </span>
       <span className="wv-pd-notify-wrap">
-        <button type="button" className="zr-gnb-icon" aria-label="도움말" onClick={() => setHelpNotice((value) => !value)} aria-expanded={helpNotice}><CircleHelp size={20} strokeWidth={1.5} /></button>
+        <button type="button" className="zr-gnb-icon" aria-label="도움말" onClick={() => setHelpNotice((value) => !value)} aria-expanded={helpNotice}><ZrQuestionMark size={20} /></button>
         {helpNotice && <div className="wv-pd-notify" role="dialog" aria-label="도움말"><p>도움말 문서는 준비 중이에요.</p></div>}
       </span>
       <span className="zr-gnb-gap" aria-hidden="true" />

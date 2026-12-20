@@ -185,3 +185,9 @@ html.zr-on .zr-settings-frame>.wv-settings{flex:1}
 .zr-gnb-avatar{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:#e8f3ff;color:#1b64da;font-family:inherit;font-size:13px;line-height:18px;font-weight:600;cursor:pointer}
 .zr-gnb-right :is(button):focus-visible{outline:2px solid #3182f6;outline-offset:2px}
 .zr-on .wv-sb.collapsed .wv-sb-toggle{top:12px;left:16px}
+.zr-mask-icon{display:inline-block;flex:none;background:currentColor;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-position:center;mask-position:center}
+/* 접힘(레일): 브랜드 줄은 로고만, 펼치기 토글은 메뉴 맨 위 칸. 본문은 작업면 폭을 채우되 최대 1136(1440 기준) */
+.zr-on .wv-sb.collapsed .wv-sb-brand .wv-sb-toggle{display:none}
+.zr-on .wv-sb.collapsed .wv-sb-brand-name{opacity:1}
+.zr-on .wv-frame.collapsed .ut56{--zr-content-max-width:1136px}
+.zr-on .wv-sb.collapsed .wv-sb-brand .wv-sb-brand-name{visibility:visible}
