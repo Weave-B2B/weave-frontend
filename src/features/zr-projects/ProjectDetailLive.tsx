@@ -75,7 +75,7 @@ export function ProjectDetailLive(props: ProjectDetailLiveProps) {
   }
   const detail = overview.state === 'ready' ? overview.data : null
   const name = detail?.projectName || project.name
-  const pms = detail?.projectManagers.map((pm) => pm.memberName).join(', ')
+  const pms = detail?.projectManagers?.map((pm) => pm.memberName).join(', ')
   return <>
     <PageHeader crumbs={[{ label: '프로젝트', onClick: onHome }, { label: name }]} title={name}
       desc={detail ? `${detail.customerName} · ${pms ? `PM ${pms}` : '담당 PM 없음'} · ${detail.currentBaseline ? `현재 기준선 v${detail.currentBaseline.baselineVersionNo}` : '기준선 없음'}` : project.client} />
