@@ -2,6 +2,7 @@
  * 로그인·회원가입·비밀번호 재설정은 백엔드 인증 API(api/auth.ts)와 연동. 온보딩은 아직 데모 */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { flagOn } from '../../../shared/lib/featureFlags'
+import { TriangleAlert } from 'lucide-react'
 import { errorMessage } from '../../../shared/api/client'
 import { loadGoogleIdentity, setGoogleCredentialHandler, type Invitation } from '../api/auth'
 import { Field } from '../../../components/Field'
@@ -89,16 +90,17 @@ export function LoginScreen({ onLogin, onGoogle }: { onLogin: (email: string, pa
   // 새 디자인(스위치 auth): 순서만 바꾼다. 이메일 로그인, 비밀번호 찾기, Google 로그인, 가입 모두 그대로 있다
   if (flagOn('auth')) return <AuthCard title="로그인" description="">
     <form className="wv-auth-fields wv-tight zr-auth-login" onSubmit={submit}>
+      {/* 경고는 제목 아래 한 곳에만 (입력 칸 아래에 따로 띄우지 않는다) */}
+      {error && <p className="zr-auth-alert" role="alert"><TriangleAlert size={16} strokeWidth={1.5} aria-hidden="true" />{error}</p>}
       <div className="zr-auth-group">
         <Field label="이메일"><input type="email" name="email" placeholder="회사 이메일" autoComplete="username" required /></Field>
         <Field label="비밀번호"><input type="password" name="password" placeholder="비밀번호" autoComplete="current-password" required /></Field>
-        {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
       </div>
       <div className="zr-auth-actions">
         <button className="wv-primary wv-block" type="submit" disabled={busy}>로그인</button>
-        <button type="button" className="wv-text wv-left" onClick={() => go('password-reset')}>비밀번호를 잊었어요</button>
+        <button type="button" className="wv-text" onClick={() => go('password-reset')}>비밀번호를 잊었어요</button>
       </div>
-      <div className="zr-auth-social"><OrDivider /><GoogleButton label="Google로 계속" text="signin_with" onCredential={onGoogle} /></div>
+      <div className="zr-auth-social"><GoogleButton label="Google로 계속" text="signin_with" onCredential={onGoogle} /></div>
       <button type="button" className="wv-text zr-auth-footer" onClick={() => go('signup-profile')}>계정이 없어요 · 가입하기</button>
     </form>
   </AuthCard>
