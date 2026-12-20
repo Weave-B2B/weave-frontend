@@ -3,12 +3,10 @@ import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 const server = await createServer({ optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
 after(() => server.close())
-const { viewOnlyRunnerApi } = await server.ssrLoadModule('/src/features/zr-request-analysis/useLiveRequestAnalysis.ts')
-const { getOrchestrationStatus } = await server.ssrLoadModule('/src/features/ai-workspace/api/workflow.ts')
+const { createViewOnlyRunnerApi, POLL_INTERVAL_MS, requestRefreshKey, judgmentRefreshKey } = await server.ssrLoadModule('/src/features/zr-request-analysis/useLiveRequestAnalysis.ts')
 const { createOrchestrationRunner } = await server.ssrLoadModule('/src/features/ai-workspace/ai-task/orchestrationRunner.ts')
 
 test('새 요청 분석 화면은 열기만 해서는 실행을 이어 보내지 않는다 (자동 continue는 상태 조회)', async () => {
-  assert.equal(viewOnlyRunnerApi.continueRun, getOrchestrationStatus)
   const ready = { runId: 'r1', status: 'ready', action: null, reason: null, stateRevision: 2, agentStates: {}, estimateSummary: {} }
   const writes = []
   const write = (name) => async () => { writes.push(name); return ready }
@@ -20,4 +18,52 @@ test('새 요청 분석 화면은 열기만 해서는 실행을 이어 보내지
   await runner.loadInitialStatus()
   runner.dispose()
   assert.deepEqual(writes.filter((w) => w !== 'status'), [])
+})
+
+test('실행 중 리비전만 바뀌면 요청 상세·범위 분석을 다시 읽지 않는다 (2분 실행에 다시 읽기 4번)', () => {
+  assert.equal(POLL_INTERVAL_MS, 3000)
+  const view = (rev, status, a1 = null, a2 = null) => ({ runId: 'r1', status, stateRevision: rev, agentStates: { agent2: { currentResultId: a2 }, agent1: { currentResultId: a1 } } })
+  const polls = [
+    ...Array.from({ length: 20 }, (_, i) => view(i + 1, 'running')),
+    ...Array.from({ length: 10 }, (_, i) => view(21 + i, 'ready', 'a1')),
+    ...Array.from({ length: 10 }, (_, i) => view(31 + i, 'running', 'a1', 'a2')),
+    view(41, 'waiting', 'a1', 'a2'), view(42, 'waiting', 'a1', 'a2'),
+  ]
+  const keys = new Set([null, ...polls].map(requestRefreshKey))
+  assert.equal(keys.size - 1, 4)
+  assert.equal(requestRefreshKey(null), '')
+})
+
+test('판단 이력은 항목 목록이 바뀔 때만 읽는다', () => {
+  const review = (...ids) => ({ items: ids.map((requestItemId) => ({ requestItemId })) })
+  assert.equal(judgmentRefreshKey(null), '')
+  assert.equal(judgmentRefreshKey(review('b', 'a')), judgmentRefreshKey(review('a', 'b')))
+  assert.notEqual(judgmentRefreshKey(review('a', 'b')), judgmentRefreshKey(review('a', 'b', 'c')))
+})
+
+test('실행 감시: 한 주기에 상태를 한 번만 읽고, 질문 대기·완료에서 조회를 멈춘다', async () => {
+  const view = (rev, status, extra = {}) => ({ runId: 'r1', status, action: null, reason: null, stateRevision: rev, agentStates: {}, estimateSummary: {}, ...extra })
+  const sequence = [view(1, 'running'), view(2, 'running'), view(3, 'ready'), view(4, 'ready'), view(5, 'running'), view(6, 'waiting', { reason: '미확정 항목이 남아 최종 확정을 보류합니다.' })]
+  let calls = 0
+  const fetchStatus = async () => { calls++; return sequence[Math.min(calls - 1, sequence.length - 1)] }
+  const api = createViewOnlyRunnerApi(fetchStatus)
+  const writes = []
+  const write = (name) => async () => { writes.push(name); return view(9, 'running') }
+  const runner = createOrchestrationRunner('p', 'cr', {
+    useSessionCache: false, pollIntervalMs: 20,
+    api: { ...api, getProgress: async () => ({ runId: 'r1', events: [], lastSeq: 0 }), startStepMode: write('start'), recalculateStepMode: write('recalculate'),
+      step: write('step'), resume: write('resume'), review: write('review'), reanalyze: write('reanalyze') },
+  })
+  await runner.loadInitialStatus()
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  const settled = calls
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  runner.dispose()
+  assert.equal(runner.getSnapshot().view.status, 'waiting')
+  assert.equal(calls, settled)
+  assert.equal(settled, sequence.length)
+  assert.deepEqual(writes, [])
+  const before = calls
+  await api.continueRun('p', 'cr')
+  assert.equal(calls, before, '이어 실행 확인은 방금 읽은 상태를 쓴다')
 })
