@@ -1,7 +1,7 @@
 /* 10-6-1~4·18·19 Gmail 연동 · 10-6-9 Jira 연동 · 10-6-10~13 GitHub 연동 새 디자인.
  * 상태·동작은 IntegrationSettings가 그대로 갖고 여기서는 그리기만 한다 (같은 API, 같은 확인 창, 같은 안내 문구 기준) */
 import type { ReactNode } from 'react'
-import { Info, Search } from 'lucide-react'
+import { CheckCircle2, Info, Search, XCircle } from 'lucide-react'
 import { UtBadge, UtButton, UtModal, type UtTone } from '../../demo/ut56/ui'
 import type { MailConnection, SenderRule } from './api/mail'
 import type { JiraConnection, JiraMapping, JiraProjectOption, JiraSite } from './api/jira'
@@ -34,6 +34,8 @@ export type JiraZrProps = {
   onConnect: (projectId?: string) => void; onDisconnect: () => void; onToggle: (projectId: string) => void; onClose: () => void
   onCloudId: (value: string) => void; onProjectKey: (value: string) => void
   onSave: (project: ProjectOption) => void; onTest: (project: ProjectOption) => void; onShare: (project: ProjectOption, mapping: JiraMapping) => void; onDelete: (project: ProjectOption) => void
+  /** 10-6-20·21: 연결 테스트 진행 중인 프로젝트와 마지막 결과(행 아래 Inline) */
+  testing?: string | null; testResult?: { projectId: string; ok: boolean; message: string } | null
 }
 
 export function JiraZr(p: JiraZrProps) {
@@ -78,13 +80,16 @@ export function JiraZr(p: JiraZrProps) {
               <div><UtButton type="submit" variant="primary" size="sm" disabled={!p.available || !p.cloudId || !p.projectKey}>저장</UtButton><UtButton size="sm" disabled={p.busy} onClick={p.onClose}>취소</UtButton></div>
               <div><button type="button" className="zi-text" disabled={!p.available} onClick={() => p.onConnect(project.projectId)}>새 Jira 사이트 연결</button>
                 {mapping && <>
-                  <UtButton size="sm" disabled={!p.available} onClick={() => p.onTest(project)}>연결 테스트</UtButton>
+                  <UtButton size="sm" disabled={!p.available} onClick={() => p.onTest(project)}>{p.testing === project.projectId ? '연결 테스트 중…' : '연결 테스트'}</UtButton>
                   {p.canAdminCompany && <UtButton size="sm" disabled={!p.available || (!mapping.sharedWithProject && !!shared && shared.mappingId !== mapping.mappingId)} onClick={() => p.onShare(project, mapping)}>{mapping.sharedWithProject ? '공유 중단' : '팀원에게 조회 공유'}</UtButton>}
                   <UtButton variant="danger" size="sm" disabled={!p.available} onClick={() => p.onDelete(project)}>해제</UtButton></>}
               </div>
             </div>
           </form>
-        </td></tr>]
+        </td></tr>,
+        p.testResult?.projectId === project.projectId && <tr key={project.projectId + ':test'} className="zi-test"><td colSpan={4}>
+          <p className={`zr-inline-note ${p.testResult.ok ? 'success' : 'danger'}`} role="status">{p.testResult.ok ? <CheckCircle2 size={16} strokeWidth={1.5} aria-hidden="true" /> : <XCircle size={16} strokeWidth={1.5} aria-hidden="true" />}
+            {p.testResult.ok ? '연결 테스트 성공' : '연결 테스트 실패'} · {p.testResult.message}</p></td></tr>]
       })}</tbody></table></div>}
   </section>
 }

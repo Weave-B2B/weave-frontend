@@ -303,6 +303,8 @@ export function IntegrationSettings({ companyId, memberRole, zr = false }: { com
     }
   }
   const [mailConsent, setMailConsent] = useState(false)
+  const [jiraTesting, setJiraTesting] = useState<string | null>(null)
+  const [jiraTest, setJiraTest] = useState<{ projectId: string; ok: boolean; message: string } | null>(null)
   const [mailRedirecting, setMailRedirecting] = useState(false)
   const connect = () => run(async () => {
     const { authorizeUrl } = await getMailAuthorizeUrl()
@@ -390,7 +392,8 @@ export function IntegrationSettings({ companyId, memberRole, zr = false }: { com
       onConnect={(id) => void connectJira(id)} onDisconnect={() => setDialog('jira-disconnect')} onToggle={toggleProjectExpand} onClose={() => setExpandedJiraProjectId(null)}
       onCloudId={setJiraCloudId} onProjectKey={setJiraProjectKey}
       onSave={(project) => void run(async () => { await saveJiraMapping(project.projectId, jiraCloudId, jiraProjectKey); await reload(); setExpandedJiraProjectId(null); setNotice(`${project.projectName}에 Jira 프로젝트(${jiraProjectKey})를 연결했습니다.`) })}
-      onTest={(project) => void run(async () => { const res = await testJiraMapping(project.projectId); await reload(); if (res.ok) setNotice(res.message); else setError(res.message) })}
+      testing={jiraTesting} testResult={jiraTest}
+      onTest={(project) => { setJiraTest(null); setJiraTesting(project.projectId); void run(async () => { try { const res = await testJiraMapping(project.projectId); await reload(); setJiraTest({ projectId: project.projectId, ok: res.ok, message: plainError(res.message) }) } finally { setJiraTesting(null) } }) }}
       onShare={(project, mapping) => void run(async () => { await setJiraMappingShared(project.projectId, !mapping.sharedWithProject); await reload(); setNotice(mapping.sharedWithProject ? '프로젝트 Jira 공유를 중단했습니다.' : '프로젝트 팀원에게 Jira 조회를 공유했습니다.') })}
       onDelete={(project) => void run(async () => { await deleteJiraMapping(project.projectId); await reload(); setNotice(`${project.projectName}의 Jira 매핑을 해제했습니다.`) })} /> : <>
     <section className="wv-int-service" aria-label="Jira 연동">
