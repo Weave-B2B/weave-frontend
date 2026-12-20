@@ -164,7 +164,7 @@ function MainApp() {
   // 문서 제목: 새 디자인이 켜진 화면은 새 메뉴 이름을 쓴다 (화면 목록의 '이전 화면'·'개요' 이름이 남지 않게)
   useEffect(() => {
     const catalog = screens.flatMap((group) => group.items).find(([id]) => id === screen)?.[1]
-    const zrName = screen === 'ai-analysis' && flagOn('requestAnalysis') ? '요청 분석'
+    const zrName = (screen === 'ai-analysis' || screen === 'requests') && flagOn('requestAnalysis') ? '요청 분석'
       : screen === 'project' && flagOn('projects') ? '프로젝트'
       : screen === 'home' && flagOn('home') && user ? (readQuery().get('view') === 'projects' ? '프로젝트' : '업무 현황')
       : null

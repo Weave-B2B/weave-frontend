@@ -14,7 +14,6 @@ import settingsIcon from '../../shared/assets/icons/settings.svg'
 import { flagOn } from '../../shared/lib/featureFlags'
 import { HelpMenu } from '../HelpMenu'
 
-const brandIcon = `${import.meta.env.BASE_URL}zipercent-logo.svg`
 
 export type SidebarWorkspace = { id: string; name: string; role: string }
 
@@ -94,7 +93,6 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
   const collapsed = useSidebarCollapsed()
   const favoritesFolded = useFavoritesFolded()
   // 접기 버튼을 누른 직후에는 마우스가 로고 자리에 남아 있어도 로고를 유지한다 (마우스가 나갔다 들어오면 펼치기 버튼으로 바뀐다)
-  const [holdLogo, setHoldLogo] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const switcherRef = useRef<HTMLDivElement>(null)
   const workspaces = account.workspaces ?? []
@@ -145,18 +143,27 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
     const rect = el.getBoundingClientRect()
     setTip({ text: el.dataset.tip || '', top: rect.top + rect.height / 2 })
   }
-  return <aside className={`wv-sb${collapsed ? ' collapsed' : ''}`} aria-label="사이드바"
+  const goHome = () => {
+    // 현재 워크스페이스는 그대로 두고 업무 현황으로 이동한 뒤 '처리할 일' 영역을 보여준다
+    if (account.onHome) account.onHome(); else window.location.hash = '/home'
+    let tries = 0
+    const reveal = () => { const target = document.getElementById('home-todo'); if (target) target.scrollIntoView({ block: 'start' }); else if (tries++ < 30) window.setTimeout(reveal, 100) }
+    window.setTimeout(reveal, 0)
+  }
+  return <>
+  {/* GNB 왼쪽 고정 영역: 워드마크 Ziper + 사이드바 토글. 접힘·펼침과 관계없이 같은 좌표, 항상 보이고 아이콘·툴팁으로 상태를 구분한다 */}
+  <div className="wv-sb-brandbar">
+    <button type="button" className="wv-sb-wordmark" aria-label="Ziper, 업무 현황의 처리할 일로 이동" onClick={goHome}>Ziper</button>
+    <button type="button" className="wv-sb-toggle" aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'} data-tip={collapsed ? '사이드바 펼치기' : '사이드바 접기'} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>{zr ? (collapsed ? <PanelLeft size={20} strokeWidth={1.5} color="#4e5968" /> : <PanelLeftClose size={20} strokeWidth={1.5} color="#4e5968" />) : <img src={sidebarIcon} alt="" />}</button>
+  </div>
+  <aside className={`wv-sb${collapsed ? ' collapsed' : ''}`} aria-label="사이드바"
     onPointerOver={(event) => showTip(event.target)} onPointerLeave={() => setTip(null)}
     onFocus={(event) => showTip(event.target, true)} onBlur={() => setTip(null)} onClick={() => setTip(null)}>
     {tip && <div className="wv-sb-tip" role="tooltip" style={{ top: tip.top }}>{tip.text}</div>}
-    <div className={`wv-sb-brand${holdLogo ? ' hold' : ''}`} onPointerLeave={() => setHoldLogo(false)}>
-      <span className="wv-sb-brand-name"><img src={brandIcon} alt="" /><span className="wv-sb-label">Ziper</span></span>
-      <button type="button" className="wv-sb-toggle" aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'} data-tip="사이드바 펼치기" aria-expanded={!collapsed} onClick={() => { if (!collapsed) setHoldLogo(true); setCollapsed(!collapsed) }}>{zr ? (collapsed ? <PanelLeft size={20} strokeWidth={1.5} color="#4e5968" /> : <PanelLeftClose size={20} strokeWidth={1.5} color="#4e5968" />) : <img src={sidebarIcon} alt="" />}</button>
-    </div>
+    {/* 브랜드 줄 자리 (GNB 하단선과 이어짐). Ziper·토글은 사이드바 폭과 무관한 GNB 왼쪽 고정 영역(wv-sb-brandbar)에 있다 */}
+    <div className="wv-sb-brand" aria-hidden="true" />
     <nav className="wv-sb-nav">
       <div className="wv-sb-group main"><p>계약</p>
-        {/* 새 디자인 접힘(Figma Sidebar Collapsed=True): 메뉴 맨 위에 펼치기 토글(panel-left) */}
-        {zr && collapsed && <button type="button" className="wv-sb-item zr-sb-rail-toggle" aria-label="사이드바 펼치기" data-tip="사이드바 펼치기" aria-expanded={false} onClick={() => setCollapsed(false)}><span className="wv-sb-icon"><PanelLeft size={20} strokeWidth={1.5} /></span></button>}
         {account.onHome && <Item icon={zr ? ZrListChecks : ListTodo} label="업무 현황" active={active === '업무 현황'} onClick={account.onHome} />}
         <Item icon={zr ? Folder : folderIcon} label="프로젝트" active={active === '프로젝트'} onClick={onProjects ?? account.onProjects} />
         <Item icon={zr ? Inbox : requestIcon} label={flagOn('shell') ? '요청 분석' : '변경 요청'} active={active === '변경 요청'} onClick={onRequests ?? account.onRequests} count={account.newRequestCount} />
@@ -240,4 +247,5 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
       </div>}
     </div>}
   </aside>
+  </>
 }

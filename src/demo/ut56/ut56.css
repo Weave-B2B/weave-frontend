@@ -15,11 +15,9 @@ body:has(.ut56){margin:0;overflow:hidden}
 
 /* GNB */
 .ut-gnb{grid-column:1 / -1;display:flex;align-items:center;min-width:0;height:var(--zr-gnb-height);padding-right:var(--zr-gnb-padding-right);box-shadow:inset 0 -1px 0 var(--surface-shell-divider)}
-.ut-gnb-brand{flex:none;display:flex;align-items:center;justify-content:space-between;width:var(--zr-lnb-width);padding:0 20px 0 24px}
-.ut56.collapsed .ut-gnb-brand{width:auto;gap:8px;padding:0 12px 0 20px}
-.ut56.collapsed .ut-gnb-logo strong{display:none}
+.ut-gnb-brand{flex:none;display:flex;align-items:center;gap:8px;width:var(--zr-lnb-width);padding:0 0 0 22px}
 .ut-gnb-logo{display:inline-flex;align-items:center;gap:8px;font:600 16px/22px var(--zr-font-family)}
-.ut-gnb-logo img{display:block;width:24px;height:24px;object-fit:contain}
+.ut-gnb-logo{padding:0;border:0;background:none;color:inherit;cursor:pointer}
 .ut-gnb-crumbs{flex:1;display:flex;align-items:center;gap:4px;min-width:0;padding-left:24px;font:500 14px/20px var(--zr-font-family);color:var(--zr-fg-secondary)}
 .ut-gnb-crumbs span{display:inline-flex;align-items:center;gap:4px;min-width:0}
 .ut-gnb-crumbs em{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

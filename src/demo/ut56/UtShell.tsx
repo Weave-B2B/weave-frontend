@@ -5,7 +5,6 @@ import sidebarIcon from '../../shared/assets/icons/sidebar.svg'
 import { UT_FACILITATOR_FLAGS, type UtScreen } from './contract'
 import { UtButton, UtModal } from './ui'
 
-const brandIcon = `${import.meta.env.BASE_URL}zipercent-logo.svg`
 const COLLAPSED_KEY = 'ut56.sidebar.collapsed'
 /** 화면이 GNB 오른쪽에 자기 도구를 그릴 자리 (createPortal 대상) */
 export const UT_GNB_SLOT_ID = 'ut56-gnb-slot'
@@ -45,8 +44,8 @@ export function UtShell({ active, crumbs, requestCount, onMenu, resetOpen, onRes
   return <div className={`ut56${rail ? ' collapsed' : ''}`}>
     <header className="ut-gnb">
       <div className="ut-gnb-brand">
-        <span className="ut-gnb-logo"><img src={brandIcon} alt="" /><strong>Ziper</strong></span>
-        <button type="button" className="ut-icon-button" aria-label={rail ? '사이드바 펼치기' : '사이드바 접기'} aria-expanded={!rail} disabled={forceRail && !collapsed} onClick={toggle}><img src={sidebarIcon} alt="" /></button>
+        <button type="button" className="ut-gnb-logo" aria-label="Ziper 업무 현황으로 이동" onClick={() => { window.location.hash = '/ut/home' }}><strong>Ziper</strong></button>
+        <button type="button" className="ut-icon-button" aria-label={rail ? '사이드바 펼치기' : '사이드바 접기'} aria-expanded={!rail} title={rail ? '사이드바 펼치기' : '사이드바 접기'} disabled={forceRail && !collapsed} onClick={toggle}><img src={sidebarIcon} alt="" /></button>
       </div>
       <nav className="ut-gnb-crumbs" aria-label="현재 위치">{crumbs.map((label, index) => <span key={`${label}-${index}`} aria-current={index === crumbs.length - 1 ? 'page' : undefined}>
         {index > 0 && <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />}<em title={label}>{label}</em></span>)}</nav>
