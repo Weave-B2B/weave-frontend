@@ -24,6 +24,7 @@ import { QuoteLive, quoteWon } from './QuoteLive'
 import { FinalReview } from './FinalReview'
 import { IntakeNotice, RequestMenu } from './RequestActions'
 import { ItemEditor } from './ItemEditor'
+import { QuestionDrafts } from './QuestionDrafts'
 
 type Props = {
   projectId: string
@@ -173,6 +174,7 @@ export function RequestAnalysisLive(props: Props) {
                     description={live.run.view?.runId ? '끝나면 이 자리에 항목이 나와요. 그동안 원문을 먼저 확인할 수 있어요.' : 'AI 분석을 시작하면 원문을 항목으로 나눠요.'} />}
               </section>
 
+              {live.review && <QuestionDrafts projectId={projectId} requestId={requestId} review={live.review} onSaved={() => void live.reload()} />}
               <JudgmentHistory items={items} judgments={live.judgments} />
               <ImpactSection impact={live.impact} estimate={live.estimate} view={live.run.view} items={items} onOpenImpact={props.onOpenImpact} />
               <QuoteSection quotes={live.quotes} onOpen={openQuote} onOpenWorkspace={props.onOpenWorkspace} />

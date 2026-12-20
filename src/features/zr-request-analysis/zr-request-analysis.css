@@ -126,3 +126,7 @@
 .lra-edit-add{align-self:flex-start}
 .lra .utr-items>.utr-section-head{position:relative;padding-right:96px}
 .lra-items-edit{position:absolute;top:-5px;right:0}
+.lra-drafts{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+.lra-drafts li{display:flex;flex-direction:column;gap:2px;padding:12px 16px;border-radius:8px;background:var(--zr-bg-subtle,#f9fafb)}
+.lra-drafts strong{font:500 14px/20px var(--zr-font-family);color:var(--zr-fg-primary)}
+.lra-drafts span{font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-secondary)}
