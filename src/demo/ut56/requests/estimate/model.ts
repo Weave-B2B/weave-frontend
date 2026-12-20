@@ -10,7 +10,8 @@ export type Link = { label: string; target: UtRoute }
 export type Target = { id: string; title: string; badge: string; tone: 'success' | 'neutral'; reason?: string; included: boolean }
 export type BasisRow = { label: string; value: string; link?: Link }
 export type Condition = { label: string; value: string; source: string }
-export type WorkRow = { id: string; title: string; note: string; role: string; hours: number | null; assumption: boolean }
+/** after: 먼저 끝나야 하는 작업 */
+export type WorkRow = { id: string; title: string; note: string; role: string; hours: number | null; assumption: boolean; after?: string }
 export type EstimateVersion = { version: number; savedAt: string; by: string; work: WorkRow[] }
 export type QuoteFields = { title: string; scope: string; conditions: string; exclusions: string }
 export type QuoteVersion = QuoteFields & { version: number; savedAt: string; by: string; estimateVersion: number }

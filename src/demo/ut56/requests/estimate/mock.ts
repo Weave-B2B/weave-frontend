@@ -16,8 +16,8 @@ const key = (requestId: string, itemId: string) => `${requestId}/${itemId}`
 
 const WORK = [
   { id: 'W-1', title: '2회 연속 실패 판정 로직', note: '집계 기간 결제 주기 1회 기준으로 범위를 정했어요', role: '개발', hours: 8, assumption: false },
-  { id: 'W-2', title: 'SMS 추가 발송 연동', note: 'R-2와 겹칠 수 있는 공통 작업 · R-3만으로도 필요해 전액 넣었어요', role: '개발', hours: 6, assumption: true },
-  { id: 'W-3', title: '발송 이력 확인 QA', note: '추가 발송 결과가 발송 이력에 남는지 확인', role: 'QA', hours: 3, assumption: true },
+  { id: 'W-2', title: 'SMS 추가 발송 연동', note: 'R-2와 겹칠 수 있는 공통 작업 · R-3만으로도 필요해 전액 넣었어요', role: '개발', hours: 6, assumption: true, after: 'W-1' },
+  { id: 'W-3', title: '발송 이력 확인 QA', note: '추가 발송 결과가 발송 이력에 남는지 확인', role: 'QA', hours: 3, assumption: true, after: 'W-2' },
 ]
 const QUOTE = {
   scope: '2회 연속 결제에 실패한 회원에게 SMS를 한 번 더 보내요. 발송 결과는 발송 이력에서 볼 수 있어요.',
