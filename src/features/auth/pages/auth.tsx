@@ -1,6 +1,7 @@
 /* Figma "Login & Sign up (v0.4)" — 로그인·회원가입·비밀번호 재설정·온보딩
  * 로그인·회원가입·비밀번호 재설정은 백엔드 인증 API(api/auth.ts)와 연동. 온보딩은 아직 데모 */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { flagOn } from '../../../shared/lib/featureFlags'
 import { errorMessage } from '../../../shared/api/client'
 import { loadGoogleIdentity, setGoogleCredentialHandler, type Invitation } from '../api/auth'
 import { Field } from '../../../components/Field'
@@ -8,7 +9,9 @@ import { useNav, type Screen } from '../../../shared/navigation'
 
 function BrandPanel() {
   return <div className="wv-auth-brand">
-    <div><h1>Brand<br />Message</h1><p>복잡한 변경을<br />함께 결정하는 공간.</p></div>
+    {flagOn('auth')
+      ? <div className="wv-auth-brand-copy"><span>Ziper</span><h1>복잡한 변경을<br />함께 결정하는 공간</h1><p>요청 원문, 계약 근거, 담당자 판단을 한곳에서 확인합니다.</p></div>
+      : <div><h1>Brand<br />Message</h1><p>복잡한 변경을<br />함께 결정하는 공간.</p></div>}
     <div className="wv-auth-brand-card">
       <span className="wv-tag">하나의 기준</span>
       <strong>문서에서 근거를 찾고,<br />결정까지 이어가세요.</strong>
@@ -18,7 +21,7 @@ function BrandPanel() {
 }
 
 function AuthCard({ title, description, children }: { title: string; description: ReactNode; children: ReactNode }) {
-  return <main className="wv-auth-page"><section className="wv-auth-card"><BrandPanel /><div className="wv-auth-form"><h2>{title}</h2><p className="wv-auth-desc">{description}</p>{children}</div></section></main>
+  return <main className="wv-auth-page"><section className="wv-auth-card"><BrandPanel /><div className="wv-auth-form"><h2>{title}</h2>{description !== '' && <p className="wv-auth-desc">{description}</p>}{children}</div></section></main>
 }
 
 /** 서버 요청 화면 공통: 진행 중 여부와 오류 메시지. action이 문자열을 돌려주면 그 문구를 오류로 보여 준다 */
@@ -82,6 +85,20 @@ function OrDivider() { return <div className="wv-or"><span>또는</span></div> }
 export function LoginScreen({ onLogin, onGoogle }: { onLogin: (email: string, password: string) => Promise<string | null>; onGoogle: (idToken: string) => Promise<string | null> }) {
   const { go } = useNav()
   const { busy, error, run } = useRequest()
+  const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!event.currentTarget.reportValidity()) return; const data = new FormData(event.currentTarget); void run(() => onLogin(String(data.get('email')).trim().toLowerCase(), String(data.get('password')))) }
+  // 새 디자인(스위치 auth): 순서만 바꾼다. 이메일 로그인, 비밀번호 찾기, Google 로그인, 가입 모두 그대로 있다
+  if (flagOn('auth')) return <AuthCard title="로그인" description="">
+    <form className="wv-auth-fields wv-tight" onSubmit={submit}>
+      <Field label="이메일"><input type="email" name="email" placeholder="회사 이메일" autoComplete="username" required /></Field>
+      <Field label="비밀번호"><input type="password" name="password" placeholder="비밀번호" autoComplete="current-password" required /></Field>
+      {error && <p className="wv-field-error wv-left" role="alert">{error}</p>}
+      <button className="wv-primary wv-block" type="submit" disabled={busy}>로그인</button>
+      <button type="button" className="wv-text wv-left" onClick={() => go('password-reset')}>비밀번호를 잊었어요</button>
+      <OrDivider />
+      <GoogleButton label="Google로 계속" text="signin_with" onCredential={onGoogle} />
+      <button type="button" className="wv-text wv-left" onClick={() => go('signup-profile')}>계정이 없어요 · 가입하기</button>
+    </form>
+  </AuthCard>
   return <AuthCard title="만나서 반가워요" description="업무용 이메일로 로그인하세요.">
     <form className="wv-auth-fields wv-tight" onSubmit={(event) => { event.preventDefault(); if (!event.currentTarget.reportValidity()) return; const data = new FormData(event.currentTarget); void run(() => onLogin(String(data.get('email')).trim().toLowerCase(), String(data.get('password')))) }}>
       <GoogleButton label="Google 계정으로 로그인" text="signin_with" onCredential={onGoogle} />

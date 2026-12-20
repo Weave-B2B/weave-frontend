@@ -1,0 +1,50 @@
+/* 새 디자인(ZR) 공통 틀 — 전환 스위치 shell 을 켠 브라우저에서만 html 에 .zr-on 이 붙는다.
+ * 기존 화면의 CSS는 그대로 두고, 공통 색 토큰(--wv-*)을 새 디자인 값으로 바꿔 한 번에 맞춘다. 기능과 구조는 바꾸지 않는다 */
+:root.zr-on{
+  --wv-brand:#3182f6; --wv-brand-contrast:#1b64da;
+  --wv-fg-strong:#191f28; --wv-fg-neutral:#4e5968; --wv-fg-weak:#6b7684; --wv-fg-placeholder:#b0b8c1;
+  --wv-bg-basement:#f9fafb; --wv-bg-subtle:#f9fafb; --wv-bg-pressed:#f2f4f6;
+  --wv-border-neutral:#e5e8eb; --wv-border-weak:#f2f4f6; --wv-border-strong:#d1d6db; --wv-border-focus:#3182f6; --wv-border-selected:#4593fc;
+  --wv-info-weak:#e8f3ff; --wv-pos:#02834f; --wv-pos-weak:#f0faf6; --wv-crit:#f04452; --wv-crit-weak:#ffeeee;
+}
+/* 사이드바: 선택 항목은 브랜드 연한 배경과 브랜드 글자, 모서리 8 */
+.zr-on .wv-sb{background:#f9fafb}
+.zr-on .wv-sb-nav{padding-top:4px}
+.zr-on .wv-sb-group{gap:2px;padding:0 12px}
+.zr-on .wv-sb-group.main>p{display:none}
+.zr-on .wv-sb-item{gap:8px;border-radius:8px;color:#4e5968}
+.zr-on .wv-sb-item.active{background:#e8f3ff;color:#1b64da;font-weight:600}
+.zr-on .wv-sb-item:not(:disabled):not(.active):hover{background:#f2f4f6}
+.zr-on .wv-sb-brand{padding:0 20px 0 24px}
+.zr-on .wv-sb.collapsed .wv-sb-brand{padding:0 20px}
+/* 상단 바: 사이드바와 같은 바탕, 아래 선 없음. 본문은 흰 작업면 */
+.zr-on .wv-pd-gnb{background:#f9fafb;border-bottom-color:transparent}
+
+/* 로그인·가입·재설정·온보딩 (스위치 auth): 좌우 분할은 그대로 두고 색, 모서리, 글자 크기를 새 디자인에 맞춘다 */
+.zr-auth .wv-auth-page{background:#f9fafb;color:#191f28}
+.zr-auth .wv-auth-card{gap:64px;width:944px;min-height:0;align-items:center;background:none}
+.zr-auth .wv-auth-brand,.zr-auth .wv-onboard-intro{justify-content:center;gap:40px;background:none}
+.zr-auth .wv-auth-brand-copy span{display:block;margin-bottom:20px;font-size:24px;line-height:32px;font-weight:600}
+.zr-auth .wv-auth-brand h1{font-size:30px;line-height:40px;font-weight:600;letter-spacing:0}
+.zr-auth .wv-auth-brand p{margin-top:16px;font-size:14px;line-height:20px;color:#4e5968}
+.zr-auth .wv-auth-brand-card{gap:16px;padding:24px;border-radius:12px}
+.zr-auth .wv-auth-brand-card strong{font-size:18px;line-height:26px;color:#191f28}
+.zr-auth .wv-auth-brand-card ol,.zr-auth .wv-steps{gap:24px;border-top-color:#e5e8eb;font-size:14px;line-height:20px;color:#6b7684}
+.zr-auth .wv-auth-brand-card li+li::before,.zr-auth .wv-steps li+li::before{content:none}
+.zr-auth .wv-tag{background:#f2f4f6;color:#4e5968;border-radius:6px;font-size:12px}
+.zr-auth .wv-auth-form{padding:24px;border:1px solid #e5e8eb;border-radius:12px;box-shadow:none}
+.zr-auth .wv-auth-form h2{font-size:18px;line-height:26px;font-weight:600}
+.zr-auth .wv-auth-desc{font-size:13px;line-height:18px;color:#6b7684}
+.zr-auth .wv-auth-fields{gap:16px;margin-top:16px}
+.zr-auth .wv-field-label{font-size:13px;line-height:18px;color:#4e5968}
+.zr-auth .wv-field input,.zr-auth .wv-field select{height:40px;padding:0 12px;border-color:#8b95a1;border-radius:8px;font-size:14px}
+.zr-auth .wv-field input:focus-visible{outline:2px solid #3182f6;outline-offset:-1px;border-color:#3182f6}
+.zr-auth .wv-field input::placeholder{color:#8b95a1}
+.zr-auth .wv-field-error{font-size:13px;line-height:18px;color:#d11f2e}
+.zr-auth :is(.wv-primary,.wv-outline,.wv-secondary){height:48px;border-radius:12px;font-size:16px;font-weight:600}
+.zr-auth .wv-primary{background:#3182f6}.zr-auth .wv-primary:hover{background:#2272eb}
+.zr-auth :is(.wv-outline,.wv-secondary){border:0;background:#f2f4f6;color:#191f28}
+.zr-auth .wv-auth-fields>.wv-primary:first-of-type{margin-top:0}
+.zr-auth .wv-auth-form .wv-text{padding:0;font-size:13px;line-height:18px;font-weight:500;color:#1b64da}
+.zr-auth .wv-or{font-size:13px;color:#6b7684}.zr-auth .wv-or::before,.zr-auth .wv-or::after{content:none}
+.zr-auth .wv-or{justify-content:center}

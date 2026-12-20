@@ -34,6 +34,7 @@ import { isUtHash } from '../demo/ut56/route'
 import { flagOn, syncFlagsFromHash } from '../shared/lib/featureFlags'
 import { refreshAnalytics, track } from '../shared/lib/analytics'
 import { ZrRequestDetail } from '../features/zr-request-analysis'
+import { ZrProjectList } from '../features/zr-projects'
 
 type Provider = 'google' | 'email'
 type User = { name: string; email: string; provider: Provider }
@@ -43,6 +44,9 @@ const providerStore = {
   set: (value: Provider) => { try { localStorage.setItem('wv-login-provider', value) } catch { /* 저장 불가 시 기본값 사용 */ } },
 }
 /** 백엔드 프로젝트 목록 항목 → 화면 모델. 기준 문서·변경 요청은 상세 화면에서 불러온다 */
+/** 새 디자인 공통 틀: 스위치 shell 을 켠 브라우저에서만 html 에 표시를 붙인다 (shared/styles/zr-shell.css) */
+const applyShellClass = () => { document.documentElement.classList.toggle('zr-on', flagOn('shell')); document.documentElement.classList.toggle('zr-auth', flagOn('auth')) }
+
 const toProject = (item: ProjectListItem): Project => {
   const impact = item.cumulativeImpact
   return {
@@ -62,10 +66,10 @@ const redirectsWithoutSession = (screen: Screen) => !publicScreens.includes(scre
 
 /** #/ut/… 는 로그인·백엔드와 분리된 UT 데모다. 그 밖의 주소는 기존 앱이 그대로 처리한다 */
 export default function App() {
-  const [ut, setUt] = useState(() => { syncFlagsFromHash(); refreshAnalytics(); return isUtHash(window.location.hash) })
+  const [ut, setUt] = useState(() => { syncFlagsFromHash(); refreshAnalytics(); applyShellClass(); return isUtHash(window.location.hash) })
   const [, setFlagVersion] = useState(0)
   useEffect(() => {
-    const sync = () => { if (syncFlagsFromHash()) { refreshAnalytics(); setFlagVersion((value) => value + 1) } setUt(isUtHash(window.location.hash)) }
+    const sync = () => { if (syncFlagsFromHash()) { refreshAnalytics(); applyShellClass(); setFlagVersion((value) => value + 1) } setUt(isUtHash(window.location.hash)) }
     window.addEventListener('hashchange', sync)
     window.addEventListener('popstate', sync)
     return () => { window.removeEventListener('hashchange', sync); window.removeEventListener('popstate', sync) }
@@ -592,7 +596,10 @@ function MainApp() {
     {screen === 'onboarding-invitation' && <OnboardingInvitationScreen load={loadInvitations} onJoin={joinInvitation} />}
     {screen === 'home' && (user
       /* 로그인: Figma "프로젝트" 목록 — 요약 4개·조건 패널·6열 표. 모든 값은 서버 결과를 쓴다 */
-      ? <ProjectListScreen key={companyId || 'anon'} managers={managers} newRequestCounts={newRequestByProject} newInquiryCounts={newInquiryByProject}
+      ? flagOn('projects') ? <ZrProjectList key={`zr:${companyId || 'anon'}`} managers={managers} newRequestCounts={newRequestByProject}
+          onFavoriteChange={(id, favorite) => setProjects((current) => current.map((item) => item.id === id ? { ...item, favorite } : item))}
+          onOpen={openProject} onCreate={(values, pm) => createProjectForFlow(values, pm)} />
+      : <ProjectListScreen key={companyId || 'anon'} managers={managers} newRequestCounts={newRequestByProject} newInquiryCounts={newInquiryByProject}
           onFavoriteChange={(id, favorite) => setProjects((current) => current.map((item) => item.id === id ? { ...item, favorite } : item))}
           onOpen={openProject}
           onCreate={(values, pm) => user ? createProjectForFlow(values, pm) : Promise.resolve(null)}

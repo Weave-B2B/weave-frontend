@@ -7,6 +7,7 @@ import { errorMessage } from '../../shared/api/client'
 import { aiScopeText, channelKorean, type MergedWorkspaceItem } from '../ai-workspace/ai-task/workspaceItem'
 import { PM_SCOPE_LABELS, type PmScopeChoice } from '../ai-workspace/ai-task/AiTaskOverlays'
 import { useRequestChat } from '../ai-workspace/ai-task/useRequestChat'
+import * as workflow from '../ai-workspace/api/workflow'
 import type { OrchestrationQuestionDto } from '../ai-workspace/api/workflow'
 import type { OrchestrationScreenVariant } from '../ai-workspace/ai-task/orchestrationTypes'
 import { UtModal } from '../../demo/ut56/ui'
@@ -20,6 +21,8 @@ type Props = {
   onBack: () => void
   onUseLegacy: () => void
   onOpenWorkspace?: () => void
+  /** 공수·금액 편집은 기존 영향 산정 화면에서 한다 */
+  onOpenImpact?: () => void
   onSettings?: () => void
 }
 
@@ -97,6 +100,7 @@ export function RequestAnalysisLive(props: Props) {
                 {live.items.length ? <ul className="lra-items">{live.items.map((item) => <ItemRow key={item.key} item={item} judgments={live.judgments} onJudge={live.judge} />)}</ul>
                   : <p className="lra-empty">{live.run.view?.runId ? '항목을 나누고 있어요.' : '아직 항목을 나누지 않았어요. AI 분석을 시작하면 원문을 항목으로 나눠요.'}</p>}
               </section>
+              <ImpactSection impact={live.impact} estimate={live.estimate} view={live.run.view} items={live.items} onOpenImpact={props.onOpenImpact} />
             </div>
           </div>
         </section>
@@ -155,6 +159,7 @@ function RunPanel({ live, crNumber, onSettings }: { live: ReturnType<typeof useL
       <p className="lra-dialog-text">실제 AI를 호출해 사용량이 들어요.</p>
     </UtModal>}
     {closed && <p className="lra-note">최종 검토가 끝난 요청이에요. 다시 분석할 수 없어요.</p>}
+    {live.paused && <p className="lra-note">한동안 바뀐 내용이 없어 자동 갱신을 멈췄어요. <button type="button" className="lra-link" onClick={live.resumeWatching}>상태 다시 확인</button></p>}
     {started && running && !run.loadingInitial && <p className="lra-note">분석이 진행 중이라 다시 분석할 수 없어요. 끝나면 결과를 보고 다시 할 수 있어요.</p>}
     {status === 'waiting' && run.view?.reason && <p className="lra-error" role="status"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />분석을 보류했어요 · {run.view.reason}</p>}
     {status === 'error' && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{failure?.text || run.view?.reason || '분석이 실패했어요.'}</p>}
@@ -296,4 +301,47 @@ function ChatPanel({ projectId, requestId }: { projectId: string; requestId: str
     </div>
     <p className="lra-note">AI가 정리한 내용이에요. 범위 판단과 업무 확정은 담당자가 해요.</p>
   </aside>
+}
+
+const ROLE_NAMES: Record<string, string> = { PM: '기획·PM', UX: '디자인', FE: '프론트엔드', BE: '백엔드', QA: 'QA' }
+const won = (value: number | null | undefined) => value == null ? null : `₩${Math.round(Number(value)).toLocaleString('ko-KR')}`
+
+/** 영향 산정(Agent 3) 결과 읽기. 산정 실행·공수 편집은 기존 영향 산정 화면에서 한다. 원가·마진은 서버가 권한 있는 사람에게만 값을 준다 */
+function ImpactSection({ impact, estimate, view, items, onOpenImpact }: {
+  impact: workflow.ImpactStatusDto | null; estimate: workflow.EstimateSummaryDto | null; view: workflow.OrchestrationView | null | undefined
+  items: MergedWorkspaceItem[]; onOpenImpact?: () => void
+}) {
+  const lines = estimate?.lines ?? []
+  const result = workflow.resolveEffectiveImpactResultStatus(impact, view ?? null)
+  if (!lines.length && !impact?.analysisStatus && !result) return null
+  const noOf = (id: string) => items.find((item) => item.requestItemId === id)?.displayNo
+  const summary = impact?.analysisStatus === 'FAILED' ? '영향 산정에 실패했어요. 기존 영향 산정 화면에서 다시 시도할 수 있어요.'
+    : result === 'NOT_REQUIRED' ? workflow.notRequiredEstimateMessage(workflow.resolveNotRequiredEstimateReason(view ?? null, { hasConditionalSwitch: false }), { actionAvailable: false })
+    : result === 'NEEDS_INPUT' ? '산정에 필요한 정보가 부족해요.'
+    : lines.length ? '계약 범위 밖 요청에 대한 추가 작업과 비용이에요.' : '아직 산정한 작업이 없어요.'
+  return <section className="lra-section" aria-labelledby="lra-impact">
+    <div className="lra-section-head">
+      <h2 id="lra-impact">영향 산정 <span>{lines.length}</span></h2>
+      {onOpenImpact && <button type="button" className="ut-button secondary sm" onClick={onOpenImpact}>공수 편집 (기존 화면)</button>}
+      <p>{summary}</p>
+    </div>
+    {lines.length > 0 && <>
+      <dl className="lra-impact-summary">
+        <div><dt>추가 공수</dt><dd>{estimate?.totalMd == null ? '-' : `${Number(estimate.totalMd).toFixed(1)} MD`}</dd></div>
+        <div><dt>예상 금액 (VAT 별도)</dt><dd>{won(estimate?.totalPrice) ?? '-'}</dd></div>
+        <div><dt>원가</dt><dd>{won(estimate?.totalCost) ?? '볼 권한 없음'}</dd></div>
+        <div><dt>마진</dt><dd>{estimate?.margin == null ? '볼 권한 없음' : `${(Number(estimate.margin) * 100).toFixed(1)}%`}</dd></div>
+      </dl>
+      {Object.keys(estimate?.mdByRole ?? {}).length > 0 && <p className="lra-note">{Object.entries(estimate!.mdByRole!).map(([role, md]) => `${ROLE_NAMES[role] || role} ${Number(md).toFixed(1)}`).join(' · ')} MD · VAT 별도</p>}
+      <div className="ut-table-wrap"><table className="ut-table lra-impact-table">
+        <thead><tr><th>작업</th><th>직군</th><th className="num">공수 MD</th><th className="num">금액 원</th><th>항목</th></tr></thead>
+        <tbody>{lines.map((line) => <tr key={line.estimateLineId}>
+          <td>{line.task}</td><td>{ROLE_NAMES[line.jobRoleCode] || line.jobRoleCode}</td>
+          <td className="num">{Number(line.estimatedMd).toFixed(1)}</td><td className="num">{Math.round(Number(line.sellingAmount)).toLocaleString('ko-KR')}</td>
+          <td>{(line.itemIds?.length ? line.itemIds : [line.requestItemId]).map((id) => noOf(id) || '-').join(', ')}</td>
+        </tr>)}</tbody>
+      </table></div>
+      <p className="lra-note">원가와 마진은 내부 검토용이고 고객에게 보이지 않아요.</p>
+    </>}
+  </section>
 }
