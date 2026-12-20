@@ -5,8 +5,8 @@ import { AppFrame } from './AppLayout'
 import { AppGnb } from './ProjectLayout'
 import type { SidebarMenu } from '../components/Sidebar'
 
-export function ZrPage({ active, onBack, className = '', children }: { active: SidebarMenu; onBack: () => void; className?: string; children: ReactNode }) {
-  return <AppFrame sidebar={{ active }}>
+export function ZrPage({ active, onBack, className = '', children }: { active?: SidebarMenu; onBack: () => void; className?: string; children: ReactNode }) {
+  return <AppFrame sidebar={active ? { active } : {}}>
     <div className="wv-pd utp-live-frame">
       <main className="wv-pd-main">
         <AppGnb onBack={onBack} />

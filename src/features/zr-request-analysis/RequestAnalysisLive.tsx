@@ -74,6 +74,7 @@ export function RequestAnalysisLive(props: Props) {
   const [editingItems, setEditingItems] = useState(false)
   const [editingEffort, setEditingEffort] = useState(false)
   const [creatingQuote, setCreatingQuote] = useState(false)
+  const [askAnalyze, setAskAnalyze] = useState(0)
   const title = live.request?.aiTitle || live.request?.title || '변경 요청'
   const projectName = live.project?.projectName || props.projectName || '프로젝트'
   const openRequest = props.onOpenRequest ?? openRequestByHash
@@ -115,20 +116,20 @@ export function RequestAnalysisLive(props: Props) {
             <div className="utr-page">
               <div className="lra-origin">
                 <button type="button" className="ut-button ghost sm" onClick={onBack}><ChevronLeft size={16} strokeWidth={1.5} />프로젝트로 돌아가기</button>
-                <button type="button" className="lra-link" onClick={props.onUseLegacy}>기존 요청 상세로 보기</button>
-                {props.onSettings && <button type="button" className="lra-link" onClick={props.onSettings}>설정 (단가표·연동)</button>}
-                {props.onOpenWorkspace && <button type="button" className="lra-link" onClick={props.onOpenWorkspace}>산정·견적·회신 메일은 기존 작업 화면에서 열기</button>}
               </div>
               <header className="utr-head">
-                {!ui.inboxOpen && <button type="button" className="utr-inbox-open" onClick={() => patchLiveUi(() => ({ inboxOpen: true }))}><InboxIcon size={16} strokeWidth={1.5} />수신함</button>}
+                {!ui.inboxOpen && <button type="button" className="utr-inbox-open" onClick={() => patchLiveUi(() => ({ inboxOpen: true }))}
+                  aria-label={ui.needsMe === null ? '수신함 열기' : `수신함 열기, 내 확인 필요 ${ui.needsMe}건`}><InboxIcon size={16} strokeWidth={1.5} />수신함{ui.needsMe !== null && <span className="utr-count">{ui.needsMe}</span>}</button>}
                 <div className="utr-title">
                   <h1>{title}</h1>
                   <p>{[live.request?.crNumber, live.request?.sources[0]?.requester || '요청자 미지정', projectName].join(' · ')}</p>
                 </div>
-                <RequestMenu projectId={projectId} requestId={requestId} crNumber={live.request?.crNumber || '이 요청'} onRemoved={onBack} />
                 <button type="button" className={`utr-ai-toggle${ui.aiOpen ? ' on' : ''}`} aria-pressed={ui.aiOpen} onClick={() => patchLiveUi((u) => (u.aiOpen ? { aiOpen: false } : { aiOpen: true, inboxOpen: false }))}>
                   <Sparkles size={18} strokeWidth={1.5} />AI
                 </button>
+                <RequestMenu projectId={projectId} requestId={requestId} crNumber={live.request?.crNumber || '이 요청'} onRemoved={onBack} onUseLegacy={props.onUseLegacy}
+                  onEditItems={live.review ? () => setEditingItems(true) : undefined} editItemsBlock={live.review && live.review.reviewStatus !== 'DRAFT' ? '확정된 검토 버전은 항목을 바꿀 수 없어요' : ''}
+                  onReplyMail={props.onOpenWorkspace} />
               </header>
 
               <section className="utr-original" aria-label="고객 원문">
@@ -143,7 +144,7 @@ export function RequestAnalysisLive(props: Props) {
 
               {live.request?.intake && <IntakeNotice projectId={projectId} requestId={requestId} reviewVersionId={live.request.reviewVersionId} itemCount={items.length}
                 intake={live.request.intake} started={!!live.run.view?.runId} onDismissed={onBack} onAccepted={() => void live.reload()} />}
-              <RunPanel live={live} crNumber={live.request?.crNumber || '이 요청'} projectId={projectId} onSettings={props.onSettings} />
+              <RunPanel live={live} crNumber={live.request?.crNumber || '이 요청'} projectId={projectId} onSettings={props.onSettings} askAnalyze={askAnalyze} />
               {live.run.view?.status === 'waiting_final_review' && <FinalReview runner={live.runner} review={live.review} judgments={live.judgments} canApprove={props.canApprove === true}
                 crNumber={live.request?.crNumber || '이 요청'} onSaved={() => void live.reload()}
                 onFocusItem={(id) => { const key = items.find((i) => i.requestItemId === id)?.key; if (key) goJudge(key) }} />}
@@ -157,8 +158,6 @@ export function RequestAnalysisLive(props: Props) {
                 <div className="utr-section-head">
                   <h2>요청 항목 <span>{items.length || ''}</span></h2>
                   {items.length > 0 && <p>판단 필요 {pendingCount} · AI 범위 제안은 근거일 뿐이에요. 범위 판단은 담당자가 저장해요.</p>}
-                  {live.review && <button type="button" className="ut-button secondary sm lra-items-edit" disabled={live.review.reviewStatus !== 'DRAFT'}
-                    title={live.review.reviewStatus !== 'DRAFT' ? '확정된 검토 버전은 항목을 바꿀 수 없어요' : undefined} onClick={() => setEditingItems(true)}>항목 편집</button>}
                 </div>
                 {items.length ? <table className="utr-table lra-table">
                   <colgroup><col className="c-check" /><col className="c-expand" /><col className="c-no" /><col /><col className="c-status" /><col className="c-process" /></colgroup>
@@ -182,12 +181,19 @@ export function RequestAnalysisLive(props: Props) {
               <JudgmentHistory items={items} judgments={live.judgments} />
               <ImpactSection impact={live.impact} estimate={live.estimate} view={live.run.view} items={items} onOpenImpact={props.onOpenImpact}
                 canEdit={live.review?.reviewStatus === 'DRAFT'} onEdit={() => setEditingEffort(true)} />
-              <QuoteSection quotes={live.quotes} onOpen={openQuote} writeBlock={quoteWriteBlock(live.review?.reviewStatus, live.estimate)} onCreate={() => setCreatingQuote(true)} />
+              <QuoteSection quotes={live.quotes} onOpen={openQuote} writeBlock={quoteWriteBlock(live.review?.reviewStatus, live.estimate)} onCreate={() => setCreatingQuote(true)} onRetry={live.reloadQuotes} />
             </div>
           </div>
 
-          {items.length > 0 && <div className="ut-action-bar utr-bar">
-            {selection.length ? <>
+          {live.load.status === 'ready' && <div className="ut-action-bar utr-bar">
+            {!items.length ? <>
+              <div className="utr-bar-target"><strong>{live.request?.crNumber || '이 요청'}</strong>항목 0개 · AI 분석으로 원문을 항목으로 나눠요</div>
+              <div className="utr-bar-actions">
+                {live.run.view?.runId || live.run.busy
+                  ? <button type="button" className="ut-button primary" onClick={() => document.getElementById('lra-run')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>{live.run.busy ? '분석 진행 보기' : '분석 상태 보기'}</button>
+                  : <button type="button" className="ut-button primary" disabled={live.run.loadingInitial} onClick={() => setAskAnalyze((n) => n + 1)}>AI 분석 시작</button>}
+              </div>
+            </> : selection.length ? <>
               <div className="utr-bar-target">
                 <Checkbox checked={selection.length === items.length} mixed={selection.length < items.length} label="선택 해제" onChange={() => setSelection([])} />
                 <strong>{selection.length}개 선택됨 · {selection.map(labelOf).join(', ')}</strong>
@@ -247,7 +253,11 @@ function State({ title, description, action }: { title: string; description?: st
   return <section className="ut-workspace"><div className="ut-state"><FolderOpen size={24} strokeWidth={1.5} aria-hidden /><strong>{title}</strong>{description && <p>{description}</p>}{action}</div></section>
 }
 
-function RunPanel({ live, crNumber, projectId, onSettings }: { live: ReturnType<typeof useLiveRequestAnalysis>; crNumber: string; projectId: string; onSettings?: () => void }) {
+/** 서버가 넘긴 내부 오류 문장(영문 예외 등)은 사용자 문구로 바꾼다 */
+export const runReason = (text: string | null | undefined, fallback: string) => text && /[가-힣]/.test(text) ? text : fallback
+const RUN_FAILED = '분석 중 문제가 생겨 멈췄어요. 멈춘 단계부터 이어서 실행하거나 요청 전체를 다시 분석해 주세요.'
+
+function RunPanel({ live, crNumber, projectId, onSettings, askAnalyze }: { live: ReturnType<typeof useLiveRequestAnalysis>; crNumber: string; projectId: string; onSettings?: () => void; askAnalyze: number }) {
   const { run } = live
   const started = !!run.view?.runId
   const status = run.view?.status
@@ -262,13 +272,14 @@ function RunPanel({ live, crNumber, projectId, onSettings }: { live: ReturnType<
   const workbookChanged = run.variant === 'failed' && failureCode === 'IMPACT_WORKBOOK_CHANGED'
   const cancellable = run.busy && (run.variant === 'accepted' || run.variant === 'running' || run.variant === 'retrying' || run.variant === 'delayed')
   const closeConfirm = useCallback(() => setConfirming(null), [])
+  useEffect(() => { if (askAnalyze) setConfirming('analyze') }, [askAnalyze])
   const limitReached = /호출 한도/.test(run.errorDetail?.message || '')
   return <section className="lra-section" aria-labelledby="lra-run">
     <div className="lra-section-head">
       <h2 id="lra-run">AI 분석</h2>
       <span className={`ut-badge ${blocked ? 'neutral' : VARIANT_TONE[run.variant] || 'neutral'}`} role="status">{run.loadingInitial ? '상태 확인 중' : blocked ? VARIANT_LABEL.idle : VARIANT_LABEL[run.variant]}</span>
-      <button type="button" className={`ut-button ${started ? 'secondary' : 'primary'} sm`} disabled={running || run.loadingInitial || closed || (failure && !failure.retry)} aria-busy={run.busy} onClick={() => setConfirming('analyze')}>
-        {running ? '실행 중' : started ? '요청 전체 재분석' : 'AI 분석 시작'}</button>
+      {(started || running || live.items.length > 0) && <button type="button" className={`ut-button ${started ? 'secondary' : 'primary'} sm`} disabled={running || run.loadingInitial || closed || (failure && !failure.retry)} aria-busy={run.busy} onClick={() => setConfirming('analyze')}>
+        {running ? '실행 중' : started ? '요청 전체 재분석' : 'AI 분석 시작'}</button>}
       {started && (run.variant === 'failed' || run.variant === 'partial_failure' || run.variant === 'cancelled') && !workbookChanged && <button type="button" className="ut-button ghost sm" disabled={running || limitReached} onClick={() => setConfirming('resume')}>이어서 실행</button>}
       {workbookChanged && <button type="button" className="ut-button ghost sm" disabled={running || limitReached} onClick={() => setConfirming('recalculate')}>현재 승인 자료로 재산정</button>}
       {cancellable && <button type="button" className="ut-button ghost sm" onClick={() => setConfirming('cancel')}>취소 요청</button>}
@@ -301,14 +312,16 @@ function RunPanel({ live, crNumber, projectId, onSettings }: { live: ReturnType<
     {baselineRequired && <div className="lra-notice warning" role="status"><CircleAlert size={20} strokeWidth={1.5} aria-hidden />
       <div><strong>프로젝트 기준선이 없어 분석하지 못했어요</strong><p>계약 문서로 기준선을 만든 뒤 다시 시도해 주세요.</p></div>
       <button type="button" className="ut-button secondary sm" onClick={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(projectId)}` }}>기준선 설정 (기존 화면)</button></div>}
-    {status === 'waiting' && run.view?.reason && <p className="lra-error" role="status"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />분석을 보류했어요 · {run.view.reason}</p>}
-    {status === 'error' && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{failure?.text || run.view?.reason || '분석이 실패했어요.'}</p>}
+    {status === 'waiting' && run.view?.reason && <p className="lra-error" role="status"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />분석을 보류했어요 · {runReason(run.view.reason, '확인이 필요한 내용이 있어요.')}</p>}
+    {status === 'error' && !baselineRequired && <div className="lra-notice danger" role="alert"><CircleAlert size={20} strokeWidth={1.5} aria-hidden />
+      <div><strong>AI 분석이 멈췄어요</strong><p>{failure?.text || runReason(run.view?.reason, RUN_FAILED)}</p></div>
+      {(!failure || failure.retry) && !workbookChanged && <button type="button" className="ut-button secondary sm" disabled={running || limitReached} onClick={() => setConfirming('resume')}>다시 시도</button>}</div>}
     {limitReached && <p className="lra-error" role="status"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />이 요청은 AI 호출 한도에 도달했어요. 더 실행할 수 없어요. 새 요청으로 검토해 주세요.</p>}
     {blocked && <BlockedNotice message={run.errorDetail!.message} onSettings={onSettings} />}
-    {run.errorDetail && !blocked && status !== 'error' && !limitReached && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{run.errorDetail.stageTitle} · {run.errorDetail.message}</p>}
+    {run.errorDetail && !blocked && status !== 'error' && !limitReached && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{run.errorDetail.stageTitle} · {runReason(run.errorDetail.message, RUN_FAILED)}</p>}
     {!blocked && run.steps.length > 0 && <ol className="lra-steps">{run.steps.map((step) => <li key={step.key} className={`is-${step.tone}`}>
       <strong>{step.title}</strong><span className="ut-badge">{step.badgeLabel}</span>
-      <p>{step.liveMessage || step.summary}</p>
+      <p>{step.tone === 'error' ? runReason(step.liveMessage || step.summary, '이 단계에서 멈췄어요.') : step.liveMessage || step.summary}</p>
     </li>)}</ol>}
   </section>
 }
@@ -526,7 +539,7 @@ function ImpactSection({ impact, estimate, view, items, onOpenImpact, canEdit, o
 const QUOTE_STATUS: Record<string, { label: string; tone: string }> = { DRAFT: { label: '작성 중', tone: 'brand' }, DELIVERED: { label: '고객 전달', tone: 'success' } }
 
 /** 견적(제안) 버전과 전달·고객 응답 이력 읽기. 작성·내부 확인·전달·응답 기록은 기존 작업 화면에서 한다 */
-function QuoteSection({ quotes, onOpen, writeBlock, onCreate }: { quotes: LiveQuotes | null; onOpen: (proposalVersionId: string) => void; writeBlock: string; onCreate: () => void }) {
+function QuoteSection({ quotes, onOpen, writeBlock, onCreate, onRetry }: { quotes: LiveQuotes | null; onOpen: (proposalVersionId: string) => void; writeBlock: string; onCreate: () => void; onRetry: () => void }) {
   if (!quotes) return null
   const versions = quotes.status === 'ready' ? [...quotes.versions].sort((a, b) => b.versionNo - a.versionNo) : []
   const history = quotes.status === 'ready' ? [...quotes.history].sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt)).slice(0, 5) : []
@@ -536,7 +549,7 @@ function QuoteSection({ quotes, onOpen, writeBlock, onCreate }: { quotes: LiveQu
       {quotes.status === 'ready' && !quotes.versions.length && <button type="button" className="ut-button secondary sm" disabled={!!writeBlock} title={writeBlock || undefined} onClick={onCreate}>견적 만들기</button>}
       <p>견적은 고객에게 자동으로 보내지 않아요. 버전을 열어 내부 확인, 전달·응답을 기록해요. 합의는 고객 응답을 기록할 때만 남아요.</p>
     </div>
-    {quotes.status === 'error' ? <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />견적을 불러오지 못했어요. {quotes.message}</p>
+    {quotes.status === 'error' ? <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />견적을 불러오지 못했어요. {quotes.message}<button type="button" className="lra-link" onClick={onRetry}>다시 불러오기</button></p>
       : !versions.length ? <p className="lra-empty">{writeBlock ? `아직 만든 견적이 없어요. ${writeBlock}` : '아직 만든 견적이 없어요. 견적 만들기로 초안을 만들어요.'}</p>
       : <>
         <div className="ut-table-wrap"><table className="ut-table lra-impact-table">
