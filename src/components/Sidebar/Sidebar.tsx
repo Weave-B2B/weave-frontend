@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Check, ChevronDown, CircleHelp, Star, type LucideIcon } from 'lucide-react'
 import sidebarIcon from '../../shared/assets/icons/sidebar.svg'
-import { ChartLine, FileText, Folder, Inbox, ListTodo, Receipt, Settings } from 'lucide-react'
+import { ChartLine, CreditCard, Folder, Handshake, Inbox, ListChecks, ListTodo, Settings } from 'lucide-react'
 import folderIcon from '../../shared/assets/icons/folder.svg'
 import requestIcon from '../../shared/assets/icons/request.svg'
 import opportunityIcon from '../../shared/assets/icons/opportunity.svg'
@@ -148,12 +148,12 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
     </div>
     <nav className="wv-sb-nav">
       <div className="wv-sb-group main"><p>계약</p>
-        {account.onHome && <Item icon={ListTodo} label="업무 현황" active={active === '업무 현황'} onClick={account.onHome} />}
+        {account.onHome && <Item icon={zr ? ListChecks : ListTodo} label="업무 현황" active={active === '업무 현황'} onClick={account.onHome} />}
         <Item icon={zr ? Folder : folderIcon} label="프로젝트" active={active === '프로젝트'} onClick={onProjects ?? account.onProjects} />
         <Item icon={zr ? Inbox : requestIcon} label={flagOn('shell') ? '요청 분석' : '변경 요청'} active={active === '변경 요청'} onClick={onRequests ?? account.onRequests} count={account.newRequestCount} />
         <Item icon={zr ? ChartLine : opportunityIcon} label="제안 기회" active={active === '제안 기회'} onClick={account.onOpportunities} />
-        <Item icon={zr ? FileText : agreementIcon} label={flagOn('shell') ? '제안·합의' : '제안 합의'} active={active === '제안 합의'} onClick={onAgreement} />
-        <Item icon={zr ? Receipt : invoiceIcon} label="청구" active={active === '청구'} onClick={onInvoice ?? account.onInvoice} />
+        <Item icon={zr ? Handshake : agreementIcon} label={flagOn('shell') ? '제안·합의' : '제안 합의'} active={active === '제안 합의'} onClick={onAgreement} />
+        <Item icon={zr ? CreditCard : invoiceIcon} label="청구" active={active === '청구'} onClick={onInvoice ?? account.onInvoice} />
       </div>
       {favorites.length > 0 && <>
         <hr className="wv-sb-divider" />
