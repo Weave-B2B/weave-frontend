@@ -194,3 +194,12 @@ html.zr-on .zr-settings-frame>.wv-settings{flex:1}
 .zr-on .wv-sb.collapsed .wv-sb-brand .wv-sb-toggle{display:none}
 .zr-on .wv-sb.collapsed .wv-sb-brand-name{opacity:1}
 .zr-on .wv-sb.collapsed .wv-sb-brand .wv-sb-brand-name{visibility:visible}
+/* 오류 안내 E1~E4 (ZR 04 2115:54204): 흰 본문 가운데, 아이콘 32, 제목 24/32, 설명 14/20 두 줄, 버튼 M 사이 8 (위 12), 아래 120 */
+.zr-error-surface{justify-content:center;align-items:center;padding:var(--surface-workspace-padding-top) var(--surface-workspace-padding-x) 120px}
+.ut-state.zr-error-state{gap:8px;padding:0}
+.zr-error-state svg{color:var(--zr-icon-default)}
+.zr-error-state h1{font:600 24px/32px var(--zr-font-family);color:var(--zr-fg-primary)}
+.ut-state.zr-error-state p{max-width:none;font:400 14px/20px var(--zr-font-family);color:var(--zr-fg-secondary)}
+.zr-error-actions{display:flex;gap:8px;padding-top:12px}
+.zr-error-state .zr-error-actions .ut-button{margin-top:0}
+.ut56.zr-error-page{position:relative;display:flex;min-height:100vh;flex:1}
