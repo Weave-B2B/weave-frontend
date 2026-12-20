@@ -22,9 +22,10 @@ export const toProjectView = (project: UtProject): ProjectView => {
   return { ...project, ...extra, limited: extra.limited === true, displayStatus: extra.attention || project.status, ratio }
 }
 
-export type ListSort = 'name' | 'deadline' | 'activity'
+export type ListSort = 'name' | 'name-desc' | 'deadline' | 'activity'
 export const LIST_SORTS: { id: ListSort; label: string }[] = [
   { id: 'name', label: '이름 가나다순' },
+  { id: 'name-desc', label: '이름 역순' },
   { id: 'deadline', label: '종료일 가까운 순' },
   { id: 'activity', label: '최근 활동 순' },
 ]
@@ -41,9 +42,12 @@ export const filterProjects = (projects: ProjectView[], filter: ListFilter, sort
     && (!filter.managers.length || filter.managers.includes(project.pm)))
   const byName = (a: ProjectView, b: ProjectView) => a.name.localeCompare(b.name, 'ko')
   return [...rows].sort(sort === 'name' ? byName
+    : sort === 'name-desc' ? (a, b) => byName(b, a)
     : sort === 'deadline' ? (a, b) => a.end.localeCompare(b.end) || byName(a, b)
       : (a, b) => b.lastActivity.localeCompare(a.lastActivity) || byName(a, b))
 }
+/** 업무 현황 '확인 필요 프로젝트'에서 열 때 적용하는 조건 */
+export const homeFilter: ListFilter = { ...emptyFilter, mine: true, statuses: ['확인 필요'] }
 export const activeFilterCount = (filter: ListFilter) => filter.statuses.length + filter.clients.length + filter.managers.length
 
 export type WorkSort = 'latest' | 'oldest' | 'hours'

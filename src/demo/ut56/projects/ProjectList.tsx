@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronUp, Filter, RotateCcw, Search, Star, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Filter, Info, RotateCcw, Search, Star, X } from 'lucide-react'
 import { UtButton, UtSegment, UtToast } from '../ui'
 import { AGGREGATED_AT } from './data'
-import { activeFilterCount, daysLeft, emptyFilter, filterProjects, hours, LIST_SORTS, periodLabel, type ListFilter, type ProjectView } from './model'
+import { activeFilterCount, daysLeft, emptyFilter, filterProjects, homeFilter, hours, LIST_SORTS, periodLabel, type ListFilter, type ProjectView } from './model'
 import { useProjects, type ListView } from './state'
 import { PageHeader, SortMenu, StateBox, Tag } from './ui'
 import { usePopover } from './ui'
@@ -27,8 +27,9 @@ function FilterMenu({ filter, groups, onChange }: { filter: ListFilter; groups: 
 
 const unknown = <span className="muted">확인 못 함</span>
 
-function SortTh({ active, children }: { active: boolean; children: string }) {
-  return <th aria-sort={active ? 'ascending' : undefined}><span className="utp-sort-th">{children}{active && <ChevronUp size={14} strokeWidth={1.5} aria-hidden="true" />}</span></th>
+function SortTh({ order, children }: { order?: 'ascending' | 'descending'; children: string }) {
+  const Icon = order === 'descending' ? ChevronDown : ChevronUp
+  return <th aria-sort={order}><span className="utp-sort-th">{children}{order && <Icon size={14} strokeWidth={1.5} aria-hidden="true" />}</span></th>
 }
 
 function BasicCells({ project }: { project: ProjectView }) {
@@ -54,8 +55,8 @@ function RevenueCells({ project, onActual }: { project: ProjectView; onActual: (
 }
 
 export function ProjectList() {
-  const { memory, update, go, projects, setFavorite } = useProjects()
-  const { view, filter, sort, focusId } = memory.list
+  const { memory, update, go, back, route, projects, setFavorite } = useProjects()
+  const { view, filter, sort, focusId, beforeHome } = memory.list
   const [query, setQuery] = useState(filter.query)
   const [undo, setUndo] = useState<{ id: string; was: boolean } | null>(null)
   const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({})
@@ -66,6 +67,10 @@ export function ProjectList() {
     const timer = setTimeout(() => setFilter({ ...filter, query }), 150)
     return () => clearTimeout(timer)
   })
+  useEffect(() => {
+    if (route.from === 'home' && !beforeHome) { setQuery(''); setList({ view: 'revenue', filter: homeFilter, beforeHome: { view, filter } }) }
+    else if (route.from !== 'home' && beforeHome) { setQuery(beforeHome.filter.query); setList({ ...beforeHome, beforeHome: undefined }) }
+  }, [route.from]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (focusId) rowRefs.current[focusId]?.focus() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!undo) return; const timer = setTimeout(() => setUndo(null), 6000); return () => clearTimeout(timer) }, [undo])
 
@@ -88,7 +93,9 @@ export function ProjectList() {
   }
 
   return <>
-    <PageHeader title="프로젝트" desc={`볼 수 있는 프로젝트 ${projects.length}개 · 기준 ${AGGREGATED_AT}`} />
+    <PageHeader title="프로젝트" desc={`${hasCondition ? `${rows.length}개 (볼 수 있는 ${projects.length}개 중)` : `볼 수 있는 프로젝트 ${projects.length}개`} · 기준 ${AGGREGATED_AT}`} />
+    {route.from === 'home' && <div className="utp-origin" role="status"><Info size={16} strokeWidth={1.5} aria-hidden="true" /><strong>업무 현황에서 열었어요</strong>
+      <button type="button" className="utp-link" onClick={back}>오늘로 돌아가기</button></div>}
     <section className="utp-section">
       <div className="utp-row">
         <UtSegment label="보기" value={view} options={[{ id: 'basic', label: '기본' }, { id: 'revenue', label: '수익·투입' }] as { id: ListView; label: string }[]} onChange={(next) => setList({ view: next })} />
@@ -105,14 +112,13 @@ export function ProjectList() {
         {chips.map((chip) => <span key={`${chip.key}-${chip.value}`} className="utp-chip">{chip.label}: {chip.value}
           <button type="button" aria-label={`${chip.label} ${chip.value} 해제`} onClick={() => setFilter({ ...filter, [chip.key]: filter[chip.key].filter((value) => value !== chip.value) })}><X size={14} strokeWidth={1.5} /></button></span>)}
         <span className="utp-grow" />
-        <span className="utp-note">{projects.length}개 중 {rows.length}개</span>
-        <button type="button" className="utp-text-button" onClick={reset}><RotateCcw size={14} strokeWidth={1.5} aria-hidden="true" />조건 초기화</button>
+        <button type="button" className="utp-text-button" onClick={reset}><RotateCcw size={14} strokeWidth={1.5} aria-hidden="true" />필터 초기화</button>
       </div>}
       <div className="ut-table-wrap utp-list-table"><div className="utp-table-scroll">
         <table className="ut-table utp-table">
           <thead><tr>
-            <th style={{ width: 52 }}><span className="wv-sr-only">즐겨찾기</span></th><SortTh active={sort === 'name'}>프로젝트</SortTh><th>상태</th>
-            {view === 'basic' ? <><th>내 조치</th><th>요청·기회</th><th>담당자</th><SortTh active={sort === 'deadline'}>계약 기간</SortTh></> : <><th>실제 투입</th><th>계획 공수</th><th>계획 대비</th></>}
+            <th style={{ width: 52 }}><span className="wv-sr-only">즐겨찾기</span></th><SortTh order={sort === 'name' ? 'ascending' : sort === 'name-desc' ? 'descending' : undefined}>프로젝트</SortTh><th>상태</th>
+            {view === 'basic' ? <><th>내 조치</th><th>요청·기회</th><th>담당자</th><SortTh order={sort === 'deadline' ? 'ascending' : undefined}>계약 기간</SortTh></> : <><th>실제 투입</th><th>계획 공수</th><th>계획 대비</th></>}
           </tr></thead>
           <tbody>
             {rows.map((project) => <tr key={project.id} ref={(node) => { rowRefs.current[project.id] = node }} tabIndex={-1} className={`clickable${focusId === project.id ? ' selected' : ''}`} onClick={() => open(project)}>
@@ -124,7 +130,7 @@ export function ProjectList() {
             </tr>)}
           </tbody>
         </table>
-        {rows.length === 0 && <StateBox kind="empty" title="조건에 맞는 프로젝트가 없어요" desc="검색어나 필터를 바꾸거나 조건을 초기화해 보세요." action="조건 초기화" onAction={reset} />}
+        {rows.length === 0 && <StateBox kind="empty" title="조건에 맞는 프로젝트가 없어요" desc="검색어나 필터를 바꾸거나 필터를 초기화해 보세요." action="필터 초기화" onAction={reset} />}
       </div></div>
       {view === 'revenue' && <p className="utp-table-foot">실제 투입은 계약 시작일부터 기준 범위 전체의 합이에요 · 정기결제 플랫폼 운영·고도화는 12. 3. 이후 기록이 갱신되지 않았어요</p>}
     </section>

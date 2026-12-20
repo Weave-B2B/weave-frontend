@@ -15,6 +15,9 @@
 .utp-metrics .ut-metric{min-height:0}
 .utp-metric-pair{display:flex;gap:32px}
 
+.utp-origin{display:flex;align-items:center;gap:var(--zr-space-8);margin-bottom:var(--zr-space-24);padding:var(--zr-space-16) var(--zr-space-20);border-radius:var(--zr-radius-lg);background:var(--zr-bg-info-weak);color:var(--zr-fg-brand);font:600 14px/20px var(--zr-font-family)}
+.utp-origin strong{flex:1;color:var(--zr-fg-primary);font-weight:600}
+.utp-origin .utp-link{color:var(--zr-fg-secondary)}
 .utp-table-scroll{overflow-x:auto}
 .utp-list-table{margin-top:var(--zr-space-20)}
 @media(max-width:1359px){.utp-list-table{margin-top:var(--zr-space-12)}}
