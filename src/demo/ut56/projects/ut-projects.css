@@ -111,3 +111,7 @@
 .utp-radio-list strong{display:block;font:500 14px/20px var(--zr-font-family);color:var(--zr-fg-primary)}
 .utp-radio-list small{display:block;font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-tertiary)}
 .utp-notice{margin:0;background:var(--zr-bg-surface-subtle);color:var(--zr-fg-secondary);font-weight:500}
+/* 실서비스 새 프로젝트 화면: 공용 사이드바·GNB 안에 UT 틀을 끼운다 */
+.utp-live-frame{height:100vh}.utp-live-frame>.wv-pd-main{height:100vh;min-height:0;display:flex;flex-direction:column}
+.ut56.utp-live{position:relative;inset:auto;display:flex;flex:1;min-height:0}.ut56.utp-live>.ut-main{flex:1;min-width:0}
+.utp-new{margin-left:6px;background:var(--zr-bg-danger)}
