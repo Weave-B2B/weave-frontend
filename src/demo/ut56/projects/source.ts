@@ -1,4 +1,5 @@
-import { AGGREGATED_AT, AGREEMENTS, BILLING, DOCUMENTS, EXECUTION_ITEMS, OPPORTUNITIES, PROJECT_EXTRAS, SYNCED_AT, WORK_RECORDS, type AgreementDoc, type BaselineDoc, type Billing, type ExecutionItem, type Opportunity, type ProjectExtra, type WorkRecord } from './data'
+import { AGGREGATED_AT, AGREEMENTS, DOCUMENTS, EXECUTION_ITEMS, OPPORTUNITIES, PROJECT_EXTRAS, SYNCED_AT, WORK_RECORDS, type AgreementDoc, type BaselineDoc, type ExecutionItem, type Opportunity, type ProjectExtra, type WorkRecord } from './data'
+import { billingSource, type ProjectBilling } from '../billing/source'
 
 /** 프로젝트 하나의 상세 기록. detailed는 개요 지표까지 그릴 수 있을 만큼 기록이 있는지 */
 export type ProjectRecords = {
@@ -9,13 +10,13 @@ export type ProjectRecords = {
   work: WorkRecord[]
   /** 합의가 기록되면 생길 실행 항목 */
   executions: ExecutionItem[]
-  billing: Billing | null
+  billing: ProjectBilling | null
   syncedAt: string
 }
 
 const EMPTY: ProjectRecords = { detailed: false, opportunities: [], agreements: [], documents: [], work: [], executions: [], billing: null, syncedAt: SYNCED_AT }
 const SAMPLE: Record<string, ProjectRecords> = {
-  'P-01': { detailed: true, opportunities: OPPORTUNITIES, agreements: AGREEMENTS, documents: DOCUMENTS, work: WORK_RECORDS, executions: EXECUTION_ITEMS, billing: BILLING, syncedAt: SYNCED_AT },
+  'P-01': { detailed: true, opportunities: OPPORTUNITIES, agreements: AGREEMENTS, documents: DOCUMENTS, work: WORK_RECORDS, executions: EXECUTION_ITEMS, billing: billingSource.project('P-01'), syncedAt: SYNCED_AT },
 }
 
 /** 지금 사용자의 이 프로젝트 권한. cost: 계약 금액·원가·마진을 볼 수 있는지 */

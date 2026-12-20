@@ -114,9 +114,9 @@ export function UtHome({ snapshot, navigate, dispatch }: UtScreenProps) {
               description={unknownNote(metrics.freeHours.unknown, `작업 기록 기준 · 결정 ${metrics.freeCount.value ?? 0}건`)}
               onOpen={metrics.focusProjectId ? () => open('M-free', { screen: 'projects', projectId: metrics.focusProjectId, tab: 'work', from: 'home' }) : undefined} />
             <div className="ut-metric uth-pair">
-              <div><button type="button" className="ut-metric-label" data-open="M-unbilled" disabled={!metrics.focusProjectId} onClick={() => open('M-unbilled', { screen: 'projects', projectId: metrics.focusProjectId, tab: 'budget', from: 'home' })}>청구 전<ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" /></button>
+              <div><button type="button" className="ut-metric-label" data-open="M-unbilled" onClick={() => open('M-unbilled', { screen: 'billing', tab: 'pending', from: 'home' })}>청구 전<ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" /></button>
                 {metrics.unbilled.value === null ? <span className="ut-metric-unknown">확인 불가</span> : <span className="ut-metric-value"><strong>{metrics.unbilled.value}</strong><small>건</small></span>}</div>
-              <div><button type="button" className="ut-metric-label" data-open="M-unpaid" disabled={!metrics.focusProjectId} onClick={() => open('M-unpaid', { screen: 'projects', projectId: metrics.focusProjectId, tab: 'budget', from: 'home' })}>미입금<ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" /></button>
+              <div><button type="button" className="ut-metric-label" data-open="M-unpaid" onClick={() => open('M-unpaid', { screen: 'billing', tab: 'unpaid', from: 'home' })}>미입금<ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" /></button>
                 {metrics.unpaid.value === null ? <span className="ut-metric-unknown">확인 불가</span> : <span className="ut-metric-value"><strong>{metrics.unpaid.value}</strong><small>건</small></span>}</div>
               <span className="ut-metric-desc">{unknownNote(metrics.unbilled.unknown, '청구 기록 12. 20. 기준')}</span>
             </div>
