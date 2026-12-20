@@ -40,7 +40,7 @@ export type ProjectsContext = {
   access: ProjectAccess
   /** 실행 항목 진행 상태와 그 저장 */
   execution: ExecutionState
-  setExecution: (patch: ExecutionState) => void
+  setExecution: (patch: { assignee?: string; task?: string }) => void
   memory: ProjectsMemory
   update: (patch: (memory: ProjectsMemory) => ProjectsMemory) => void
   go: (next: Omit<UtRoute, 'screen'> & { screen?: UtRoute['screen'] }, options?: { replace?: boolean }) => void
