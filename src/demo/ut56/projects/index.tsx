@@ -4,6 +4,7 @@ import { toProjectView } from './model'
 import { Ctx, initialMemory, MEMORY_KEY, type ProjectsContext, type ProjectsMemory } from './state'
 import { ProjectList } from './ProjectList'
 import { ProjectDetail } from './ProjectDetail'
+import { projectSource } from './source'
 
 /** 진행자 시험용 실패 상황: 주소 앞부분의 ?utFault=work,budget,requests,work-scope */
 const readFaults = () => new URLSearchParams(window.location.search).get('utFault')?.split(',').filter(Boolean) || []
@@ -56,6 +57,7 @@ export function UtProjects({ route, snapshot, navigate, dispatch, back }: UtScre
     route, snapshot, memory, update, go, back, openRequest, faults, retry, retrying,
     projects: useMemo(() => snapshot.projects.map(toProjectView), [snapshot.projects]),
     requests: snapshot.requests,
+    records: projectSource.records(route.projectId || ''),
     setFavorite: (projectId, favorite) => dispatch({ type: 'setFavorite', projectId, favorite }),
     scroller: () => scrollRef.current,
   }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Filter, RotateCcw, X } from 'lucide-react'
 import { UtButton } from '../ui'
-import { SCOPE_LABEL, SYNCED_AT, WORK_RECORDS, type WorkRecord, type WorkScope } from './data'
+import { SCOPE_LABEL, type WorkRecord, type WorkScope } from './data'
 import { hours, pageOf, shortDate, sumHours, WORK_PAGE_SIZE, WORK_SORTS, workRows } from './model'
 import { useProjects } from './state'
 import { useItemNav } from './DetailTabs'
@@ -37,13 +37,12 @@ function WorkTable({ rows, onOpen, focusId }: { rows: WorkRecord[]; onOpen: (row
 }
 
 export function WorkTab() {
-  const { route, projects, memory, update, faults, retry, retrying, scroller } = useProjects()
+  const { route, projects, memory, update, faults, retry, retrying, scroller, records: { work: records, syncedAt } } = useProjects()
   const { openItem } = useItemNav()
   const project = projects.find((item) => item.id === route.projectId)!
   const { workView, workScope, workSort, workPage, focusId } = memory.detail
   const [loading, setLoading] = useState(false)
   const set = (patch: Partial<typeof memory.detail>) => update((current) => ({ ...current, detail: { ...current.detail, ...patch } }))
-  const records = project.id === 'P-01' ? WORK_RECORDS : []
 
   if (faults.includes('work')) return <section className="ut-section utp-section"><SectionHead title="이 프로젝트 작업만" />
     <div className="ut-table-wrap"><StateBox kind="error" title="투입 기록 조회 실패" desc="실제 투입은 0h가 아니라 확인할 수 없는 값이에요. 다시 불러와 주세요." action={retrying === 'work' ? '불러오는 중…' : '다시 불러오기'} onAction={() => retry('work')} /></div></section>
@@ -87,7 +86,7 @@ export function WorkTab() {
   const first = (page.current - 1) * WORK_PAGE_SIZE + 1
   return <>
     <section className="ut-section utp-section">
-      <SectionHead title="이 프로젝트 작업만" desc={`귀속 ${SCOPE_LABEL[workScope]} · 기간 계약 누적 ${shortDate(project.start)}부터 · 마지막 작업일 12. 3. · 연동 ${SYNCED_AT} · 조회 12. 11. 09:00`} />
+      <SectionHead title="이 프로젝트 작업만" desc={`귀속 ${SCOPE_LABEL[workScope]} · 기간 계약 누적 ${shortDate(project.start)}부터 · 마지막 작업일 12. 3. · 연동 ${syncedAt} · 조회 12. 11. 09:00`} />
     </section>
     <section className="ut-section utp-section">
       <SectionHead title="작업 기록 전체" desc={scopeFailed ? `${SCOPE_LABEL[workScope]} 결과 확인 불가 · 기준 범위 ${hours(base)}는 그대로예요`
@@ -106,7 +105,7 @@ export function WorkTab() {
       </div>}
       <div className="ut-table-wrap">
         {loading ? <StateBox kind="loading" title="작업 기록을 불러오는 중이에요" />
-          : scopeFailed ? <StateBox kind="error" title="바꾼 귀속으로 다시 불러오지 못했어요" desc={`귀속을 ${SCOPE_LABEL[workScope]}로 바꾼 결과를 가져오지 못했어요. 기준 범위 ${hours(base)}와 범위 줄은 ${SYNCED_AT} 연동 값 그대로예요.`}
+          : scopeFailed ? <StateBox kind="error" title="바꾼 귀속으로 다시 불러오지 못했어요" desc={`귀속을 ${SCOPE_LABEL[workScope]}로 바꾼 결과를 가져오지 못했어요. 기준 범위 ${hours(base)}와 범위 줄은 ${syncedAt} 연동 값 그대로예요.`}
             action={retrying === 'work-scope' ? '불러오는 중…' : '다시 불러오기'} onAction={() => retry('work-scope')} />
             : page.rows.length ? <WorkTable rows={page.rows} onOpen={openRecord} focusId={focusId} />
               : <StateBox kind="empty" title={`${SCOPE_LABEL[workScope]}로 귀속된 작업 기록이 없어요`} desc="다시 불러온 결과 실제 0건이에요. 기준 범위 기록은 그대로예요." action="필터 해제" onAction={() => changeScope('base')} />}

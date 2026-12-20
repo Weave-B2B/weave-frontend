@@ -36,9 +36,13 @@ export const PROJECT_EXTRAS: Record<string, ProjectExtra> = {
 
 /** 상세 화면의 정보 카드 한 장: 제목, 항목·값 줄, 아래 설명 */
 export type InfoCard = { title: string; rows: [string, string][]; note?: string }
-export type DetailLink = { label: string; requestId?: string; itemId?: string; tab?: string; itemKey?: string; workScope?: WorkScope }
+export type DetailLink = { label: string; opportunityId?: string; requestId?: string; itemId?: string; tab?: string; itemKey?: string; workScope?: WorkScope }
 
-export const BILLING = { pending: 1, unpaid: 0, asOf: '12. 20.' }
+export type Billing = { pending: number; unpaid: number; asOf: string; rows: { title: string; period: string; status: '청구 전' | '입금 완료' | '미입금'; scope: string }[] }
+export const BILLING: Billing = { pending: 1, unpaid: 0, asOf: '12. 20.', rows: [
+  { title: '12월 운영 기본 범위', period: '12. 1. – 12. 31. · 청구 예정 12. 31.', status: '청구 전', scope: '기준 범위' },
+  { title: '11월 운영 기본 범위', period: '11. 1. – 11. 30. · 입금 12. 8.', status: '입금 완료', scope: '기준 범위' },
+] }
 
 export type Opportunity = {
   id: string; title: string; origin: string; status: string; tone: 'neutral' | 'brand' | 'warning' | 'success' | 'danger'
@@ -50,27 +54,27 @@ export const OPPORTUNITIES: Opportunity[] = [
     detail: { sectionDesc: '조회만 해요 · 후보는 고객 요청이나 확정 매출이 아니에요', cards: [
       { title: '후보', rows: [['검토 상태', '채택'], ['담당', '김하늘 PM'], ['고객 관심', '확인됨 (12. 21. 메일)'], ['금액', '미산정 · 금액 근거 없음'], ['출처', 'AI 후보']], note: '검토와 제안 준비는 제안 기회에서 이어서 해요' },
       { title: '발견 근거 3건', rows: [['근거 1', 'CR-042 R-2 · VIP 고객용 SMS 추가'], ['나머지 2건', '제안 기회 상세에서 확인'], ['요청 연결 뒤', '기회 상태는 그대로예요']], note: '연결된 요청의 산정은 별도 참조값이에요 · 기회 금액에 넣지 않아요' },
-    ], links: [{ label: '근거 요청 보기', requestId: 'CR-042', itemId: 'R-2' }] } },
+    ], links: [{ label: '제안 기회에서 열기', opportunityId: 'OPP-12' }, { label: '근거 요청 보기', requestId: 'CR-042', itemId: 'R-2' }] } },
   { id: 'OPP-11', title: '해지 직전 재결제 안내 제안', origin: 'AI 후보', status: '새 후보', tone: 'brand', evidenceCount: 2, evidenceLead: 'CR-043 외', owner: '담당 미지정', updated: '12. 21. 08:40',
     detail: { sectionDesc: '조회만 해요 · 후보는 고객 요청이나 확정 매출이 아니에요', cards: [
       { title: '후보', rows: [['검토 상태', '새 후보'], ['담당', '담당 미지정'], ['고객 관심', '미확인'], ['금액', '미산정 · 금액 근거 없음'], ['출처', 'AI 탐색 (12. 21. 08:40)']], note: '담당 지정과 검토는 제안 기회에서 해요' },
       { title: '발견 근거 2건', rows: [['근거 1', 'CR-043 · 정기결제 해지 사유 선택지 추가'], ['나머지 1건', '제안 기회 상세에서 확인'], ['요청 연결 뒤', '기회 상태는 그대로예요']] },
-    ], links: [{ label: '근거 요청 보기', requestId: 'CR-043' }] } },
+    ], links: [{ label: '제안 기회에서 열기', opportunityId: 'OPP-11' }, { label: '근거 요청 보기', requestId: 'CR-043' }] } },
   { id: 'OPP-10', title: '정산 리포트 정기 발송 제안', origin: 'AI 후보', status: '검토 중', tone: 'warning', evidenceCount: 2, evidenceLead: 'CR-041 외', owner: '김하늘 PM', updated: '12. 20. 17:30',
     detail: { sectionDesc: '조회만 해요 · 후보는 고객 요청이나 확정 매출이 아니에요', cards: [
       { title: '후보', rows: [['검토 상태', '검토 중 · 검토 결정 필요'], ['담당', '김하늘 PM'], ['고객 관심', '미확인'], ['금액', '미산정 · 금액 근거 없음'], ['출처', 'AI 후보']], note: '채택·보류·기각은 담당자가 제안 기회에서 정해요' },
       { title: '발견 근거 2건', rows: [['근거 1', 'CR-041 · 11월 정산 리포트 열 추가 요청'], ['근거 2', '11월 정산 데이터 수동 추출 지원 (무상 지원 2.5h)'], ['요청 연결 뒤', '기회 상태는 그대로예요']], note: 'AI가 짚은 후보예요 · 실제 매출이나 고객 요청이 아니에요' },
-    ], links: [{ label: '근거 요청 보기', requestId: 'CR-041' }, { label: '무상 지원 기록 보기', tab: 'work', itemKey: 'SUP-009' }] } },
+    ], links: [{ label: '제안 기회에서 열기', opportunityId: 'OPP-10' }, { label: '근거 요청 보기', requestId: 'CR-041' }, { label: '무상 지원 기록 보기', tab: 'work', itemKey: 'SUP-009' }] } },
   { id: 'OPP-08', title: '결제 실패 알림 채널 확대 제안', origin: 'PM 등록', status: '보류', tone: 'neutral', evidenceCount: 1, evidenceLead: 'CR-042 R-3', owner: '김하늘 PM', updated: '12. 21. 10:20',
     detail: { sectionDesc: '조회만 해요 · 보류를 푸는 것은 제안 기회에서 해요', cards: [
       { title: '후보', rows: [['검토 상태', '보류'], ['담당', '김하늘 PM'], ['보류 이유', '고객 답변을 기다려요'], ['금액', '미산정 · 금액 근거 없음'], ['출처', 'PM 직접 등록']] },
       { title: '발견 근거 1건', rows: [['근거', 'CR-042 R-3 · 2회 연속 결제 실패 시 추가 발송'], ['요청 연결 뒤', '기회 상태는 그대로예요']], note: 'R-3의 판단과 합의는 요청 분석과 제안·합의에서 따로 진행돼요' },
-    ], links: [{ label: '근거 요청 보기', requestId: 'CR-042', itemId: 'R-3' }] } },
+    ], links: [{ label: '제안 기회에서 열기', opportunityId: 'OPP-08' }, { label: '근거 요청 보기', requestId: 'CR-042', itemId: 'R-3' }] } },
   { id: 'OPP-07', title: '쿠폰 중복 적용 방지 개선 제안', origin: 'AI 후보', status: '기각', tone: 'neutral', evidenceCount: 1, evidenceLead: 'CR-039', owner: '김하늘 PM', updated: '12. 19. 16:05',
     detail: { sectionDesc: '조회만 해요 · 기각한 후보도 근거와 이유를 남겨요', cards: [
       { title: '후보', rows: [['검토 상태', '기각'], ['담당', '김하늘 PM'], ['기각 이유', '오류 수정은 기존 계약 범위예요'], ['금액', '미산정'], ['출처', 'AI 후보']] },
       { title: '발견 근거 1건', rows: [['근거', 'CR-039 · 쿠폰 중복 적용 오류 확인 요청'], ['요청 연결 뒤', '기회 상태는 그대로예요']] },
-    ], links: [{ label: '근거 요청 보기', requestId: 'CR-039' }] } },
+    ], links: [{ label: '제안 기회에서 열기', opportunityId: 'OPP-07' }, { label: '근거 요청 보기', requestId: 'CR-039' }] } },
 ]
 
 /** 제안·합의와 문서·기준선의 읽기 전용 문서. section·sectionDesc는 상세 화면의 구역 제목과 설명 */

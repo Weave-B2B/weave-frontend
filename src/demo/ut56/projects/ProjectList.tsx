@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, Filter, Info, RotateCcw, Search, Star, X } from 'lucide-react'
 import { UtButton, UtSegment, UtToast } from '../ui'
-import { AGGREGATED_AT } from './data'
 import { activeFilterCount, daysLeft, emptyFilter, filterProjects, homeFilter, hours, LIST_SORTS, periodLabel, type ListFilter, type ProjectView } from './model'
 import { useProjects, type ListView } from './state'
 import { PageHeader, SortMenu, StateBox, Tag } from './ui'
 import { usePopover } from './ui'
+import { projectSource } from './source'
 
 type FilterKey = 'statuses' | 'clients' | 'managers'
 
@@ -93,7 +93,7 @@ export function ProjectList() {
   }
 
   return <>
-    <PageHeader title="프로젝트" desc={`${hasCondition ? `${rows.length}개 (볼 수 있는 ${projects.length}개 중)` : `볼 수 있는 프로젝트 ${projects.length}개`} · 기준 ${AGGREGATED_AT}`} />
+    <PageHeader title="프로젝트" desc={`${hasCondition ? `${rows.length}개 (볼 수 있는 ${projects.length}개 중)` : `볼 수 있는 프로젝트 ${projects.length}개`} · 기준 ${projectSource.aggregatedAt()}`} />
     {route.from === 'home' && <div className="utp-origin" role="status"><Info size={16} strokeWidth={1.5} aria-hidden="true" /><strong>업무 현황에서 열었어요</strong>
       <button type="button" className="utp-link" onClick={back}>오늘로 돌아가기</button></div>}
     <section className="utp-section">

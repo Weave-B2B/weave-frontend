@@ -4,6 +4,7 @@ import { createServer } from 'vite'
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] } })
 const data = await server.ssrLoadModule('/src/demo/ut56/projects/data.ts')
 const model = await server.ssrLoadModule('/src/demo/ut56/projects/model.ts')
+const { projectSource } = await server.ssrLoadModule('/src/demo/ut56/projects/source.ts')
 const { createSeed } = await server.ssrLoadModule('/src/demo/ut56/seed.ts')
 after(async () => { await server.close() })
 
@@ -71,4 +72,37 @@ test('기회·문서 예시는 금액을 만들지 않는다', () => {
   assert.deepEqual(data.OPPORTUNITIES.map((item) => item.id), ['OPP-12', 'OPP-11', 'OPP-10', 'OPP-08', 'OPP-07'])
   const text = JSON.stringify([data.OPPORTUNITIES, data.AGREEMENTS, data.DOCUMENTS])
   assert.doesNotMatch(text, /\d[\d,]*\s*원/)
+})
+
+test('상세 간 연결은 모두 있는 항목이나 같은 프로젝트의 요청으로 간다', () => {
+  const seed = createSeed()
+  const records = projectSource.records('P-01')
+  const items = { opportunities: records.opportunities, proposal: records.agreements, docs: records.documents, work: records.work }
+  const pages = [...records.opportunities.map((item) => item.detail), ...records.agreements, ...records.documents]
+  for (const page of pages) for (const link of page.links) {
+    if (link.opportunityId) assert.equal(link.opportunityId, records.opportunities.find((item) => item.detail === page)?.id)
+    else if (link.requestId) {
+      const request = seed.requests.find((item) => item.id === link.requestId)
+      assert.equal(request?.projectId, 'P-01', link.label)
+      if (link.itemId) assert.ok(request.items.some((item) => item.id === link.itemId), link.label)
+    } else assert.ok(items[link.tab].some((item) => item.id === link.itemKey), link.label)
+  }
+  assert.ok(records.opportunities.every((item) => item.detail.links.length > 0))
+  const rates = records.documents.find((doc) => doc.id === 'DOC-RATES')
+  assert.match(JSON.stringify(rates.cards), /원가 권한 필요/)
+})
+
+test('기록이 없는 프로젝트는 빈 기록을 받고 0을 만들지 않는다', () => {
+  const records = projectSource.records('P-02')
+  assert.equal(records.detailed, false)
+  assert.equal(records.billing, null)
+  assert.deepEqual([records.opportunities.length, records.agreements.length, records.documents.length, records.work.length], [0, 0, 0, 0])
+})
+
+test('이름 역순과 업무 현황에서 연 조건', () => {
+  const projects = createSeed().projects.map(model.toProjectView)
+  const asc = model.filterProjects(projects, model.emptyFilter, 'name').map((project) => project.id)
+  assert.deepEqual(model.filterProjects(projects, model.emptyFilter, 'name-desc').map((project) => project.id), [...asc].reverse())
+  const fromHome = model.filterProjects(projects, model.homeFilter, 'name')
+  assert.deepEqual(fromHome.map((project) => project.id), ['P-01'])
 })

@@ -1,5 +1,6 @@
 import { UT_NOW, UT_PROJECT_TABS, UT_REQUEST_STATUS_LABEL, utRequestStatus, type UtProject, type UtProjectTab, type UtRequest } from '../contract'
-import { PROJECT_EXTRAS, type ProjectExtra, type WorkRecord, type WorkScope } from './data'
+import type { ProjectExtra, WorkRecord, WorkScope } from './data'
+import { projectSource } from './source'
 
 const DAY = 86_400_000
 const kstDay = (value: string) => new Date(new Date(value).getTime() + 9 * 3600_000).toISOString().slice(0, 10)
@@ -17,7 +18,7 @@ export const hours = (value: number) => `${Number.isInteger(value) ? value : val
 
 export type ProjectView = UtProject & Omit<ProjectExtra, 'limited'> & { limited: boolean; displayStatus: string; ratio: number | null }
 export const toProjectView = (project: UtProject): ProjectView => {
-  const extra = PROJECT_EXTRAS[project.id] || { lastActivity: `${project.start}T09:00:00+09:00` }
+  const extra = projectSource.extra(project.id) || { lastActivity: `${project.start}T09:00:00+09:00` }
   const ratio = extra.noCompare || project.actualHours === null || !project.plannedHours ? null : Math.round((project.actualHours / project.plannedHours) * 100)
   return { ...project, ...extra, limited: extra.limited === true, displayStatus: extra.attention || project.status, ratio }
 }
