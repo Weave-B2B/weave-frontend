@@ -70,7 +70,7 @@ export function DocsLive({ projectId, canManage, onDocs }: { projectId: string; 
       <span className="utp-grow" />
       <button type="button" className="utp-link" onClick={onDocs}><ExternalLink size={13} strokeWidth={1.5} aria-hidden="true" /> 기준선 이력·휴지통·AI 추천은 문서·기준선 관리에서</button>
     </div>}
-    {panel?.kind === 'versions' && <VersionDrawer projectId={projectId} doc={panel.doc} onClose={() => setPanel(null)} onCompare={(from, to) => setPanel({ kind: 'compare', title: panel.doc.documentTitle, from, to })} />}
+    {panel?.kind === 'versions' && <VersionDrawer projectId={projectId} doc={panel.doc} currentNo={baseline?.baselineVersionNo ?? null} onClose={() => setPanel(null)} onCompare={(from, to) => setPanel({ kind: 'compare', title: panel.doc.documentTitle, from, to })} />}
     {panel?.kind === 'compare' && <CompareDrawer {...panel} onClose={() => setPanel(null)} />}
     {panel?.kind === 'baseline-compare' && baseline && <BaselineCompareDrawer projectId={projectId} current={baseline} onClose={() => setPanel(null)} />}
     {panel?.kind === 'new-start' && baseline && <NewBaselineStart current={baseline} onClose={() => setPanel(null)} onNext={(fromCurrent) => setPanel({ kind: 'new-edit', fromCurrent })} />}
@@ -129,7 +129,7 @@ function useAsync<T>(run: () => Promise<T>, deps: unknown[]) {
 }
 
 /* 05-D1 문서 버전 기록 */
-function VersionDrawer({ projectId, doc, onClose, onCompare }: { projectId: string; doc: { documentId: string; documentTitle: string }; onClose: () => void; onCompare: (from: number, to: number) => void }) {
+function VersionDrawer({ projectId, doc, currentNo, onClose, onCompare }: { projectId: string; doc: { documentId: string; documentTitle: string }; currentNo: number | null; onClose: () => void; onCompare: (from: number, to: number) => void }) {
   const [versions, retry] = useAsync(() => listDocumentVersions(projectId, doc.documentId).then((rows) => [...rows].sort((a, b) => b.documentVersionNo - a.documentVersionNo)), [projectId, doc.documentId])
   return <Drawer title="문서 버전 기록" desc={`${doc.documentTitle} · 등록한 버전만 보여요 · 새 버전을 등록해도 이전 버전은 남아요`} onClose={onClose}>
     {versions.state === 'loading' && <StateBox kind="loading" title="버전을 불러오고 있어요" />}
@@ -137,7 +137,7 @@ function VersionDrawer({ projectId, doc, onClose, onCompare }: { projectId: stri
     {versions.state === 'ready' && <ul className="utp-version-list">{versions.data.map((version, index) => {
       const previous = versions.data[index + 1]
       return <li key={version.documentVersionId}>
-        <div><strong>v{version.documentVersionNo}</strong>{index === 0 && <Tag tone="brand">최신</Tag>}{version.documentApprovalStatus === 'DRAFT' && <Tag>초안</Tag>}
+        <div><strong>v{version.documentVersionNo}</strong>{currentNo != null && version.includedBaselineVersionNos.includes(currentNo) && <Tag tone="brand">현재</Tag>}{index === 0 && !(currentNo != null && version.includedBaselineVersionNos.includes(currentNo)) && <Tag>최신 · 기준선 밖</Tag>}{version.documentApprovalStatus === 'DRAFT' && <Tag>초안</Tag>}
           <p>{[stamp(version.createdAt), version.createdByName, version.versionNote, version.includedBaselineVersionNos.length ? `기준선 ${version.includedBaselineVersionNos.map((no) => `v${no}`).join('·')}에 포함` : '기준선에 없음'].filter(Boolean).join(' · ')}</p></div>
         {previous && <button type="button" className="utp-link" onClick={() => onCompare(previous.documentVersionNo, version.documentVersionNo)}>v{previous.documentVersionNo}{wa(previous.documentVersionNo)} 비교</button>}
       </li>
@@ -241,7 +241,7 @@ function NewBaselineDrawer({ projectId, current, fromCurrent, documents, onClose
     {picking && <PickDocument projectId={projectId} documents={documents} draft={draft} onClose={() => setPicking(false)}
       onPick={(doc) => { setDraft([...draft.filter((item) => item.documentId !== doc.documentId), doc]); setPicking(false) }} />}
     {leaving && <UtModal title="작성 중인 기준선을 버릴까요?" onClose={() => setLeaving(false)} width={420}
-      footer={<><UtButton variant="danger" onClick={onClose}>버리기</UtButton><UtButton variant="primary" autoFocus onClick={() => setLeaving(false)}>계속 작성</UtButton></>}>
+      footer={<><UtButton variant="danger" onClick={onClose}>버리기</UtButton><FocusButton onClick={() => setLeaving(false)}>계속 작성</FocusButton></>}>
       <p>저장하지 않은 문서 구성과 변경 사유가 사라져요. 현재 기준선은 바뀌지 않아요.</p></UtModal>}
   </>
 }
@@ -282,13 +282,32 @@ function PickDocument({ projectId, documents, draft, onClose, onPick }: { projec
   </UtModal>
 }
 
+/** 창이 열린 뒤 기본 초점을 받는 버튼 (창 자체가 초점을 가져간 다음에 옮긴다) */
+function FocusButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  useEffect(() => { const frame = requestAnimationFrame(() => ref.current?.focus()); return () => cancelAnimationFrame(frame) }, [])
+  return <button ref={ref} type="button" className="ut-button primary md" onClick={onClick}>{children}</button>
+}
+
 /* 05-D7 AI 다중 문서 검토 — 실서비스에서는 아직 열지 않는다 (AI 호출 비용·신규 기능 보류). 대상만 보여 주고 시작은 막는다 */
 function ReviewDialog({ documents, onClose }: { documents: DocumentSummary[]; onClose: () => void }) {
-  return <UtModal title={`문서 ${documents.length}개를 AI로 함께 검토할까요?`} onClose={onClose} width={560}
+  const [picked, setPicked] = useState<string[]>(documents.slice(0, 2).map((doc) => doc.documentId))
+  const [baseline, setBaseline] = useState(false)
+  const [question, setQuestion] = useState('')
+  const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((item) => item !== id) : [...picked, id])
+  const scopeError = baseline ? '프로젝트 기준선은 검토 대상이 아니에요. 기준선에 든 문서를 하나씩 골라 주세요.' : picked.length < 2 ? '문서를 2개 이상 골라 주세요.' : ''
+  return <UtModal title={`문서 ${picked.length}개를 AI로 함께 검토할까요?`} onClose={onClose} width={560}
     footer={<><UtButton onClick={onClose}>닫기</UtButton><UtButton variant="primary" disabled title="준비 중이에요">검토 시작</UtButton></>}>
     <p className="utp-muted">고른 문서끼리 어긋나는 내용과 빠진 내용을 찾는 기능이에요. 결과는 참고용이고 문서와 기준선은 바뀌지 않아요.</p>
-    <ul className="utp-version-list">{documents.slice(0, 6).map((doc) => <li key={doc.documentId}><div><strong>{doc.documentTitle}</strong><Tag>v{doc.latestVersion!.documentVersionNo}</Tag></div></li>)}</ul>
-    {documents.length > 6 && <p className="utp-muted">외 {documents.length - 6}개</p>}
-    <Callout tone="warning" title="이 화면에서는 아직 검토를 시작할 수 없어요">새 화면의 AI 다중 문서 검토는 준비 중이에요. 실제 AI를 부르지 않았고 사용량도 들지 않았어요.</Callout>
+    <fieldset className="utp-pick-body" style={{ padding: '12px 0 0', border: 0, margin: 0 }}><legend className="wv-sr-only">검토할 문서</legend>
+      {documents.map((doc) => <label key={doc.documentId}><input type="checkbox" checked={picked.includes(doc.documentId)} onChange={() => toggle(doc.documentId)} />
+        <strong>{doc.documentTitle}</strong><Tag>v{doc.latestVersion!.documentVersionNo}</Tag></label>)}
+      <label><input type="checkbox" checked={baseline} onChange={() => setBaseline(!baseline)} /><strong>프로젝트 기준선</strong></label>
+    </fieldset>
+    {scopeError && <p role="alert" className="utp-field-error">{scopeError}</p>}
+    <label className="utp-field" style={{ marginTop: 16 }}><span>무엇을 확인할까요? (선택)</span>
+      <textarea rows={3} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="예) 결제 실패 안내 횟수가 두 문서에서 같은지 확인해 줘" />
+      <small>비워 두면 어긋나는 내용 전체를 찾아요.</small></label>
+    <Callout tone="warning" title="이 화면에서는 아직 검토를 시작할 수 없어요">새 화면의 AI 다중 문서 검토(진행·결과)는 준비 중이에요. 실제 AI를 부르지 않았고 사용량도 들지 않았어요.</Callout>
   </UtModal>
 }

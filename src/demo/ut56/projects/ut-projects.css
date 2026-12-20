@@ -146,3 +146,4 @@
 .utp-dl{display:grid;grid-template-columns:96px 1fr;gap:12px 16px;margin:0;font:400 14px/20px var(--zr-font-family)}
 .utp-dl dt{color:var(--zr-fg-secondary)}
 .utp-dl dd{margin:0;overflow-wrap:anywhere}
+.utp-field-error{margin:8px 0 0;font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-danger,#d22030)}
