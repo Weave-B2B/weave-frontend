@@ -185,8 +185,8 @@
 .zs .zs-accounts li,.ut56 .zs-accounts li{display:flex;justify-content:space-between;gap:12px;padding:12px;border:var(--zr-border-default) solid var(--zr-stroke-default);border-radius:var(--zr-radius-md);font-size:14px}
 .zs .zs-accounts span{color:var(--zr-fg-secondary);font-size:13px}
 /* 기존 구성 요소(비밀번호·Google 연결·탈퇴·연동·단가표)를 새 토큰으로 맞춘다. 동작은 그대로 */
-.zs .zs-legacy{min-width:0;font-family:var(--zr-font-family);color:var(--zr-fg-primary)}
-.zs .zs-legacy h2,.zs .zs-legacy h3{font-family:var(--zr-font-family)}
+.zs .zs-legacy{min-width:0;font-family:inherit;color:var(--zr-fg-primary)}
+.zs .zs-legacy h2,.zs .zs-legacy h3{font-family:inherit}
 .zs .zs-card button.wv-link-red,.zs .zs-card .wv-text,.zs .zs-legacy .wv-outline,.zs .zs-legacy .cv-secondary,.zs .zs-legacy .wv-pd-button,.zs .zs-legacy button:not([role=switch]):not(.primary):not(.cv-primary):not(.wv-primary):not(.danger){height:32px;padding:0 12px;border:0;border-radius:var(--zr-radius-md);background:var(--zr-bg-neutral);color:var(--zr-fg-primary);font:600 13px/1 var(--zr-font-family);cursor:pointer;text-decoration:none}
 .zs .zs-legacy button.primary,.zs .zs-legacy .cv-primary,.zs .zs-legacy .wv-primary{height:36px;padding:0 14px;border:0;border-radius:var(--zr-radius-md);background:var(--zr-bg-brand);color:#fff;font:600 14px/1 var(--zr-font-family);cursor:pointer}
 .zs .zs-legacy button.danger{height:32px;padding:0 12px;border:0;border-radius:var(--zr-radius-md);background:var(--zr-bg-danger);color:#fff;font:600 13px/1 var(--zr-font-family);cursor:pointer}
@@ -209,8 +209,8 @@
 .zs .zs-permission .wv-table{width:100%;border-collapse:separate;border-spacing:0;border:var(--zr-border-default) solid var(--zr-stroke-default);border-radius:var(--zr-radius-lg);overflow:hidden;font-size:14px}
 .zs .zs-permission .wv-table th{background:var(--zr-bg-surface-subtle);color:var(--zr-fg-secondary);font-weight:500;font-size:13px;text-align:left;padding:12px 16px}
 .zs .zs-permission .wv-table td{padding:14px 16px;border-top:var(--zr-border-default) solid var(--zr-stroke-default)}
-.zs .zs-legacy .wv-int-service,.zs .zs-legacy .wv-rate-card{font-family:var(--zr-font-family)}
-.zs .zs-legacy table{font-family:var(--zr-font-family)}
+.zs .zs-legacy .wv-int-service,.zs .zs-legacy .wv-rate-card{font-family:inherit}
+.zs .zs-legacy table{font-family:inherit}
 @media (max-width:1100px){.zs .zs-grid{grid-template-columns:minmax(0,1fr)}.zs .zs-side{flex-direction:row}.zs .zs-side-card{flex:1}}
 .zs .zs-legacy .wv-rate-card__notice{background:var(--zr-bg-info-weak);color:var(--zr-fg-primary);border:0;border-radius:var(--zr-radius-lg)}
 .zs .zs-legacy .wv-rate-card__notice p{color:var(--zr-fg-secondary)}
