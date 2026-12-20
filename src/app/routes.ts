@@ -4,7 +4,7 @@ import type { AiStep } from '../demo/legacyAi'
 import type { AiTaskSubview } from '../features/ai-workspace'
 import { screens } from '../demo/ScreenCatalog'
 
-export const allScreens = screens.flatMap((group) => group.items.map(([id]) => id)).concat(['settings-integration', 'settings-security', 'billing'])
+export const allScreens = screens.flatMap((group) => group.items.map(([id]) => id)).concat(['settings-integration', 'settings-security', 'billing', 'opportunities'])
 export const readHash = (): Screen => {
   const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0] as Screen
   return allScreens.includes(raw) ? raw : 'login'

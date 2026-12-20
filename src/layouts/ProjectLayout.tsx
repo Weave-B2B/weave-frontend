@@ -6,6 +6,8 @@ import {
 } from 'lucide-react'
 import { ProjectTimeline } from '../features/projects/ProjectTimeline'
 import { CompanyVerificationNotice } from '../features/settings/CompanyEmailVerification'
+import { SidebarContext } from '../components/Sidebar'
+import { flagOn } from '../shared/lib/featureFlags'
 
 /** 상단 GNB 동작 — 모든 화면 공통 기본 동작(AiActivityContext)을 쓰고, 넘긴 값이 있으면 그 화면 동작으로 바꾼다.
  * [AI 작업] = AI 작업 현황, [알림] = 시스템 알림 목록, [AI] = AI 대화, [검색] = 실행 기록, [빠른 생성] = 변경 요청 등록 팝업. [앞으로]는 비활성 */
@@ -44,11 +46,43 @@ export function AppGnb({ onBack, projectId, requestId, onActivity, activityBadge
             aria-haspopup="dialog" aria-expanded={notificationOpen} onClick={onNotifications || (() => setNotificationOpen((value) => !value))}><Bell size={16} strokeWidth={1.5} /></button>
           {notificationOpen && <NotificationPanel items={notifications} onClose={() => setNotificationOpen(false)} />}
         </span>
-        <button type="button" className="wv-pd-icon-button" aria-label="내 정보" disabled><CircleUserRound size={16} strokeWidth={1.5} /></button>
+        <AccountMenu />
       </div>
     </div>
     {activity && <AiActivityPanel projectId={projectId} onClose={() => setActivity(false)} />}
   </header><CompanyVerificationNotice /></>
+}
+
+/** GNB 계정 메뉴 (새 디자인 G6, 스위치 shell). 개인 설정, 워크스페이스 전환, 로그아웃은 기존 기능을 그대로 부른다. 스위치가 꺼져 있으면 기존처럼 비활성 */
+function AccountMenu() {
+  const account = useContext(SidebarContext)
+  const [open, setOpen] = useState(false)
+  const wrap = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    const onClick = (event: MouseEvent) => { if (!wrap.current?.contains(event.target as Node)) setOpen(false) }
+    document.addEventListener('keydown', onKey); document.addEventListener('mousedown', onClick)
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onClick) }
+  }, [open])
+  const enabled = flagOn('shell') && !!account.onLogout
+  if (!enabled) return <button type="button" className="wv-pd-icon-button" aria-label="내 정보" disabled><CircleUserRound size={16} strokeWidth={1.5} /></button>
+  const workspaces = account.workspaces ?? []
+  const pick = (run?: () => void) => { setOpen(false); run?.() }
+  return <span className="wv-pd-notify-wrap" ref={wrap}>
+    <button type="button" className="wv-pd-icon-button" aria-label="내 정보" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}><CircleUserRound size={16} strokeWidth={1.5} /></button>
+    {open && <div className="wv-pd-notify wv-gnb-account" role="menu" aria-label="내 정보">
+      <div className="wv-gnb-account-head"><strong>{account.userName || '내 계정'}</strong>{account.userEmail && <span>{account.userEmail}</span>}</div>
+      <button type="button" role="menuitem" onClick={() => pick(account.onSettings)}>개인 설정</button>
+      {workspaces.length > 1 && account.onSelectWorkspace && <>
+        <p className="wv-gnb-account-label">워크스페이스</p>
+        {workspaces.map((item) => <button key={item.id} type="button" role="menuitemradio" aria-checked={item.id === account.selectedWorkspaceId}
+          onClick={() => pick(item.id === account.selectedWorkspaceId ? undefined : () => account.onSelectWorkspace?.(item.id))}>{item.name}<small>{item.role}</small></button>)}
+      </>}
+      <hr />
+      <button type="button" role="menuitem" onClick={() => pick(account.onLogout)}>로그아웃</button>
+    </div>}
+  </span>
 }
 
 /** GNB 알림 목록. 항목을 누르면 그 화면으로 가고 닫힌다. Esc·바깥 클릭으로 닫는다 */

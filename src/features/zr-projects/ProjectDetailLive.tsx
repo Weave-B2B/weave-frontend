@@ -14,6 +14,7 @@ import { ProjectBudgetTab } from '../projects/ProjectBudgetTab'
 import { ProjectMembersTab } from '../projects/ProjectMembersTab'
 import { UtButton, UtSegment, UtTabs } from '../../demo/ut56/ui'
 import { Metric, PageHeader, SectionHead, StateBox, Tag } from '../../demo/ut56/projects/ui'
+import { DocsLive } from './DocsLive'
 import { countLabel, deadlineLabel, money, periodLabel, STATUS_LABEL, yearDate } from './model'
 
 export type LiveTab = 'overview' | 'requests' | 'opportunities' | 'proposal' | 'budget' | 'docs' | 'tasks' | 'members'
@@ -77,7 +78,7 @@ export function ProjectDetailLive(props: ProjectDetailLiveProps) {
       {tab === 'opportunities' && <NotReady title="제안 기회" desc="제안 기회를 저장·조회하는 서버 기능이 아직 없어요. 요청 분석에서 AI가 짚은 후보는 요청 화면에서 확인해요." />}
       {tab === 'proposal' && <NotReady title="제안·합의" desc="프로젝트 단위로 제안·견적·합의를 모아 보는 서버 기능이 아직 없어요. 요청별 산정·견적·합의는 요청을 열어 진행해요."
         action={<UtButton size="sm" onClick={() => selectTab('requests')}>요청 목록 보기</UtButton>} />}
-      {tab === 'docs' && <DocsLive overview={detail} onDocs={props.onDocs} />}
+      {tab === 'docs' && <DocsLive projectId={project.id} canManage={props.canManage} onDocs={props.onDocs} />}
       {tab === 'budget' && <Legacy><ProjectBudgetTab projectId={project.id} live={live} canManage={props.canManage} onOverview={() => selectTab('overview')} onRequests={() => selectTab('requests')} onDocs={props.onDocs} /></Legacy>}
       {tab === 'tasks' && <WorkLive project={{ ...project, name, start: detail?.startDate || project.start, end: detail?.endDate || project.end }} live={live} canEdit={live && props.isProjectPm} />}
       {tab === 'members' && <Legacy><ProjectMembersTab projectId={project.id} live={live} company={props.company} /></Legacy>}
@@ -168,18 +169,6 @@ function RequestsLive({ requests, onRetry, onOpen, onManage }: { requests: Load<
       {requests.state === 'loading' && <StateBox kind="loading" title="요청을 불러오고 있어요" />}
       {requests.state === 'error' && <StateBox kind="error" title="요청을 불러오지 못했어요" desc={`다시 불러오기 전에는 요청이 없다고 보지 않아요. ${requests.message}`} action="다시 불러오기" onAction={onRetry} />}
       {requests.state === 'ready' && !rows.length && <StateBox kind="empty" title={filter === 'open' ? '열린 요청이 없어요' : '요청이 없어요'} desc={filter === 'open' ? '끝나지 않은 요청이 0건이에요. 전체에서 끝난 요청을 볼 수 있어요.' : '이 프로젝트에 등록된 요청이 없어요.'} />}
-    </div>
-  </section>
-}
-
-function DocsLive({ overview, onDocs }: { overview: ProjectOverviewDetail | null; onDocs: () => void }) {
-  return <section className="ut-section utp-section">
-    <SectionHead title="기준선과 문서" desc="문서 등록·버전·기준선 만들기·보관함은 문서·기준선 관리 화면에서 해요">
-      <UtButton size="sm" onClick={onDocs}><ExternalLink size={14} strokeWidth={1.5} aria-hidden="true" />문서·기준선 관리 열기</UtButton>
-    </SectionHead>
-    <div className="utp-metrics">
-      <Metric label="현재 기준선" value={overview?.currentBaseline ? `v${overview.currentBaseline.baselineVersionNo}` : overview ? '없음' : unknown} muted={!overview?.currentBaseline}
-        desc={overview?.currentBaseline ? `${yearDate(overview.currentBaseline.baselineEffectiveDate)} 적용 · AI 분석의 계약 근거` : '기준선이 없으면 AI 범위 분석을 시작할 수 없어요'} onClick={onDocs} />
     </div>
   </section>
 }
