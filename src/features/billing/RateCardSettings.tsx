@@ -3,6 +3,7 @@ import { errorMessage } from '../../shared/api/client'
 import { getEstimateRateCard, listRateCards, listProjects, type ProjectListItem, type EstimateRateCard, type RateCardSummary } from '../projects/api/projects'
 import { RateCardViews, type RateCardListItem, type RateCardRow } from './RateCardViews'
 import { Info } from 'lucide-react'
+import { UtButton, UtModal } from '../../demo/ut56/ui'
 import { CompanyRateImport } from './CompanyRateImport'
 import { getCompanyRateCurrent, type CompanyRateCurrent } from './api/companyRateCard'
 import { Modal } from '../../components/Modal'
@@ -164,7 +165,19 @@ export function RateCardSettings({ project: initialProject, canEdit, zr = false 
     {!loading && !error && editing && <p role="status">직접 입력 저장과 초안 저장은 아직 지원되지 않습니다. 입력 내용은 저장되지 않습니다.</p>}
     {uploadOpen && project && canEditProject && <CompanyRateImport zr={zr} projectId={project.id} onRegistered={reload} onClose={() => setUploadOpen(false)} />}
     {companyOpen && <CompanyRateImport zr={zr} onClose={() => setCompanyOpen(false)} onRegistered={() => setCompanyRetry(v => v + 1)} />}
-    {chooserOpen && <Modal label="새 단가표" onClose={() => setChooserOpen(false)} className="wv-rate-card-dialog">
+    {chooserOpen && (zr ? <UtModal title="새 단가표 등록" onClose={() => setChooserOpen(false)} width={480}
+      footer={<><UtButton onClick={() => setChooserOpen(false)}>취소</UtButton><UtButton variant="primary" disabled={scope === 'company' ? !canEdit : !projects.some(item => item.projectId === chosenId && (canEdit || item.myProjectRole === 'PM'))} onClick={() => { setChooserOpen(false); if (scope === 'company') setCompanyOpen(true); else { const selectedProject = projects.find(item => item.projectId === chosenId); if (selectedProject) { setProject({ id: selectedProject.projectId, name: selectedProject.projectName }); setUploadOpen(true) } } }}>다음</UtButton></>}>
+      {/* 10-8-2 등록 종류 고르기. 권한 조건과 다음 단계는 기존 창과 같다 */}
+      <div className="utp-modal-stack">
+        <div className="utp-radio-group" role="radiogroup" aria-label="등록 종류">
+          <label className={`utp-radio-card${scope === 'company' ? ' is-active' : ''}`}><input type="radio" name="rate-scope" checked={scope === 'company'} disabled={!canEdit} onChange={() => setScope('company')} /><span><strong>조직 표준 단가표</strong><small>회사 전체 프로젝트에 기본으로 적용돼요. 관리자만 등록할 수 있어요.</small></span></label>
+          <label className={`utp-radio-card${scope === 'project' ? ' is-active' : ''}`}><input type="radio" name="rate-scope" checked={scope === 'project'} onChange={() => setScope('project')} /><span><strong>프로젝트 특약 단가표</strong><small>특정 프로젝트에만 예외로 적용할 직군·등급 단가예요. 관리자와 담당 PM이 등록할 수 있어요.</small></span></label>
+        </div>
+        {scope === 'project' && <label className="utp-field"><span>대상 프로젝트</span>
+          <select className="utp-select-field" value={chosenId} onChange={e => setChosenId(e.target.value)}><option value="">프로젝트 선택</option>{projects.map(item => <option key={item.projectId} value={item.projectId}>{item.projectName}</option>)}</select>
+          {projectError && <span className="utp-field-error" role="alert">프로젝트 목록을 불러오지 못했어요. 다시 열어 주세요.</span>}</label>}
+      </div>
+    </UtModal> : <Modal label="새 단가표" onClose={() => setChooserOpen(false)} className="wv-rate-card-dialog">
       <header><h2>새 단가표 등록</h2><button type="button" aria-label="닫기" onClick={() => setChooserOpen(false)}>×</button></header>
       <div className="wv-rate-scope-list">
         <label className={`wv-rate-scope-option ${scope === 'company' ? 'is-active' : ''}`}>
@@ -188,6 +201,6 @@ export function RateCardSettings({ project: initialProject, canEdit, zr = false 
         <button type="button" onClick={() => setChooserOpen(false)}>취소</button>
         <button type="button" className="wv-rate-card-dialog__primary" disabled={scope === 'company' ? !canEdit : !projects.some(item => item.projectId === chosenId && (canEdit || item.myProjectRole === 'PM'))} onClick={() => { setChooserOpen(false); if (scope === 'company') setCompanyOpen(true); else { const selectedProject = projects.find(item => item.projectId === chosenId); if (selectedProject) { setProject({ id: selectedProject.projectId, name: selectedProject.projectName }); setUploadOpen(true) } } }}>다음</button>
       </footer>
-    </Modal>}
+    </Modal>)}
   </>
 }

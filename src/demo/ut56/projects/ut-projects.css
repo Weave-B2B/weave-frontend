@@ -462,3 +462,9 @@
 .zr-inline-note .utp-text-button{margin-left:8px}
 .ut-modal>header h2{margin:0}
 .zs .zi-table tr.zi-test td{padding-top:0;border-top:0}
+/* 10-8-2 등록 종류 고르기 */
+.utp-radio-card{padding:14px 16px;border:var(--zr-border-default) solid var(--zr-stroke-default);border-radius:var(--zr-radius-lg)}
+.utp-radio-card.is-active{border-color:var(--zr-fg-brand,#3182f6);background:var(--zr-bg-tint-brand,#ecf3fe)}
+.utp-radio-card input{margin-top:3px}
+.utp-radio-card strong{display:block;font:600 14px/22px var(--wv-font-sans);color:var(--zr-fg-primary)}
+.utp-radio-card small{display:block;font:400 13px/20px var(--wv-font-sans);color:var(--zr-fg-secondary)}
