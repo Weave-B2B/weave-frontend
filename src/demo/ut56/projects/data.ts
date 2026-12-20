@@ -189,3 +189,13 @@ export const WORK_RECORDS: WorkRecord[] = [
   { id: 'SUP-009', key: 'SUP-009', title: '11월 정산 데이터 수동 추출 지원', date: '2026-12-04', hours: 2.5, author: '개발 담당', scope: 'free', taskStatus: '완료', due: null, dueNote: '마감 없음', related: 'CR-041 · 무상 지원 결정', requestId: 'CR-041' },
 ]
 
+
+/** 합의가 기록된 항목에서 생기는 실행 항목. 담당 후보는 이 프로젝트 작업 기록의 기록자 */
+export type ExecutionItem = { id: string; title: string; requestId: string; itemId: string; source: string; scope: WorkScope }
+export const EXECUTION_ITEMS: ExecutionItem[] = [
+  { id: 'EX-042-R3', title: '2회 연속 결제 실패 시 추가 발송', requestId: 'CR-042', itemId: 'R-3', source: 'CR-042 R-3 · 추가 합의 견적 v2 · 합의 기록됨', scope: 'extra' },
+]
+export const EXECUTION_ASSIGNEES = [
+  { id: 'dev', label: '개발 담당', note: 'PAY-214·205를 맡고 있어요' },
+  { id: 'fe', label: '프론트엔드 담당', note: 'PAY-209를 맡고 있어요' },
+] as const

@@ -100,3 +100,12 @@
 .utp-bars i{display:block;height:8px;border-radius:4px;background:var(--zr-bg-brand)}
 .utp-bars span:last-child{text-align:right}
 @media(max-width:1359px){.utp-split{grid-template-columns:280px minmax(0,1fr)}}
+.utp-dialog-sub{margin:0 0 16px;font:400 14px/20px var(--zr-font-family);color:var(--zr-fg-tertiary)}
+.utp-dialog-error,.utp-dialog-info{display:flex;gap:8px;margin:0 0 16px;font:400 13px/18px var(--zr-font-family)}
+.utp-dialog-error{color:var(--zr-fg-danger)}.utp-dialog-info{color:var(--zr-fg-secondary)}
+.utp-dialog-error svg,.utp-dialog-info svg{flex:none;margin-top:1px}
+.utp-radio-list{display:flex;flex-direction:column;gap:12px}
+.utp-radio-list label{display:flex;align-items:flex-start;gap:10px;cursor:pointer}
+.utp-radio-list input{margin:3px 0 0;width:18px;height:18px;accent-color:var(--zr-bg-brand)}
+.utp-radio-list strong{display:block;font:500 14px/20px var(--zr-font-family);color:var(--zr-fg-primary)}
+.utp-radio-list small{display:block;font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-tertiary)}

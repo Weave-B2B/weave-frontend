@@ -106,3 +106,18 @@ test('이름 역순과 업무 현황에서 연 조건', () => {
   const fromHome = model.filterProjects(projects, model.homeFilter, 'name')
   assert.deepEqual(fromHome.map((project) => project.id), ['P-01'])
 })
+
+test('실행 항목은 합의 기록 뒤에만 생기고 담당·연결에 따라 할 일이 바뀐다', async () => {
+  const execution = await server.ssrLoadModule('/src/demo/ut56/projects/execution.ts')
+  const items = projectSource.records('P-01').executions
+  assert.deepEqual(execution.executionItems(items, {}), [])
+  assert.equal(execution.executionTodo('P-01', {}), null)
+  assert.equal(execution.executionItems(items, { agreed: true })[0].status, '담당 지정 대기')
+  assert.equal(execution.executionTodo('P-01', { agreed: true }).type, '담당 지정')
+  const assigned = { agreed: true, assignee: 'dev' }
+  assert.equal(execution.executionItems(items, assigned)[0].status, '연동 업무 연결 대기')
+  assert.equal(execution.executionTodo('P-01', assigned).type, '연동 업무 연결')
+  assert.equal(execution.executionTodo('P-01', { ...assigned, task: 'PAY-230' }), null)
+  assert.equal(execution.executionTodo('P-02', { agreed: true }), null)
+  assert.equal(projectSource.records('P-01').executions[0].scope, 'extra')
+})

@@ -3,6 +3,7 @@ import { Filter, RotateCcw, X } from 'lucide-react'
 import { UtButton } from '../ui'
 import { SCOPE_LABEL, type WorkRecord, type WorkScope } from './data'
 import { hours, pageOf, shortDate, sumHours, WORK_PAGE_SIZE, WORK_SORTS, workRows } from './model'
+import { ExecutionSection } from './ExecutionSection'
 import { useProjects } from './state'
 import { useItemNav } from './DetailTabs'
 import { Metric, Pager, SectionHead, SortMenu, StateBox, usePopover } from './ui'
@@ -68,6 +69,7 @@ export function WorkTab() {
         <SectionHead title="이 프로젝트 작업만" desc={`기준 범위 · 계약 누적 ${shortDate(project.start)}부터 · 기준 12. 11. 09:00 · 연동 08:40 갱신`} />
         {summary}
       </section>
+      <ExecutionSection />
       <section className="ut-section utp-section">
         <SectionHead title="최근 작업 기록" count={recent.length} desc={recent.length ? `귀속 기준 범위 · 작업일 최신 순 · 최근 4건 ${hours(recent.reduce((sum, row) => sum + row.hours, 0))}` : '귀속 기준 범위'}>
           {records.length > 0 && <button type="button" className="utp-link" onClick={() => set({ workView: 'all', workPage: 1, focusId: undefined })}>전체 기록 보기</button>}
