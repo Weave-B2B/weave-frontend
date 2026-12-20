@@ -1,0 +1,138 @@
+/* Zipper ZR 토큰 — 디자인 인계(ZR 00 Guide · UT 인계 (56))의 변수 이름을 그대로 쓴다. UT 화면(.ut56) 안에서만 적용된다.
+   글꼴은 앱 공통 --wv-font-sans(Pretendard Variable)를 가리킨다.
+   UT 모드: ZR · Density = 넓음 51, ZR · Surface = 1안, ZR · Layout = 뷰포트 폭에 따라 1280 / 1440 / 1920 */
+
+.ut56 {
+  --zr-font-family:var(--wv-font-sans);
+
+  /* Palette (TDS) */
+  --zr-tds-grey-50:#f9fafb; --zr-tds-grey-100:#f2f4f6; --zr-tds-grey-200:#e5e8eb; --zr-tds-grey-300:#d1d6db; --zr-tds-grey-400:#b0b8c1;
+  --zr-tds-grey-500:#8b95a1; --zr-tds-grey-600:#6b7684; --zr-tds-grey-700:#4e5968; --zr-tds-grey-800:#333d4b; --zr-tds-grey-900:#191f28;
+  --zr-tds-blue-50:#e8f3ff; --zr-tds-blue-100:#c9e2ff; --zr-tds-blue-200:#90c2ff; --zr-tds-blue-400:#4593fc; --zr-tds-blue-500:#3182f6;
+  --zr-tds-blue-600:#2272eb; --zr-tds-blue-700:#1b64da; --zr-tds-blue-800:#1957c2;
+  --zr-tds-red-50:#ffeeee; --zr-tds-red-400:#f66570; --zr-tds-red-500:#f04452; --zr-tds-red-600:#e42939; --zr-tds-red-700:#d11f2e;
+  --zr-tds-green-50:#f0faf6; --zr-tds-green-500:#03b26c; --zr-tds-green-600:#029359; --zr-tds-green-700:#02834f;
+  --zr-tds-orange-50:#fff3e0; --zr-tds-orange-500:#ee8e11; --zr-tds-orange-700:#e55800;
+  --zr-tds-teal-500:#109595; --zr-tds-yellow-500:#ffc342; --zr-tds-white:var(--wv-bg-surface); --zr-tds-black:#000000;
+  --zr-tds-black-alpha-40:rgba(0,0,0,.4); --zr-tds-grey-alpha-10:rgba(0,27,55,.1); --zr-tds-blue-alpha-16:rgba(49,130,246,.16);
+  --zr-tds-red-alpha-16:rgba(240,68,82,.16); --zr-tds-green-alpha-16:rgba(2,162,98,.16); --zr-tds-yellow-alpha-16:rgba(255,179,49,.16);
+
+  /* Role */
+  --zr-bg-surface:var(--zr-tds-white); --zr-bg-surface-subtle:var(--zr-tds-grey-50); --zr-bg-surface-muted:var(--zr-tds-grey-100);
+  --zr-bg-hover:var(--zr-tds-grey-100); --zr-bg-pressed:var(--zr-tds-grey-200); --zr-bg-row-hover:var(--zr-tds-grey-50);
+  --zr-bg-selected:var(--zr-tds-blue-50); --zr-bg-selected-hover:var(--zr-tds-blue-100);
+  --zr-bg-brand:var(--zr-tds-blue-500); --zr-bg-brand-hover:var(--zr-tds-blue-600); --zr-bg-brand-pressed:var(--zr-tds-blue-700); --zr-bg-brand-strong:var(--zr-tds-blue-700);
+  --zr-bg-brand-weak:var(--zr-tds-blue-50); --zr-bg-brand-weak-hover:var(--zr-tds-blue-100);
+  --zr-bg-neutral:var(--zr-tds-grey-100); --zr-bg-neutral-hover:var(--zr-tds-grey-200); --zr-bg-neutral-pressed:var(--zr-tds-grey-300);
+  --zr-bg-danger:var(--zr-tds-red-500); --zr-bg-danger-hover:var(--zr-tds-red-600); --zr-bg-danger-strong:var(--zr-tds-red-700); --zr-bg-danger-weak:var(--zr-tds-red-50);
+  --zr-bg-positive:var(--zr-tds-green-500); --zr-bg-positive-strong:var(--zr-tds-green-700); --zr-bg-positive-weak:var(--zr-tds-green-50);
+  --zr-bg-warning:var(--zr-tds-orange-500); --zr-bg-warning-weak:var(--zr-tds-orange-50); --zr-bg-info-weak:var(--zr-tds-blue-50);
+  --zr-bg-inverse:var(--zr-tds-grey-900); --zr-bg-disabled:var(--zr-tds-grey-100); --zr-bg-field:var(--zr-tds-white); --zr-bg-field-disabled:var(--zr-tds-grey-50);
+  --zr-bg-overlay:var(--zr-tds-black-alpha-40); --zr-bg-control-off:var(--zr-tds-grey-500);
+  --zr-bg-tint-neutral:var(--zr-tds-grey-alpha-10); --zr-bg-tint-brand:var(--zr-tds-blue-alpha-16); --zr-bg-tint-danger:var(--zr-tds-red-alpha-16);
+  --zr-bg-tint-positive:var(--zr-tds-green-alpha-16); --zr-bg-tint-warning:var(--zr-tds-yellow-alpha-16);
+  --zr-fg-primary:var(--zr-tds-grey-900); --zr-fg-secondary:var(--zr-tds-grey-700); --zr-fg-tertiary:var(--zr-tds-grey-600);
+  --zr-fg-placeholder:var(--zr-tds-grey-500); --zr-fg-disabled:var(--zr-tds-grey-400);
+  --zr-fg-brand:var(--zr-tds-blue-700); --zr-fg-brand-strong:var(--zr-tds-blue-800); --zr-fg-on-solid:var(--zr-tds-white);
+  --zr-fg-danger:var(--zr-tds-red-700); --zr-fg-positive:var(--zr-tds-green-700); --zr-fg-warning:var(--zr-tds-orange-700);
+  --zr-fg-inverse:var(--zr-tds-white); --zr-fg-inverse-secondary:var(--zr-tds-grey-400);
+  --zr-stroke-default:var(--zr-tds-grey-200); --zr-stroke-strong:var(--zr-tds-grey-300); --zr-stroke-divider:var(--zr-tds-grey-200);
+  --zr-stroke-field:var(--zr-tds-grey-500); --zr-stroke-field-hover:var(--zr-tds-grey-600); --zr-stroke-focus:var(--zr-tds-blue-500);
+  --zr-stroke-brand:var(--zr-tds-blue-500); --zr-stroke-danger:var(--zr-tds-red-500); --zr-stroke-selected:var(--zr-tds-blue-500);
+
+  /* Icon tone: 기본 Default. 아이콘은 currentColor로 쓰고 부모 color로 톤을 준다 */
+  --zr-icon-default:var(--zr-fg-secondary); --zr-icon-strong:var(--zr-fg-primary); --zr-icon-subtle:var(--zr-fg-tertiary);
+  --zr-icon-brand:var(--zr-bg-brand); --zr-icon-on-solid:var(--zr-fg-on-solid); --zr-icon-danger:var(--zr-bg-danger);
+  --zr-icon-warning:var(--zr-bg-warning); --zr-icon-positive:var(--zr-bg-positive); --zr-icon-disabled:var(--zr-fg-disabled);
+
+  /* Size */
+  --zr-space-0:0px; --zr-space-2:2px; --zr-space-4:4px; --zr-space-6:6px; --zr-space-8:8px; --zr-space-10:10px; --zr-space-12:12px;
+  --zr-space-16:16px; --zr-space-20:20px; --zr-space-24:24px; --zr-space-32:32px; --zr-space-40:40px; --zr-space-48:48px; --zr-space-64:64px;
+  --zr-radius-xs:4px; --zr-radius-sm:6px; --zr-radius-md:8px; --zr-radius-lg:10px; --zr-radius-xl:12px; --zr-radius-2xl:14px; --zr-radius-3xl:16px; --zr-radius-full:9999px;
+  --zr-border-default:1px; --zr-border-focus:2px;
+  --zr-control-xs:24px; --zr-control-sm:32px; --zr-control-md:38px; --zr-control-lg:48px;
+  --zr-icon-sm:16px; --zr-icon-md:20px; --zr-icon-lg:24px;
+
+  /* Shadow */
+  --zr-shadow-s1:0 1px 4px rgba(0,0,0,.08); --zr-shadow-s2:0 2px 10px rgba(0,0,0,.10);
+  --zr-shadow-s3:0 4px 16px rgba(0,0,0,.12); --zr-shadow-s4:0 8px 24px rgba(0,0,0,.16);
+
+  /* Density · 넓음 51 (UT 기준) */
+  --zr-card-padding:24px; --zr-card-gap:12px; --zr-metric-gap:12px;
+  --zr-notice-padding-y:20px; --zr-notice-padding-left:24px; --zr-notice-padding-right:20px; --zr-notice-text-gap:8px;
+  --zr-table-cell-padding-y:20px; --zr-table-cell-padding-top:20px; --zr-table-row-min-height:61px; --zr-table-header-min-height:47px;
+  --zr-table-cell-line-gap:8px; --zr-table-sort-gap:8px;
+  --zr-field-label-gap:12px; --zr-field-helper-gap:8px; --zr-field-gap:20px;
+  --zr-textarea-padding-y:20px; --zr-textarea-padding-x:20px; --zr-textarea-min-height:116px;
+  --zr-list-padding-y:16px; --zr-list-line-gap:6px; --zr-toolbar-group-gap:24px; --zr-toolbar-item-gap:12px;
+  --zr-section-desc-gap:3px; --zr-panel-body-gap:var(--zr-group-gap);
+
+  /* Layout · 1440 기본 */
+  --zr-viewport-width:1440px; --zr-gnb-height:56px; --zr-lnb-width:240px; --zr-lnb-width-collapsed:64px;
+  --zr-page-padding-x:32px; --zr-page-padding-top:28px; --zr-page-padding-bottom:40px;
+  --zr-page-header-gap:24px; --zr-page-title-desc-gap:4px; --zr-page-header-actions-gap:8px; --zr-page-section-gap:32px;
+  --zr-section-title-gap:12px; --zr-panel-padding:24px; --zr-panel-gap:16px; --zr-grid-gutter:24px;
+  --zr-toolbar-height:38px; --zr-toolbar-gap:8px; --zr-toolbar-content-gap:16px; --zr-content-max-width:1136px;
+  --zr-action-bar-height:64px; --zr-action-bar-padding-y:13px; --zr-group-gap:24px;
+  --zr-column-padding-x:20px; --zr-column-gap:8px; --zr-column-inset:24px; --zr-gnb-end-inset:32px;
+  --zr-table-padding-x:16px; --zr-table-cell-padding-x:16px; --zr-table-padding-x-icon:12px; --zr-table-action-padding-right:12px;
+  --zr-table-col-xs:120px; --zr-table-col-s:136px; --zr-table-col-sm:144px; --zr-table-col-m:160px; --zr-table-col-l:200px; --zr-table-col-icon:40px;
+  --zr-gnb-padding-right:32px;
+  --page-padding-x-inset:24px; --page-padding-top-inset:20px; --page-padding-bottom-inset:32px;
+  --shell-align-sidebar-top:27px; --shell-align-column-top:31px; --shell-outer-gap:8px; --shell-page-column-offset:8px;
+  --metric-pair-min-width:0px;
+  --zr-ai-panel-width:360px; --zr-inbox-width:320px;
+
+  /* Surface · 1안 (UT 기준) */
+  --surface-shell:var(--zr-bg-surface-subtle); --surface-workspace:var(--zr-bg-surface);
+  --surface-shell-divider:transparent; --surface-sidebar-edge:transparent; --surface-column-edge:transparent;
+  --surface-workspace-border:var(--zr-stroke-divider); --surface-outer-gap:var(--shell-outer-gap); --surface-workspace-radius:var(--zr-radius-lg);
+  --surface-workspace-padding-x:var(--page-padding-x-inset); --surface-workspace-padding-top:var(--page-padding-top-inset);
+  --surface-workspace-padding-bottom:var(--page-padding-bottom-inset);
+  --surface-sidebar-padding-top:var(--shell-align-sidebar-top); --surface-column-padding-top:var(--shell-align-column-top);
+  --surface-left-panel-edge:var(--zr-stroke-divider); --surface-panel-fill:transparent; --surface-panel-border:var(--zr-stroke-divider);
+  --surface-panel-side-stroke:0px; --surface-panel-padding-x:0px; --surface-panel-padding-bottom:8px; --surface-panel-radius:0px;
+}
+
+/* Layout · 1280 최소 (1200~1439) */
+@media (max-width: 1439px) {
+  .ut56 {
+    --zr-viewport-width:1280px; --zr-lnb-width:224px;
+    --zr-page-padding-x:24px; --zr-page-padding-top:24px; --zr-page-header-gap:20px; --zr-page-section-gap:24px;
+    --zr-panel-padding:20px; --zr-grid-gutter:16px; --zr-toolbar-content-gap:12px; --zr-content-max-width:992px;
+    --zr-group-gap:20px; --zr-column-padding-x:16px; --zr-column-inset:20px;
+    --page-padding-x-inset:20px; --page-padding-top-inset:16px; --page-padding-bottom-inset:36px;
+    --shell-align-sidebar-top:19px; --shell-align-column-top:23px; --shell-outer-gap:4px; --shell-page-column-offset:4px;
+    --metric-pair-min-width:320px;
+    --zr-ai-panel-width:320px;
+  }
+}
+
+/* Layout · 1920 넓은 */
+@media (min-width: 1920px) {
+  .ut56 {
+    --zr-viewport-width:1920px; --zr-page-padding-x:40px; --zr-page-padding-top:32px; --zr-page-padding-bottom:48px;
+    --zr-section-title-gap:16px; --zr-panel-gap:24px; --zr-column-gap:12px; --zr-content-max-width:1600px;
+    --zr-gnb-end-inset:40px; --zr-table-padding-x:20px; --zr-table-cell-padding-x:20px; --zr-table-padding-x-icon:16px;
+    --zr-table-col-xs:128px; --zr-table-col-s:144px; --zr-table-col-sm:152px; --zr-table-col-m:168px; --zr-table-col-l:208px; --zr-table-col-icon:44px;
+    --page-padding-x-inset:32px; --page-padding-top-inset:24px; --page-padding-bottom-inset:40px;
+    --shell-align-sidebar-top:31px; --shell-align-column-top:35px; --shell-page-column-offset:16px;
+  }
+}
+
+/* Typography (Figma 텍스트 스타일과 같은 이름) */
+.zr-title-lg{font:600 32px/40px var(--zr-font-family)} .zr-title-md{font:600 24px/32px var(--zr-font-family)}
+.zr-title-sm{font:600 18px/24px var(--zr-font-family)} .zr-title-xs{font:600 16px/22px var(--zr-font-family)}
+.zr-label-xl{font:500 16px/22px var(--zr-font-family)} .zr-label-lg{font:500 15px/20px var(--zr-font-family)} .zr-label-lg-strong{font:600 15px/20px var(--zr-font-family)}
+.zr-label-md{font:500 14px/20px var(--zr-font-family)} .zr-label-md-strong{font:600 14px/20px var(--zr-font-family)}
+.zr-label-sm{font:500 13px/18px var(--zr-font-family)} .zr-label-sm-strong{font:600 13px/18px var(--zr-font-family)}
+.zr-label-xs{font:500 12px/16px var(--zr-font-family)} .zr-label-xs-strong{font:600 12px/16px var(--zr-font-family)}
+.zr-body-xl{font:400 16px/22px var(--zr-font-family)} .zr-body-lg{font:400 15px/20px var(--zr-font-family)} .zr-body-lg-long{font:400 15px/24px var(--zr-font-family)}
+.zr-body-md{font:400 14px/20px var(--zr-font-family)} .zr-body-md-long{font:400 14px/22px var(--zr-font-family)} .zr-body-md-strong{font:600 14px/20px var(--zr-font-family)}
+.zr-body-sm{font:400 13px/18px var(--zr-font-family)} .zr-body-xs{font:400 12px/16px var(--zr-font-family)} .zr-caption-2xs{font:500 11px/16px var(--zr-font-family)}
+.zr-reading-title-20{font:600 20px/30px var(--zr-font-family);letter-spacing:-.02em} .zr-reading-title-18{font:600 18px/26px var(--zr-font-family)}
+.zr-reading-summary-18{font:600 18px/28px var(--zr-font-family);letter-spacing:-.005em} .zr-reading-section-16{font:600 16px/24px var(--zr-font-family)}
+.zr-reading-body-16{font:400 16px/26px var(--zr-font-family)} .zr-reading-body-16-strong{font:500 16px/26px var(--zr-font-family)}
+.zr-reading-heading-15{font:600 15px/22px var(--zr-font-family)} .zr-reading-list-title-15{font:500 15px/22px var(--zr-font-family)}
+.zr-reading-subsection-14{font:500 14px/22px var(--zr-font-family)} .zr-reading-body-14{font:400 14px/22px var(--zr-font-family)}
+.zr-reading-meta-13{font:400 13px/20px var(--zr-font-family)} .zr-reading-label-13{font:500 13px/20px var(--zr-font-family)} .zr-reading-meta-12{font:500 12px/18px var(--zr-font-family)}

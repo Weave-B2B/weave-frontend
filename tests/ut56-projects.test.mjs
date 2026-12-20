@@ -1,0 +1,74 @@
+import { test, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] } })
+const data = await server.ssrLoadModule('/src/demo/ut56/projects/data.ts')
+const model = await server.ssrLoadModule('/src/demo/ut56/projects/model.ts')
+const { createSeed } = await server.ssrLoadModule('/src/demo/ut56/seed.ts')
+after(async () => { await server.close() })
+
+test('기준 범위 작업 기록 합계는 412h이고 무상 지원 4h는 따로 센다', () => {
+  assert.equal(model.sumHours(data.WORK_RECORDS, 'base'), 412)
+  assert.equal(model.sumHours(data.WORK_RECORDS, 'free'), 4)
+  assert.equal(data.WORK_RECORDS.filter((row) => row.scope === 'free').length, 2)
+  assert.equal(model.sumHours(data.WORK_RECORDS, 'extra'), 0)
+  const recent = model.workRows(data.WORK_RECORDS, 'base', 'latest').slice(0, 4)
+  assert.equal(recent.reduce((sum, row) => sum + row.hours, 0), 22.5)
+  assert.equal(recent[0].key, 'PAY-214')
+  assert.ok(data.WORK_RECORDS.every((row) => row.date >= '2026-07-01' && row.hours > 0))
+  assert.equal(new Set(data.WORK_RECORDS.map((row) => row.id)).size, data.WORK_RECORDS.length)
+  assert.equal(model.monthlyHours(data.WORK_RECORDS, 'base').reduce((sum, month) => sum + month.hours, 0), 412)
+})
+
+test('공통 시드의 정기결제 프로젝트 실제·계획 공수와 작업 기록이 일치한다', () => {
+  const seed = createSeed()
+  const p01 = model.toProjectView(seed.projects.find((project) => project.id === 'P-01'))
+  assert.equal(p01.actualHours, model.sumHours(data.WORK_RECORDS, 'base'))
+  assert.equal(p01.plannedHours, 480)
+  assert.equal(p01.ratio, 86)
+  const unknown = model.toProjectView(seed.projects.find((project) => project.actualHours === null))
+  assert.equal(unknown.ratio, null)
+})
+
+test('남은 기간은 UT 기준 시각(12. 21.)으로 계산한다', () => {
+  assert.equal(model.daysLeft('2027-06-30'), 191)
+  assert.equal(model.daysLeft('2026-12-21'), 0)
+})
+
+test('프로젝트 목록 검색·내 담당·필터·정렬', () => {
+  const views = createSeed().projects.map(model.toProjectView)
+  const byName = model.filterProjects(views, model.emptyFilter, 'name').map((project) => project.name)
+  assert.deepEqual(byName, [...byName].sort((a, b) => a.localeCompare(b, 'ko')))
+  assert.ok(model.filterProjects(views, { ...model.emptyFilter, mine: true }, 'name').every((project) => project.mine))
+  assert.equal(model.filterProjects(views, { ...model.emptyFilter, query: '정기결제' }, 'name')[0].id, 'P-01')
+  assert.equal(model.filterProjects(views, { ...model.emptyFilter, query: '베리온' }, 'name').length, views.filter((project) => project.customer === '베리온 커머스').length)
+  assert.equal(model.filterProjects(views, { ...model.emptyFilter, statuses: ['확인 필요'] }, 'name').length, 1)
+  assert.equal(model.filterProjects(views, { ...model.emptyFilter, query: '없는 이름' }, 'name').length, 0)
+  const deadline = model.filterProjects(views, model.emptyFilter, 'deadline').map((project) => project.end)
+  assert.deepEqual(deadline, [...deadline].sort())
+})
+
+test('요청 탭은 공통 원본의 프로젝트 요청 8건을 받은 순으로 보여 주고 상태로 거른다', () => {
+  const rows = model.projectRequests(createSeed().requests, 'P-01')
+  assert.deepEqual(rows.map((request) => request.id), ['CR-043', 'CR-042', 'CR-041', 'CR-039', 'CR-037', 'CR-036', 'CR-034', 'CR-033'])
+  assert.deepEqual(model.filterRequests(rows, 'needs-me', '').map((request) => request.id), ['CR-042', 'CR-039', 'CR-036'])
+  assert.equal(model.filterRequests(rows, 'all', 'cr-042').length, 1)
+  assert.equal(model.filterRequests(rows, 'all', '결제 실패').length, 1)
+})
+
+test('쪽 번호는 범위 안으로 맞추고 잘못된 탭은 개요로 연다', () => {
+  const rows = model.workRows(data.WORK_RECORDS, 'base', 'latest')
+  const last = model.pageOf(rows, 999)
+  assert.equal(last.current, last.pages)
+  assert.ok(last.rows.length > 0)
+  assert.equal(model.pageOf([], 3).current, 1)
+  assert.equal(model.parseTab('nope'), 'overview')
+  assert.equal(model.parseTab('docs'), 'docs')
+})
+
+test('기회·문서 예시는 금액을 만들지 않는다', () => {
+  assert.equal(data.OPPORTUNITIES.length, 5)
+  assert.deepEqual(data.OPPORTUNITIES.map((item) => item.id), ['OPP-12', 'OPP-11', 'OPP-10', 'OPP-08', 'OPP-07'])
+  const text = JSON.stringify([data.OPPORTUNITIES, data.AGREEMENTS, data.DOCUMENTS])
+  assert.doesNotMatch(text, /\d[\d,]*\s*원/)
+})
