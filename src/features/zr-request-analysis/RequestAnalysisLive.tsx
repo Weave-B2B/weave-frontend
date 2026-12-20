@@ -123,25 +123,27 @@ function RunPanel({ live }: { live: ReturnType<typeof useLiveRequestAnalysis> })
   const failure = status === 'error' ? FAILURE[run.view?.failureCode || ''] : undefined
   const closed = status === 'completed'
   const running = run.busy || status === 'ready' || status === 'running'
-  const [confirming, setConfirming] = useState(false)
+  const [confirming, setConfirming] = useState<'analyze' | 'resume' | null>(null)
+  const limitReached = /호출 한도/.test(run.errorDetail?.message || '')
   return <section className="lra-section" aria-labelledby="lra-run">
     <div className="lra-section-head">
       <h2 id="lra-run">AI 분석</h2>
       <span className={`ut-badge ${VARIANT_TONE[run.variant] || 'neutral'}`} role="status">{run.loadingInitial ? '상태 확인 중' : VARIANT_LABEL[run.variant]}</span>
-      <button type="button" className={`ut-button ${started ? 'secondary' : 'primary'} sm`} disabled={running || run.loadingInitial || closed || (failure && !failure.retry)} aria-busy={run.busy} onClick={() => setConfirming(true)}>
+      <button type="button" className={`ut-button ${started ? 'secondary' : 'primary'} sm`} disabled={running || run.loadingInitial || closed || (failure && !failure.retry)} aria-busy={run.busy} onClick={() => setConfirming('analyze')}>
         {running ? '실행 중' : started ? 'AI 재분석' : 'AI 분석 시작'}</button>
-      {(run.variant === 'failed' || run.variant === 'partial_failure') && <button type="button" className="ut-button ghost sm" disabled={run.busy} onClick={() => void live.runner.resume()}>이어서 실행</button>}
+      {(run.variant === 'failed' || run.variant === 'partial_failure') && <button type="button" className="ut-button ghost sm" disabled={running || limitReached} onClick={() => setConfirming('resume')}>이어서 실행</button>}
       <p>요청 구조화(Agent 1) · 계약 범위 판단(Agent 2) · 영향 산정(Agent 3)을 총괄이 이어서 실행해요. 결과는 제안이고 고객에게 보내지 않아요. 분석 시작은 PM·관리자만 할 수 있어요.</p>
     </div>
     {confirming && !running && <div className="lra-confirm" role="group" aria-label="AI 실행 확인">
-      <p>{started ? '영향 산정과 문서 초안을 다시 만들어요. 담당자 범위 판단은 그대로예요.' : '원문을 항목으로 나누고 계약 범위와 영향을 분석해요.'} 실제 AI를 호출해 사용량이 들어요.</p>
-      <button type="button" className="ut-button primary sm" onClick={() => { setConfirming(false); live.analyze() }}>실행</button>
-      <button type="button" className="ut-button ghost sm" onClick={() => setConfirming(false)}>취소</button>
+      <p>{confirming === 'resume' ? '실패한 단계부터 다시 실행해요.' : started ? '영향 산정과 문서 초안을 다시 만들어요. 담당자 범위 판단은 그대로예요.' : '원문을 항목으로 나누고 계약 범위와 영향을 분석해요.'} 실제 AI를 호출해 사용량이 들어요.</p>
+      <button type="button" className="ut-button primary sm" onClick={() => { setConfirming(null); if (confirming === 'resume') void live.runner.resume(); else live.analyze() }}>실행</button>
+      <button type="button" className="ut-button ghost sm" onClick={() => setConfirming(null)}>취소</button>
     </div>}
     {closed && <p className="lra-note">최종 검토가 끝난 요청이에요. 다시 분석할 수 없어요.</p>}
     {status === 'waiting' && run.view?.reason && <p className="lra-error" role="status"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />분석을 보류했어요 · {run.view.reason}</p>}
     {status === 'error' && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{failure?.text || run.view?.reason || '분석이 실패했어요.'}</p>}
-    {run.errorDetail && status !== 'error' && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{run.errorDetail.stageTitle} · {run.errorDetail.message}</p>}
+    {limitReached && <p className="lra-error" role="status"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />이 요청은 AI 호출 한도에 도달했어요. 더 실행할 수 없어요. 새 요청으로 검토해 주세요.</p>}
+    {run.errorDetail && status !== 'error' && !limitReached && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{run.errorDetail.stageTitle} · {run.errorDetail.message}</p>}
     {run.steps.length > 0 && <ol className="lra-steps">{run.steps.map((step) => <li key={step.key} className={`is-${step.tone}`}>
       <strong>{step.title}</strong><span className="ut-badge">{step.badgeLabel}</span>
       <p>{step.liveMessage || step.summary}</p>
