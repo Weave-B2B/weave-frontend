@@ -21,7 +21,7 @@ export function ExecutionSection() {
     await projectCommands.assignExecution(item.id, assignee, faults.includes('exec-assign') && !failedOnce).catch((error) => { setFailedOnce(true); throw error })
     setExecution({ assignee })
     setDialog(null)
-    setToast(`${assigneeLabel(assignee)}을 지정했어요 · 개요의 할 일이 '연동 업무 연결'로 바뀌어요`)
+    setToast(`${assigneeLabel(assignee)}을 지정했어요 · 개요와 업무 현황의 할 일이 '연동 업무 연결'로 바뀌어요`)
   }
 
   return <section className="ut-section utp-section">
