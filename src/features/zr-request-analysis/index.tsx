@@ -13,7 +13,7 @@ export type ZrRequestDetailProps = {
   onSettings: () => void
 }
 
-export function ZrRequestDetail({ projectId, requestId, onBack, onOpenWorkspace, onUseLegacy, onSettings }: ZrRequestDetailProps) {
-  return <RequestAnalysisLive projectId={projectId} requestId={requestId} onBack={onBack} onOpenWorkspace={onOpenWorkspace}
+export function ZrRequestDetail({ projectId, requestId, onBack, onOpenImpact, onOpenWorkspace, onUseLegacy, onSettings }: ZrRequestDetailProps) {
+  return <RequestAnalysisLive projectId={projectId} requestId={requestId} onBack={onBack} onOpenImpact={onOpenImpact} onOpenWorkspace={onOpenWorkspace}
     onSettings={onSettings} onUseLegacy={onUseLegacy} />
 }

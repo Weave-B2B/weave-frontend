@@ -707,6 +707,13 @@ export function createOrchestrationRunner(
 
   const getSnapshot = () => snapshot
 
+  /** 화면이 숨었거나 더 바뀔 일이 없을 때 상태 감시만 멈춘다. 구독은 그대로이고, loadInitialStatus로 다시 시작한다 */
+  const stopWatching = () => {
+    if (snapshot.busy) return
+    epoch++
+    poller.stopPolling()
+  }
+
   const dispose = () => {
     disposed = true
     epoch++
@@ -748,6 +755,7 @@ export function createOrchestrationRunner(
     submitFinalReview,
     dismissDelay,
     confirmCancel,
+    stopWatching,
     dispose,
   }
 }

@@ -75,3 +75,26 @@ test('확인 문의·일정·조건 항목은 범위 판정 대상이 아니라�
   assert.equal(nonScopeLabel({ itemType: 'function' }), null)
   assert.equal(nonScopeLabel({ itemType: 'question', aiLabel: 'IN_SCOPE' }), null)
 })
+
+test('ready에서 감시를 멈추면 더 조회하지 않고, 다시 확인하면 한 번 읽는다', async () => {
+  const ready = { runId: 'r1', status: 'ready', action: null, reason: null, stateRevision: 2, agentStates: {}, estimateSummary: {} }
+  let calls = 0
+  const api = createViewOnlyRunnerApi(async () => { calls++; return ready })
+  const noop = async () => ready
+  const runner = createOrchestrationRunner('p', 'cr', { useSessionCache: false, pollIntervalMs: 20,
+    api: { ...api, getProgress: async () => ({ runId: 'r1', events: [], lastSeq: 0 }), startStepMode: noop, recalculateStepMode: noop, step: noop, resume: noop, review: noop, reanalyze: noop } })
+  await runner.loadInitialStatus()
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  runner.stopWatching()
+  const stopped = calls
+  await new Promise((resolve) => setTimeout(resolve, 150))
+  assert.equal(calls, stopped)
+  runner.dispose()
+})
+
+test('항목 번호는 기존 요청 상세의 저장 순서를 따른다', async () => {
+  const { numberLikeLegacy } = await server.ssrLoadModule('/src/features/zr-request-analysis/useLiveRequestAnalysis.ts')
+  const items = [{ requestItemId: 'b', displayNo: 'R1', text: '상품 검색' }, { requestItemId: 'a', displayNo: 'R2', text: '영문 상세' }, { requestItemId: null, displayNo: 'R3', text: '저장 전' }]
+  const review = { items: [{ requestItemId: 'a' }, { requestItemId: 'b' }] }
+  assert.deepEqual(numberLikeLegacy(items, review).map((i) => `${i.displayNo} ${i.text}`), ['R1 영문 상세', 'R2 상품 검색', 'R3 저장 전'])
+})
