@@ -19,6 +19,7 @@ import { canOpenDocument, openDocument, type DocumentRef } from './openDocument'
 import { LiveInbox } from './LiveInbox'
 import { patchLiveUi, useLiveUi } from './liveUi'
 import { UnsupportedProcessMenu, type ProcessMenuState } from './UnsupportedProcessMenu'
+import { QuoteLive, quoteWon } from './QuoteLive'
 
 type Props = {
   projectId: string
@@ -29,6 +30,8 @@ type Props = {
   onBack: () => void
   onUseLegacy: () => void
   onOpenWorkspace?: () => void
+  /** 견적 내부 확인 승인 권한 (회사 멤버 권한) */
+  canApprove?: boolean
   /** 공수·금액 편집은 기존 영향 산정 화면에서 한다 */
   onOpenImpact?: () => void
   onSettings?: () => void
@@ -81,13 +84,18 @@ export function RequestAnalysisLive(props: Props) {
       field?.querySelector<HTMLInputElement>('input')?.focus()
     })
   }
+  const quoteOpen = live.quotes?.status === 'ready' && live.quotes.versions.some((q) => q.proposalVersionId === ui.quote[requestId]) ? ui.quote[requestId] : ''
+  const openQuote = (id: string) => patchLiveUi((u) => ({ quote: { ...u.quote, [requestId]: id } }))
   const pendingCount = Object.values(live.judgments).length ? items.filter((i) => i.requestItemId && !nonScopeLabel(i) && !(live.judgments[i.requestItemId]?.length)).length : 0
 
   return <Shell {...props} crumbs={[projectName, live.request?.crNumber || '변경 요청']}>
-    {ui.inboxOpen && <LiveInbox projectId={projectId} projectName={projectName} activeId={requestId} onOpen={openRequest} />}
+    {ui.inboxOpen && !quoteOpen && <LiveInbox projectId={projectId} projectName={projectName} activeId={requestId} onOpen={openRequest} />}
     {live.load.status === 'loading' ? <State title="변경 요청을 불러오는 중이에요" />
       : live.load.status === 'denied' ? <State title="이 변경 요청을 볼 수 없어요" description="요청이 없거나 이 프로젝트를 볼 권한이 없어요." action={<button type="button" className="ut-button secondary" onClick={onBack}>프로젝트로 돌아가기</button>} />
       : live.load.status === 'error' ? <State title="변경 요청을 불러오지 못했어요" description={live.load.message} action={<button type="button" className="ut-button secondary" onClick={() => void live.reload()}>다시 불러오기</button>} />
+      : quoteOpen && live.quotes?.status === 'ready' && live.review ? <QuoteLive reviewId={live.review.reviewVersionId} reviewStatus={live.review.reviewStatus} crNumber={live.request?.crNumber || '변경 요청'}
+        versions={live.quotes.versions} history={live.quotes.history} estimate={live.estimate} proposalId={quoteOpen} canApprove={props.canApprove === true}
+        onBack={() => openQuote('')} onSelect={openQuote} onChanged={live.reloadQuotes} onOpenWorkspace={props.onOpenWorkspace} />
       : <>
         <section className="ut-workspace utr-workspace lra-main" aria-label={`${live.request?.crNumber || ''} 요청 상세`}>
           <div className="ut-scroll">
@@ -151,7 +159,7 @@ export function RequestAnalysisLive(props: Props) {
 
               <JudgmentHistory items={items} judgments={live.judgments} />
               <ImpactSection impact={live.impact} estimate={live.estimate} view={live.run.view} items={items} onOpenImpact={props.onOpenImpact} />
-              <QuoteSection quotes={live.quotes} onOpenWorkspace={props.onOpenWorkspace} />
+              <QuoteSection quotes={live.quotes} onOpen={openQuote} onOpenWorkspace={props.onOpenWorkspace} />
             </div>
           </div>
 
@@ -466,28 +474,28 @@ function ImpactSection({ impact, estimate, view, items, onOpenImpact }: {
 }
 
 const QUOTE_STATUS: Record<string, { label: string; tone: string }> = { DRAFT: { label: '작성 중', tone: 'brand' }, DELIVERED: { label: '고객 전달', tone: 'success' } }
-const quoteAmount = (amount: number, currency: string) => currency === 'KRW' ? won(amount) : `${Number(amount).toLocaleString('ko-KR')} ${currency}`
 
 /** 견적(제안) 버전과 전달·고객 응답 이력 읽기. 작성·내부 확인·전달·응답 기록은 기존 작업 화면에서 한다 */
-function QuoteSection({ quotes, onOpenWorkspace }: { quotes: LiveQuotes | null; onOpenWorkspace?: () => void }) {
+function QuoteSection({ quotes, onOpen, onOpenWorkspace }: { quotes: LiveQuotes | null; onOpen: (proposalVersionId: string) => void; onOpenWorkspace?: () => void }) {
   if (!quotes) return null
   const versions = quotes.status === 'ready' ? [...quotes.versions].sort((a, b) => b.versionNo - a.versionNo) : []
   const history = quotes.status === 'ready' ? [...quotes.history].sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt)).slice(0, 5) : []
   return <section className="lra-section" aria-labelledby="lra-quote">
     <div className="lra-section-head">
       <h2 id="lra-quote">견적·합의 <span>{versions.length || ''}</span></h2>
-      {onOpenWorkspace && <button type="button" className="ut-button secondary sm" onClick={onOpenWorkspace}>견적 작성·전달·합의 기록 (기존 화면)</button>}
-      <p>견적은 고객에게 자동으로 보내지 않아요. 합의는 고객 응답을 기록할 때만 남아요.</p>
+      {onOpenWorkspace && <button type="button" className="ut-button secondary sm" onClick={onOpenWorkspace}>견적 작성·편집 (기존 화면)</button>}
+      <p>견적은 고객에게 자동으로 보내지 않아요. 버전을 열어 내부 확인, 전달·응답을 기록해요. 합의는 고객 응답을 기록할 때만 남아요.</p>
     </div>
     {quotes.status === 'error' ? <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />견적을 불러오지 못했어요. {quotes.message}</p>
       : !versions.length ? <p className="lra-empty">아직 만든 견적이 없어요. 산정을 마친 뒤 기존 작업 화면에서 만들어요.</p>
       : <>
         <div className="ut-table-wrap"><table className="ut-table lra-impact-table">
-          <thead><tr><th>버전</th><th>견적</th><th>상태</th><th className="num">금액</th><th>만든 때</th></tr></thead>
+          <thead><tr><th>버전</th><th>견적</th><th>상태</th><th className="num">금액</th><th>만든 때</th><th><span className="utr-sr-only">열기</span></th></tr></thead>
           <tbody>{versions.map((v) => <tr key={v.proposalVersionId}>
             <td>v{v.versionNo}</td><td>{v.registrationDetails?.title || v.proposalText.split('\n')[0] || '제목 없음'}</td>
             <td><span className={`ut-badge ${QUOTE_STATUS[v.status]?.tone || 'neutral'}`}>{QUOTE_STATUS[v.status]?.label || v.status}</span></td>
-            <td className="num">{quoteAmount(v.proposedAmount, v.currency)}</td><td>{when(v.createdAt)}</td>
+            <td className="num">{quoteWon(v.proposedAmount, v.currency)}</td><td>{when(v.createdAt)}</td>
+            <td><button type="button" className="ut-button secondary sm" onClick={() => onOpen(v.proposalVersionId)}>열기</button></td>
           </tr>)}</tbody>
         </table></div>
         {history.length > 0 && <ol className="lra-history" aria-label="견적·합의 이력">{history.map((h) => <li key={`${h.type}-${h.referenceId}-${h.occurredAt}`}>{when(h.occurredAt)} · {h.summary}</li>)}</ol>}

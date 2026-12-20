@@ -42,7 +42,7 @@ export function AppGnb({ onBack, projectId, requestId, onActivity, activityBadge
     <div className="wv-pd-row gap16">
       <button type="button" className="wv-pd-ai-task" aria-haspopup="dialog" onClick={showActivity}><AlarmClock size={16} strokeWidth={1.5} />AI 작업{activityBadge}</button>
       <button type="button" className="wv-pd-ai" disabled={!ai} onClick={ai}>AI</button>
-      <button type="button" className="wv-pd-outline" disabled={!create} onClick={create}><Plus size={16} strokeWidth={1.5} />{shell ? '만들기' : '빠른 생성'}</button>
+      <button type="button" className={shell ? 'wv-pd-outline zr-create' : 'wv-pd-outline'} disabled={!create} onClick={create}><Plus size={16} strokeWidth={1.5} />{shell ? '만들기' : '빠른 생성'}</button>
       <div className="wv-pd-row">
         <span className="wv-pd-notify-wrap">
           <button type="button" className="wv-pd-icon-button" aria-label="검색" aria-expanded={shell ? searchNotice : undefined} disabled={!search} onClick={search}><Search size={16} strokeWidth={1.5} /></button>

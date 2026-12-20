@@ -17,10 +17,12 @@ export type LiveUi = {
   target: Record<string, string>
   /** 요청/항목 키별 펼침 */
   expanded: Record<string, boolean>
+  /** 요청별 연 견적 버전(proposalVersionId). 비면 요청 상세 */
+  quote: Record<string, string>
 }
 
 const STORAGE_KEY = 'zr.requestAnalysis.ui'
-export const defaultLiveUi = (): LiveUi => ({ inboxOpen: true, aiOpen: false, tab: 'all', query: '', projectId: '', inboxScroll: 0, selection: {}, target: {}, expanded: {} })
+export const defaultLiveUi = (): LiveUi => ({ inboxOpen: true, aiOpen: false, tab: 'all', query: '', projectId: '', inboxScroll: 0, selection: {}, target: {}, expanded: {}, quote: {} })
 
 const read = (): LiveUi => {
   try {

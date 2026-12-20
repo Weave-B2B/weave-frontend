@@ -74,6 +74,7 @@ export function useLiveRequestAnalysis(projectId: string, requestId: string) {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [project, setProject] = useState<ProjectDetailData | null>(null)
   const [quotes, setQuotes] = useState<LiveQuotes | null>(null)
+  const [quotesKey, setQuotesKey] = useState(0)
   const [baseline, setBaseline] = useState<BaselineDetail | null>(null)
   const [documents, setDocuments] = useState<DocumentSummary[]>([])
   const [request, setRequest] = useState<RequestDetailDto | null>(null)
@@ -118,7 +119,7 @@ export function useLiveRequestAnalysis(projectId: string, requestId: string) {
     return () => controller.abort()
   }, [reload, refreshKey])
 
-  // 견적(제안) 버전과 전달·고객 응답 이력. 검토 버전이 바뀔 때만 읽는다 (작성·전달·응답 기록은 기존 작업 화면에서 한다)
+  // 견적(제안) 버전과 전달·고객 응답 이력. 검토 버전이 바뀌거나 견적 화면에서 기록한 뒤에만 읽는다 (작성·편집은 기존 작업 화면에서 한다)
   const reviewId = review?.reviewVersionId
   useEffect(() => {
     if (!reviewId) { setQuotes(null); return }
@@ -127,7 +128,8 @@ export function useLiveRequestAnalysis(projectId: string, requestId: string) {
       .then(([versions, history]) => { if (!controller.signal.aborted) setQuotes({ status: 'ready', versions, history }) })
       .catch((error) => { if (!controller.signal.aborted) setQuotes({ status: 'error', message: errorMessage(error) }) })
     return () => controller.abort()
-  }, [reviewId])
+  }, [reviewId, quotesKey])
+  const reloadQuotes = useCallback(() => setQuotesKey((n) => n + 1), [])
 
   const itemKey = judgmentRefreshKey(review)
   useEffect(() => {
@@ -171,5 +173,5 @@ export function useLiveRequestAnalysis(projectId: string, requestId: string) {
     void (analysisCommand(run.view) === 'reanalyze' ? runner.reanalyze() : runner.start())
   }, [run.busy, run.view, runner])
 
-  return { load, project, request, review, items, judgments, impact, estimate, quotes, paused, resumeWatching, questions, run, runner, analyze, answer, judge, reload }
+  return { load, project, request, review, items, judgments, impact, estimate, quotes, reloadQuotes, paused, resumeWatching, questions, run, runner, analyze, answer, judge, reload }
 }
