@@ -868,7 +868,7 @@
   }
 }
 
-/* 우측 사이드바 헤더: 브랜드 아이콘 + Zipper AI */
+/* 우측 사이드바 헤더: 브랜드 아이콘 + Ziper AI */
 .wv-aitask-ws__right-brand {
   display: inline-flex;
   align-items: center;
@@ -894,7 +894,7 @@
 .wv-aitask-ws__right-block.wv-aitask-ws__right-steps {
   border-bottom: 0;
 }
-/* Zipper AI 헤더: 사이드바를 스크롤해도 맨 위에 고정 */
+/* Ziper AI 헤더: 사이드바를 스크롤해도 맨 위에 고정 */
 .wv-aitask-ws__right-head {
   position: sticky;
   top: 0;

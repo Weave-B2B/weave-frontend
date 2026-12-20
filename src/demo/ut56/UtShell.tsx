@@ -44,7 +44,7 @@ export function UtShell({ active, crumbs, requestCount, onMenu, resetOpen, onRes
   return <div className={`ut56${rail ? ' collapsed' : ''}`}>
     <header className="ut-gnb">
       <div className="ut-gnb-brand">
-        <span className="ut-gnb-logo"><img src={brandIcon} alt="" /><strong>Zipper</strong></span>
+        <span className="ut-gnb-logo"><img src={brandIcon} alt="" /><strong>Ziper</strong></span>
         <button type="button" className="ut-icon-button" aria-label={rail ? '사이드바 펼치기' : '사이드바 접기'} aria-expanded={!rail} disabled={forceRail && !collapsed} onClick={toggle}><img src={sidebarIcon} alt="" /></button>
       </div>
       <nav className="ut-gnb-crumbs" aria-label="현재 위치">{crumbs.map((label, index) => <span key={`${label}-${index}`} aria-current={index === crumbs.length - 1 ? 'page' : undefined}>
