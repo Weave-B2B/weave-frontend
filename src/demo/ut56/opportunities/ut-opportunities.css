@@ -101,6 +101,19 @@
 .uto-field textarea[aria-invalid]{border-color:var(--zr-stroke-danger)}
 .uto-dialog-sub+.uto-field,.uto-unchanged+.uto-error{margin-top:12px}
 
+/* 정식 제안 */
+.uto-wide{width:100%}
+.uto-wide.uto-notice{margin-bottom:0}
+.uto-saved{display:flex;gap:8px;padding:16px 24px;border-radius:var(--zr-radius-lg);background:var(--zr-bg-positive-weak);color:var(--zr-icon-positive)}
+.uto-saved strong{display:block;margin-bottom:4px;font:600 14px/20px var(--zr-font-family);color:var(--zr-fg-primary)}
+.uto-saved p{font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-secondary)}
+.uto-proposal-form{display:flex;flex-direction:column;width:100%;margin:8px 0 0;padding:0;border:0}
+.uto-proposal-form .uto-field{margin-bottom:24px}
+.uto-proposal{display:flex;flex-direction:column;gap:24px;width:100%;margin:8px 0 0}
+.uto-proposal dt{margin-bottom:6px;font:600 14px/20px var(--zr-font-family);color:var(--zr-fg-primary)}
+.uto-proposal dd{margin:0;font:400 14px/22px var(--zr-font-family);color:var(--zr-fg-secondary);white-space:pre-wrap}
+.uto-dialog-info{margin-bottom:16px}
+
 @container (max-width:900px){.uto-columns{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:1365px){
   .uto-columns{grid-template-columns:minmax(0,1fr) 300px}
