@@ -115,3 +115,5 @@
 .utp-live-frame{height:100vh}.utp-live-frame>.wv-pd-main{height:100vh;min-height:0;display:flex;flex-direction:column}
 .ut56.utp-live{position:relative;inset:auto;display:flex;flex:1;min-height:0}.ut56.utp-live>.ut-main{flex:1;min-width:0}
 .utp-new{margin-left:6px;background:var(--zr-bg-danger)}
+.utp-live-panel{display:flex;flex-direction:column;gap:24px;margin-top:20px}
+.utp-legacy{min-width:0;padding:0;background:none}

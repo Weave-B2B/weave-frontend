@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Check, ChevronDown, CircleHelp, Star, type LucideIcon } from 'lucide-react'
 import sidebarIcon from '../../shared/assets/icons/sidebar.svg'
+import { ListTodo } from 'lucide-react'
 import folderIcon from '../../shared/assets/icons/folder.svg'
 import requestIcon from '../../shared/assets/icons/request.svg'
 import opportunityIcon from '../../shared/assets/icons/opportunity.svg'
@@ -22,6 +23,10 @@ export type SidebarAccount = {
   selectedWorkspaceId?: string | null
   onSelectWorkspace?: (companyId: string) => void
   onProjects?: () => void; onRequests?: () => void; onSettings?: () => void
+  /** 업무 현황 (새 디자인). 있을 때만 메뉴에 보인다 */
+  onHome?: () => void
+  /** 청구 (새 디자인). 화면이 넘긴 onInvoice 가 없을 때 쓴다 */
+  onInvoice?: () => void
   /** 로그인 후: 내 즐겨찾기 프로젝트와 이동. 없으면(로그인 전 미리보기) 화면이 넘긴 favorite을 쓴다 */
   favorites?: { id: string; name: string }[]; onOpenFavorite?: (projectId: string) => void
   /** 로그인 후: 아직 열지 않은 신규 변경 요청 수 ("변경 요청" 메뉴의 빨간 숫자) */
@@ -53,7 +58,7 @@ function setFavoritesFolded(next: boolean) {
 }
 const useFavoritesFolded = () => useSyncExternalStore(subscribeFavorites, () => favoritesFoldedValue, () => favoritesFoldedValue)
 
-export type SidebarMenu = '프로젝트' | '변경 요청' | '제안 기회' | '제안 합의' | '청구' | '설정'
+export type SidebarMenu = '업무 현황' | '프로젝트' | '변경 요청' | '제안 기회' | '제안 합의' | '청구' | '설정'
 export type AppSidebarProps = {
   /** 선택된 메뉴 */ active?: SidebarMenu
   /** 즐겨찾기에 보일 프로젝트 이름과 이동 */ favorite?: string; onFavorite?: () => void
@@ -135,11 +140,12 @@ export function AppSidebar({ active, favorite, onFavorite, onAgreement, onInvoic
     </div>
     <nav className="wv-sb-nav">
       <div className="wv-sb-group main"><p>계약</p>
+        {account.onHome && <Item icon={ListTodo} label="업무 현황" active={active === '업무 현황'} onClick={account.onHome} />}
         <Item icon={folderIcon} label="프로젝트" active={active === '프로젝트'} onClick={onProjects ?? account.onProjects} />
         <Item icon={requestIcon} label={flagOn('shell') ? '요청 분석' : '변경 요청'} active={active === '변경 요청'} onClick={onRequests ?? account.onRequests} count={account.newRequestCount} />
         <Item icon={opportunityIcon} label="제안 기회" active={active === '제안 기회'} />
         <Item icon={agreementIcon} label="제안 합의" active={active === '제안 합의'} onClick={onAgreement} />
-        <Item icon={invoiceIcon} label="청구" active={active === '청구'} onClick={onInvoice} />
+        <Item icon={invoiceIcon} label="청구" active={active === '청구'} onClick={onInvoice ?? account.onInvoice} />
       </div>
       {favorites.length > 0 && <>
         <hr className="wv-sb-divider" />
