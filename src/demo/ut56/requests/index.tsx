@@ -463,7 +463,7 @@ function CitationSheet({ kind, request, item, onClose }: { kind: CitationKind; r
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
-  const decided = item.judgment ? `${item.id} 판단 (${utDateTimeLabel(request.receivedAt)}) 당시 버전` : `${item.id} 분석 당시 버전`
+  const decided = item.judgment ? `${item.id} 판단 당시 버전` : `${item.id} 분석 당시 버전`
   const quote = item.quote || ''
   const [before, after] = quote && request.body.includes(quote) ? request.body.split(quote) : [request.body, '']
   return <div ref={ref} className="utr-sheet" role="dialog" aria-modal="false" aria-label={sheetTitle[kind]} tabIndex={-1}>
