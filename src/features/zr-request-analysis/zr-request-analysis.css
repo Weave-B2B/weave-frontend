@@ -130,3 +130,7 @@
 .lra-drafts li{display:flex;flex-direction:column;gap:2px;padding:12px 16px;border-radius:8px;background:var(--zr-bg-subtle,#f9fafb)}
 .lra-drafts strong{font:500 14px/20px var(--zr-font-family);color:var(--zr-fg-primary)}
 .lra-drafts span{font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-secondary)}
+.lra-effort-table input[type=number]{width:88px;padding:6px 8px;border:1px solid var(--zr-stroke-divider);border-radius:6px;font:400 14px/20px var(--zr-font-family);text-align:right}
+.lra-effort-table input[aria-invalid=true]{border-color:#f04452}
+.lra-check{display:inline-flex;align-items:center;gap:6px;font:400 13px/18px var(--zr-font-family);white-space:nowrap}
+.lra-footer-left{margin-right:auto}
