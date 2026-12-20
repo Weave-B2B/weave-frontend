@@ -76,12 +76,12 @@ export const runningFor = (requestId: string) => getLocal().runs.find((r) => r.r
 
 const putRun = (run: AiRun) => patchLocal((local) => ({ runs: local.runs.some((r) => r.id === run.id) ? local.runs.map((r) => r.id === run.id ? run : r) : [run, ...local.runs] }))
 
-/** 재분석은 원문을 다시 읽기만 한다. 판단·처리 결과·산정은 바꾸지 않고, 실패하면 이전 결과를 그대로 둔다 */
-export const rerun = async (requestId: string, itemId?: string, forceFail = false) => {
+/** 요청 전체 재분석. 담당자 판단은 그대로 두고, 실패하면 저장된 판단을 그대로 둔다 */
+export const rerun = async (requestId: string, forceFail = false) => {
   if (runningFor(requestId)) return
-  const run: AiRun = { id: uid('run'), requestId, itemId, status: 'running', startedAt: virtualNow() }
+  const run: AiRun = { id: uid('run'), requestId, status: 'running', startedAt: virtualNow() }
   putRun(run)
   await wait(1800)
-  if (forceFail || takeFault('ai')) { putRun({ ...run, status: 'failed', endedAt: virtualNow(), note: '이전 결과 유지' }); return }
-  putRun({ ...run, status: 'done', endedAt: virtualNow(), note: itemId ? '이전 분석과 같아요 · 판단은 바꾸지 않았어요' : '이전 분석과 다른 점 1건 · 판단은 바꾸지 않았어요' })
+  if (forceFail || takeFault('ai')) { putRun({ ...run, status: 'failed', endedAt: virtualNow(), note: '저장된 범위 판단은 그대로예요' }); return }
+  putRun({ ...run, status: 'done', endedAt: virtualNow(), note: '영향 산정과 문서 초안을 새로 만들었어요 · 담당자 범위 판단은 그대로예요' })
 }

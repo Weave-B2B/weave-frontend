@@ -120,7 +120,7 @@ export function AiPanel({ request, item, composerRef, onCite, onMoveToAsk, onClo
       <ul className="utr-runs">
         {runs.map((r) => <li key={r.id}>
           <span className={`ut-badge ${r.status === 'running' ? 'brand' : r.status === 'failed' ? 'danger' : 'success'}`}>{r.status === 'running' ? '분석 중' : r.status === 'failed' ? '실패' : '완료'}</span>
-          <span><strong>{r.itemId ? `${r.itemId} 다시 분석` : '고객 원문 다시 분석'}</strong><small>{utDateTimeLabel(r.startedAt)}{r.note ? ` · ${r.note}` : ''}</small></span>
+          <span><strong>요청 전체 재분석</strong><small>{utDateTimeLabel(r.startedAt)}{r.note ? ` · ${r.note}` : ''}</small></span>
         </li>)}
         <li>
           <span className="ut-badge success">완료</span>
