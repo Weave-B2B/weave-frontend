@@ -34,6 +34,7 @@ import { isUtHash } from '../demo/ut56/route'
 import { flagOn, syncFlagsFromHash } from '../shared/lib/featureFlags'
 import { refreshAnalytics, track } from '../shared/lib/analytics'
 import { ZrRequestDetail } from '../features/zr-request-analysis'
+import { ZrProjectList } from '../features/zr-projects'
 
 type Provider = 'google' | 'email'
 type User = { name: string; email: string; provider: Provider }
@@ -43,6 +44,9 @@ const providerStore = {
   set: (value: Provider) => { try { localStorage.setItem('wv-login-provider', value) } catch { /* 저장 불가 시 기본값 사용 */ } },
 }
 /** 백엔드 프로젝트 목록 항목 → 화면 모델. 기준 문서·변경 요청은 상세 화면에서 불러온다 */
+/** 새 디자인 공통 틀: 스위치 shell 을 켠 브라우저에서만 html 에 표시를 붙인다 (shared/styles/zr-shell.css) */
+const applyShellClass = () => document.documentElement.classList.toggle('zr-on', flagOn('shell'))
+
 const toProject = (item: ProjectListItem): Project => {
   const impact = item.cumulativeImpact
   return {
@@ -62,10 +66,10 @@ const redirectsWithoutSession = (screen: Screen) => !publicScreens.includes(scre
 
 /** #/ut/… 는 로그인·백엔드와 분리된 UT 데모다. 그 밖의 주소는 기존 앱이 그대로 처리한다 */
 export default function App() {
-  const [ut, setUt] = useState(() => { syncFlagsFromHash(); refreshAnalytics(); return isUtHash(window.location.hash) })
+  const [ut, setUt] = useState(() => { syncFlagsFromHash(); refreshAnalytics(); applyShellClass(); return isUtHash(window.location.hash) })
   const [, setFlagVersion] = useState(0)
   useEffect(() => {
-    const sync = () => { if (syncFlagsFromHash()) { refreshAnalytics(); setFlagVersion((value) => value + 1) } setUt(isUtHash(window.location.hash)) }
+    const sync = () => { if (syncFlagsFromHash()) { refreshAnalytics(); applyShellClass(); setFlagVersion((value) => value + 1) } setUt(isUtHash(window.location.hash)) }
     window.addEventListener('hashchange', sync)
     window.addEventListener('popstate', sync)
     return () => { window.removeEventListener('hashchange', sync); window.removeEventListener('popstate', sync) }
@@ -137,7 +141,9 @@ function MainApp() {
   }, [])
   // 사용 분석: 화면 이름만 보낸다 (주소의 프로젝트·요청 ID·토큰은 보내지 않는다)
   useEffect(() => { track('screen_viewed', { screen }) }, [screen])
-  useEffect(() => { document.title = `${screens.flatMap((group) => group.items).find(([id]) => id === screen)?.[1] || '설정'} | Weave` }, [screen])
+  // 기존 화면으로 바꿔 본 요청은 요청 화면 묶음을 벗어나면 다시 새 화면으로 연다
+  useEffect(() => { if (!['ai-analysis', 'impact-estimate', 'ai-task-judgment', 'reply-mail'].includes(screen)) setLegacyRequestId(null) }, [screen])
+  useEffect(() => { document.title = `${screens.flatMap((group) => group.items).find(([id]) => id === screen)?.[1] || '설정'} | Ziper` }, [screen])
 
   /** 로그인 완료: 소속 회사가 없으면 온보딩, 있으면 프로젝트 홈 */
   const enter = useCallback((profile: MyProfile | LoginResponse, provider: Provider, target?: Screen) => {
@@ -590,7 +596,10 @@ function MainApp() {
     {screen === 'onboarding-invitation' && <OnboardingInvitationScreen load={loadInvitations} onJoin={joinInvitation} />}
     {screen === 'home' && (user
       /* 로그인: Figma "프로젝트" 목록 — 요약 4개·조건 패널·6열 표. 모든 값은 서버 결과를 쓴다 */
-      ? <ProjectListScreen key={companyId || 'anon'} managers={managers} newRequestCounts={newRequestByProject} newInquiryCounts={newInquiryByProject}
+      ? flagOn('projects') ? <ZrProjectList key={`zr:${companyId || 'anon'}`} managers={managers} newRequestCounts={newRequestByProject}
+          onFavoriteChange={(id, favorite) => setProjects((current) => current.map((item) => item.id === id ? { ...item, favorite } : item))}
+          onOpen={openProject} onCreate={(values, pm) => createProjectForFlow(values, pm)} />
+      : <ProjectListScreen key={companyId || 'anon'} managers={managers} newRequestCounts={newRequestByProject} newInquiryCounts={newInquiryByProject}
           onFavoriteChange={(id, favorite) => setProjects((current) => current.map((item) => item.id === id ? { ...item, favorite } : item))}
           onOpen={openProject}
           onCreate={(values, pm) => user ? createProjectForFlow(values, pm) : Promise.resolve(null)}
@@ -750,8 +759,8 @@ function MainApp() {
         setScreen('project'); window.location.hash = `${projectUrl(savedProjectId)}&tab=requests`; window.scrollTo(0, 0)
       }} />}
 
-    {/* 개발용 화면 목록: Figma 화면을 바로 열어 보기 위한 도구 */}
-    <ScreenCatalog containerRef={indexRef} open={indexOpen} setOpen={setIndexOpen} screen={screen} currentTab={parsePrimaryTab(readQuery().get('tab'))}
-      onScreen={openFromCatalog} onPanel={openCatalogPanel} onLegacyReview={openLegacyReview} onDevScreen={openDevScreen} onReset={resetFromCatalog} />
+    {/* 개발용 화면 목록: Figma 화면을 바로 열어 보기 위한 도구. 배포본에서는 스위치를 켠 브라우저에만 보인다 */}
+    {(import.meta.env.DEV || flagOn('screenCatalog')) && <ScreenCatalog containerRef={indexRef} open={indexOpen} setOpen={setIndexOpen} screen={screen} currentTab={parsePrimaryTab(readQuery().get('tab'))}
+      onScreen={openFromCatalog} onPanel={openCatalogPanel} onLegacyReview={openLegacyReview} onDevScreen={openDevScreen} onReset={resetFromCatalog} />}
   </div></Providers>
 }

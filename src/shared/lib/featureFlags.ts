@@ -1,11 +1,13 @@
 /* 화면별 전환 스위치 — 새 디자인(ZR) 화면을 실서비스 경로에 화면 단위로 켜고 끈다.
  * - 기본값은 모두 꺼짐이다. 켜지 않은 브라우저는 기존 화면을 그대로 본다.
  * - 켜기·끄기: 주소 해시 쿼리 `zrFlag=<이름>:on|off` (여러 개는 쉼표). 읽은 뒤 이 브라우저의 localStorage에만 저장한다.
+ * - screenCatalog: 개발용 '화면 목록' 버튼. 배포본에서는 켠 브라우저에만 보인다 (로컬 개발 서버에서는 항상 보인다)
  *   예) #/home?zrFlag=requestAnalysis:on   전부 끄기) #/home?zrFlag=all:off
  * - 스위치는 화면 선택만 바꾼다. 권한·데이터·API 경로는 바꾸지 않는다 (로그인과 프로젝트 권한 검사는 기존 그대로).
  * - 전체 사용자 전환은 DEFAULT_ON 에 이름을 넣는 PR로만 한다 (검증 결과와 복구 방법 확인 뒤).
+ * - shell·auth·home·projects·opportunities·billing·settings: 실서비스 적용 순서대로 여는 화면 묶음 (공통 틀, 로그인·인증, 업무 현황, 프로젝트, 제안 기회·제안·견적·합의, 실행·청구, 계정·설정)
  * - analytics: 사용 분석(Amplitude) 전송. 화면은 바꾸지 않는다. 빌드에 키가 없으면 켜도 아무 일도 없다 (shared/lib/analytics.ts). */
-export const FLAG_NAMES = ['requestAnalysis', 'analytics'] as const
+export const FLAG_NAMES = ['requestAnalysis', 'shell', 'auth', 'home', 'projects', 'opportunities', 'billing', 'settings', 'analytics', 'screenCatalog'] as const
 export type FlagName = (typeof FLAG_NAMES)[number]
 
 const STORAGE_KEY = 'zr.flags.v1'

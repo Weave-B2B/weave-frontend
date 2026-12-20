@@ -5,21 +5,37 @@ import { ApiError, errorMessage } from '../../shared/api/client'
 import { getChangeRequest } from '../requests/api/changeRequests'
 import { getCurrentBaseline, listDocuments, type BaselineDetail, type DocumentSummary } from '../documents/api/documents'
 import { getProjectDetail, type ProjectDetailData } from '../projects/api/projects'
-import { getJudgments, getOrchestrationStatus, getRequest, getScopeAnalysis, saveJudgment, type JudgmentHistoryDto, type RequestDetailDto, type ReviewDto, type ScopeAnalysisDto } from '../ai-workspace/api/workflow'
+import { getJudgments, getOrchestrationStatus, getRequest, getScopeAnalysis, saveJudgment, type JudgmentHistoryDto, type OrchestrationView, type RequestDetailDto, type ReviewDto, type ScopeAnalysisDto } from '../ai-workspace/api/workflow'
 import { analysisCommand, createOrchestrationRunner } from '../ai-workspace/ai-task/orchestrationRunner'
 import { answerQuestionSafely, isPendingQuestion } from '../ai-workspace/ai-task/questionAnswer'
 import { buildMergedWorkspaceItems } from '../ai-workspace/ai-task/workspaceViewModel'
 import type { PmScopeChoice } from '../ai-workspace/ai-task/AiTaskOverlays'
 
 const AUTO_START_WINDOW_MS = 10 * 60_000
-/** 화면을 열기만 해서 실행이 이어지지 않게, 러너의 자동 이어 실행(continue)은 상태 조회로 바꾼다. 실행은 사용자가 누를 때만 한다 */
-export const viewOnlyRunnerApi = { continueRun: getOrchestrationStatus }
+/** 화면을 열기만 해서 실행이 이어지지 않게, 러너의 자동 이어 실행(continue)은 방금 조회한 상태를 돌려준다.
+ * 실행은 사용자가 누를 때만 하고, 같은 주기에 상태를 두 번 읽지 않는다 */
+export const createViewOnlyRunnerApi = (fetchStatus = getOrchestrationStatus) => {
+  let last: OrchestrationView | null = null
+  return {
+    getStatus: async (projectId: string, requestId: string, signal?: AbortSignal) => (last = await fetchStatus(projectId, requestId, signal)),
+    continueRun: async (projectId: string, requestId: string, signal?: AbortSignal) => last ?? (last = await fetchStatus(projectId, requestId, signal)),
+  }
+}
 export type Judgments = Record<string, JudgmentHistoryDto['judgments']>
+/** 상태 조회 주기. 기본 1초는 실행 2분에 수백 건이라 팀 부하 시험 기준(3초)에 맞춘다 */
+export const POLL_INTERVAL_MS = 3000
+/** 요청 상세·범위 분석을 다시 읽을 때를 정한다. 실행 중 리비전만 바뀌면 같고, 상태가 바뀌거나 에이전트 결과가 새로 저장되면 달라진다 */
+export const requestRefreshKey = (view: OrchestrationView | null | undefined) => !view ? ''
+  : [view.runId, ['ready', 'running'].includes(view.status) ? 'active' : view.status,
+    ...Object.entries(view.agentStates ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([name, agent]) => `${name}=${agent.currentResultId ?? ''}`)].join('|')
+/** 판단 이력은 항목 목록이 처음 생기거나 바뀔 때만 읽는다. 저장 직후에는 그 항목만 다시 읽는다 */
+export const judgmentRefreshKey = (review: ReviewDto | null) => (review?.items ?? []).map((item) => item.requestItemId).sort().join('|')
 type Load = { status: 'loading' } | { status: 'denied' } | { status: 'error'; message: string } | { status: 'ready' }
 
 export function useLiveRequestAnalysis(projectId: string, requestId: string) {
   const runner = useMemo(() => createOrchestrationRunner(projectId, requestId, {
-    api: viewOnlyRunnerApi,
+    api: createViewOnlyRunnerApi(),
+    pollIntervalMs: POLL_INTERVAL_MS,
     shouldWatchAutoStart: async () => Date.now() - Date.parse((await getChangeRequest(projectId, requestId)).createdAt) < AUTO_START_WINDOW_MS,
   }), [projectId, requestId])
   const run = useSyncExternalStore(runner.subscribe, runner.getSnapshot, runner.getSnapshot)
@@ -48,10 +64,7 @@ export function useLiveRequestAnalysis(projectId: string, requestId: string) {
       if (signal?.aborted) return
       setRequest(bundle.value); setReview(bundle.review)
       setScope(await getScopeAnalysis(projectId, requestId, signal).catch(() => null))
-      const entries = await Promise.all((bundle.review?.items ?? []).map(async (item) =>
-        [item.requestItemId, (await getJudgments(projectId, item.requestItemId, signal).catch(() => ({ judgments: [] }))).judgments] as const))
       if (signal?.aborted) return
-      setJudgments(Object.fromEntries(entries))
       setLoad({ status: 'ready' })
     } catch (error) {
       if (signal?.aborted) return
@@ -59,13 +72,22 @@ export function useLiveRequestAnalysis(projectId: string, requestId: string) {
     }
   }, [projectId, requestId])
 
-  // 실행 상태가 바뀌면(항목 분리·범위 분석 저장) 요청 상세와 판단을 다시 읽는다
-  const revision = run.view?.stateRevision
+  const refreshKey = requestRefreshKey(run.view)
   useEffect(() => {
     const controller = new AbortController()
     void reload(controller.signal)
     return () => controller.abort()
-  }, [reload, revision])
+  }, [reload, refreshKey])
+
+  const itemKey = judgmentRefreshKey(review)
+  useEffect(() => {
+    if (!itemKey) return
+    const controller = new AbortController()
+    void Promise.all(itemKey.split('|').map(async (id) =>
+      [id, (await getJudgments(projectId, id, controller.signal).catch(() => ({ judgments: [] }))).judgments] as const))
+      .then((entries) => { if (!controller.signal.aborted) setJudgments(Object.fromEntries(entries)) })
+    return () => controller.abort()
+  }, [projectId, itemKey])
 
   const items = useMemo(() => buildMergedWorkspaceItems({ view: run.view, reviewDetail: review, scopeAnalysis: scope, baseline, documents }),
     [run.view, review, scope, baseline, documents])

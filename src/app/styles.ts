@@ -3,6 +3,7 @@
 // 토큰·전역
 import '../shared/styles/tokens.css'
 import '../shared/styles/design.css'
+import '../shared/styles/zr-shell.css'
 // 공용 컴포넌트
 import '../components/Sidebar/app-sidebar.css'
 // 기능
