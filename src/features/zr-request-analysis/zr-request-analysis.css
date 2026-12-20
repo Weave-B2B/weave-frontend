@@ -150,3 +150,8 @@
 .lra-drawer-body>.lra-link{align-self:flex-start}
 .lra-drawer>footer{display:flex;justify-content:flex-end;gap:8px;padding:16px 24px;border-top:var(--zr-border-default) solid var(--zr-stroke-default)}
 .lra-notice[role=note]:not(.warning){background:var(--zr-bg-tint-brand);color:var(--zr-icon-brand)}
+.lra-progress>li{padding:16px 0;border-bottom:var(--zr-border-default) solid var(--zr-stroke-default)}
+.lra-progress>li>div{display:flex;align-items:center;gap:8px}
+.lra-progress strong{font:600 14px/20px var(--zr-font-family);color:var(--zr-fg-primary)}
+.lra-progress time{margin-left:auto;font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-tertiary)}
+.lra-progress p{margin-top:4px;font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-secondary)}
