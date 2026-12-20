@@ -5,8 +5,10 @@ const server = await createServer({ optimizeDeps: { noDiscovery: true }, server:
 after(() => server.close())
 const { parseOverrides, applyFlagParam, resolveFlag, stripFlagParam, FLAG_NAMES } = await server.ssrLoadModule('/src/shared/lib/featureFlags.ts')
 
-test('전환 스위치: 기본값은 모두 꺼짐', () => {
-  for (const name of FLAG_NAMES) assert.equal(resolveFlag(name, {}), false)
+test('전환 스위치: 기본값은 1단계 묶음(shell·home·projects)만 켜짐', () => {
+  const stage1 = ['shell', 'home', 'projects']
+  for (const name of FLAG_NAMES) assert.equal(resolveFlag(name, {}), stage1.includes(name), name)
+  assert.equal(resolveFlag('analytics', {}), false)
 })
 
 test('전환 스위치: 저장값이 깨졌거나 모르는 이름이면 무시한다', () => {
@@ -20,7 +22,12 @@ test('전환 스위치: zrFlag 로 켜고 끄고, all:off 로 전부 되돌린�
   const on = applyFlagParam({}, 'requestAnalysis:on')
   assert.equal(resolveFlag('requestAnalysis', on), true)
   assert.equal(resolveFlag('requestAnalysis', applyFlagParam(on, 'requestAnalysis:off')), false)
-  assert.deepEqual(applyFlagParam(on, 'all:off'), {})
+  const off = applyFlagParam(on, 'all:off')
+  assert.equal(Object.values(off).every((value) => value === false), true)
+  assert.equal(resolveFlag('shell', off, ['shell']), false)
+  assert.deepEqual(applyFlagParam(off, 'all:reset'), {})
+  assert.equal(resolveFlag('shell', {}, ['shell']), true)
+  assert.equal(resolveFlag('shell', { shell: false }, ['shell']), false)
   assert.deepEqual(applyFlagParam({}, 'nope:on,requestAnalysis:maybe,'), {})
   assert.deepEqual(applyFlagParam(on, null), on)
 })
