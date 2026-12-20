@@ -7,6 +7,8 @@ import { ApiError, errorMessage } from '../../shared/api/client'
 import { inviteMember, listMembers, type CompanyMember } from '../auth/api/auth'
 import { Field } from '../../components/Field'
 import { AppFrame } from '../../layouts/AppLayout'
+import { AppGnb } from '../../layouts/ProjectLayout'
+import { flagOn } from '../../shared/lib/featureFlags'
 import { Modal } from '../../components/Modal'
 import { useNav, type Screen } from '../../shared/navigation'
 import { useCompanyEmailVerification } from './CompanyEmailVerification'
@@ -22,7 +24,9 @@ const tabs: [Screen, string][] = [['settings-profile', '개인 설정'], ['setti
 /** company: 로그인한 사용자의 현재 회사. 없으면(로그인 전 화면 목록) 데모 데이터를 보여 준다 */
 export function Settings({ workspace, userName, email, company, project, onHome, onPasswordChanged, onLogout, onMembershipChanged }: { project?: { id: string; name: string }; workspace: string; userName: string; email?: string; provider?: 'google' | 'email'; company?: { companyId: string; memberRole: string } | null; onHome: () => void; onPasswordChanged?: () => void; onLogout?: () => Promise<void>; onMembershipChanged?: (profile: MyProfile) => void }) {
   const { screen, go } = useNav()
-  return <AppFrame sidebar={{ active: '설정' }}><main className="wv-page wv-settings">
+  const shell = flagOn('shell')
+  // 새 디자인(스위치 shell): 다른 화면과 같은 상단 바를 두고, 로그아웃은 상단 계정 메뉴에도 있다
+  return <AppFrame sidebar={{ active: '설정' }}><div className={shell ? 'wv-pd utp-live-frame zr-settings-frame' : undefined} style={shell ? undefined : { display: 'contents' }}>{shell && <AppGnb onBack={onHome} />}<main className="wv-page wv-settings">
     <div className="cv-settings-heading"><h1 className="wv-settings-title">설정</h1>{email && onLogout && <AccountLogoutButton onLogout={onLogout} />}</div>
     <div className="wv-settings-grid">
       <aside className="wv-settings-side">
@@ -38,11 +42,11 @@ export function Settings({ workspace, userName, email, company, project, onHome,
           {screen === 'settings-team' && <TeamTab userName={userName} company={company} />}
           {screen === 'settings-permission' && <PermissionTab company={company} />}
           {screen === 'settings-integration' && <IntegrationSettings companyId={company?.companyId} memberRole={company?.memberRole} />}
-          {screen === 'settings-security' && <p className="wv-empty">Figma에 아직 설계되지 않은 탭이에요.</p>}
+          {screen === 'settings-security' && <p className="wv-empty">{flagOn('shell') ? '보안 설정은 준비 중이에요.' : 'Figma에 아직 설계되지 않은 탭이에요.'}</p>}
         </section>
       </div>
     </div>
-  </main></AppFrame>
+  </main></div></AppFrame>
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {

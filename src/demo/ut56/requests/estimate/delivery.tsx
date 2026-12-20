@@ -2,13 +2,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { Info, TriangleAlert, X } from 'lucide-react'
 import { UtButton } from '../../ui'
-import { DELIVERY_METHODS, type DeliveryInput, type DeliveryMethod } from './model'
+import { DELIVERY_METHODS, type DeliveryInput } from './model'
 
-type Props = { quoteVersion: number; saving: boolean; failed: boolean; onClose: () => void; onSubmit: (input: DeliveryInput) => void }
+type Props<M extends string> = { quoteVersion: number; saving: boolean; failed: boolean; onClose: () => void; onSubmit: (input: DeliveryInput<M>) => void
+  /** 실서비스는 서버 채널 목록과 날짜·시각 입력을 쓴다 */
+  methods?: readonly { id: M; description: string }[]; timeInput?: boolean; nextStep?: string }
 
-export function DeliveryDrawer({ quoteVersion, saving, failed, onClose, onSubmit }: Props) {
+export function DeliveryDrawer<M extends string>({ quoteVersion, saving, failed, onClose, onSubmit, methods = DELIVERY_METHODS as unknown as readonly { id: M; description: string }[], timeInput, nextStep = '합의 결과 기록' }: Props<M>) {
   const panel = useRef<HTMLDivElement>(null)
-  const [method, setMethod] = useState<DeliveryMethod>()
+  const [method, setMethod] = useState<M>()
   const [to, setTo] = useState('')
   const [at, setAt] = useState('')
   const [note, setNote] = useState('')
@@ -35,7 +37,7 @@ export function DeliveryDrawer({ quoteVersion, saving, failed, onClose, onSubmit
           <div><strong>전달 기록을 저장하지 못했어요</strong><p>적은 내용은 그대로 있어요. 견적 v{quoteVersion}는 바뀌지 않았어요. 다시 저장해 주세요.</p></div></div>}
         <fieldset className="ute-radios" disabled={saving}>
           <legend>전달 방법</legend>
-          {DELIVERY_METHODS.map((option) => <label key={option.id}>
+          {methods.map((option) => <label key={option.id}>
             <input type="radio" name="ute-delivery" checked={method === option.id} onChange={() => setMethod(option.id)} />
             <span><strong>{option.id}</strong><small>{option.description}</small></span>
           </label>)}
@@ -43,11 +45,11 @@ export function DeliveryDrawer({ quoteVersion, saving, failed, onClose, onSubmit
         <label className="ute-field"><span>받은 사람</span>
           <input value={to} disabled={saving} placeholder="누구에게 전달했는지 적어 주세요" onChange={(e) => setTo(e.target.value)} /></label>
         <label className="ute-field"><span>전달 시각</span>
-          <input value={at} disabled={saving} placeholder="예: 12. 21. 10:52" onChange={(e) => setAt(e.target.value)} /></label>
+          <input type={timeInput ? 'datetime-local' : undefined} value={at} disabled={saving} placeholder="예: 12. 21. 10:52" onChange={(e) => setAt(e.target.value)} /></label>
         <label className="ute-field"><span>메모 (선택)</span>
           <textarea rows={4} value={note} disabled={saving} placeholder="고객 반응이나 다음 연락 일정을 적어 주세요" onChange={(e) => setNote(e.target.value)} /></label>
         <div className="ute-notice info"><Info size={20} strokeWidth={1.5} aria-hidden />
-          <div><strong>기록해도 합의가 아니에요</strong><p>고객 응답과 합의는 '합의 결과 기록'에서 따로 남겨요. 견적 v{quoteVersion} 내용은 바뀌지 않아요.</p></div></div>
+          <div><strong>기록해도 합의가 아니에요</strong><p>고객 응답과 합의는 '{nextStep}'에서 따로 남겨요. 견적 v{quoteVersion} 내용은 바뀌지 않아요.</p></div></div>
       </div>
       <footer>
         <UtButton variant="secondary" disabled={saving} onClick={onClose}>취소</UtButton>

@@ -23,7 +23,7 @@ export const DELIVERY_METHODS: { id: DeliveryMethod; description: string }[] = [
   { id: '회의·통화', description: '회의나 통화에서 견적 내용을 설명했어요' },
   { id: '기타', description: '메신저 등 다른 방법' },
 ]
-export type DeliveryInput = { quoteVersion: number; method: DeliveryMethod; to: string; at: string; note?: string }
+export type DeliveryInput<M extends string = DeliveryMethod> = { quoteVersion: number; method: M; to: string; at: string; note?: string }
 export type Delivery = DeliveryInput & { savedAt: string; by: string }
 export type ExecutionStatus = '담당 지정 대기' | '연동 업무 연결 대기' | '연결됨'
 

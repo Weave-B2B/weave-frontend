@@ -2,7 +2,7 @@
 import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AiActivityContext, AiActivityPanel } from '../features/ai-workspace/aiActivity'
 import {
-  AlarmClock, Bell, ChevronLeft, ChevronRight, CircleUserRound, Copy, Ellipsis, Link, Plus, Search, Share2, UserPlus, type LucideIcon,
+  AlarmClock, Bell, CircleHelp, ChevronLeft, ChevronRight, CircleUserRound, Copy, Ellipsis, Link, Plus, Search, Share2, UserPlus, type LucideIcon,
 } from 'lucide-react'
 import { ProjectTimeline } from '../features/projects/ProjectTimeline'
 import { CompanyVerificationNotice } from '../features/settings/CompanyEmailVerification'
@@ -28,7 +28,11 @@ export function AppGnb({ onBack, projectId, requestId, onActivity, activityBadge
   const [notificationOpen, setNotificationOpen] = useState(false)
   const showActivity = onActivity || (() => setActivity(true))
   const ai = onAi || (openAi && (() => openAi('chat', { projectId, requestId })))
-  const search = onSearch || (openAi && (() => openAi('runs', { projectId, requestId })))
+  const shell = flagOn('shell')
+  // 새 디자인: 검색은 통합 검색(서버 기능 준비 중)이라 실행 기록을 열지 않는다. 실행 기록은 [AI 작업]에서 연다
+  const [searchNotice, setSearchNotice] = useState(false)
+  const [helpNotice, setHelpNotice] = useState(false)
+  const search = onSearch || (shell ? () => setSearchNotice((value) => !value) : openAi && (() => openAi('runs', { projectId, requestId })))
   const create = onQuickCreate || (quickCreate && (() => quickCreate(projectId)))
   return <><header className="wv-pd-gnb">
     <div className="wv-pd-row">
@@ -38,14 +42,21 @@ export function AppGnb({ onBack, projectId, requestId, onActivity, activityBadge
     <div className="wv-pd-row gap16">
       <button type="button" className="wv-pd-ai-task" aria-haspopup="dialog" onClick={showActivity}><AlarmClock size={16} strokeWidth={1.5} />AI 작업{activityBadge}</button>
       <button type="button" className="wv-pd-ai" disabled={!ai} onClick={ai}>AI</button>
-      <button type="button" className="wv-pd-outline" disabled={!create} onClick={create}><Plus size={16} strokeWidth={1.5} />빠른 생성</button>
+      <button type="button" className={shell ? 'wv-pd-outline zr-create' : 'wv-pd-outline'} disabled={!create} onClick={create}><Plus size={16} strokeWidth={1.5} />{shell ? '만들기' : '빠른 생성'}</button>
       <div className="wv-pd-row">
-        <button type="button" className="wv-pd-icon-button" aria-label="검색" disabled={!search} onClick={search}><Search size={16} strokeWidth={1.5} /></button>
+        <span className="wv-pd-notify-wrap">
+          <button type="button" className="wv-pd-icon-button" aria-label="검색" aria-expanded={shell ? searchNotice : undefined} disabled={!search} onClick={search}><Search size={16} strokeWidth={1.5} /></button>
+          {searchNotice && <div className="wv-pd-notify" role="dialog" aria-label="통합 검색"><p>통합 검색은 준비 중이에요. 프로젝트는 프로젝트 목록에서, AI 실행 기록은 [AI 작업]에서 찾을 수 있어요.</p></div>}
+        </span>
         <span className="wv-pd-notify-wrap">
           <button type="button" className={`wv-pd-icon-button${notifications.length ? ' dot' : ''}`} aria-label={notifications.length ? `알림 ${notifications.length}건` : '알림'}
             aria-haspopup="dialog" aria-expanded={notificationOpen} onClick={onNotifications || (() => setNotificationOpen((value) => !value))}><Bell size={16} strokeWidth={1.5} /></button>
           {notificationOpen && <NotificationPanel items={notifications} onClose={() => setNotificationOpen(false)} />}
         </span>
+        {shell && <span className="wv-pd-notify-wrap">
+          <button type="button" className="wv-pd-icon-button" aria-label="도움말" onClick={() => setHelpNotice((value) => !value)} aria-expanded={helpNotice}><CircleHelp size={16} strokeWidth={1.5} /></button>
+          {helpNotice && <div className="wv-pd-notify" role="dialog" aria-label="도움말"><p>도움말 문서는 준비 중이에요.</p></div>}
+        </span>}
         <AccountMenu />
       </div>
     </div>

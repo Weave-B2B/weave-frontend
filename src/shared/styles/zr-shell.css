@@ -75,3 +75,42 @@
 .wv-gnb-account>button small{font-size:12px;color:#6b7684;font-weight:400}
 .wv-gnb-account-label{padding:8px 12px 4px!important;font-size:12px!important;line-height:16px!important;color:#6b7684}
 .wv-gnb-account hr{width:100%;margin:4px 0;border:0;border-top:1px solid #e5e8eb}
+
+/* 설정 (스위치 shell) — Figma 10-5 개인 설정 2115:133828. 구조(왼쪽 프로필·회사, 위 탭, 내용 카드)는 그대로 두고 크기·색·모서리만 맞춘다.
+ * 기존 설정 화면 규칙(company-verification.css)보다 우선하도록 html.zr-on 을 앞에 붙인다 */
+html.zr-on .wv-settings.wv-page{max-width:none;margin:0;padding:24px 32px 48px;background:#fff;color:#191f28}
+html.zr-on .wv-settings .cv-settings-heading{margin-bottom:24px}
+html.zr-on .wv-settings .wv-settings-title{margin:0;padding:0;font-size:24px;line-height:32px;font-weight:600}
+html.zr-on .wv-settings .wv-settings-grid{grid-template-columns:240px minmax(0,1fr);gap:24px}
+html.zr-on .wv-settings .wv-settings-side{gap:12px}
+html.zr-on .wv-settings .wv-settings-side section{gap:8px;padding:20px 24px;border:1px solid #e5e8eb;border-radius:12px;background:#fff;font-size:15px;line-height:22px;color:#191f28}
+html.zr-on .wv-settings .wv-settings-side small{font-size:12px;line-height:16px;color:#6b7684}
+html.zr-on .wv-settings .wv-profile{font-size:15px;gap:12px}
+html.zr-on .wv-settings .wv-avatar-lg{width:40px;height:40px;border-color:#e5e8eb;background:#f2f4f6}
+html.zr-on .wv-settings .wv-logo-box{display:none}
+html.zr-on .wv-settings .wv-settings-tabs{gap:24px;margin-bottom:16px;padding:0;border-bottom:1px solid #e5e8eb}
+html.zr-on .wv-settings .wv-settings-tabs button{height:44px;padding:0 4px;border-bottom:2px solid transparent;font-size:15px;line-height:22px;font-weight:500;color:#4e5968}
+html.zr-on .wv-settings .wv-settings-tabs button.active{border-bottom-color:#191f28;font-weight:600;color:#191f28}
+html.zr-on .wv-settings .wv-settings-tabs button:hover:not(.active){color:#191f28}
+html.zr-on .wv-settings .wv-settings-card{min-height:0;padding:24px;border:1px solid #e5e8eb;border-radius:12px;box-shadow:none}
+html.zr-on .wv-settings .wv-settings-card h2{margin-bottom:8px;font-size:18px;line-height:26px;font-weight:600}
+html.zr-on .wv-settings .wv-settings-card h3{margin:24px 0 8px;font-size:15px;line-height:22px;font-weight:600}
+html.zr-on .wv-settings .wv-setting-row{grid-template-columns:128px minmax(0,1fr);min-height:0;padding:12px 0;border-bottom-color:#f2f4f6;font-size:14px;line-height:20px}
+html.zr-on .wv-settings .wv-setting-label{color:#6b7684;font-size:13px}
+html.zr-on .wv-settings .wv-setting-value input,html.zr-on .wv-settings .wv-setting-value select{height:40px;padding:0 12px;border-color:#8b95a1;border-radius:8px;font-size:14px}
+html.zr-on .wv-settings :is(.wv-primary,.wv-secondary,.wv-outline,.wv-black,.wv-gray){height:36px;padding:0 12px;border-radius:8px;font-size:13px;font-weight:600}
+html.zr-on .wv-settings .wv-primary{background:#3182f6}
+html.zr-on .wv-settings :is(.wv-secondary,.wv-outline,.wv-gray){border:0;background:#f2f4f6;color:#191f28}
+html.zr-on .zr-settings-frame{display:flex;flex-direction:column;height:auto;min-height:100vh}
+html.zr-on .zr-settings-frame>.wv-settings{flex:1}
+/* 사이드바 행 (A 대조 S1): 글자 14, 선택 600, 아이콘 20, 좌우 10, 간격 10 */
+.zr-on .wv-sb-item{gap:10px;padding:0 10px;font-size:14px}
+.zr-on .wv-sb-icon,.zr-on .wv-sb-icon img{width:20px;height:20px}
+.zr-on .wv-sb-icon img{object-fit:contain}
+.zr-on .wv-pd-notify-wrap{position:relative}
+
+/* GNB 보정 S8·S9: 안내 문구 단어 단위 줄바꿈, '만들기'는 브랜드 채움, AI 버튼은 보조 */
+.zr-on .wv-pd-notify p{word-break:keep-all;overflow-wrap:anywhere}
+.zr-on .wv-pd-outline.zr-create{background:var(--wv-brand,#3182f6);border-color:var(--wv-brand,#3182f6);color:#fff}
+.zr-on .wv-pd-outline.zr-create:hover:not(:disabled){filter:brightness(.95)}
+.zr-on .wv-pd-ai{background:#fff;color:var(--wv-text-strong,#191f28);border:1px solid var(--wv-border,#e5e8eb);box-shadow:none}
