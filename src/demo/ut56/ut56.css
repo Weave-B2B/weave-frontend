@@ -107,8 +107,8 @@ body:has(.ut56){margin:0;overflow:hidden}
 .ut-metric-row>*{flex:1 1 0;min-width:0}
 .ut-metric{display:flex;flex-direction:column;align-items:flex-start;gap:var(--zr-metric-gap);min-height:168px;padding:var(--zr-card-padding);border:var(--zr-border-default) solid var(--zr-stroke-default);border-radius:var(--zr-radius-xl);background:var(--zr-bg-surface);text-align:left}
 button.ut-metric:hover{background:var(--zr-bg-row-hover)}
-.ut-metric-label{display:inline-flex;align-items:center;gap:6px;font:500 14px/20px var(--zr-font-family);color:var(--zr-fg-secondary)}
-.ut-metric-label i{font-size:16px;line-height:20px;color:var(--zr-icon-subtle)}
+.ut-metric-label{display:inline-flex;align-items:center;gap:4px;font:500 14px/20px var(--zr-font-family);color:var(--zr-fg-secondary)}
+.ut-metric-label svg{flex:none;color:var(--zr-icon-subtle)}
 .ut-metric-value{display:inline-flex;align-items:baseline;gap:4px}
 .ut-metric-value strong{font:600 32px/40px var(--zr-font-family)}
 .ut-metric-value small{font:500 15px/20px var(--zr-font-family);color:var(--zr-fg-secondary)}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowUpDown, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react'
+import { ChevronsUpDown, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react'
 import { UtBadge, UtButton, UtSectionHeader, UtState, type UtTone } from '../ui'
 
 export type Tone = UtTone
@@ -58,7 +58,7 @@ export function SortMenu<T extends string>({ value, options, onChange, icon = tr
   const current = options.find((option) => option.id === value) || options[0]
   return <div className="utp-popover-wrap" ref={ref}>
     <UtButton aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-      {icon && <ArrowUpDown size={16} strokeWidth={1.5} aria-hidden="true" />}{current.label}<ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+      {icon && <ChevronsUpDown size={16} strokeWidth={1.5} aria-hidden="true" />}{current.label}<ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
     </UtButton>
     {open && <div className="utp-popover right" role="menu">{options.map((option) =>
       <button key={option.id} type="button" role="menuitemradio" aria-checked={option.id === value} onClick={() => { onChange(option.id); setOpen(false) }}>{option.label}</button>)}</div>}

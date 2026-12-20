@@ -1,6 +1,6 @@
 /* UT(56) 공통 부품 — 버튼·배지·분할 선택·탭·지표·모달·상태 안내·고정 바. 모양은 ut56.css의 .ut-* 클래스 */
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
-import { Check, ChevronDown, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, X } from 'lucide-react'
 
 export function UtButton({ variant = 'secondary', size = 'md', className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; size?: 'sm' | 'md' }) {
   return <button type="button" {...rest} className={`ut-button ${variant} ${size} ${className}`.trim()} />
@@ -25,7 +25,7 @@ export function UtTabs<T extends string>({ label, value, tabs, onChange }: { lab
 /** 지표 카드. value가 null이면 확인하지 못한 값이므로 0 대신 '확인 불가'를 보인다 */
 export function UtMetric({ label, value, unit, description, onOpen }: { label: string; value: string | number | null; unit?: string; description?: ReactNode; onOpen?: () => void }) {
   const body = <>
-    <span className="ut-metric-label">{label}{onOpen && <i aria-hidden="true">›</i>}</span>
+    <span className="ut-metric-label">{label}{onOpen && <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />}</span>
     {value === null ? <span className="ut-metric-unknown">확인 불가</span> : <span className="ut-metric-value"><strong>{value}</strong>{unit && <small>{unit}</small>}</span>}
     {description && <span className="ut-metric-desc">{description}</span>}
   </>
