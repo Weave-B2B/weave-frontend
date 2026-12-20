@@ -750,8 +750,8 @@ function MainApp() {
         setScreen('project'); window.location.hash = `${projectUrl(savedProjectId)}&tab=requests`; window.scrollTo(0, 0)
       }} />}
 
-    {/* 개발용 화면 목록: Figma 화면을 바로 열어 보기 위한 도구 */}
-    <ScreenCatalog containerRef={indexRef} open={indexOpen} setOpen={setIndexOpen} screen={screen} currentTab={parsePrimaryTab(readQuery().get('tab'))}
-      onScreen={openFromCatalog} onPanel={openCatalogPanel} onLegacyReview={openLegacyReview} onDevScreen={openDevScreen} onReset={resetFromCatalog} />
+    {/* 개발용 화면 목록: Figma 화면을 바로 열어 보기 위한 도구. 배포본에서는 스위치를 켠 브라우저에만 보인다 */}
+    {(import.meta.env.DEV || flagOn('screenCatalog')) && <ScreenCatalog containerRef={indexRef} open={indexOpen} setOpen={setIndexOpen} screen={screen} currentTab={parsePrimaryTab(readQuery().get('tab'))}
+      onScreen={openFromCatalog} onPanel={openCatalogPanel} onLegacyReview={openLegacyReview} onDevScreen={openDevScreen} onReset={resetFromCatalog} />}
   </div></Providers>
 }
