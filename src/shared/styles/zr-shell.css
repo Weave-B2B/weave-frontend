@@ -67,6 +67,7 @@
 .zr-auth .zr-auth-actions{display:flex;flex-direction:column;gap:16px;margin-top:40px}
 .zr-auth .zr-auth-actions>.wv-primary{margin-top:0}
 .zr-auth .zr-auth-social{display:flex;flex-direction:column;gap:16px;margin-top:24px}
+.zr-auth .wv-auth-fields>.zr-auth-social{margin-top:0}
 .zr-auth .zr-auth-footer{margin-top:40px}
 @media (max-width:1279px){.zr-auth .wv-auth-page{padding:48px}}
 
