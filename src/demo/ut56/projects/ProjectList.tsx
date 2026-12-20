@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Filter, RotateCcw, Search, Star, X } from 'lucide-react'
+import { ChevronUp, Filter, RotateCcw, Search, Star, X } from 'lucide-react'
 import { UtButton, UtSegment, UtToast } from '../ui'
 import { AGGREGATED_AT } from './data'
 import { activeFilterCount, daysLeft, emptyFilter, filterProjects, hours, LIST_SORTS, periodLabel, type ListFilter, type ProjectView } from './model'
@@ -26,6 +26,10 @@ function FilterMenu({ filter, groups, onChange }: { filter: ListFilter; groups: 
 }
 
 const unknown = <span className="muted">확인 못 함</span>
+
+function SortTh({ active, children }: { active: boolean; children: string }) {
+  return <th aria-sort={active ? 'ascending' : undefined}><span className="utp-sort-th">{children}{active && <ChevronUp size={14} strokeWidth={1.5} aria-hidden="true" />}</span></th>
+}
 
 function BasicCells({ project }: { project: ProjectView }) {
   const left = daysLeft(project.end)
@@ -104,11 +108,11 @@ export function ProjectList() {
         <span className="utp-note">{projects.length}개 중 {rows.length}개</span>
         <button type="button" className="utp-text-button" onClick={reset}><RotateCcw size={14} strokeWidth={1.5} aria-hidden="true" />조건 초기화</button>
       </div>}
-      <div className="ut-table-wrap"><div className="utp-table-scroll">
+      <div className="ut-table-wrap utp-list-table"><div className="utp-table-scroll">
         <table className="ut-table utp-table">
           <thead><tr>
-            <th style={{ width: 52 }}><span className="wv-sr-only">즐겨찾기</span></th><th>프로젝트</th><th>상태</th>
-            {view === 'basic' ? <><th>내 조치</th><th>요청·기회</th><th>담당자</th><th>계약 기간</th></> : <><th>실제 투입</th><th>계획 공수</th><th>계획 대비</th></>}
+            <th style={{ width: 52 }}><span className="wv-sr-only">즐겨찾기</span></th><SortTh active={sort === 'name'}>프로젝트</SortTh><th>상태</th>
+            {view === 'basic' ? <><th>내 조치</th><th>요청·기회</th><th>담당자</th><SortTh active={sort === 'deadline'}>계약 기간</SortTh></> : <><th>실제 투입</th><th>계획 공수</th><th>계획 대비</th></>}
           </tr></thead>
           <tbody>
             {rows.map((project) => <tr key={project.id} ref={(node) => { rowRefs.current[project.id] = node }} tabIndex={-1} className={`clickable${focusId === project.id ? ' selected' : ''}`} onClick={() => open(project)}>
