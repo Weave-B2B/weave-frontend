@@ -2,7 +2,7 @@
  * 바뀐 상태는 snapshot.local에만 두어 진행자 초기화로 함께 지워진다 */
 import { UT_ME, type UtAction, type UtRequest, type UtSnapshot } from '../contract'
 import { newEventId, takeFault, virtualNow } from '../requests/actions'
-import { STATUS_LABEL, canLink, stamp, type Evidence, type Opportunity, type OpportunityEvent, type OpportunityRepository, type OpportunityStatus, type RegisterInput, type Relation } from './model'
+import { STATUS_LABEL, canLink, canPropose, changedFields, proposalReady, stamp, type Evidence, type Opportunity, type OpportunityEvent, type OpportunityRepository, type OpportunityStatus, type ProposalVersion, type RegisterInput, type Relation } from './model'
 
 const LOCAL_KEY = 'opportunities.data'
 const kst = (date: string, time: string) => `${date}T${time}:00+09:00`
@@ -11,6 +11,9 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const ADDED_KEY = 'opportunities.added'
 type Added = { id: string; at: string } & RegisterInput
 const added = (snapshot: UtSnapshot) => (snapshot.local[ADDED_KEY] || []) as Added[]
+
+const PROPOSAL_KEY = 'opportunities.proposals'
+const proposals = (snapshot: UtSnapshot) => (snapshot.local[PROPOSAL_KEY] || {}) as Record<string, ProposalVersion[]>
 
 type Overlay = { status?: OpportunityStatus; owner?: string; updatedAt?: string; linkedRequestId?: string; history?: OpportunityEvent[] }
 const overlays = (snapshot: UtSnapshot) => (snapshot.local[LOCAL_KEY] || {}) as Record<string, Overlay>
@@ -190,5 +193,27 @@ export const mockOpportunities: OpportunityRepository = {
     const item: Added = { id, at: virtualNow(), title: input.title.trim(), projectId: input.projectId, evidence: input.evidence.trim(), relatedRequestId: input.relatedRequestId || undefined }
     dispatch({ type: 'setLocal', key: ADDED_KEY, value: [...added(snapshot), item] })
     return { ok: true, opportunityId: id }
+  },
+
+  proposals: (snapshot, opportunityId) => proposals(snapshot)[opportunityId] || [],
+
+  saveProposal: async ({ opportunityId, fields }, { snapshot, dispatch }) => {
+    const base = bases(snapshot).find((b) => b.id === opportunityId)
+    if (!base || !canPropose(build(snapshot, base)) || !proposalReady(fields)) return { ok: false, reason: 'failed' }
+    const key = `proposal:${opportunityId}`
+    if (busy.has(key)) return { ok: false, reason: 'duplicate' }
+    busy.add(key)
+    await wait(1200)
+    busy.delete(key)
+    if (takeFault('proposal')) return { ok: false, reason: 'failed' }
+    const all = proposals(snapshot)
+    const versions = all[opportunityId] || []
+    const at = virtualNow()
+    const trimmed = { title: fields.title.trim(), value: fields.value.trim(), scope: fields.scope.trim() }
+    const next: ProposalVersion = { ...trimmed, version: versions.length + 1, savedAt: at, by: `${UT_ME} PM`, changed: changedFields(versions[0], trimmed) }
+    dispatch({ type: 'setLocal', key: PROPOSAL_KEY, value: { ...all, [opportunityId]: [next, ...versions] } })
+    patch(snapshot, dispatch, opportunityId, (overlay) => ({ ...overlay,
+      history: [{ at, label: `정식 제안 초안 v${next.version} 저장 · ${UT_ME} PM · 기회 상태는 그대로` }, ...(overlay.history || [])] }))
+    return { ok: true }
   },
 }

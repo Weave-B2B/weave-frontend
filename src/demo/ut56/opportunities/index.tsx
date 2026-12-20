@@ -5,7 +5,8 @@ import { ChevronLeft, ChevronRight, CircleAlert, Info, Search, TriangleAlert, X 
 import type { UtRoute, UtScreenProps } from '../contract'
 import { UtButton, UtModal, UtSelect, UtState } from '../ui'
 import { mockOpportunities } from './mock'
-import { DECISIONS, NEEDS_REASON, STATUS_LABEL, STATUS_ORDER, STATUS_TONE, canLink, filterOpportunities, isDecided, stamp, type Decision, type Opportunity, type OpportunityRepository, type OpportunityStatus } from './model'
+import { ProposalView } from './proposal'
+import { DECISIONS, NEEDS_REASON, STATUS_LABEL, STATUS_ORDER, STATUS_TONE, canLink, canPropose, filterOpportunities, isDecided, josa, stamp, type Decision, type Opportunity, type OpportunityRepository, type OpportunityStatus } from './model'
 
 const repository: OpportunityRepository = mockOpportunities
 const UI_KEY = 'opportunities.ui'
@@ -20,6 +21,7 @@ export function UtOpportunities(props: UtScreenProps) {
   const opportunity = route.opportunityId ? rows.find((row) => row.id === route.opportunityId) : undefined
   if (route.opportunityId && !opportunity) return <section className="ut-workspace"><UtState kind="error" title="제안 기회를 찾을 수 없어요"
     description={`${route.opportunityId} 후보가 없거나 볼 수 있는 권한이 없어요.`} action={<UtButton variant="secondary" onClick={() => props.navigate({ screen: 'opportunities' }, { replace: true })}>제안 기회 목록 보기</UtButton>} /></section>
+  if (opportunity && route.tab === 'proposal') return <ProposalView key={opportunity.id} {...props} opportunity={opportunity} repository={repository} side={<OpportunitySide opportunity={opportunity} />} />
   return opportunity ? <OpportunityDetail key={opportunity.id} {...props} opportunity={opportunity} ui={ui} setUi={setUi} />
     : <OpportunityList {...props} rows={rows} ui={ui} setUi={setUi} />
 }
@@ -195,11 +197,13 @@ function OpportunityDetail({ route, snapshot, navigate, dispatch, back, opportun
 
   const linkable = canLink(opportunity)
   const decided = isDecided(opportunity.status)
+  const proposal = repository.proposals(snapshot, opportunity.id)[0]
+  const proposalButton = !opportunity.linkedRequestId && !linkable && (canPropose(opportunity) || !!proposal)
   const nextStep = opportunity.linkedRequestId ? `${opportunity.linkedRequestId}로 연결했어요 · 원문 검토는 요청 분석에서 시작해요`
     : linkable ? '고객이 요청한 내용만 요청으로 연결해요 · 견적·청구는 바뀌지 않아요'
     : !decided ? '결정은 담당자가 해요 · 결정해도 제안·견적·청구는 바뀌지 않아요'
-    : opportunity.status === 'adopted' ? '채택했어요 · 제안 준비는 제안·합의에서 따로 해요'
-    : `${STATUS_LABEL[opportunity.status]}했어요 · 결정은 나중에 다시 바꿀 수 있어요`
+    : opportunity.status === 'adopted' ? (proposal ? '채택했어요 · 정식 제안 초안이 있어요' : '채택했어요 · 아직 정식 제안이 없어요')
+    : `${STATUS_LABEL[opportunity.status]}했어요 · ${proposal ? `정식 제안 초안 v${proposal.version}${josa(proposal.version, '은', '는')} 그대로 있어요` : '결정은 나중에 다시 바꿀 수 있어요'}`
 
   return <section className="ut-workspace" aria-label={`${opportunity.id} 제안 기회 상세`}>
     <div className="ut-scroll">
@@ -240,23 +244,7 @@ function OpportunityDetail({ route, snapshot, navigate, dispatch, back, opportun
               </li>)}</ul>
             </section>
           </div>
-          <aside className="uto-side">
-            <section className="uto-panel" aria-labelledby="uto-review">
-              <div className="uto-panel-head">
-                <h2 id="uto-review">검토</h2>
-              </div>
-              <span className={`ut-badge uto-badge-md ${STATUS_TONE[opportunity.status]}`}>{STATUS_LABEL[opportunity.status]}</span>
-              <p className="uto-small">{statusLine(opportunity)}</p>
-              <div className="uto-checks">
-                <strong>담당자가 확인할 내용</strong>
-                <ul>{opportunity.checks.map((check) => <li key={check}>{check}</li>)}</ul>
-              </div>
-            </section>
-            <section className="uto-panel" aria-labelledby="uto-history">
-              <div className="uto-panel-head"><h2 id="uto-history">상태 이력 <span>{opportunity.history.length}</span></h2></div>
-              <ol className="uto-history">{opportunity.history.map((event, index) => <li key={`${event.at}-${index}`}>{stamp(event.at)} · {event.label}</li>)}</ol>
-            </section>
-          </aside>
+          <aside className="uto-side"><OpportunitySide opportunity={opportunity} /></aside>
         </div>
       </div>
     </div>
@@ -268,10 +256,12 @@ function OpportunityDetail({ route, snapshot, navigate, dispatch, back, opportun
       {opportunity.linkedRequestId
         ? <UtButton variant="primary" className="uto-bar-button" onClick={() => go({ screen: 'requests', requestId: opportunity.linkedRequestId, from: 'opportunities' }, 'bar')}
           data-focus-key={`${opportunity.id}:bar`}>{opportunity.linkedRequestId} 열기</UtButton>
-        : linkable && <UtButton variant="primary" className="uto-bar-button" onClick={() => setLinkOpen(true)}>고객 요청으로 연결</UtButton>}
+        : linkable ? <UtButton variant="primary" className="uto-bar-button" onClick={() => setLinkOpen(true)}>고객 요청으로 연결</UtButton>
+        : proposalButton && <UtButton variant="primary" className="uto-bar-button" data-focus-key={`${opportunity.id}:proposal`}
+          onClick={() => go({ screen: 'opportunities', opportunityId: opportunity.id, tab: 'proposal', from: route.from }, 'proposal')}>{proposal ? '정식 제안 보기' : '정식 제안 만들기'}</UtButton>}
     </div>
 
-    {reviewOpen && <ReviewDialog opportunity={opportunity} saving={saving === 'review'} failed={error === 'review'} onClose={closeReview} onSubmit={saveReview} />}
+    {reviewOpen && <ReviewDialog opportunity={opportunity} proposalVersion={proposal?.version} saving={saving === 'review'} failed={error === 'review'} onClose={closeReview} onSubmit={saveReview} />}
 
     {linkOpen && <LinkDialog opportunity={opportunity} saving={saving === 'link'} failed={error === 'link'}
       onClose={() => { if (!saving) { setLinkOpen(false); setError(null) } }}
@@ -286,7 +276,27 @@ function OpportunityDetail({ route, snapshot, navigate, dispatch, back, opportun
   </section>
 }
 
-function ReviewDialog({ opportunity, saving, failed, onClose, onSubmit }: { opportunity: Opportunity; saving: boolean; failed: boolean; onClose: () => void; onSubmit: (status: Decision, reason: string) => void }) {
+function OpportunitySide({ opportunity }: { opportunity: Opportunity }) {
+  return <>
+    <section className="uto-panel" aria-labelledby="uto-review">
+      <div className="uto-panel-head">
+        <h2 id="uto-review">검토</h2>
+      </div>
+      <span className={`ut-badge uto-badge-md ${STATUS_TONE[opportunity.status]}`}>{STATUS_LABEL[opportunity.status]}</span>
+      <p className="uto-small">{statusLine(opportunity)}</p>
+      <div className="uto-checks">
+        <strong>담당자가 확인할 내용</strong>
+        <ul>{opportunity.checks.map((check) => <li key={check}>{check}</li>)}</ul>
+      </div>
+    </section>
+    <section className="uto-panel" aria-labelledby="uto-history">
+      <div className="uto-panel-head"><h2 id="uto-history">상태 이력 <span>{opportunity.history.length}</span></h2></div>
+      <ol className="uto-history">{opportunity.history.map((event, index) => <li key={`${event.at}-${index}`}>{stamp(event.at)} · {event.label}</li>)}</ol>
+    </section>
+  </>
+}
+
+function ReviewDialog({ opportunity, proposalVersion, saving, failed, onClose, onSubmit }: { opportunity: Opportunity; proposalVersion?: number; saving: boolean; failed: boolean; onClose: () => void; onSubmit: (status: Decision, reason: string) => void }) {
   const [status, setStatus] = useState<Decision>()
   const [reason, setReason] = useState('')
   const reasonMissing = !!status && NEEDS_REASON.includes(status) && !reason.trim()
@@ -300,6 +310,8 @@ function ReviewDialog({ opportunity, saving, failed, onClose, onSubmit }: { oppo
     {failed && <div className="uto-notice" role="alert"><TriangleAlert size={20} strokeWidth={1.5} aria-hidden />
       <div><strong>결정을 저장하지 못했어요</strong><p>고른 결과와 이유는 그대로 있어요. 상태는 바뀌지 않았어요. 다시 저장해 주세요.</p></div></div>}
     <dl className="uto-dl"><dt>기회</dt><dd>{opportunity.id} {opportunity.title} · {STATUS_LABEL[opportunity.status]}</dd></dl>
+    {proposalVersion && <div className="uto-info uto-dialog-info"><Info size={20} strokeWidth={1.5} aria-hidden />
+      <div><strong>정식 제안 초안 v{proposalVersion}{josa(proposalVersion, '이', '가')} 있어요</strong><p>결정을 바꿔도 초안은 그대로 남아요.</p></div></div>}
     <fieldset className="uto-radios" disabled={saving}>
       <legend>결정</legend>
       {DECISIONS.map((option) => <label key={option.id}>

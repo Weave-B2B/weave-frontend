@@ -49,6 +49,18 @@ export type RegisterResult = { ok: true; opportunityId: string } | { ok: false; 
 export type LinkResult = { ok: true; requestId: string } | { ok: false; reason: 'failed' | 'not-allowed' }
 type Context = { snapshot: UtSnapshot; dispatch: (action: UtAction) => void }
 
+/** 채택한 기회에서 시작하는 내부 제안 초안. 저장해도 고객에게 보내지 않고 기회 상태는 그대로 둔다 */
+export type ProposalFields = { title: string; value: string; scope: string }
+export const PROPOSAL_FIELDS: { id: keyof ProposalFields; label: string }[] = [
+  { id: 'title', label: '제안 제목' }, { id: 'value', label: '고객에게 줄 가치' }, { id: 'scope', label: '제안 범위' },
+]
+export type ProposalVersion = ProposalFields & { version: number; savedAt: string; by: string; changed: (keyof ProposalFields)[] }
+/** 버전 번호를 한국어 수로 읽을 때의 조사. v1이 · v2가 */
+export const josa = (n: number, consonant: string, vowel: string) => [2, 4, 5, 9].includes(n % 10) ? vowel : consonant
+export const canPropose = (opportunity: Opportunity) => opportunity.status === 'adopted'
+export const proposalReady = (fields: ProposalFields) => PROPOSAL_FIELDS.every((field) => !!fields[field.id].trim())
+export const changedFields = (before: ProposalFields | undefined, after: ProposalFields) => before ? PROPOSAL_FIELDS.filter((field) => before[field.id].trim() !== after[field.id].trim()).map((field) => field.id) : []
+
 export type OpportunityRepository = {
   list: (snapshot: UtSnapshot) => Opportunity[]
   review: (input: { opportunityId: string; status: Decision; reason?: string }, context: Context) => Promise<SaveResult>
@@ -56,6 +68,10 @@ export type OpportunityRepository = {
   linkRequest: (input: { opportunityId: string; title: string }, context: Context) => Promise<LinkResult>
   /** PM이 직접 찾은 후보를 새 후보로만 등록한다. 요청·견적·청구는 만들지 않는다 */
   register: (input: RegisterInput, context: Context) => Promise<RegisterResult>
+  /** 최신 버전이 앞에 온다 */
+  proposals: (snapshot: UtSnapshot, opportunityId: string) => ProposalVersion[]
+  /** 저장할 때마다 새 버전을 만든다. 이전 버전은 남기고 기회 상태는 바꾸지 않는다 */
+  saveProposal: (input: { opportunityId: string; fields: ProposalFields }, context: Context) => Promise<SaveResult>
 }
 
 /** 12. 21. 11:05 */
