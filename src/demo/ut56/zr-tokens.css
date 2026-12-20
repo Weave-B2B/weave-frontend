@@ -69,7 +69,7 @@
 
   /* Layout · 1440 기본 */
   --zr-viewport-width:1440px; --zr-gnb-height:56px; --zr-lnb-width:240px; --zr-lnb-width-collapsed:64px;
-  --zr-page-padding-x:32px; --zr-page-padding-top:28px; --zr-page-padding-bottom:40px;
+  --zr-page-padding-x:32px; --zr-page-padding-top:32px; --zr-page-padding-bottom:40px;
   --zr-page-header-gap:24px; --zr-page-title-desc-gap:4px; --zr-page-header-actions-gap:8px; --zr-page-section-gap:32px;
   --zr-section-title-gap:12px; --zr-panel-padding:24px; --zr-panel-gap:16px; --zr-grid-gutter:24px;
   --zr-toolbar-height:38px; --zr-toolbar-gap:8px; --zr-toolbar-content-gap:16px; --zr-content-max-width:1136px;
@@ -78,32 +78,32 @@
   --zr-table-padding-x:16px; --zr-table-cell-padding-x:16px; --zr-table-padding-x-icon:12px; --zr-table-action-padding-right:12px;
   --zr-table-col-xs:120px; --zr-table-col-s:136px; --zr-table-col-sm:144px; --zr-table-col-m:160px; --zr-table-col-l:200px; --zr-table-col-icon:40px;
   --zr-gnb-padding-right:32px;
-  --page-padding-x-inset:32px; --page-padding-top-inset:32px; --page-padding-bottom-inset:32px;
-  --shell-align-sidebar-top:27px; --shell-align-column-top:31px; --shell-outer-gap:8px; --shell-page-column-offset:8px;
+  --page-padding-x-inset:24px; --page-padding-top-inset:20px; --page-padding-bottom-inset:32px;
+  --shell-align-sidebar-top:28px; --shell-align-column-top:31px; --shell-outer-gap:8px; --shell-page-column-offset:8px;
   --metric-pair-min-width:0px;
   --zr-ai-panel-width:360px; --zr-inbox-width:320px;
 
   /* Surface · 1안 (UT 기준) */
   --surface-shell:var(--zr-bg-surface-subtle); --surface-workspace:var(--zr-bg-surface);
   /* 공통 레이아웃 (12/21): GNB 아래·사이드바 오른쪽 1px 선, 본문은 카드 없이 남은 폭·높이를 끝까지 채운다 */
-  --surface-shell-divider:var(--zr-shell-divider, var(--zr-stroke-divider)); --surface-sidebar-edge:var(--zr-shell-divider, var(--zr-stroke-divider)); --surface-column-edge:transparent;
+  --surface-shell-divider:var(--zr-stroke-divider); --surface-sidebar-edge:var(--zr-stroke-divider); --surface-column-edge:var(--zr-stroke-divider);
   --surface-workspace-border:transparent; --surface-outer-gap:0px; --surface-workspace-radius:0px;
-  --surface-workspace-padding-x:var(--page-padding-x-inset); --surface-workspace-padding-top:var(--page-padding-top-inset);
-  --surface-workspace-padding-bottom:var(--page-padding-bottom-inset);
-  --surface-sidebar-padding-top:var(--shell-align-sidebar-top); --surface-column-padding-top:var(--shell-align-column-top);
-  --surface-left-panel-edge:var(--zr-stroke-divider); --surface-panel-fill:transparent; --surface-panel-border:var(--zr-stroke-divider);
+  --surface-workspace-padding-x:var(--zr-page-padding-x); --surface-workspace-padding-top:var(--zr-page-padding-top);
+  --surface-workspace-padding-bottom:var(--zr-page-padding-bottom);
+  --surface-sidebar-padding-top:var(--shell-align-sidebar-top); --surface-column-padding-top:var(--zr-page-padding-top);
+  --surface-left-panel-edge:transparent; --surface-panel-fill:transparent; --surface-panel-border:var(--zr-stroke-divider);
   --surface-panel-side-stroke:0px; --surface-panel-padding-x:0px; --surface-panel-padding-bottom:8px; --surface-panel-radius:0px;
 }
 
 /* Layout · 1280 최소 (1200~1439) */
 @media (max-width: 1439px) {
   .ut56 {
-    --zr-viewport-width:1280px; --zr-lnb-width:224px;
+    --zr-viewport-width:1280px; --zr-lnb-width:240px;
     --zr-page-padding-x:24px; --zr-page-padding-top:24px; --zr-page-header-gap:20px; --zr-page-section-gap:24px;
     --zr-panel-padding:20px; --zr-grid-gutter:16px; --zr-toolbar-content-gap:12px; --zr-content-max-width:992px;
     --zr-group-gap:20px; --zr-column-padding-x:16px; --zr-column-inset:20px;
-    --page-padding-x-inset:24px; --page-padding-top-inset:24px; --page-padding-bottom-inset:36px;
-    --shell-align-sidebar-top:19px; --shell-align-column-top:23px; --shell-outer-gap:4px; --shell-page-column-offset:4px;
+    --page-padding-x-inset:20px; --page-padding-top-inset:16px; --page-padding-bottom-inset:36px;
+    --shell-align-sidebar-top:20px; --shell-align-column-top:23px; --shell-outer-gap:4px; --shell-page-column-offset:4px;
     --metric-pair-min-width:320px;
     --zr-ai-panel-width:320px;
   }
@@ -116,8 +116,8 @@
     --zr-section-title-gap:16px; --zr-panel-gap:24px; --zr-column-gap:12px; --zr-content-max-width:1600px;
     --zr-gnb-end-inset:40px; --zr-table-padding-x:20px; --zr-table-cell-padding-x:20px; --zr-table-padding-x-icon:16px;
     --zr-table-col-xs:128px; --zr-table-col-s:144px; --zr-table-col-sm:152px; --zr-table-col-m:168px; --zr-table-col-l:208px; --zr-table-col-icon:44px;
-    --page-padding-x-inset:40px; --page-padding-top-inset:40px; --page-padding-bottom-inset:40px;
-    --shell-align-sidebar-top:31px; --shell-align-column-top:35px; --shell-page-column-offset:16px;
+    --page-padding-x-inset:32px; --page-padding-top-inset:24px; --page-padding-bottom-inset:40px;
+    --shell-align-sidebar-top:28px; --shell-align-column-top:35px; --shell-page-column-offset:16px;
   }
 }
 
