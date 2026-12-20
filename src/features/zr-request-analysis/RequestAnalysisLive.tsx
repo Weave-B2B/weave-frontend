@@ -1,7 +1,7 @@
 /* 새 디자인 요청 분석 (실서비스). 로그인 뒤 'AI 작업 및 판단' 자리에서 전환 스위치가 켜졌을 때만 열린다.
  * 원문 → AI 실행 상태(Agent 1·2·3·총괄) → PM 확인 질문 → 항목별 AI 범위 제안·계약 근거 → 담당자 판단 저장·이력, 오른쪽은 요청별 AI 채팅.
  * AI 제안과 담당자 판단을 나눠 보이고, 고객에게 보내거나 계약·청구를 바꾸는 동작은 없다 */
-import { useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, CircleAlert, FolderOpen, Inbox, LayoutDashboard, Send } from 'lucide-react'
 import { errorMessage } from '../../shared/api/client'
 import { aiScopeText, channelKorean, type MergedWorkspaceItem } from '../ai-workspace/ai-task/workspaceItem'
@@ -9,6 +9,7 @@ import { PM_SCOPE_LABELS, type PmScopeChoice } from '../ai-workspace/ai-task/AiT
 import { useRequestChat } from '../ai-workspace/ai-task/useRequestChat'
 import type { OrchestrationQuestionDto } from '../ai-workspace/api/workflow'
 import type { OrchestrationScreenVariant } from '../ai-workspace/ai-task/orchestrationTypes'
+import { UtModal } from '../../demo/ut56/ui'
 import { useLiveRequestAnalysis, type Judgments } from './useLiveRequestAnalysis'
 
 type Props = {
@@ -74,7 +75,7 @@ export function RequestAnalysisLive(props: Props) {
                 <p className={`lra-original${originalOpen ? ' open' : ''}`}>{live.request?.sources.map((s) => s.mailMaskedBody || s.originalText).join('\n\n') || '원문이 없어요.'}</p>
               </section>
 
-              <RunPanel live={live} />
+              <RunPanel live={live} crNumber={live.request?.crNumber || '이 요청'} />
 
               {live.questions.length > 0 && <section className="lra-section" aria-labelledby="lra-questions">
                 <div className="lra-section-head"><h2 id="lra-questions">담당자 확인 질문 <span>{live.questions.length}</span></h2></div>
@@ -116,7 +117,7 @@ function State({ title, description, action }: { title: string; description?: st
   return <section className="ut-workspace"><div className="ut-state"><FolderOpen size={24} strokeWidth={1.5} aria-hidden /><strong>{title}</strong>{description && <p>{description}</p>}{action}</div></section>
 }
 
-function RunPanel({ live }: { live: ReturnType<typeof useLiveRequestAnalysis> }) {
+function RunPanel({ live, crNumber }: { live: ReturnType<typeof useLiveRequestAnalysis>; crNumber: string }) {
   const { run } = live
   const started = !run.notStarted
   const status = run.view?.status
@@ -124,6 +125,7 @@ function RunPanel({ live }: { live: ReturnType<typeof useLiveRequestAnalysis> })
   const closed = status === 'completed'
   const running = run.busy || status === 'ready' || status === 'running'
   const [confirming, setConfirming] = useState<'analyze' | 'resume' | null>(null)
+  const closeConfirm = useCallback(() => setConfirming(null), [])
   const limitReached = /호출 한도/.test(run.errorDetail?.message || '')
   return <section className="lra-section" aria-labelledby="lra-run">
     <div className="lra-section-head">
@@ -134,11 +136,17 @@ function RunPanel({ live }: { live: ReturnType<typeof useLiveRequestAnalysis> })
       {(run.variant === 'failed' || run.variant === 'partial_failure') && <button type="button" className="ut-button ghost sm" disabled={running || limitReached} onClick={() => setConfirming('resume')}>이어서 실행</button>}
       <p>요청 구조화(Agent 1) · 계약 범위 판단(Agent 2) · 영향 산정(Agent 3)을 총괄이 이어서 실행해요. 결과는 제안이고 고객에게 보내지 않아요. 분석 시작은 PM·관리자만 할 수 있어요.</p>
     </div>
-    {confirming && !running && <div className="lra-confirm" role="group" aria-label="AI 실행 확인">
-      <p>{confirming === 'resume' ? '실패한 단계부터 다시 실행해요.' : started ? '영향 산정과 문서 초안을 다시 만들어요. 담당자 범위 판단은 그대로예요.' : '원문을 항목으로 나누고 계약 범위와 영향을 분석해요.'} 실제 AI를 호출해 사용량이 들어요.</p>
-      <button type="button" className="ut-button primary sm" onClick={() => { setConfirming(null); if (confirming === 'resume') void live.runner.resume(); else live.analyze() }}>실행</button>
-      <button type="button" className="ut-button ghost sm" onClick={() => setConfirming(null)}>취소</button>
-    </div>}
+    {confirming && !running && <UtModal title={confirming === 'resume' ? '실패한 단계부터 다시 실행할까요?' : started ? `${crNumber} 분석을 다시 할까요?` : 'AI 분석을 시작할까요?'} width={480} onClose={closeConfirm}
+      footer={<>
+        <button type="button" className="ut-button secondary" onClick={closeConfirm}>취소</button>
+        <button type="button" className="ut-button primary" onClick={() => { const action = confirming; setConfirming(null); if (action === 'resume') void live.runner.resume(); else live.analyze() }}>
+          {confirming === 'resume' ? '다시 실행' : started ? '다시 분석' : '분석 시작'}</button>
+      </>}>
+      <p className="lra-dialog-text">{confirming === 'resume' ? `${crNumber} 분석에서 멈춘 단계부터 이어서 실행해요.`
+        : started ? `${crNumber}의 항목과 범위 분석은 그대로 두고, 담당자 판단과 답변을 반영해 영향 산정과 문서 초안을 다시 만들어요. 담당자 판단 이력은 남아요.`
+        : `${crNumber} 고객 원문을 항목으로 나누고 계약 범위와 영향을 분석해요. 결과는 제안이고 고객에게 보내지 않아요.`}</p>
+      <p className="lra-dialog-text">실제 AI를 호출해 사용량이 들어요.</p>
+    </UtModal>}
     {closed && <p className="lra-note">최종 검토가 끝난 요청이에요. 다시 분석할 수 없어요.</p>}
     {status === 'waiting' && run.view?.reason && <p className="lra-error" role="status"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />분석을 보류했어요 · {run.view.reason}</p>}
     {status === 'error' && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{failure?.text || run.view?.reason || '분석이 실패했어요.'}</p>}
