@@ -2,8 +2,7 @@
  * 청구서 발행·입금 기록은 하지 않고 프로젝트 예산·정산(기존 기능)으로 보낸다. 전환 스위치 'billing'이 켜졌을 때만 App이 연다 */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronUp, ExternalLink, Filter, Info, RotateCcw, X } from 'lucide-react'
-import { AppFrame } from '../../layouts/AppLayout'
-import { AppGnb } from '../../layouts/ProjectLayout'
+import { ZrPage } from '../../layouts/ZrPage'
 import { UtButton, UtTabs } from '../../demo/ut56/ui'
 import { Cards, PageHeader, SectionHead, SortMenu, StateBox, usePopover } from '../../demo/ut56/projects/ui'
 import { BILLING_TABS, isBillingTab, type BillingSort, type BillingTab } from '../../demo/ut56/billing/model'
@@ -69,15 +68,11 @@ export function ZrBilling(props: ZrBillingProps) {
     setQuery(next)
   }
   const record = query.item && load.state === 'ready' ? load.data.records.find((item) => item.id === query.item) : undefined
-  return <AppFrame sidebar={{ active: '청구' }}>
-    <div className="wv-pd utp-live-frame"><main className="wv-pd-main"><AppGnb onBack={() => window.history.back()} />
-      <div className="ut56 utp-live"><div className="ut-main"><section className="ut-workspace"><div className="ut-scroll"><div className="ut-page">
+  return <ZrPage active="청구" onBack={() => window.history.back()}>
         {query.item
           ? <BillingDetail {...props} query={query} load={load} record={record} onList={() => go({ ...query, item: null })} />
           : <BillingList {...props} query={query} load={load} onRetry={() => setRetry((count) => count + 1)} onTab={(tab) => go({ ...query, tab, item: null }, true)} onOpen={(item) => go({ ...query, item })} />}
-      </div></div></section></div></div>
-    </main></div>
-  </AppFrame>
+  </ZrPage>
 }
 
 function ProjectFilter({ selected, projects, onChange }: { selected: string[]; projects: BillingProject[]; onChange: (next: string[]) => void }) {
