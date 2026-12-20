@@ -7,11 +7,11 @@ import { hours, shortDate, sumHours, workRows, yearDate, type ProjectView } from
 import { useProjects } from './state'
 import { AgreementSection } from './AgreementSection'
 import { agreementStatus } from './execution'
-import { BaseSummary, Metric, PageHeader, SectionHead, StateBox, Tag } from './ui'
+import { BaseSummary, Cards, Metric, PageHeader, SectionHead, StateBox, Tag } from './ui'
 
 const TAB_LABEL: Record<UtProjectTab, string> = { overview: '개요', requests: '요청', opportunities: '기회', proposal: '제안·합의', budget: '예산·정산', docs: '문서·기준선', work: '작업·일정' }
 /** 프로젝트 밖에서 상세로 바로 들어온 경우의 돌아가기 문구 */
-const OUTSIDE_BACK = { home: '업무 현황으로 돌아가기', requests: '요청 분석으로 돌아가기', opportunities: '제안 기회로 돌아가기' }
+const OUTSIDE_BACK = { home: '업무 현황으로 돌아가기', requests: '요청 분석으로 돌아가기', opportunities: '제안 기회로 돌아가기', billing: '청구로 돌아가기' }
 const BACK_LABEL: Record<UtProjectTab, string> = { overview: '개요로 돌아가기', requests: '요청으로 돌아가기', opportunities: '기회로 돌아가기', proposal: '제안·합의로 돌아가기', budget: '예산·정산으로 돌아가기', docs: '문서·기준선으로 돌아가기', work: '작업 기록으로 돌아가기' }
 
 /** 탭 목록 ↔ 항목 상세 이동. 목록으로 돌아올 때 스크롤과 고른 행을 되살린다 */
@@ -35,14 +35,6 @@ export function useItemNav() {
     if (top !== undefined) requestAnimationFrame(() => scroller()?.scrollTo({ top }))
   }
   return { openItem, closeItem }
-}
-
-function Cards({ cards }: { cards: InfoCard[] }) {
-  return <div className="utp-split even">{cards.map((card) => <article key={card.title} className="utp-card">
-    <h3>{card.title}</h3>
-    <dl className="utp-dl">{card.rows.map(([label, value]) => <div key={label} style={{ display: 'contents' }}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-    {card.note && <p className="utp-note">{card.note}</p>}
-  </article>)}</div>
 }
 
 type PageContent = { title: string; desc: string; section: string; sectionDesc: string; cards: InfoCard[]; links?: DetailLink[]; extra?: { label: string; run: () => void }; after?: ReactNode }
@@ -182,6 +174,7 @@ export function BudgetTab() {
     update((current) => ({ ...current, detail: { ...current.detail, workView: 'all', workScope: scope, workPage: 1, focusId: undefined, origin: undefined } }))
     go({ projectId: project.id, tab: 'work', from: route.from })
   }
+  const openBilling = (itemId: string) => go({ screen: 'billing', projectId: project.id, itemId, from: 'projects' })
   if (faults.includes('work')) return <section className="ut-section utp-section"><SectionHead title="귀속별 계획과 실제" />
     <div className="ut-table-wrap"><StateBox kind="error" title="투입 기록 조회 실패" desc="계획·실제·잔여를 0으로 바꾸지 않아요. 다시 불러와 주세요." action={retrying === 'work' ? '불러오는 중…' : '다시 불러오기'} onAction={() => retry('work')} /></div></section>
   const base = work.length ? sumHours(work, 'base') : project.actualHours
@@ -222,9 +215,9 @@ export function BudgetTab() {
       <SectionHead title="청구" count={billing.pending + billing.unpaid} desc={`기본 범위 합계 · 청구 기록 ${billing.asOf} 기준 · 금액과 VAT는 원본에서 확인해요`} />
       <div className="ut-table-wrap"><div className="utp-table-scroll"><table className="ut-table utp-table">
         <thead><tr><th>청구 대상</th><th>상태</th><th>범위</th><th>공급가·VAT</th></tr></thead>
-        <tbody>{billing.rows.map((row) => <tr key={row.title}>
-          <td><span className="strong">{row.title}</span><small>{row.period}</small></td>
-          <td><Tag tone={row.status === '입금 완료' ? 'success' : 'warning'}>{row.status}</Tag></td><td>{row.scope}</td><td>청구 원본에서 확인</td>
+        <tbody>{billing.rows.map((row) => <tr key={row.id} className="clickable" onClick={() => openBilling(row.id)}>
+          <td><button type="button" className="utp-row-button" onClick={(event) => { event.stopPropagation(); openBilling(row.id) }}>{row.title}</button><small>{row.period}</small></td>
+          <td><Tag tone={row.status === '입금 확인' ? 'success' : 'warning'}>{row.status}</Tag></td><td>{row.scope}</td><td>청구 원본에서 확인</td>
         </tr>)}</tbody>
       </table></div></div>
       <p className="utp-table-foot">청구 전 {billing.pending}건 · 미입금 {billing.unpaid}건 · 추가 합의 청구는 합의가 기록된 뒤에 생겨요</p>

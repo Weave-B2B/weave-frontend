@@ -13,7 +13,7 @@ import { Metric, PageHeader, SectionHead, SortMenu, StateBox, Tag, type Tone } f
 const statusTone: Record<UtRequestStatus, Tone> = { 'needs-me': 'warning', analyzing: 'brand', waiting: 'neutral', done: 'success' }
 
 export function ProjectDetail() {
-  const { route, go, projects, memory, update } = useProjects()
+  const { route, go, back, projects, memory, update } = useProjects()
   const project = projects.find((item) => item.id === route.projectId)
   const tab = parseTab(route.tab)
   const toList = () => go({})
@@ -35,7 +35,8 @@ export function ProjectDetail() {
   return <>
     <PageHeader crumbs={[{ label: '프로젝트', onClick: toList }, { label: project.name }]} title={project.name}
       desc={fromRevenue ? `프로젝트 목록 수익·투입 보기의 실제 투입 ${project.actualHours ?? '기록 없음'}${project.actualHours !== null ? 'h' : ''}에서 열었어요` : `${project.customer} · 담당 ${project.pm} PM · 현재 기준 프로젝트 기준선 ${project.baseline}`}
-      action={fromRevenue ? <button type="button" className="utp-link" onClick={toList}>목록으로 돌아가기</button> : undefined} />
+      action={fromRevenue ? <button type="button" className="utp-link" onClick={toList}>목록으로 돌아가기</button>
+        : route.from === 'billing' ? <button type="button" className="utp-link" onClick={back}>청구로 돌아가기</button> : undefined} />
     <UtTabs label="프로젝트 상세" value={tab} tabs={PROJECT_TABS} onChange={selectTab} />
     <div role="tabpanel" aria-label={PROJECT_TABS.find((item) => item.id === tab)?.label}>
       {tab === 'overview' && <OverviewTab />}

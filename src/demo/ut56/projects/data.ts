@@ -1,6 +1,8 @@
+import { billingSource } from '../billing/source'
 /** 투입·청구 합계를 집계한 시각. UT 기준 시각(12. 21.)으로 바꾸지 않는다 */
 export const AGGREGATED_AT = '12. 11. 09:00'
 export const SYNCED_AT = '12. 11. 08:40'
+const P01_BILLING = billingSource.project('P-01')
 
 /** 공통 시드(snapshot.projects)에 없는 프로젝트 화면 전용 값. 없는 프로젝트는 시드 값만으로 그린다 */
 export type ProjectExtra = {
@@ -37,12 +39,6 @@ export const PROJECT_EXTRAS: Record<string, ProjectExtra> = {
 /** 상세 화면의 정보 카드 한 장: 제목, 항목·값 줄, 아래 설명 */
 export type InfoCard = { title: string; rows: [string, string][]; note?: string }
 export type DetailLink = { label: string; opportunityId?: string; requestId?: string; itemId?: string; tab?: string; itemKey?: string; workScope?: WorkScope }
-
-export type Billing = { pending: number; unpaid: number; asOf: string; rows: { title: string; period: string; status: '청구 전' | '입금 완료' | '미입금'; scope: string }[] }
-export const BILLING: Billing = { pending: 1, unpaid: 0, asOf: '12. 20.', rows: [
-  { title: '12월 운영 기본 범위', period: '12. 1. – 12. 31. · 청구 예정 12. 31.', status: '청구 전', scope: '기준 범위' },
-  { title: '11월 운영 기본 범위', period: '11. 1. – 11. 30. · 입금 12. 8.', status: '입금 완료', scope: '기준 범위' },
-] }
 
 export type Opportunity = {
   id: string; title: string; origin: string; status: string; tone: 'neutral' | 'brand' | 'warning' | 'success' | 'danger'
@@ -124,7 +120,7 @@ export const DOCUMENTS: BaselineDoc[] = [
   { id: 'DOC-TERMS', title: '계약·산정 조건', sub: '계약 기간 26. 7. 1. – 27. 6. 30.', version: 'v1.0', status: '현재 적용', usedFor: '견적·청구', usedNote: '금액·VAT는 원본에서 확인',
     pageTitle: '계약·산정 조건 v1.0', desc: '현재 적용 · 읽기 전용', section: '조건 요약', sectionDesc: '고칠 수 없어요 · 금액·VAT 같은 원본에서만 확인해요', cards: [
       { title: '조건', rows: [['버전', 'v1.0 (현재 적용)'], ['계약 기간', '26. 7. 1. – 27. 6. 30.'], ['단가 기준', '조직 표준 단가표 (설정)'], ['금액·VAT', '계약 원본에서 확인']] },
-      { title: '쓰이는 곳', rows: [['견적', '결제 실패 추가 발송 견적 v2'], ['청구', `청구 전 ${BILLING.pending}건 · ${BILLING.asOf} 기준`]], note: '단가 값은 원가 권한이 있는 사람만 설정에서 봐요' },
+      { title: '쓰이는 곳', rows: [['견적', '결제 실패 추가 발송 견적 v2'], ['청구', `청구 전 ${P01_BILLING.pending}건 · ${P01_BILLING.asOf} 기준`]], note: '단가 값은 원가 권한이 있는 사람만 설정에서 봐요' },
     ], links: [{ label: '기본 계약 보기', tab: 'proposal', itemKey: 'CONTRACT-v1' }] },
   { id: 'DOC-RATES', title: '조직 표준 단가표', sub: '원본은 설정에 있어요', version: '설정', status: '참조', usedFor: '산정', usedNote: '이 프로젝트에서 고치지 않아요',
     pageTitle: '조직 표준 단가표', desc: '설정 원본 · 참조만', section: '참조 정보', sectionDesc: '이 프로젝트에서 고치지 않아요 · 단가 값은 원가 권한이 있어야 볼 수 있어요', cards: [

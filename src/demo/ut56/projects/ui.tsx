@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronsUpDown, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react'
 import { UtBadge, UtButton, UtSectionHeader, UtState, type UtTone } from '../ui'
 import { hours, type ProjectView } from './model'
+import type { InfoCard } from './data'
 
 export type Tone = UtTone
 export const Tag = ({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) => <UtBadge tone={tone}>{children}</UtBadge>
@@ -89,4 +90,12 @@ export function BaseSummary({ project }: { project: ProjectView }) {
     <Metric label="계획 대비" value={project.ratio ?? (project.noCompare ? '비교 안 함' : '비교할 수 없음')} unit="%" muted={project.ratio === null}
       desc={project.ratio !== null ? `기록 기준 잔여 ${hours(project.plannedHours! - project.actualHours!)} · 12. 3. 기록 기준` : project.compareNote} />
   </div>
+}
+
+export function Cards({ cards }: { cards: InfoCard[] }) {
+  return <div className="utp-split even">{cards.map((card) => <article key={card.title} className="utp-card">
+    <h3>{card.title}</h3>
+    <dl className="utp-dl">{card.rows.map(([label, value]) => <div key={label} style={{ display: 'contents' }}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    {card.note && <p className="utp-note">{card.note}</p>}
+  </article>)}</div>
 }
