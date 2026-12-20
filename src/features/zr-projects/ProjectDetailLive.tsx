@@ -1,6 +1,6 @@
 /* 새 디자인 프로젝트 상세 (실서비스). 개요·요청은 새 디자인으로 그리고, 새 디자인에 아직 없는 기존 기능(작업·일정, 예산·정산, 멤버)은
  * 기존 탭 화면을 그대로 연다. 서버가 지원하지 않는 탭은 '준비 중'으로 두고 예시 값으로 채우지 않는다 */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { errorMessage } from '../../shared/api/client'
 import type { Project } from '../../shared/types/domain'
 import type { CompanyMembership } from '../auth/api/auth'
@@ -17,6 +17,7 @@ import { ProjectStatusSettings } from '../projects/ProjectStatusSettings'
 import { DismissedPanel, moveRequestsToTrash, TrashPanel } from './RequestManage'
 import { RequestCreateModal } from '../requests/RequestCreateModal'
 import { BudgetLive, WorkLive } from './ExecutionLive'
+import { AiActivityContext, AiActivityPanel } from '../ai-workspace/aiActivity'
 import { countLabel, deadlineLabel, money, periodLabel, STATUS_LABEL, yearDate } from './model'
 
 export type LiveTab = 'overview' | 'requests' | 'opportunities' | 'proposal' | 'budget' | 'docs' | 'tasks' | 'members'
@@ -57,6 +58,14 @@ function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, deps: unknown[]) 
 const unknown = '확인 못 함'
 const reqTitle = (request: ChangeRequestListItem) => request.aiTitle || request.title || request.crNumber
 const shortDay = (iso?: string | null) => iso ? `${+iso.slice(5, 7)}. ${+iso.slice(8, 10)}.` : '-'
+
+const RUN_LABELS: Record<string, string> = { QUEUED: '대기 중', RUNNING: '진행 중', COMPLETED: '완료', FAILED: '실패', CANCELLED: '취소', WAITING_INPUT: '확인 질문 대기', WAITING_PM_REVIEW: '담당자 검토 대기', HELD: '담당자 확인 대기' }
+/** 기존 개요와 같은 문구. 문의·일정 요청은 판단 확정이 없어 담당자 대기를 회신 대기로 보인다 */
+const runLabel = (item: ChangeRequestListItem) => {
+  const status = item.analysisRunStatus || ''
+  if (kindOf(item.requestKind) === 'INQUIRY' && (status === 'HELD' || status === 'WAITING_PM_REVIEW')) return '회신 대기'
+  return RUN_LABELS[status] || status
+}
 
 export function ProjectDetailLive(props: ProjectDetailLiveProps) {
   const { project, live, initialTab, onHome } = props
@@ -120,6 +129,10 @@ function OverviewLive({ overview, requests, onRetry, onSaved, onTab, onOpenReque
   const data = overview.data
   const status = data.requestStatus, impact = data.cumulativeImpact, summary = data.summary
   const open = requests.state === 'ready' ? requests.data.filter((item) => isOpenRequest(item.progressStatus)) : []
+  /* 기존 개요의 'AI 작업' 카드: 요청별 최신 실행 상태와 AI 작업 현황(실행 이력) 패널 */
+  const activity = useContext(AiActivityContext)
+  const [activityOpen, setActivityOpen] = useState(false)
+  const aiRuns = requests.state === 'ready' ? requests.data.filter((item) => item.analysisRunStatus != null) : []
   return <>
     <section className="ut-section utp-section">
       <SectionHead title="요청 현황" desc={`서버 집계 · ${STATUS_LABEL[data.projectStatus]} · ${periodLabel(data.startDate, data.endDate)} · ${deadlineLabel(data)}`} />
@@ -151,6 +164,20 @@ function OverviewLive({ overview, requests, onRetry, onSaved, onTab, onOpenReque
         </tr>)}</tbody></table></div>
         : <div className="ut-table-wrap"><StateBox kind="empty" title="열린 요청이 없어요" desc="끝나지 않은 요청이 0건이에요." /></div>)
         : requests.state === 'error' ? <div className="ut-table-wrap"><StateBox kind="error" title="요청을 불러오지 못했어요" desc={requests.message} /></div> : <StateBox kind="loading" title="요청을 불러오고 있어요" />}
+    </section>
+    <section className="ut-section utp-section" aria-label="AI 작업">
+      <SectionHead title="AI 작업" count={requests.state === 'ready' ? aiRuns.length : undefined} desc="요청별 최신 실행 상태예요 · 전체 실행 이력은 AI 작업 현황에서 봐요">
+        <UtButton size="sm" onClick={() => setActivityOpen(true)}>AI 작업 현황</UtButton>
+      </SectionHead>
+      {requests.state === 'ready' ? (aiRuns.length ? <div className="ut-table-wrap"><table className="ut-table utp-table"><tbody>{aiRuns.slice(0, 5).map((request) =>
+        <tr key={request.changeRequestId}>
+          <td><strong>{reqTitle(request)}</strong><small>{request.crNumber}</small></td>
+          <td className="nowrap"><Tag tone={request.analysisRunStatus === 'FAILED' ? 'danger' : request.analysisRunStatus === 'COMPLETED' ? 'neutral' : 'warning'}>{runLabel(request)}</Tag></td>
+          <td className="nowrap"><UtButton size="sm" onClick={() => activity.open(data.projectId, request.changeRequestId, 'runs')}>실행 보기</UtButton></td>
+        </tr>)}</tbody></table></div>
+        : <div className="ut-table-wrap"><StateBox kind="empty" title="AI 실행 기록이 있는 요청이 없어요" desc="요청에서 AI 분석을 시작하면 여기에 최신 상태가 보여요." /></div>)
+        : requests.state === 'error' ? <div className="ut-table-wrap"><StateBox kind="error" title="AI 작업 상태를 불러오지 못했어요" desc={requests.message} /></div> : <StateBox kind="loading" title="AI 작업 상태를 불러오고 있어요" />}
+      {activityOpen && <AiActivityPanel projectId={data.projectId} onClose={() => setActivityOpen(false)} />}
     </section>
     <section className="ut-section utp-section" aria-label="프로젝트 정보">
       <SectionHead title="프로젝트 정보" desc="기본 정보 수정과 상태 변경은 이 프로젝트의 PM만 할 수 있어요">
