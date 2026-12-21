@@ -66,11 +66,11 @@ const unknown = '확인 못 함'
 const reqTitle = (request: ChangeRequestListItem) => request.aiTitle || request.title || request.crNumber
 const shortDay = (iso?: string | null) => iso ? `${+iso.slice(5, 7)}. ${+iso.slice(8, 10)}.` : '-'
 
-const RUN_LABELS: Record<string, string> = { QUEUED: '대기 중', RUNNING: '진행 중', COMPLETED: '완료', FAILED: '실패', CANCELLED: '취소', WAITING_INPUT: '확인 질문 대기', WAITING_PM_REVIEW: '담당자 검토 대기', HELD: '담당자 확인 대기' }
-/** 기존 개요와 같은 문구. 문의·일정 요청은 판단 확정이 없어 담당자 대기를 회신 대기로 보인다 */
+const RUN_LABELS: Record<string, string> = { QUEUED: '대기 중', RUNNING: '진행 중', COMPLETED: '완료', FAILED: '실패', CANCELLED: '취소', WAITING_INPUT: '확인 질문 대기', WAITING_PM_REVIEW: '담당자 확인 필요', HELD: '담당자 확인 필요' }
+/** 기존 개요와 같은 문구. 문의·일정 요청은 판단 확정이 없어 담당자 대기를 요청 상세와 같은 '담당자 확인 필요'로 보인다 */
 const runLabel = (item: ChangeRequestListItem) => {
   const status = item.analysisRunStatus || ''
-  if (kindOf(item.requestKind) === 'INQUIRY' && (status === 'HELD' || status === 'WAITING_PM_REVIEW')) return '회신 대기'
+  if (kindOf(item.requestKind) === 'INQUIRY' && (status === 'HELD' || status === 'WAITING_PM_REVIEW')) return '담당자 확인 필요'
   return RUN_LABELS[status] || status
 }
 
@@ -202,7 +202,7 @@ function OverviewLive({ overview, requests, onRetry, onSaved, onTab, onOpenReque
       </div>
     </section>
     <section className="ut-section utp-section">
-      <SectionHead title="누적 변경 영향과 금액" desc="합의된 변경 기준 서버 집계 · 집계 전이거나 볼 권한이 없으면 0이 아니라 '확인 못 함'이에요" />
+      <SectionHead title="누적 변경 영향과 금액" desc="확정 요청 기준 추가 공수·금액·일정 집계는 서버 연결 준비 중이라 '확인 못 함'으로 보여요 · 합의된 금액은 위 '요청 대응 추가 합의'에서 봐요" />
       <div className="utp-metrics">
         <Metric label="추가 공수" value={impact?.additionalMd != null ? `${impact.additionalMd} MD` : unknown} muted={impact?.additionalMd == null} />
         <Metric label="추가 금액" value={money(impact?.additionalAmount ?? null, data.projectCurrency) || unknown} muted={impact?.additionalAmount == null} />

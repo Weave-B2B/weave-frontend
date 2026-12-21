@@ -18,7 +18,7 @@ test('업무 현황(실서비스): 요청 상태에 따라 할 일과 진행 중
     request('e'),
   ], undefined, '')
   assert.deepEqual(tasks.todo.map((task) => [task.id, task.type]).sort(), [['a', '신규 요청'], ['b', '요청 판단'], ['d', '요청 재판단']])
-  assert.equal(tasks.todo.find((task) => task.id === 'b').detail, '판단할 항목 2개')
+  assert.equal(tasks.todo.find((task) => task.id === 'b').detail, '확인할 항목 2개')
   assert.deepEqual(tasks.doing.map((task) => task.id), ['c'])
 })
 

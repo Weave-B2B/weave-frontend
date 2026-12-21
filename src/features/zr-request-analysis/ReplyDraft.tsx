@@ -136,7 +136,7 @@ export function ReplyDraft({ projectId, requestId, crNumber, request, view, onCl
         <div><strong>보내기는 담당자가 직접 눌러야 해요</strong><p>자동으로 보내지 않아요. 보낸 메일은 회신 기록에 남아요.</p></div></div>
       {connection !== undefined && !auth.ready && <div className="lra-notice warning" role="status"><CircleAlert size={20} strokeWidth={1.5} aria-hidden />
         <div><strong>Gmail 연결이 필요해요</strong><p>{auth.message} 복사는 지금도 할 수 있어요.</p></div>
-        <button type="button" className="ut-button secondary sm" onClick={() => { window.location.hash = '/settings-integration' }}>메일 연동 설정 (기존 화면)</button></div>}
+        <button type="button" className="ut-button secondary sm" onClick={() => { window.location.hash = '/settings-integration' }}>메일 연동 설정</button></div>}
       {status && <p className={status.tone === 'ok' ? 'lra-note' : 'lra-error'} role={status.tone === 'ok' ? 'status' : 'alert'}>{status.tone === 'error' && <CircleAlert size={16} strokeWidth={1.5} aria-hidden />}{status.text}</p>}
       <button type="button" className="lra-link" disabled={history === null} onClick={() => setShowHistory(true)}>회신 기록 {history?.length ?? ''}</button>
     </Drawer>

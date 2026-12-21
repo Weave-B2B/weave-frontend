@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react'
 import { errorMessage } from '../../shared/api/client'
 import * as workflow from './api/workflow'
 
-export const scopeLabels: Record<workflow.ScopeLabel, string> = { IN_SCOPE: '범위 내', OUT_OF_SCOPE: '범위 밖 가능성', UNCLEAR: '판단 보류', APPROVED_CHANGE: '범위 내 · 변경합의' }   // AI 판정
-const pmScopes = [{ value: 'IN_SCOPE', label: '범위 내' }, { value: 'UNCLEAR', label: '판단 보류' }, { value: 'OUT_OF_SCOPE', label: '범위 밖' }] as const   // PM 확정
+export const scopeLabels: Record<workflow.ScopeLabel, string> = { IN_SCOPE: '범위 내', OUT_OF_SCOPE: '범위 밖 가능성', UNCLEAR: '불명확', APPROVED_CHANGE: '범위 내 · 변경합의' }   // AI 판정
+const pmScopes = [{ value: 'IN_SCOPE', label: '범위 내' }, { value: 'UNCLEAR', label: '불명확' }, { value: 'OUT_OF_SCOPE', label: '범위 밖' }] as const   // PM 확정
 const evidenceLevels: Record<string, string> = { strong: '근거 충분', medium: '근거 보통', none: '근거 없음', interpretation_needed: '해석 필요' }
 
 export function ScopeTag({ label }: { label: workflow.ScopeLabel | null | undefined }) {

@@ -157,10 +157,12 @@ export function hydrateStepsFromView(
       steps.push({
         key: 'assess_scope',
         title: '관련 문서·계약 근거 검토',
-        summary: `항목 ${assessmentCount}건 범위 판정 · 인용 근거 ${evidenceCount}건 확인`,
-        tone: partial ? 'warning' : 'completed',
-        badgeLabel: partial ? '일부 완료' : '완료',
-        badgeVariant: partial ? 'warning' : 'success',
+        summary: assessmentCount > 0 && evidenceCount === 0
+          ? `항목 ${assessmentCount}건 범위 판정 · 연결된 계약 근거 없음 (판정 근거를 직접 확인해 주세요)`
+          : `항목 ${assessmentCount}건 범위 판정 · 인용 근거 ${evidenceCount}건 확인`,
+        tone: partial || (assessmentCount > 0 && evidenceCount === 0) ? 'warning' : 'completed',
+        badgeLabel: partial ? '일부 완료' : assessmentCount > 0 && evidenceCount === 0 ? '근거 없음' : '완료',
+        badgeVariant: partial || (assessmentCount > 0 && evidenceCount === 0) ? 'warning' : 'success',
         updatedAt: nowLabel,
       })
     }
