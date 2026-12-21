@@ -21,7 +21,11 @@ test('확인 질문은 담당자/고객 확인을 구분하고, 분석을 멈추
   const src = readFileSync(new URL('../src/features/zr-request-analysis/RequestAnalysisLive.tsx', import.meta.url), 'utf8')
   assert.match(src, /'고객 확인'|>고객 확인</)
   assert.match(src, />담당자 확인</)
-  assert.match(src, /question\.blocking !== false \? '답을 저장하면 멈춘 단계부터 분석이 이어져요\.' : '고객 회신 초안에 반영할 내용이에요/)
+  assert.match(src, /stops \? '답을 저장하면 멈춘 단계부터 분석이 이어져요\.'/)
+  assert.match(src, /'고객 회신 초안에 반영할 내용이에요\. 이 질문 때문에 분석이 멈춘 것은 아니에요\.'/)
+  assert.match(src, /미확인 · 답변 보완 필요/)
+  assert.match(src, /최종 확정 전 확인/)
+  assert.match(src, />나중에 답변</)
   assert.match(src, /왜 묻나요 · \{question\.reason\}/)
 })
 

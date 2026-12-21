@@ -112,12 +112,21 @@ await scenario('E08', '질문 답변은 확인 뒤 해당 질문 ID로 한 번�
 await scenario('E09', '모름을 고르면 가정이 안내되고 unknown으로 저장된다', async () => {
   const { page } = await open('blocking')
   const card = page.locator('.lra-question').first()
-  await card.getByText(/모름으로 두면 이렇게 가정해요/).waitFor()
-  await card.getByRole('button', { name: '지금은 모름' }).click()
+  await card.getByText(/참고 가정 · 필수 확인을 대신하지 않아요/).waitFor()
+  await card.getByRole('button', { name: '모름 · 확인 보류' }).click()
   await page.getByRole('dialog').getByRole('button', { name: /저장/ }).last().click()
   await page.waitForTimeout(800)
   const w = (await writes(page)).filter((x) => x.path.endsWith('/answers'))
   assert.equal(w[0]?.body.disposition, 'unknown')
+  await page.close()
+})
+
+await scenario('Q02', '모름으로 넘긴 질문은 답변 보완 상태로 보이고, 최종 확정 전 질문은 분석을 멈추지 않는다고 안내한다', async () => {
+  const { page } = await open('supplement')
+  const cards = page.locator('.lra-question')
+  await cards.filter({ hasText: '미확인 · 답변 보완 필요' }).getByRole('button', { name: '보완 답변 저장' }).waitFor()
+  await cards.filter({ hasText: '최종 확정 전 확인' }).getByText('분석은 계속돼요. 최종 검토를 확정하기 전에 답해 주세요.').waitFor()
+  assert.doesNotMatch(await next(page).innerText(), /확인 질문 답변 필요/)
   await page.close()
 })
 

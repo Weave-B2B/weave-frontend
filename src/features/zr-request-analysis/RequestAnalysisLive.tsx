@@ -123,7 +123,7 @@ export function RequestAnalysisLive(props: Props) {
     failureText: live.run.view?.status === 'error' ? runReason(live.run.view.reason, RUN_FAILED) : null,
     items: items.map((i) => ({ key: i.key, scopeTarget: !nonScopeLabel(i), requestItemId: i.requestItemId ?? null, displayNo: i.displayNo })),
     latestScope, judgmentsLoaded,
-    questions: live.questions.map((q) => ({ blocking: q.blocking !== false, target: q.target === 'client' ? 'client' : 'pm' })),
+    questions: live.questions.map((q) => ({ blocking: q.status === 'open' && q.blocking !== false && q.policy?.block_level !== 'final_review', target: q.target === 'client' ? 'client' : 'pm' })),
     finalReview: finalOpen, hasEstimate: !!live.estimate?.lines?.length,
     quoteCount: live.quotes?.status === 'ready' ? live.quotes.versions.length : 0,
     quoteWriteBlock: quoteWriteBlock(live.review?.reviewStatus, live.estimate),
@@ -192,8 +192,8 @@ export function RequestAnalysisLive(props: Props) {
                 onFocusItem={(id) => { const key = items.find((i) => i.requestItemId === id)?.key; if (key) goJudge(key) }} />}
 
               {live.questions.length > 0 && <section className="lra-section" aria-labelledby="lra-questions">
-                <div className="lra-section-head"><h2 id="lra-questions">담당자 확인 질문 <span>{live.questions.length}</span></h2></div>
-                {live.questions.map((q) => <QuestionCard key={q.question_id} question={q} items={items} onAnswer={live.answer} />)}
+                <div className="lra-section-head"><h2 id="lra-questions">확인 질문 <span>{live.questions.length}</span></h2><p>{questionSummary(live.questions)}</p></div>
+                {orderQuestions(live.questions).map((q) => <QuestionCard key={q.question_id} question={q} items={items} onAnswer={live.answer} />)}
               </section>}
 
               <section className="utr-items" aria-label="요청 항목">
@@ -409,6 +409,15 @@ function BlockedNotice({ message, onSettings }: { message: string; onSettings?: 
   </div>
 }
 
+/** 분석을 멈춘 질문 → 최종 확정 전 질문 → 보완할 질문 → 회신 내용 순. 서버 질문을 합치거나 빼지 않고 순서만 정한다 */
+const questionRank = (q: OrchestrationQuestionDto) => q.status === 'resolved' ? 2 : q.policy?.block_level === 'final_review' ? 1 : q.blocking !== false ? 0 : 3
+export const orderQuestions = (list: OrchestrationQuestionDto[]) => list.map((q, i) => [q, i] as const).sort((a, b) => questionRank(a[0]) - questionRank(b[0]) || a[1] - b[1]).map(([q]) => q)
+export function questionSummary(list: OrchestrationQuestionDto[]) {
+  const n = (rank: number) => list.filter((q) => questionRank(q) === rank).length
+  const parts = [n(0) && `분석을 계속하려면 필요한 질문 ${n(0)}건`, n(1) && `최종 확정 전 질문 ${n(1)}건`, n(2) && `답변 보완 ${n(2)}건`, n(3) && `회신 내용 ${n(3)}건`].filter(Boolean)
+  return `${parts.join(' · ')} · 담당자 확인은 내부에서 답하고, 고객 확인은 고객에게 받은 답을 적어요. 고객에게 자동으로 보내지 않아요.`
+}
+
 function QuestionCard({ question, items, onAnswer }: { question: OrchestrationQuestionDto; items: MergedWorkspaceItem[]; onAnswer: (id: string, text: string, disposition: 'provided' | 'unknown') => Promise<void> }) {
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
@@ -425,26 +434,39 @@ function QuestionCard({ question, items, onAnswer }: { question: OrchestrationQu
     catch (e) { setError(errorMessage(e)) }
     finally { setSaving(false) }
   }
-  return <div className="lra-question">
-    <p>{question.target === 'client' ? <span className="ut-badge brand">고객 확인</span> : <span className="ut-badge">담당자 확인</span>}<strong>{title}</strong>{question.blocking !== false && <span className="ut-badge warning">답해야 분석이 이어져요</span>}</p>
-    {targets.length > 0 && <p className="lra-note">대상 · {targets.join(', ')}</p>}
+  /** 기존 질문 카드와 같은 기준: 모름으로 넘긴 답은 보완 대상, 최종 확정 전에만 필요한 질문은 분석을 멈추지 않는다 */
+  const supplement = question.status === 'resolved' && question.disposition === 'unknown'
+  const finalOnly = question.policy?.block_level === 'final_review'
+  const stops = question.blocking !== false && !finalOnly && !supplement
+  const assumed = question.policy?.assumption_allowed || (!question.policy && question.blocking === false)
+  return <div className={`lra-question${supplement ? ' is-supplement' : ''}`}>
+    <p className="lra-question-badges">{question.target === 'client' ? <span className="ut-badge brand">고객 확인</span> : <span className="ut-badge">담당자 확인</span>}
+      {supplement ? <span className="ut-badge warning">미확인 · 답변 보완 필요</span>
+        : finalOnly ? <span className="ut-badge warning">최종 확정 전 확인</span>
+        : stops ? <span className="ut-badge warning">답해야 분석이 이어져요</span> : <span className="ut-badge">회신 내용</span>}</p>
+    <p className="lra-question-title"><strong>{title}</strong></p>
+    {targets.length > 0 && <p className="lra-note">대상 항목 · {targets.join(', ')}</p>}
     {question.reason && <p className="lra-note">왜 묻나요 · {question.reason}</p>}
     {question.target === 'client' && <p className="lra-note">고객에게 보내지 않아요. 고객에게 받은 답을 담당자가 적어요.</p>}
-    {question.choices?.length ? <div className="lra-choices">{question.choices.map((choice) => <button key={choice} type="button" className="ut-button secondary sm" disabled={saving} onClick={() => void submit(choice, 'provided')}>{choice}</button>)}</div> : null}
+    {supplement && <p className="lra-note">지난번에 모름으로 저장했어요{question.answer && question.answer !== '모름' ? ` (${question.answer})` : ''}. {assumed ? '가정을 표시하고 분석을 계속했어요. 지금 보완하면 영향을 받는 분석만 다시 진행해요.' : '확인한 내용을 보완하면 이 질문에 필요한 분석을 이어가요.'}</p>}
+    {question.choices?.length ? <div className="lra-choices" role="group" aria-label="답변 선택">{question.choices.map((choice) => <button key={choice} type="button" className="ut-button secondary sm" disabled={saving} onClick={() => void submit(choice, 'provided')}>{choice}</button>)}</div> : null}
     {(question.allow_other !== false || !question.choices?.length) && <div className="lra-answer">
-      <textarea rows={2} value={text} disabled={saving} placeholder="답을 적어 주세요" aria-label={`${title} 답변`} onChange={(e) => setText(e.target.value)} />
-      <button type="button" className="ut-button primary sm" disabled={saving || !text.trim()} aria-busy={saving} onClick={() => void submit(text, 'provided')}>{saving ? '저장 중' : '답변 저장'}</button>
+      <textarea rows={2} value={text} disabled={saving} placeholder={question.choices?.length ? '선택지에 없으면 직접 적어 주세요' : '답을 적어 주세요'} aria-label={`${title} 답변`} onChange={(e) => setText(e.target.value)} />
+      <button type="button" className="ut-button primary sm" disabled={saving || !text.trim()} aria-busy={saving} onClick={() => void submit(text, 'provided')}>{saving ? '저장 중' : supplement ? '보완 답변 저장' : '답변 저장'}</button>
     </div>}
-    <button type="button" className="lra-link" disabled={saving} onClick={() => void submit('모름', 'unknown')}>지금은 모름</button>
-    <p className="lra-note">{question.blocking !== false ? '답을 저장하면 멈춘 단계부터 분석이 이어져요.' : '고객 회신 초안에 반영할 내용이에요. 이 질문 때문에 분석이 멈춘 것은 아니에요.'}</p>
-    {question.assumption_if_unknown && <p className="lra-note">모름으로 두면 이렇게 가정해요 · {question.assumption_if_unknown}</p>}
-    {pending && <UtModal title={question.blocking !== false ? '답을 저장하고 분석을 이어갈까요?' : '답을 저장할까요?'} width={480} onClose={closePending}
+    {!supplement && <div className="lra-question-later">
+      <button type="button" className="lra-link" disabled={saving} onClick={() => void submit('모름', 'unknown')}>모름 · 확인 보류</button>
+      <button type="button" className="lra-link" disabled={saving} onClick={() => void submit('나중에 답변', 'unknown')}>나중에 답변</button>
+    </div>}
+    <p className="lra-note">{stops ? '답을 저장하면 멈춘 단계부터 분석이 이어져요.' : finalOnly ? '분석은 계속돼요. 최종 검토를 확정하기 전에 답해 주세요.' : supplement ? '보완하지 않아도 지금 결과는 그대로 남아요.' : '고객 회신 초안에 반영할 내용이에요. 이 질문 때문에 분석이 멈춘 것은 아니에요.'}</p>
+    {question.assumption_if_unknown && !supplement && <p className="lra-note">{assumed ? '모름으로 두면 이렇게 가정해요' : '참고 가정 · 필수 확인을 대신하지 않아요'} · {question.assumption_if_unknown}</p>}
+    {pending && <UtModal title={stops ? '답을 저장하고 분석을 이어갈까요?' : '답을 저장할까요?'} width={480} onClose={closePending}
       footer={<>
         <button type="button" className="ut-button secondary" onClick={closePending}>취소</button>
-        <button type="button" className="ut-button primary" onClick={() => void save(pending.value, pending.disposition)}>저장하고 이어서 분석</button>
+        <button type="button" className="ut-button primary" onClick={() => void save(pending.value, pending.disposition)}>{stops ? '저장하고 이어서 분석' : '저장'}</button>
       </>}>
-      <p className="lra-dialog-text">답({pending.disposition === 'unknown' ? '지금은 모름' : `“${pending.value}”`})을 저장{question.blocking !== false ? '하고, 멈춘 단계부터 분석을 이어가요.' : '해요. 저장 뒤 서버가 남은 분석 단계를 이어갈 수 있어요.'}</p>
-      <p className="lra-dialog-text">실제 AI를 호출해 사용량이 들어요.</p>
+      <p className="lra-dialog-text">답({pending.disposition === 'unknown' ? pending.value : `“${pending.value}”`})을 저장{stops ? '하고, 멈춘 단계부터 분석을 이어가요.' : '해요. 저장 뒤 서버가 남은 분석 단계를 이어갈 수 있어요.'}</p>
+      <p className="lra-dialog-text">분석이 이어지면 실제 AI를 호출해 사용량이 들어요.</p>
     </UtModal>}
     {error && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{error} 입력한 답은 그대로 있어요.</p>}
   </div>

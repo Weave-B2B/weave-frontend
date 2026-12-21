@@ -16,6 +16,9 @@ const judged: Record<string, { pmJudgmentId: string; version: number; scopeStatu
 }
 const status = kase === 'running' ? 'running' : kase === 'error' ? 'error' : 'waiting'
 const questions = kase === 'judged' || kase === 'estimate' ? [] : [
+  ...(kase === 'supplement' ? [
+    { question_id: 'q-sup', text: '번역 검수 담당이 정해졌나요?', status: 'resolved', disposition: 'unknown', answer: '모름', item_ids: ['CR-2'], blocking: true, target: 'pm', reason: '검수 공수 산정에 필요해요', choices: [], allow_other: true, assumption_if_unknown: '고객 검수로 보고 산정해요', policy: { assumption_allowed: true } },
+    { question_id: 'q-final', text: '상품 수 상한이 있나요?', status: 'open', item_ids: ['CR-1'], blocking: true, target: 'client', reason: '견적 금액 범위를 정하려면 필요해요', choices: ['100개 이하', '100개 초과'], allow_other: true, assumption_if_unknown: null, policy: { block_level: 'final_review' } }] : []),
   ...(kase === 'blocking' ? [{ question_id: 'q-scope-1', text: '가격 범위와 브랜드 필터를 함께 적용하는 기능을 정의한 기준선 문서가 있나요?', status: 'open', item_ids: ['CR-1'], blocking: true, target: 'pm', reason: '계약 범위를 판단할 근거가 없어요', choices: ['있음', '없음'], allow_other: true, assumption_if_unknown: '기준선에 없는 것으로 보고 추가 범위로 검토해요' }] : []),
   { question_id: `reply-${R}-2`, text: 'R2 확인문의 답변: 영문 상세 번역 — 번역 제공 주체 확인', status: 'open', item_ids: ['CR-2'], blocking: false, target: 'pm', reason: '고객 답장에 넣을 회신 내용', choices: [], allow_other: true, assumption_if_unknown: null },
 ]

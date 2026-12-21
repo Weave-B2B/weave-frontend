@@ -74,3 +74,15 @@ test('하단 행동 버튼은 메뉴라는 사실이 드러나게 "처리 방법
   assert.match(src, /개 항목 처리 방법 선택<ChevronUp/)
   assert.match(src, /<NextStepPanel step=\{step\} onAction=\{runStep\} \/>/)
 })
+
+test('확인 질문은 분석을 멈춘 질문부터 보이고, 종류별 수를 요약한다', async () => {
+  const { orderQuestions, questionSummary } = await server.ssrLoadModule('/src/features/zr-request-analysis/RequestAnalysisLive.tsx')
+  const list = [
+    { question_id: 'reply', status: 'open', blocking: false, text: '' },
+    { question_id: 'sup', status: 'resolved', disposition: 'unknown', blocking: true, text: '' },
+    { question_id: 'final', status: 'open', blocking: true, policy: { block_level: 'final_review' }, text: '' },
+    { question_id: 'stop', status: 'open', blocking: true, text: '' },
+  ]
+  assert.deepEqual(orderQuestions(list).map((q) => q.question_id), ['stop', 'final', 'sup', 'reply'])
+  assert.match(questionSummary(list), /^분석을 계속하려면 필요한 질문 1건 · 최종 확정 전 질문 1건 · 답변 보완 1건 · 회신 내용 1건/)
+})
