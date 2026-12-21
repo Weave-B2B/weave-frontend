@@ -212,7 +212,7 @@ await scenario('J02', '판단 뒤 흐름: 다시 분석을 안내하고, 확인 
   return page
 })
 
-await scenario('J03', '불명확으로 저장하면 다시 판단하도록 남고, 고객 확인 질문 초안으로 이어갈 수 있다', async () => {
+await scenario('J03', '불명확으로 저장하면 다시 판단하도록 남고, 고객에게 문의 메일(불명확 항목 포함)로 이어갈 수 있다', async () => {
   const page = await open('judged')
   // 이미 판단한 항목: 판단 바꾸기
   await page.getByRole('button', { name: /R1 상세 펼치기/ }).click()
@@ -222,9 +222,11 @@ await scenario('J03', '불명확으로 저장하면 다시 판단하도록 남�
   await field.getByRole('button', { name: '바꾼 판단 저장' }).click()
   await next(page).getByText('담당자 판단 필요 · 불명확 1건').waitFor({ timeout: 5000 })
   assert.equal(await page.locator('#lra-history li').count(), 2)   // 이전 판단은 이력에 남는다
-  await next(page).getByRole('button', { name: '고객 확인 질문 쓰기' }).click()
-  await page.waitForTimeout(500)
-  assert.ok(await page.locator('section[aria-labelledby="lra-drafts"]').isVisible())
+  await next(page).getByRole('button', { name: '고객에게 문의하기' }).click()
+  const drawer = page.getByRole('dialog', { name: '고객 회신 메일' })
+  await drawer.waitFor()
+  assert.match(await drawer.getByLabel('본문').inputValue(), /R1 검색 필터: /)
+  assert.equal(await drawer.getByRole('radio', { name: /일반 회신/ }).isChecked(), true)
   return page
 })
 

@@ -89,7 +89,7 @@ export function ZrAgreements({ onBack, onOpenRequest }: { onBack: () => void; on
   const open = useCallback((row: AgreementRow) => {
     const link = meta[row.id]
     if (!link) return
-    patchLiveUi((u) => ({ quote: { ...u.quote, [link.requestId]: row.id } }))
+    patchLiveUi((u) => ({ quoteIntent: { ...u.quoteIntent, [link.requestId]: row.id } }))
     if (onOpenRequest) onOpenRequest(link.projectId, link.requestId)
     else window.location.hash = `/ai-analysis?project=${encodeURIComponent(link.projectId)}&request=${encodeURIComponent(link.requestId)}`
   }, [meta, onOpenRequest])

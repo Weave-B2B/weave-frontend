@@ -154,7 +154,7 @@ test('판단을 저장한 뒤에는 다시 분석을 안내한다 (서버는 다
   assert.notEqual(nextStep({ ...judged, judgedAfterRun: true, frozen: true }).kind, 'reanalyze')
   // 불명확은 최종 검토를 막지만 고객 확인 질문 초안으로 이어갈 수 있다
   const unclear = nextStep({ ...cr02, questions: [], latestScope: { b29b: 'UNCLEAR' } })
-  assert.deepEqual(unclear.secondary, { label: '고객 확인 질문 쓰기', action: 'ask-customer' })
+  assert.deepEqual(unclear.secondary, { label: '고객에게 문의하기', action: 'ask-customer' })
   // AI가 근거를 찾지 못한 항목은 그 사실을 이유로 말한다
   assert.match(nextStep({ ...cr02, items: cr02.items.map((i) => ({ ...i, noEvidence: true })) }).why, /계약 근거를 찾지 못했어요/)
 })

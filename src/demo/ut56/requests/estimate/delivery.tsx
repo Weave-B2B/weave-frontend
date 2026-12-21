@@ -6,9 +6,10 @@ import { DELIVERY_METHODS, type DeliveryInput } from './model'
 
 type Props<M extends string> = { quoteVersion: number; saving: boolean; failed: boolean; onClose: () => void; onSubmit: (input: DeliveryInput<M>) => void
   /** 실서비스는 서버 채널 목록과 날짜·시각 입력을 쓴다 */
-  methods?: readonly { id: M; description: string }[]; timeInput?: boolean; nextStep?: string }
+  methods?: readonly { id: M; description: string }[]; timeInput?: boolean; nextStep?: string
+  /** 제목 아래 안내 (실서비스는 메일 보내기가 따로 있어 '기록만' 남긴다고 알린다) */ intro?: string; title?: string }
 
-export function DeliveryDrawer<M extends string>({ quoteVersion, saving, failed, onClose, onSubmit, methods = DELIVERY_METHODS as unknown as readonly { id: M; description: string }[], timeInput, nextStep = '합의 결과 기록' }: Props<M>) {
+export function DeliveryDrawer<M extends string>({ quoteVersion, saving, failed, onClose, onSubmit, methods = DELIVERY_METHODS as unknown as readonly { id: M; description: string }[], timeInput, nextStep = '합의 결과 기록', intro, title = '고객 전달 기록' }: Props<M>) {
   const panel = useRef<HTMLDivElement>(null)
   const [method, setMethod] = useState<M>()
   const [to, setTo] = useState('')
@@ -29,7 +30,7 @@ export function DeliveryDrawer<M extends string>({ quoteVersion, saving, failed,
   return <div className="ute-drawer-dim" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
     <div ref={panel} className="ute-drawer" role="dialog" aria-modal="true" aria-labelledby="ute-delivery-title" tabIndex={-1}>
       <header>
-        <div><h2 id="ute-delivery-title">고객 전달 기록</h2><p>Ziper는 고객에게 보내지 않아요. 이미 전달한 사실만 견적 v{quoteVersion}에 남겨요.</p></div>
+        <div><h2 id="ute-delivery-title">{title}</h2><p>{intro ?? `Ziper는 고객에게 보내지 않아요. 이미 전달한 사실만 견적 v${quoteVersion}에 남겨요.`}</p></div>
         <button type="button" className="ut-icon-button" aria-label="닫기" disabled={saving} onClick={onClose}><X size={20} strokeWidth={1.5} /></button>
       </header>
       <div className="ute-drawer-body ute-form">

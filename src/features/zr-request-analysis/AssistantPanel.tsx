@@ -18,7 +18,7 @@ type Answer = (id: string, text: string, disposition: 'provided' | 'unknown') =>
 const STEP_BADGE: Record<ExecutionStepItem['badgeVariant'], string> = { success: 'success', info: 'brand', warning: 'warning', error: 'danger', neutral: 'neutral' }
 export const questionOpenKey = (requestId: string, questionId: string) => `${requestId}/q:${questionId}`
 
-export function AssistantPanel({ projectId, requestId, crNumber, items, selected, questions, onAnswer, onShowItem, steps, stepText, runBadge, holdReason, onOpenWorkspace, onClose }: {
+export function AssistantPanel({ projectId, requestId, crNumber, items, selected, questions, onAnswer, onShowItem, steps, stepText, runBadge, holdReason, onOpenWorkspace, onAskCustomer, onClose }: {
   projectId: string; requestId: string; crNumber: string
   items: MergedWorkspaceItem[]
   /** 본문에서 고른 요청 항목. 질문을 이 항목 기준으로 먼저 보인다 */
@@ -29,6 +29,8 @@ export function AssistantPanel({ projectId, requestId, crNumber, items, selected
   steps: ExecutionStepItem[]; stepText: (step: ExecutionStepItem) => string
   runBadge: { label: string; tone: string }; holdReason: string | null
   onOpenWorkspace?: () => void; onClose: () => void
+  /** 고객 확인 질문을 고객에게 묻는 회신 메일 초안으로 연다 (보내기는 메일 창에서 담당자가 확인) */
+  onAskCustomer?: (question: Question) => void
 }) {
   const ui = useLiveUi()
   const chat = useRequestChat(projectId, requestId)
@@ -42,7 +44,7 @@ export function AssistantPanel({ projectId, requestId, crNumber, items, selected
   }
   const { mine, general, others } = groupQuestions(questions, items, selected?.key ?? null)
   const ordered = [...mine, ...general, ...others]
-  const card = (q: Question) => <QuestionCard key={q.question_id} question={q} items={items} index={ordered.indexOf(q) + 1} total={ordered.length} requestId={requestId} onAnswer={onAnswer} onShowItem={onShowItem} />
+  const card = (q: Question) => <QuestionCard key={q.question_id} question={q} items={items} index={ordered.indexOf(q) + 1} total={ordered.length} requestId={requestId} onAnswer={onAnswer} onShowItem={onShowItem} onAskCustomer={onAskCustomer} />
   const tab = ui.aiTab === 'runs' ? 'runs' : 'chat'
   return <aside className="ut-workspace lra-chat" aria-label="AI 어시스턴트">
     <header>
@@ -98,8 +100,9 @@ export function AssistantPanel({ projectId, requestId, crNumber, items, selected
 }
 
 /** 확인 질문 하나. 접힌 상태는 제목과 [답변하기], 펼치면 이유·선택지·직접 입력·저장. 입력 중인 답은 패널을 닫아도 남는다 */
-function QuestionCard({ question, items, index, total, requestId, onAnswer, onShowItem }: {
+function QuestionCard({ question, items, index, total, requestId, onAnswer, onShowItem, onAskCustomer }: {
   question: Question; items: MergedWorkspaceItem[]; index: number; total: number; requestId: string; onAnswer: Answer; onShowItem: (key: string) => void
+  onAskCustomer?: (question: Question) => void
 }) {
   const ui = useLiveUi()
   const id = question.question_id
@@ -138,10 +141,12 @@ function QuestionCard({ question, items, index, total, requestId, onAnswer, onSh
     <p className="lra-aq-title">{title}</p>
     <p className="lra-aq-items">{linked.length ? linked.map((item) => <button key={item.key} type="button" className="lra-q-item" title={`${item.displayNo} ${item.text} 항목 보기`} onClick={() => onShowItem(item.key)}>{item.displayNo} {itemName(item.text)}</button>)
       : <span className="lra-aq-scope">요청 전체</span>}</p>
-    {!open ? <button type="button" className="ut-button secondary sm" aria-expanded={false} aria-controls={formId} onClick={() => setOpen(true)}>{supplement ? '답변 보완하기' : value ? '답변 이어 쓰기' : '답변하기'}</button>
+    {!open ? <div className="lra-qactions"><button type="button" className="ut-button secondary sm" aria-expanded={false} aria-controls={formId} onClick={() => setOpen(true)}>{supplement ? '답변 보완하기' : value ? '답변 이어 쓰기' : '답변하기'}</button>
+      {question.target === 'client' && onAskCustomer && <button type="button" className="ut-button ghost sm" onClick={() => onAskCustomer(question)}>고객 확인 메일 초안</button>}</div>
       : <div className="lra-aq-form" id={formId}>
         {question.reason && <p className="lra-q-why">{question.reason}</p>}
-        {question.target === 'client' && <p className="lra-note">고객에게 받은 답을 적어요. 고객에게 자동으로 보내지 않아요.</p>}
+        {question.target === 'client' && <p className="lra-note">고객에게 받은 답을 적어요. 고객에게 자동으로 보내지 않아요.
+          {onAskCustomer && <> <button type="button" className="lra-link" onClick={() => onAskCustomer(question)}>고객 확인 메일 초안 쓰기</button></>}</p>}
         {supplement && <p className="lra-q-answer"><span>미확인으로 저장</span>{question.answer || '모름'}</p>}
         {supplement && <p className="lra-note">{assumed ? '가정을 표시하고 분석을 계속했어요. 지금 보완하면 영향을 받는 분석만 다시 진행해요.' : '확인한 내용을 보완하면 이 질문에 필요한 분석을 이어가요.'}</p>}
         {choices.length > 0 && <div className="lra-qchoices" role="radiogroup" aria-label="답변 선택">{choices.map((c) => <label key={c} className={saved.choice === c ? 'on' : ''}>

@@ -95,7 +95,13 @@ export function LiveInbox({ projectId, projectName, activeId, onOpen }: { projec
       ? listWorkspaceRequests({}, controller.signal).then((items) => ({ rows: items.map((i) => i.request), names: Object.fromEntries(items.map((i) => [i.request.projectId, i.projectName || ''])) }))
       : listChangeRequests(shownProject, controller.signal).then((rows) => ({ rows, names: {} }))
     request
-      .then((value) => { if (!controller.signal.aborted) setLoad({ status: 'ready', ...value }) })
+      .then((value) => {
+        if (controller.signal.aborted) return
+        setLoad({ status: 'ready', ...value })
+        // 요청 종류(변경·문의)는 목록 응답에만 있다. 상세 화면의 메일 버튼 이름에 쓴다
+        const kinds = Object.fromEntries(value.rows.flatMap((r) => r.requestKind ? [[r.changeRequestId, r.requestKind]] : []))
+        if (Object.keys(kinds).length) patchLiveUi((u) => ({ kinds: { ...u.kinds, ...kinds } }))
+      })
       .catch((reason) => { if (!controller.signal.aborted) setLoad({ status: 'error', message: errorMessage(reason) }) })
     return () => controller.abort()
   }, [shownProject, attempt])

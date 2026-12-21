@@ -5,7 +5,8 @@ import { CircleAlert, Plus } from 'lucide-react'
 import { ApiError, errorMessage } from '../../shared/api/client'
 import { saveReviewQuestions, type ReviewDto } from '../ai-workspace/api/workflow'
 
-export function QuestionDrafts({ projectId, requestId, review, onSaved }: { projectId: string; requestId: string; review: ReviewDto; onSaved: () => void }) {
+export function QuestionDrafts({ projectId, requestId, review, onSaved, onMail }: { projectId: string; requestId: string; review: ReviewDto; onSaved: () => void
+  /** 질문 초안을 고객 회신 메일 본문에 넣어 연다 */ onMail?: (text: string) => void }) {
   const questions = (review.questions ?? []).filter((q) => !q.retired)
   const [draft, setDraft] = useState('')
   const [composing, setComposing] = useState(false)
@@ -29,7 +30,8 @@ export function QuestionDrafts({ projectId, requestId, review, onSaved }: { proj
     <div className="lra-section-head">
       <h2 id="lra-drafts">고객 확인 질문 초안 <span>{questions.length || ''}</span></h2>
       {canEdit && !composing && <button type="button" className="ut-button secondary sm" onClick={() => { setError(''); setComposing(true) }}><Plus size={16} strokeWidth={1.5} />초안 작성</button>}
-      <p>고객에게 물어볼 내용을 내부 초안으로 남겨요. 고객에게 보내지 않아요.</p>
+      {onMail && questions.some((q) => !q.answer) && <button type="button" className="ut-button secondary sm" onClick={() => onMail(`아래 내용을 확인 부탁드립니다.\n${questions.filter((q) => !q.answer).map((q) => `- ${q.question}`).join('\n')}`)}>답 없는 질문으로 메일 쓰기</button>}
+      <p>고객에게 물어볼 내용을 내부 초안으로 남겨요. 저장만으로는 고객에게 보내지 않고, 메일은 회신 메일 창에서 담당자가 보내요.</p>
     </div>
     {questions.length > 0 ? <ul className="lra-drafts">{questions.map((q) => <li key={q.questionAnswerId}>
       <strong>{q.question}</strong><span>{q.answer ? `답 · ${q.answer}` : '답 없음'}</span>

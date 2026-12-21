@@ -1,5 +1,5 @@
-/* 실서비스 견적 화면 — 내부 확인 요청 → 승인 → 고객 전달 기록 → 고객 응답 기록. 기존 견적·합의 API만 쓴다.
- * Ziper는 고객에게 아무것도 보내지 않는다. 반려 API가 없어 반려는 준비 중으로 보인다. 견적 작성·고치기는 QuoteEditor 창에서 한다 */
+/* 실서비스 견적 화면 — 내부 확인 요청 → 승인 → 견적서 메일 보내기(또는 다른 방법으로 전달한 기록) → 고객 응답 기록. 기존 견적·합의·메일 API만 쓴다.
+ * 메일은 회신 메일 창에서 담당자가 확인해야 보내진다. '전달 기록만 남기기'는 메일을 보내지 않는다. 반려 API가 없어 반려는 준비 중으로 보인다 */
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, errorMessage } from '../../shared/api/client'
 import * as agreement from '../agreements/api/estimateAgreement'
@@ -11,12 +11,17 @@ import { ApprovalRequestDialog, ApproveDialog, Bar, Header, Notice, Section } fr
 import { DeliveryDrawer } from '../../demo/ut56/requests/estimate/delivery'
 import type { DeliveryInput } from '../../demo/ut56/requests/estimate/model'
 import { stamp } from '../../demo/ut56/requests/estimate/model'
+import { QuotePdfButtons } from './QuotePdf'
 
 type Props = {
   reviewId: string; reviewStatus: string; crNumber: string
   versions: agreement.ProposalResponse[]; history: agreement.HistoryEvent[]; estimate: EstimateSummaryDto | null
   proposalId: string; canApprove: boolean
   onSelect: (proposalVersionId: string) => void; onChanged: () => void
+  /** 원본 변경 요청으로 돌아가기 */
+  onBack: () => void
+  /** 승인된 견적서를 붙여 고객 메일 쓰기 */
+  onSendMail: () => void
 }
 type Approval = { status: 'loading' } | { status: 'ready'; value: agreement.InternalApprovalResponse | null } | { status: 'error'; message: string }
 type Dialog = 'request' | 'approve' | 'deliver' | 'respond' | 'versions' | 'edit' | 'create' | null
@@ -30,6 +35,7 @@ const CHANNELS = [
 ] as const satisfies readonly { id: agreement.DeliveryChannel; label: string; description: string }[]
 const CHANNEL_BY_LABEL = Object.fromEntries(CHANNELS.map((c) => [c.label, c.id])) as Record<string, agreement.DeliveryChannel>
 const DELIVERY_METHODS = CHANNELS.map((c) => ({ id: c.label, description: c.description }))
+const RECORD_ONLY = '메일을 보내지 않아요. 회의·통화·메신저 등 다른 방법으로 전달한 사실만 기록해요.'
 const RESPONSES: { id: agreement.CustomerResponseStatus; label: string; description: (v: number) => string }[] = [
   { id: 'APPROVED', label: '합의', description: (v) => `견적 v${v}로 진행해요. 합의 금액이 예산·정산에 반영돼요.` },
   { id: 'RENEGOTIATION_REQUESTED', label: '재협의 요청', description: () => '고객이 금액이나 범위를 다시 정하자고 했어요. 이유를 남겨요.' },
@@ -54,7 +60,7 @@ export const quotePhase = (proposal: agreement.ProposalResponse, isLatest: boole
   return matched && approval?.internalApprovalStatus === 'APPROVED' ? 'approved' : matched && approval?.internalApprovalStatus === 'PENDING' ? 'pending' : 'draft'
 }
 
-export function QuoteLive({ reviewId, reviewStatus, crNumber, versions, history, estimate, proposalId, canApprove, onSelect, onChanged }: Props) {
+export function QuoteLive({ reviewId, reviewStatus, crNumber, versions, history, estimate, proposalId, canApprove, onSelect, onChanged, onBack, onSendMail }: Props) {
   const sorted = [...versions].sort((a, b) => b.versionNo - a.versionNo)
   const proposal = sorted.find((v) => v.proposalVersionId === proposalId) || sorted[0]
   const v = proposal.versionNo
@@ -121,17 +127,18 @@ export function QuoteLive({ reviewId, reviewStatus, crNumber, versions, history,
     </Bar>
     : phase === 'pending' ? <Bar label="견적" target={title} next={`내부 확인을 요청했어요 · ${current ? stamp(current.requestedAt) : ''} · 승인되면 전달과 응답을 기록해요`}>
       {versionsButton}
-      <UtButton variant="secondary" disabled>고객 전달 기록</UtButton>
+      <UtButton variant="secondary" disabled>견적서 메일 보내기</UtButton>
       <UtButton variant="primary" disabled>고객 응답 기록</UtButton>
     </Bar>
     : phase === 'approved' ? <Bar label="견적" target={title} next={`내부 확인 승인 · ${decidedAt ? stamp(decidedAt) : ''} · ${deliveryId ? `전달 기록 ${Math.max(deliveries.length, 1)}건` : '전달 기록 없음'}${lastResponse ? ` · 고객 ${responseLabel(lastResponse.status)}` : ''}`}>
       {versionsButton}
-      <UtButton variant="secondary" aria-haspopup="dialog" onClick={() => setDialog('deliver')}>고객 전달 기록</UtButton>
-      <UtButton variant="primary" aria-haspopup="dialog" disabled={!deliveryId} title={deliveryId ? undefined : '고객 전달을 먼저 기록해요'} onClick={() => setDialog('respond')}>{lastResponse ? '고객 응답 다시 기록' : '고객 응답 기록'}</UtButton>
+      <UtButton variant="secondary" aria-haspopup="dialog" title={RECORD_ONLY} onClick={() => setDialog('deliver')}>전달 기록만 남기기</UtButton>
+      <UtButton variant={deliveryId ? 'secondary' : 'primary'} onClick={onSendMail}>{deliveryId ? '견적서 메일 다시 보내기' : '견적서 메일 보내기'}</UtButton>
+      {deliveryId && <UtButton variant="primary" aria-haspopup="dialog" onClick={() => setDialog('respond')}>{lastResponse ? '고객 응답 다시 기록' : '고객 응답 기록'}</UtButton>}
     </Bar>
     : <Bar label="견적" target={title} next={checking ? '내부 확인 상태를 확인하고 있어요' : approval.status === 'error' ? '내부 확인 상태를 불러오지 못했어요' : !frozen ? '산정 최종 검토가 끝나야 내부 확인을 요청할 수 있어요' : '고객에게 전달하기 전에 내부 확인이 필요해요'}>
       {versionsButton}
-      <UtButton variant="secondary" disabled>고객 전달 기록</UtButton>
+      <UtButton variant="secondary" disabled title="내부 확인 승인 뒤 보낼 수 있어요">견적서 메일 보내기</UtButton>
       {approval.status === 'error' ? <UtButton variant="primary" onClick={() => setReload((n) => n + 1)}>다시 불러오기</UtButton>
         : <UtButton variant="primary" aria-haspopup="dialog" disabled={checking || !frozen} onClick={() => setDialog('request')}>내부 확인 요청</UtButton>}
     </Bar>
@@ -139,7 +146,7 @@ export function QuoteLive({ reviewId, reviewStatus, crNumber, versions, history,
   return <>
     <section className="ut-workspace" aria-label={`${crNumber} 견적 v${v}`}>
       <div className="ut-scroll"><div className="ut-page ute-page ute-quote">
-        <Header title={title}
+        <Header title={title} backLabel={`${crNumber} 변경 요청으로 돌아가기`} onBack={onBack}
           badge={`견적 v${v}${phase === 'approved' ? ' · 승인' : phase === 'pending' ? ' · 확인 대기' : proposal.status === 'DELIVERED' ? ' · 고객 전달' : ''}`} badgeTone={phase === 'approved' ? 'success' : 'brand'}
           meta={`견적 v${v} · ${stamp(proposal.createdAt)} 저장 · ${crNumber} · 보기 상태예요`}
           action={isLatest && phase !== 'pending' && phase !== 'stale' && <UtButton variant="secondary" aria-haspopup="dialog" disabled={!!writeBlock} title={writeBlock || undefined}
@@ -161,6 +168,11 @@ export function QuoteLive({ reviewId, reviewStatus, crNumber, versions, history,
         <Section id="ute-amount" title="금액" desc="고객 문서에 들어가는 금액이에요.">
           <div className="ute-panel"><span className="ute-small">고객 문서에는 대외 금액만 들어가요.</span>
             <dl className="ute-rows"><div><dt>대외 금액</dt><dd>{amount} · VAT 별도</dd></div></dl></div>
+        </Section>
+        <Section id="ute-document" title="고객 문서" desc="변경견적서 PDF 한 개에 범위·금액·일정 영향·본문이 함께 들어가요. 메일로 보내는 첨부도 이 버전의 같은 PDF예요.">
+          <div className="ute-panel"><p className="ute-small">견적 v{v} · {phase === 'approved' ? '승인된 버전이라 PDF를 받을 수 있어요' : phase === 'old' ? `이전 버전이에요 · 보낼 수 있는 버전은 최신 v${sorted[0].versionNo}이에요` : '승인 전에는 미리보기만 할 수 있어요'}</p>
+            <QuotePdfButtons quotation={{ proposalId: proposal.proposalVersionId, contentHash: proposal.contentHash, approvalId: phase === 'approved' ? current?.internalApprovalId : null }}
+              blockedReason={phase === 'stale' ? '산정이 바뀌어 이 버전의 PDF를 만들 수 없어요. 새 산정으로 새 버전을 만들어 주세요.' : !frozen ? '산정 최종 검토가 끝나야 PDF를 만들 수 있어요.' : undefined} /></div>
         </Section>
         <Section id="ute-internal" title="내부에만 보여요" desc="고객용 미리보기와 고객 문서에는 들어가지 않아요.">
           <div className="ute-panel"><dl className="ute-rows">
@@ -197,7 +209,7 @@ export function QuoteLive({ reviewId, reviewStatus, crNumber, versions, history,
       onSubmit={(reviewerMemberId, memo) => run(() => agreement.requestEstimateReview(proposal.proposalVersionId, { reviewerMemberId, expectedContentHash: proposal.contentHash, memo }))} />}
     {dialog === 'approve' && current && <ApproveDialog version={v} title={title} savedLabel={stamp(proposal.createdAt)} amount={`${amount} · VAT 별도`} requested={`${stamp(current.requestedAt)} 요청`} saving={saving} failed={failed} onClose={close}
       onSubmit={(reason) => run(() => agreement.approveProposal(proposal.proposalVersionId, { expectedContentHash: proposal.contentHash, reason }))} />}
-    {dialog === 'deliver' && <DeliveryDrawer quoteVersion={v} saving={saving} failed={!!failed} methods={DELIVERY_METHODS} timeInput nextStep="고객 응답 기록" onClose={close} onSubmit={submitDelivery} />}
+    {dialog === 'deliver' && <DeliveryDrawer quoteVersion={v} saving={saving} failed={!!failed} methods={DELIVERY_METHODS} timeInput nextStep="고객 응답 기록" title="전달 기록만 남기기" intro={`${RECORD_ONLY} 메일로 보내려면 '견적서 메일 보내기'를 쓰세요. 메일로 보내면 전달 기록이 자동으로 남아요.`} onClose={close} onSubmit={submitDelivery} />}
     {dialog === 'respond' && deliveryId && <RespondDialog crNumber={crNumber} proposal={proposal} title={title} saving={saving} failed={failed} onClose={close}
       onSubmit={(payload) => run(() => agreement.recordCustomerResponse(deliveryId, payload))} />}
   </>

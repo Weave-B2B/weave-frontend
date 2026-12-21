@@ -1,11 +1,15 @@
 /** 로컬 검증 전용: 요청 분석 신규 화면을 가상 응답으로 띄운다. 운영 API로 요청을 보내지 않는다.
  *  기본(cr02) 응답은 실서비스 CR-02(프로젝트 ㅁㄴㅇ, 2026-12-21 조회)의 목록·상세·검토 버전·분석 상태 값을 옮겼다. ID만 짧게 바꿨다.
- *  ?case=cr02(기본) | blocking | many | supplement | judged | estimate | running | error | frozen | fail  · 쓰기 요청은 window.__writes 에 남는다.
+ *  ?case=cr02(기본) | blocking | many | supplement | judged | estimate | running | error | frozen | fail
+ *        | quote(산정·승인된 견적 v2, 이전 v1) | quote-pending(승인 전 견적) | attach-error(첨부 조회 실패) | sendfail(첫 발송 503)  · 쓰기 요청은 window.__writes 에 남는다.
+ *  ?gmail=on(기본) | off(연결 없음) | nocompose(보내기 권한 없음). 메일은 가상 응답으로만 '보낸 것'으로 기록하고 실제로 보내지 않는다.
  *  저장한 판단은 이 탭의 sessionStorage에 두어 새로고침 뒤에도 남는지 볼 수 있다 */
 if (!import.meta.env.DEV) throw new Error('Local fixture only')
 const P = 'p-1', R = 'cr-2', RV = 'rv-2'
 const params = new URLSearchParams(location.search)
 const kase = params.get('case') || 'cr02'
+const quoted = kase === 'quote' || kase === 'quote-pending'
+const gmail = params.get('gmail') || 'on'
 const now = '2026-12-21T03:22:30.123786Z'
 const received = '2026-12-21T00:00:00Z'
 const PROJECT = 'ㅁㄴㅇ'
@@ -18,12 +22,12 @@ const items = [
 type Judged = { pmJudgmentId: string; version: number; scopeStatus: string; judgmentReason: string | null; judgedAt: string }
 const STORE = `fixture.judged.${kase}`
 const seed: Record<string, Judged[]> = {
-  'ri-1': kase === 'judged' || kase === 'estimate' || kase === 'frozen' ? [{ pmJudgmentId: 'j1', version: 1, scopeStatus: 'OUT_OF_SCOPE', judgmentReason: '기존 범위에 없는 동시 적용 조건', judgedAt: now }] : [],
+  'ri-1': kase === 'judged' || kase === 'estimate' || kase === 'frozen' || quoted ? [{ pmJudgmentId: 'j1', version: 1, scopeStatus: 'OUT_OF_SCOPE', judgmentReason: '기존 범위에 없는 동시 적용 조건', judgedAt: now }] : [],
   'ri-2': [], 'ri-3': [],
 }
 const judged: Record<string, Judged[]> = JSON.parse(sessionStorage.getItem(STORE) || 'null') || seed
-const status = kase === 'running' ? 'running' : kase === 'error' ? 'error' : kase === 'estimate' ? 'waiting_final_review' : kase === 'frozen' ? 'completed' : 'waiting'
-const questions = kase === 'judged' || kase === 'estimate' || kase === 'frozen' ? [] : [
+const status = kase === 'running' ? 'running' : kase === 'error' ? 'error' : kase === 'estimate' ? 'waiting_final_review' : kase === 'frozen' || quoted ? 'completed' : 'waiting'
+const questions = kase === 'judged' || kase === 'estimate' || kase === 'frozen' || quoted ? [] : [
   ...(kase === 'supplement' ? [
     { question_id: 'q-sup', text: '번역 검수 담당이 정해졌나요?', status: 'resolved', disposition: 'unknown', answer: '모름', item_ids: ['CR-2'], blocking: true, target: 'pm', reason: '검수 공수 산정에 필요해요', choices: [], allow_other: true, assumption_if_unknown: '고객 검수로 보고 산정해요', policy: { assumption_allowed: true } },
     { question_id: 'q-final', text: '상품 수 상한이 있나요?', status: 'open', item_ids: ['CR-1'], blocking: true, target: 'client', reason: '견적 금액 범위를 정하려면 필요해요', choices: ['100개 이하', '100개 초과'], allow_other: true, assumption_if_unknown: null, policy: { block_level: 'final_review' } }] : []),
@@ -48,6 +52,23 @@ const view = { runId: 'run-214ba212', status, action: null, reason: status === '
   todos: [{ todo_id: 'answer_confirmation:CR-1', kind: 'answer_confirmation', title: 'R1 확인문의 답변', item_ids: ['CR-1'], owner: 'pm', status: 'pending' }, { todo_id: 'pm_reply:CR-2', kind: 'pm_reply', title: 'R2 확인문의 답변', item_ids: ['CR-2'], owner: 'pm', status: 'pending' }, { todo_id: 'draft_reply', kind: 'draft_reply', title: '답장 초안 작성', item_ids: [], owner: 'ai', status: 'pending' }] }
 const estimate = kase === 'estimate' ? { totalMd: 3, mdByRole: { FE: 3 }, totalCost: 900000, totalPrice: 1200000, margin: 0.25, currency: 'KRW', supplyAmount: 1200000,
   lines: [{ estimateLineId: 'e1', requestItemId: 'ri-1', jobRoleCode: 'FE', task: '검색 필터 동시 적용', estimatedMd: 3, internalAmount: 900000, sellingAmount: 1200000, assumptions: null, estimateStatus: 'DRAFT', itemIds: ['ri-1'] }] } : { totalMd: null, mdByRole: null, totalCost: null, totalPrice: null, margin: null, currency: 'KRW', lines: [] }
+const quotedEstimate = { totalMd: 3, mdByRole: { FE: 3 }, totalCost: 900000, totalPrice: 1200000, margin: 0.25, currency: 'KRW', supplyAmount: 1200000, vat: 120000, grandTotal: 1320000, pricing: { input_hash: 'calc-2' },
+  lines: [{ estimateLineId: 'e1', requestItemId: 'ri-1', jobRoleCode: 'FE', task: '검색 필터 동시 적용', estimatedMd: 3, internalAmount: 900000, sellingAmount: 1200000, assumptions: null, estimateStatus: 'DRAFT', itemIds: ['ri-1'] }] }
+const proposal = (n: number, id: string, hash: string, calc: string) => ({ proposalVersionId: id, reviewVersionId: RV, versionNo: n, proposalText: `검색 필터 동시 적용 범위 추가 (v${n})`, proposedAmount: 1200000, currency: 'KRW', contentHash: hash,
+  status: 'DRAFT', frozenAt: null, createdAt: n === 1 ? '2026-12-20T02:00:00Z' : '2026-12-21T02:00:00Z', createdBy: 'm-1', calculationSnapshotHash: calc,
+  registrationDetails: { title: '검색 필터 동시 적용 변경 견적', recipient: '이서진 매니저', validUntil: '2027-01-20', deliveryImpact: '1주 추가' } })
+const proposals = quoted ? [proposal(1, 'pv-1', 'h-1', 'calc-1'), proposal(2, 'pv-2', 'h-2', 'calc-2')] : []
+const approvals: Record<string, unknown> = kase === 'quote' ? { 'pv-2': { internalApprovalId: 'ap-2', internalApprovalStatus: 'APPROVED', approvedContentHash: 'h-2', requestedAt: '2026-12-21T02:10:00Z', approvalDecidedAt: '2026-12-21T02:20:00Z', approvalReason: '확인' } }
+  : kase === 'quote-pending' ? { 'pv-2': { internalApprovalId: 'ap-2', internalApprovalStatus: 'PENDING', approvedContentHash: 'h-2', requestedAt: '2026-12-21T02:10:00Z', approvalDecidedAt: null, approvalReason: null } } : {}
+const agreementHistory: { type: string; occurredAt: string; referenceId: string; status: string; summary: string }[] = []
+// 서버 규칙(ChangeRequestQuotationAttachmentService)과 같은 첨부 판단: 산정 줄이 없으면 required=false, 있으면 승인된 최신 견적만 붙일 수 있다
+const attachmentView = () => !quoted ? { required: false, quotation: null, fileName: null, blockedReason: null }
+  : kase === 'quote' ? { required: true, quotation: { proposalId: 'pv-2', contentHash: 'h-2', approvalId: 'ap-2' }, fileName: 'CR-02_변경견적서_v2.pdf', blockedReason: null }
+  : { required: true, quotation: null, fileName: null, blockedReason: '최신 변경견적서의 내부 확인(승인)을 완료해 주세요.' }
+const MAIL_STORE = `fixture.mail.${kase}`
+const mailState: { replies: Record<string, unknown>[]; keys: Record<string, unknown>; closed: boolean; failedOnce: boolean } = JSON.parse(sessionStorage.getItem(MAIL_STORE) || 'null') || { replies: [], keys: {}, closed: false, failedOnce: false }
+const saveMail = () => sessionStorage.setItem(MAIL_STORE, JSON.stringify(mailState))
+const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
 const chatLog: Record<string, unknown>[] = []
 const routes: [RegExp, (m: string, body: unknown) => unknown][] = [
   [/\/auth\/refresh$/, () => ({ accessToken: 'local-fixture', expiresIn: 3600 })],
@@ -64,7 +85,7 @@ const routes: [RegExp, (m: string, body: unknown) => unknown][] = [
       scopeSummary: { totalItems: 5, pm: { judgedItems: 0, inScope: 0, outOfScope: 0, unclear: 0, unjudged: 5 }, ai: null, analysisStatus: null, items: [] } }],
     page: 0, size: 100, totalElements: 2, totalPages: 1, hasNext: false })],
   [/\/change-requests$/, () => ({ items: [], page: 0, size: 100, totalElements: 0, totalPages: 0, hasNext: false })],
-  [new RegExp(`/change-requests/${R}/review-versions/${RV}$`), () => ({ reviewVersionId: RV, reviewStatus: kase === 'frozen' ? 'FROZEN' : 'DRAFT', itemRevision: 1, reviewVersionNo: 1, questionRevision: 0, questions: [], items })],
+  [new RegExp(`/change-requests/${R}/review-versions/${RV}$`), () => ({ reviewVersionId: RV, reviewStatus: kase === 'frozen' || quoted ? 'FROZEN' : 'DRAFT', itemRevision: 1, reviewVersionNo: 1, questionRevision: 0, questions: [], items })],
   [new RegExp(`/change-requests/${R}/scope-analysis$`), () => ({ changeRequestId: R, reviewVersionId: RV, latestStatus: 'COMPLETED', analysis: null, items: [] })],
   [new RegExp(`/change-requests/${R}/impact-analysis$`), () => ({ changeRequestId: R, reviewVersionId: RV, aiAnalysisId: null, analysisStatus: kase === 'estimate' ? 'COMPLETED' : null, resultStatus: null, errorCode: null, retryable: null })],
   [new RegExp(`/change-requests/${R}/orchestrations/status$`), () => view],
@@ -81,10 +102,14 @@ const routes: [RegExp, (m: string, body: unknown) => unknown][] = [
     return { threadId: 't-1', userMessage: user, assistantMessage: ai }
   }],
   [new RegExp(`/change-requests/${R}/view$`), () => null],
-  [new RegExp(`/change-requests/${R}$`), () => ({ changeRequestId: R, projectId: P, title: '[QA-1221] 가상 테스트 · 검색 필터와 영문 상세', crNumber: 'CR-02', progressStatus: 'RECEIVED', createdAt: '2026-12-21T03:22:08.571813Z', reviewVersionId: RV, needsReanalysis: false, intake: null,
-    sources: [{ requestSourceId: 's-1', originalText: ORIGINAL, summary: '검색 필터의 동시 적용 범위와 영문 상세 번역 제공 주체 확인을 요청했습니다. 상품 수와 일정은 미정입니다.', requester: null, channel: 'MEETING', receivedAt: received, attachments: [{ fileObjectId: 'f-1', fileName: 'Ziper_QA_scope.pdf', fileSize: 2807, contentType: 'application/pdf' }] }] })],
-  [new RegExp(`/estimates/reviews/${RV}$`), () => estimate],
-  [new RegExp(`/agreements/reviews/${RV}/(history|proposals)$`), () => []],
+  [new RegExp(`/change-requests/${R}$`), () => ({ changeRequestId: R, projectId: P, title: '[QA-1221] 가상 테스트 · 검색 필터와 영문 상세', crNumber: 'CR-02', progressStatus: mailState.closed ? 'CLOSED' : 'RECEIVED', createdAt: '2026-12-21T03:22:08.571813Z', reviewVersionId: RV, needsReanalysis: false, intake: null,
+    sources: [{ requestSourceId: 's-1', originalText: ORIGINAL, summary: '검색 필터의 동시 적용 범위와 영문 상세 번역 제공 주체 확인을 요청했습니다. 상품 수와 일정은 미정입니다.', requester: quoted ? '이서진 매니저 <seojin@example.test>' : null, channel: quoted ? 'EMAIL' : 'MEETING', receivedAt: received, attachments: [{ fileObjectId: 'f-1', fileName: 'Ziper_QA_scope.pdf', fileSize: 2807, contentType: 'application/pdf' }] }] })],
+  [new RegExp(`/estimates/reviews/${RV}$`), () => quoted ? quotedEstimate : estimate],
+  [new RegExp(`/agreements/reviews/${RV}/proposals$`), () => proposals],
+  [new RegExp(`/agreements/reviews/${RV}/history$`), () => agreementHistory],
+  [/\/mail\/gmail\/connection$/, () => gmail === 'off' ? null : { mailConnectionId: 'mc-1', emailAddress: 'pm@example.test', connectionStatus: 'ACTIVE', watching: false, watchExpiresAt: null, lastSyncedAt: null, createdAt: now, tokenExpiresAt: '2099-01-01T00:00:00Z', canCompose: gmail !== 'nocompose' }],
+  [new RegExp(`/change-requests/${R}/gmail-replies$`), () => mailState.replies],
+  [new RegExp(`/change-requests/${R}/gmail-drafts$`), () => ({ draftId: `d-${Date.now()}`, threadId: null })],
   [/\/files\/[^/]+\/download-url/, () => ({ downloadUrl: 'about:blank', originalFilename: 'Ziper_QA_scope.pdf', mimeType: 'application/pdf', expiresAt: now })],
   [/\/projects(\?|$)/, () => ({ tabCounts: { inProgress: 1, completed: 0, all: 1, needsReview: 1, favorites: 0 }, content: [{ projectId: P, projectName: PROJECT, customerName: PROJECT }] })],
 ]
@@ -110,6 +135,36 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     if (method === 'POST') { const b = body as { scopeStatus: string; judgmentReason: string | null }; judged[id] = [{ pmJudgmentId: `j${Date.now()}`, version: (judged[id]?.length || 0) + 1, scopeStatus: b.scopeStatus, judgmentReason: b.judgmentReason, judgedAt: new Date().toISOString() }, ...(judged[id] || [])]; sessionStorage.setItem(STORE, JSON.stringify(judged)); return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }) }
     return new Response(JSON.stringify({ requestItemId: id, judgments: judged[id] || [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
   }
+  if (/\/gmail-attachment$/.test(url.pathname)) return kase === 'attach-error' ? json({ code: 'INTERNAL_ERROR', message: '첨부 상태를 확인하지 못했습니다.' }, 500) : json(attachmentView())
+  if (method === 'POST' && /\/gmail-send$/.test(url.pathname)) {
+    const b = body as { to: string; subject: string; idempotencyKey: string; quotation?: { proposalId: string; contentHash: string; approvalId: string } | null }
+    if (mailState.keys[b.idempotencyKey]) return json({ ...(mailState.keys[b.idempotencyKey] as object), alreadySent: true })
+    if (kase === 'sendfail' && !mailState.failedOnce) { mailState.failedOnce = true; saveMail(); return json({ code: 'MAIL_GMAIL_UNAVAILABLE', message: 'Gmail에 잠시 연결하지 못했습니다.' }, 503) }
+    const view = attachmentView()
+    const q = b.quotation, cur = view.quotation
+    if (!view.required && q) return json({ code: 'AGREEMENT_PROPOSAL_PDF_STALE', message: '최신 산정을 견적서에 반영한 뒤 다시 확인해 주세요.' }, 409)
+    if (view.required && (view.blockedReason || !cur)) return json({ code: 'AGREEMENT_APPROVAL_REQUIRED', message: '승인 조건이 충족되지 않았습니다.' }, 400)
+    if (view.required && (!q || q.proposalId !== cur?.proposalId || q.contentHash !== cur?.contentHash || q.approvalId !== cur?.approvalId)) return json({ code: 'AGREEMENT_PROPOSAL_PDF_STALE', message: '최신 산정을 견적서에 반영한 뒤 다시 확인해 주세요.' }, 409)
+    const sentAt = new Date().toISOString()
+    const result = { messageId: `m-${mailState.replies.length + 1}`, threadId: null, fromEmail: 'pm@example.test', to: b.to, sentAt, alreadySent: false }
+    mailState.keys[b.idempotencyKey] = result
+    mailState.replies.unshift({ mailReplyId: `r-${mailState.replies.length + 1}`, fromEmail: 'pm@example.test', recipientEmail: b.to, subject: b.subject, gmailMessageId: result.messageId, gmailThreadId: null, sentAt })
+    mailState.closed = true // 서버: 회신을 보내면 요청을 CLOSED로 바꾼다
+    if (q) agreementHistory.unshift({ type: 'DELIVERY', occurredAt: sentAt, referenceId: `dr-${Date.now()}`, status: 'DELIVERED', summary: b.to })
+    saveMail()
+    return json(result)
+  }
+  const pdf = /\/agreements\/proposals\/([^/]+)\/pdf\/QUOTATION$/.exec(url.pathname)
+  if (pdf) {
+    const download = url.searchParams.get('download') === 'true', approvalId = url.searchParams.get('approvalId')
+    const latest = pdf[1] === 'pv-2' && url.searchParams.get('expectedContentHash') === 'h-2'
+    if (!latest) return json({ code: 'AGREEMENT_PROPOSAL_PDF_STALE', message: '최신 산정을 견적서에 반영한 뒤 다시 확인해 주세요.' }, 409)
+    if (download && !approvalId) return json({ code: 'AGREEMENT_APPROVAL_REQUIRED', message: '승인 조건이 충족되지 않았습니다.' }, 400)
+    const bytes = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF'
+    return new Response(new Blob([bytes], { type: 'application/pdf' }), { status: 200, headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': "attachment; filename*=UTF-8''CR-02_%EB%B3%80%EA%B2%BD%EA%B2%AC%EC%A0%81%EC%84%9C_v2.pdf" } })
+  }
+  const approval = /\/estimates\/proposals\/([^/]+)\/approval$/.exec(url.pathname)
+  if (approval && method === 'GET') return approvals[approval[1]] ? json(approvals[approval[1]]) : json({ code: 'NOT_FOUND', message: '없음' }, 404)
   const hit = routes.find(([re]) => re.test(url.pathname + url.search))
   if (!hit) return new Response(JSON.stringify({ code: 'NOT_MOCKED', message: url.pathname }), { status: 404, headers: { 'Content-Type': 'application/json' } })
   const value = hit[1](method, body)

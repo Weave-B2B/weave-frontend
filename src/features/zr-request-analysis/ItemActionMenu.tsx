@@ -23,7 +23,7 @@ export type ItemMenuModel = {
   questions: number
   hasHistory: boolean
 }
-export type ItemMenuAction = { id: 'pick'; choice: PmScopeChoice; label: string; current: boolean } | { id: 'reason' | 'detail' | 'question' | 'history'; label: string }
+export type ItemMenuAction = { id: 'pick'; choice: PmScopeChoice; label: string; current: boolean } | { id: 'reason' | 'detail' | 'question' | 'history' | 'ask-customer'; label: string }
 
 /** 메뉴에 보일 동작. 실행할 수 없는 동작은 넣지 않는다 (비활성 버튼을 나열하지 않는다) */
 export function itemMenuActions(model: ItemMenuModel): ItemMenuAction[] {
@@ -35,6 +35,8 @@ export function itemMenuActions(model: ItemMenuModel): ItemMenuAction[] {
   actions.push({ id: 'detail', label: 'AI 제안·계약 근거 보기' })
   if (model.questions) actions.push({ id: 'question', label: `확인 질문 ${model.questions}건 보기` })
   if (model.hasHistory) actions.push({ id: 'history', label: '판단 이력 보기' })
+  // 범위를 정하려면 고객 답이 필요할 때: 이 항목을 묻는 회신 메일을 바로 쓴다 (보내기는 메일 창에서 담당자가 확인)
+  actions.push({ id: 'ask-customer', label: '고객에게 문의 메일 쓰기' })
   return actions
 }
 

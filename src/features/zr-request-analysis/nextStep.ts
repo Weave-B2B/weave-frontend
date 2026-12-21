@@ -109,8 +109,8 @@ export function nextStep(input: NextStepInput): NextStep {
   if (c.unclear.length && !input.frozen) {
     const first = c.unclear[0]
     return step('unclear', `${STAGE_LABEL.unclear} · 불명확 ${c.unclear.length}건`, `불명확으로 둔 ${more(c.unclear.map((i) => i.name), '개 항목')}의 계약 범위를 정해 주세요.`,
-      '불명확이 남으면 최종 검토가 열리지 않아요. 고객 확인이 필요하면 질문 초안을 남기고 다른 항목부터 볼 수 있어요.',
-      { label: '다시 판단하기', action: 'judge', target: first.key }, questionLink(others) ?? { label: '고객 확인 질문 쓰기', action: 'ask-customer' })
+      '불명확이 남으면 최종 검토가 열리지 않아요. 고객 확인이 필요하면 고객에게 문의 메일을 쓰고 다른 항목부터 볼 수 있어요.',
+      { label: '다시 판단하기', action: 'judge', target: first.key }, questionLink(others) ?? { label: '고객에게 문의하기', action: 'ask-customer' })
   }
 
   if (input.finalReview)

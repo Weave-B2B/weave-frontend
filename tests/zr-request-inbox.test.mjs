@@ -45,13 +45,13 @@ test('수신 시각은 오늘이면 시각, 어제면 어제, 그 전은 날짜�
 
 test('항목 처리 메뉴는 실행할 수 있는 동작만 보인다 (비활성 버튼을 나열하지 않는다)', () => {
   const fresh = itemMenuActions({ title: 'R1 검색 필터', current: null, judgeBlock: '', questions: 0, hasHistory: false })
-  assert.deepEqual(fresh.map((a) => a.label), ['범위 내', '범위 밖', '불명확', '이유를 적어 판단하기', 'AI 제안·계약 근거 보기'])
+  assert.deepEqual(fresh.map((a) => a.label), ['범위 내', '범위 밖', '불명확', '이유를 적어 판단하기', 'AI 제안·계약 근거 보기', '고객에게 문의 메일 쓰기'])
   const judged = itemMenuActions({ title: 'R1 검색 필터', current: 'OUT_OF_SCOPE', judgeBlock: '', questions: 2, hasHistory: true })
   assert.equal(judged.find((a) => a.id === 'pick' && a.current).label, '범위 밖')
-  assert.deepEqual(judged.slice(3).map((a) => a.label), ['이유를 적어 판단 바꾸기', 'AI 제안·계약 근거 보기', '확인 질문 2건 보기', '판단 이력 보기'])
+  assert.deepEqual(judged.slice(3).map((a) => a.label), ['이유를 적어 판단 바꾸기', 'AI 제안·계약 근거 보기', '확인 질문 2건 보기', '판단 이력 보기', '고객에게 문의 메일 쓰기'])
   // 확정된 검토 버전: 판단을 저장할 수 없으니 판단 동작을 아예 넣지 않는다
   const frozen = itemMenuActions({ title: 'R1', current: 'OUT_OF_SCOPE', judgeBlock: '확정된 검토 버전이라 판단을 바꿀 수 없어요.', questions: 0, hasHistory: true })
-  assert.deepEqual(frozen.map((a) => a.id), ['detail', 'history'])
+  assert.deepEqual(frozen.map((a) => a.id), ['detail', 'history', 'ask-customer'])
   assert.match(STRATEGY_NOTE, /대응 전략.*최종 검토/)
   const src = readFileSync(new URL('../src/features/zr-request-analysis/ItemActionMenu.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(src, /준비 중|<button[^>]*\sdisabled/)
