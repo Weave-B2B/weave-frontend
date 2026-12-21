@@ -8,7 +8,12 @@ const { UNSUPPORTED_SINGLE, UNSUPPORTED_MULTI } = await server.ssrLoadModule('/s
 
 const row = (over) => ({ changeRequestId: 'cr', projectId: 'p', crNumber: 'CR-1', title: '요청', progressStatus: 'IN_REVIEW', scopeSummary: { totalItems: 2, pm: { unjudged: 0, unclear: 0 } }, ...over })
 
-test('수신함 상태는 실행·완료·미판단·고객 협의 순으로 정하고, 그 밖은 서버 진행 상태 문구를 쓴다', () => {
+test('수신함 상태는 실행·완료·실패·질문 대기·미판단·최종 검토·보류·고객 협의 순으로 정하고, 그 밖은 서버 진행 상태 문구를 쓴다', () => {
+  assert.equal(inboxStatusLabel(row({ analysisRunStatus: 'FAILED' })), '분석 실패')
+  assert.equal(inboxStatusLabel(row({ analysisRunStatus: 'WAITING_INPUT', scopeSummary: { totalItems: 2, pm: { unjudged: 2, unclear: 0 } } })), '답변 필요')
+  assert.equal(inboxStatusLabel(row({ analysisRunStatus: 'HELD', scopeSummary: { totalItems: 2, pm: { unjudged: 1, unclear: 0 } } })), '담당자 판단 필요')
+  assert.equal(inboxStatusLabel(row({ analysisRunStatus: 'WAITING_PM_REVIEW' })), '최종 검토 필요')
+  assert.equal(inboxStatusLabel(row({ analysisRunStatus: 'HELD' })), '담당자 확인 필요')
   assert.equal(inboxStatus(row({ analysisRunStatus: 'RUNNING', progressStatus: 'CLOSED' })), 'analyzing')
   assert.equal(inboxStatus(row({ progressStatus: 'CLOSED', scopeSummary: { totalItems: 2, pm: { unjudged: 2, unclear: 0 } } })), 'done')
   assert.equal(inboxStatus(row({ scopeSummary: { totalItems: 2, pm: { unjudged: 0, unclear: 1 } } })), 'needs-me')

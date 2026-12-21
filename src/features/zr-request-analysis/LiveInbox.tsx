@@ -13,30 +13,44 @@ import slack from '../../demo/ut56/requests/icons/slack.svg'
 import fileText from '../../demo/ut56/requests/icons/file-text.svg'
 import mail from '../../demo/ut56/requests/icons/mail.svg'
 import { patchLiveUi, useLiveUi, type LiveInboxTab } from './liveUi'
+import { needsMe, STAGE_LABEL, STAGE_TONE, type StageKind, type StageMark } from './requestStage'
 
 export type InboxStatus = 'analyzing' | 'needs-me' | 'waiting' | 'done' | 'other'
-const TONE: Record<InboxStatus, string> = { analyzing: 'brand', 'needs-me': 'warning', waiting: 'neutral', done: 'success', other: 'neutral' }
 const TABS: [LiveInboxTab, string][] = [['all', '전체'], ['needs-me', '내 확인 필요'], ['waiting', '응답 대기']]
 
-/** 실행 중 → 분석 중, 끝난 요청 → 처리 완료, 담당자 판단 전 항목이 있으면 → 내 확인 필요, 고객 협의 → 응답 대기, 그 밖은 서버 진행 상태 그대로 */
-export const inboxStatus = (r: ChangeRequestListItem): InboxStatus => {
-  if (['QUEUED', 'RUNNING'].includes((r.analysisRunStatus || '').toUpperCase())) return 'analyzing'
-  if (!isOpenRequest(r.progressStatus)) return 'done'
-  if ((r.scopeSummary?.pm?.unjudged ?? 0) + (r.scopeSummary?.pm?.unclear ?? 0) > 0) return 'needs-me'
-  if (r.progressStatus === 'NEGOTIATING') return 'waiting'
+/** 목록 응답만으로 고른 단계. 요청 상세와 같은 이름(requestStage)을 쓴다.
+ *  실행 중 → 분석 중, 끝난 요청 → 처리 완료, 실행 실패 → 분석 실패, 질문 대기 → 답변 필요, 담당자 미판단·불명확 → 담당자 판단 필요,
+ *  최종 검토 대기 → 최종 검토 필요, AI 보류 → 담당자 확인 필요, 고객 협의 → 고객 협의, 그 밖은 서버 진행 상태 그대로.
+ *  목록의 미판단 수는 일정·문의처럼 범위 판단 대상이 아닌 항목까지 세므로 수는 보이지 않고 이름만 쓴다 */
+export const inboxStage = (r: ChangeRequestListItem): StageKind => {
+  const run = (r.analysisRunStatus || '').toUpperCase()
+  if (run === 'QUEUED' || run === 'RUNNING') return 'analyzing'
+  if (!isOpenRequest(r.progressStatus)) return 'closed'
+  if (run === 'FAILED') return 'failed'
+  if (run === 'WAITING_INPUT') return 'answer'
+  if ((r.scopeSummary?.pm?.unjudged ?? 0) + (r.scopeSummary?.pm?.unclear ?? 0) > 0) return 'judge'
+  if (run === 'WAITING_PM_REVIEW') return 'final'
+  if (run === 'HELD') return 'held'
+  if (r.progressStatus === 'NEGOTIATING') return 'negotiating'
   return 'other'
 }
-export const inboxStatusLabel = (r: ChangeRequestListItem) => {
-  const status = inboxStatus(r)
-  return status === 'analyzing' ? '분석 중' : status === 'needs-me' ? '내 확인 필요' : status === 'waiting' ? '응답 대기' : status === 'done' ? '처리 완료' : statusLabel(r.progressStatus)
+const group = (kind: StageKind): InboxStatus => kind === 'analyzing' ? 'analyzing' : needsMe(kind) ? 'needs-me' : kind === 'negotiating' ? 'waiting' : kind === 'closed' ? 'done' : 'other'
+/** 수신함 보기 묶음: 분석 중 / 내 확인 필요 / 응답 대기(고객 협의) / 처리 완료 / 그 밖 */
+export const inboxStatus = (r: ChangeRequestListItem, mark?: StageMark | null): InboxStatus => group(mark?.kind ?? inboxStage(r))
+/** 지금 연 요청은 상세가 고른 단계(mark)를 그대로 써서 카드와 상세가 다르게 보이지 않게 한다 */
+export const inboxStatusLabel = (r: ChangeRequestListItem, mark?: StageMark | null) => {
+  if (mark) return mark.label
+  const kind = inboxStage(r)
+  return STAGE_LABEL[kind] || statusLabel(r.progressStatus)
 }
+const inboxTone = (r: ChangeRequestListItem, mark?: StageMark | null) => STAGE_TONE[mark?.kind ?? inboxStage(r)]
 export const itemCountLabel = (r: ChangeRequestListItem) => {
   const total = r.scopeSummary?.totalItems ?? r.items?.length ?? 0
-  return total ? `항목 ${total}개` : inboxStatus(r) === 'analyzing' ? '항목 집계 중' : '항목 미집계'
+  return total ? `항목 ${total}개` : inboxStage(r) === 'analyzing' ? '항목 집계 중' : '항목 미집계'
 }
-export const filterLiveInbox = (rows: ChangeRequestListItem[], tab: LiveInboxTab, query: string) => {
+export const filterLiveInbox = (rows: ChangeRequestListItem[], tab: LiveInboxTab, query: string, marks: Record<string, StageMark> = {}) => {
   const q = query.trim().toLowerCase()
-  return rows.filter((r) => (tab === 'all' || inboxStatus(r) === tab)
+  return rows.filter((r) => (tab === 'all' || inboxStatus(r, marks[r.changeRequestId]) === tab)
     && (!q || (r.aiTitle || r.title).toLowerCase().includes(q) || r.title.toLowerCase().includes(q) || r.crNumber.toLowerCase().includes(q)))
 }
 
@@ -103,8 +117,9 @@ export function LiveInbox({ projectId, projectName, activeId, onOpen }: { projec
   const rowProject = (r: ChangeRequestListItem) => (load.status === 'ready' && load.names[r.projectId]) || projects.find((p) => p.id === r.projectId)?.name || shownName
   const favorites = useFavoriteOverrides()
   const starred = (r: ChangeRequestListItem) => isFavorite(favorites, r.projectId, { id: r.changeRequestId, favorite: r.favorite })
-  const rows = favoritesFirst(sortLiveInbox(filterLiveInbox(all, ui.tab, ui.query), ui.sort), starred)
-  const counts: Record<LiveInboxTab, number> = { all: all.length, 'needs-me': all.filter((r) => inboxStatus(r) === 'needs-me').length, waiting: all.filter((r) => inboxStatus(r) === 'waiting').length }
+  const marks: Record<string, StageMark> = ui.stage && ui.stage.id === activeId ? { [activeId]: ui.stage.mark } : {}
+  const rows = favoritesFirst(sortLiveInbox(filterLiveInbox(all, ui.tab, ui.query, marks), ui.sort), starred)
+  const counts: Record<LiveInboxTab, number> = { all: all.length, 'needs-me': all.filter((r) => inboxStatus(r, marks[r.changeRequestId]) === 'needs-me').length, waiting: all.filter((r) => inboxStatus(r, marks[r.changeRequestId]) === 'waiting').length }
   const filtered = ui.query.trim() !== '' || ui.tab !== 'all'
   const needsMe = load.status === 'ready' ? counts['needs-me'] : null
   useEffect(() => { if (needsMe !== null) patchLiveUi(() => ({ needsMe })) }, [needsMe])
@@ -141,7 +156,7 @@ export function LiveInbox({ projectId, projectName, activeId, onOpen }: { projec
       </div>
       : rows.length ? <ul className="utr-inbox-list" ref={listRef} aria-label="요청 목록" onScroll={(e) => { scroll.current = e.currentTarget.scrollTop }}>
         {rows.map((r) => {
-          const status = inboxStatus(r)
+          const mark = marks[r.changeRequestId]
           const active = r.changeRequestId === activeId
           const unread = r.isNew && !active
           const title = r.aiTitle || r.title
@@ -154,7 +169,7 @@ export function LiveInbox({ projectId, projectName, activeId, onOpen }: { projec
                 <span className="utr-line"><span className="utr-inbox-title">{title}</span>{unread && <span className="utr-dot" role="img" aria-label="읽지 않음" />}</span>
                 <span className="utr-line sub"><span className="utr-ellipsis">{rowProject(r)}</span><span className="utr-no">{r.crNumber}</span></span>
                 <span className="utr-line meta">
-                  <span className={`ut-badge ${TONE[status]}`}>{inboxStatusLabel(r)}</span>
+                  <span className={`ut-badge ${inboxTone(r, mark)}`}>{inboxStatusLabel(r, mark)}</span>
                   <span className="utr-ellipsis">{itemCountLabel(r)}</span>
                   <span className="utr-time">{receivedLabel(r.receivedAt || r.createdAt)}</span>
                 </span>

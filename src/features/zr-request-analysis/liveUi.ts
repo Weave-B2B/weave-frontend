@@ -1,6 +1,7 @@
 /* 요청 분석(실서비스) 화면 값 — 수신함 접힘·보기·검색·AI 패널·요청별 선택과 펼침.
  * 요청을 바꾸면 화면이 다시 그려지므로 모듈에 두고, 새로고침해도 이어지도록 세션 저장소에 함께 둔다 */
 import { useSyncExternalStore } from 'react'
+import type { StageMark } from './requestStage'
 
 export type LiveInboxTab = 'all' | 'needs-me' | 'waiting'
 export type LiveUi = {
@@ -23,10 +24,12 @@ export type LiveUi = {
   quote: Record<string, string>
   /** 마지막으로 읽은 수신함의 내 확인 필요 수. 접힌 수신함 열기 칩에 보인다 */
   needsMe: number | null
+  /** 지금 연 요청의 단계(상세 맨 위와 같은 이름). 수신함의 같은 요청 카드가 그대로 쓴다 */
+  stage: { id: string; mark: StageMark } | null
 }
 
 const STORAGE_KEY = 'zr.requestAnalysis.ui'
-export const defaultLiveUi = (): LiveUi => ({ inboxOpen: true, aiOpen: false, tab: 'all', query: '', sort: 'NEWEST', projectId: '', inboxScroll: 0, selection: {}, target: {}, expanded: {}, quote: {}, needsMe: null })
+export const defaultLiveUi = (): LiveUi => ({ inboxOpen: true, aiOpen: false, tab: 'all', query: '', sort: 'NEWEST', projectId: '', inboxScroll: 0, selection: {}, target: {}, expanded: {}, quote: {}, needsMe: null, stage: null })
 
 const read = (): LiveUi => {
   try {

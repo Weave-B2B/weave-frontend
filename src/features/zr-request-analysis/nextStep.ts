@@ -1,17 +1,20 @@
 /**
- * 요청 상세 맨 위 '지금 해야 할 일'. 서버가 이미 주는 값(실행 상태·질문·항목·판단·산정·견적)만으로
- * 지금 단계, AI가 한 일, 담당자가 할 일, 이유, 다음에 일어나는 일을 고른다. 새 상태를 만들지 않는다.
+ * 요청 상세 맨 위 '지금 해야 할 일'. 현재 단계, 지금 할 핵심 업무 한 문장, 최소한의 이유, 주 행동 1개와 보조 행동 1개만 고른다.
+ * 진행 수치와 분석 상세는 각 섹션(요청 항목·AI 분석·확인 질문)에 둔다. 서버가 주는 값만 쓰고 새 상태를 만들지 않는다.
  */
+import { STAGE_LABEL, STAGE_TONE, type StageKind, type StageTone } from './requestStage'
+
 export type NextStepInput = {
   runStatus: string | null
   runBusy: boolean
   hasRun: boolean
   failureText: string | null
-  items: { key: string; scopeTarget: boolean; requestItemId: string | null; displayNo: string }[]
+  items: { key: string; scopeTarget: boolean; requestItemId: string | null; displayNo: string; name: string }[]
   /** requestItemId → 마지막 판단 (없으면 미판단). judgmentsLoaded가 false면 판단 수를 세지 않는다 */
   latestScope: Record<string, 'IN_SCOPE' | 'OUT_OF_SCOPE' | 'UNCLEAR' | undefined>
   judgmentsLoaded: boolean
-  questions: { blocking: boolean; target: 'pm' | 'client' }[]
+  /** 열린 질문만 넣는다. blocking: 답해야 분석이 이어짐, finalOnly: 최종 확정 전에만 필요, names: 연결된 항목 이름 */
+  questions: { id: string; blocking: boolean; finalOnly: boolean; reply: boolean; names: string[] }[]
   finalReview: boolean
   hasEstimate: boolean
   quoteCount: number
@@ -19,18 +22,24 @@ export type NextStepInput = {
 }
 
 export type NextAction = 'start' | 'run' | 'questions' | 'judge' | 'final' | 'impact' | 'quote-create' | 'quote' | 'history'
+type Action = { label: string; action: NextAction; target?: string }
 export type NextStep = {
-  tone: 'brand' | 'warning' | 'danger' | 'success' | 'neutral'
+  kind: StageKind
+  tone: StageTone
   badge: string
-  counts: string
-  done: string
-  todo: string
+  task: string
   why: string
-  then: string
-  primary: { label: string; action: NextAction; itemKey?: string } | null
-  secondary: { label: string; action: NextAction; itemKey?: string } | null
+  primary: Action | null
+  secondary: Action | null
   blockedReason?: string
 }
+
+/** 항목 문장에서 이름만 뗀다: '검색 필터 — 동시 적용 범위 확인' → '검색 필터'. 구분이 없으면 앞부분만 줄여 쓴다 */
+export function itemName(text: string) {
+  const head = (text || '').split(/\s+[—–-]\s+|:\s+/)[0].trim()
+  return head.length > 24 ? `${head.slice(0, 24).trim()}…` : head || '이름 없는 항목'
+}
+const more = (names: string[], unit: string) => names.length > 1 ? `${names[0]} 외 ${names.length - 1}${unit}` : names[0]
 
 export function itemCounts(input: Pick<NextStepInput, 'items' | 'latestScope' | 'judgmentsLoaded'>) {
   const targets = input.items.filter((i) => i.scopeTarget && i.requestItemId)
@@ -51,88 +60,69 @@ export function countsLine(c: ReturnType<typeof itemCounts>, loaded: boolean) {
   return parts.join(' · ')
 }
 
+const step = (kind: StageKind, badge: string, task: string, why: string, primary: Action | null, secondary: Action | null = null, tone: StageTone = STAGE_TONE[kind]): NextStep =>
+  ({ kind, tone, badge, task, why, primary, secondary })
+
 export function nextStep(input: NextStepInput): NextStep {
   const c = itemCounts(input)
-  const counts = countsLine(c, input.judgmentsLoaded)
   const blocking = input.questions.filter((q) => q.blocking)
   const others = input.questions.filter((q) => !q.blocking)
-  const aiDone = c.total ? `AI가 요청을 ${c.total}개 항목으로 나누고 계약 범위를 검토했어요.` : ''
+  const questionLink = (list: typeof input.questions): Action | null => list.length ? { label: `확인 질문 ${list.length}건`, action: 'questions', target: list[0].id } : null
 
-  if (input.runBusy || input.runStatus === 'running' || input.runStatus === 'retrying') return {
-    tone: 'brand', badge: '분석 중', counts, done: c.total ? aiDone : 'AI가 원문을 읽고 항목을 나누고 있어요.',
-    todo: '분석이 끝날 때까지 기다리거나 원문을 먼저 확인해 주세요.', why: '분석이 끝나야 항목별 판단과 산정을 할 수 있어요.',
-    then: '끝나면 확인할 질문이나 판단할 항목이 이 자리에 나와요.', primary: { label: '진행 상황 보기', action: 'run' }, secondary: null }
+  if (input.runBusy || input.runStatus === 'running' || input.runStatus === 'retrying')
+    return step('analyzing', STAGE_LABEL.analyzing, 'AI가 요청을 항목으로 나누고 계약 범위를 검토하고 있어요.', '끝나면 할 일이 이 자리에 나와요.', { label: '진행 상황 보기', action: 'run' })
 
-  if (input.runStatus === 'error') return {
-    tone: 'danger', badge: '분석 실패', counts, done: input.failureText || '분석이 중간에 멈췄어요.',
-    todo: '멈춘 이유를 확인하고 다시 시도해 주세요.', why: '분석이 끝나지 않으면 범위 판단과 산정 결과가 비어 있어요.',
-    then: '다시 시도하면 멈춘 단계부터 이어서 분석해요.', primary: { label: '오류 확인', action: 'run' }, secondary: null }
+  if (input.runStatus === 'error')
+    return step('failed', STAGE_LABEL.failed, input.failureText || '분석이 중간에 멈췄어요.', '이유를 확인한 뒤 다시 시도할 수 있어요.', { label: '오류 확인', action: 'run' })
 
-  if (!input.hasRun && !c.total) return {
-    tone: 'neutral', badge: '분석 전', counts, done: '아직 AI 분석을 하지 않았어요.',
-    todo: 'AI 분석을 시작해 원문을 항목으로 나눠 주세요.', why: '항목으로 나눠야 항목마다 계약 범위를 판단할 수 있어요.',
-    then: '분석이 끝나면 판단할 항목과 확인 질문이 나와요.', primary: { label: 'AI 분석 시작', action: 'start' }, secondary: null }
+  if (!input.hasRun && !c.total)
+    return step('start', STAGE_LABEL.start, 'AI 분석을 시작해 요청을 항목으로 나눠 주세요.', '항목으로 나눠야 계약 범위를 판단할 수 있어요.', { label: 'AI 분석 시작', action: 'start' })
 
-  if (blocking.length) return {
-    tone: 'warning', badge: '확인 질문 답변 필요', counts, done: aiDone || 'AI가 분석하다 확인이 필요한 내용을 찾았어요.',
-    todo: `분석을 계속하려면 확인 질문 ${blocking.length}건에 답해 주세요.${others.length ? ` 그 밖의 확인 질문 ${others.length}건도 있어요.` : ''}`,
-    why: '답이 없으면 AI가 이 부분을 추측하지 않고 멈춰 있어요.',
-    then: '답을 저장하면 멈춘 단계부터 분석이 이어지고, 결과가 이 화면에 다시 반영돼요.',
-    primary: { label: '확인 질문 보기', action: 'questions' }, secondary: null }
+  if (blocking.length) {
+    const names = [...new Set(blocking.flatMap((q) => q.names))]
+    return step('answer', `${STAGE_LABEL.answer} · ${blocking.length}건`,
+      names.length ? `${more(names, '개 항목')} 관련 질문에 답해 주세요.` : `확인 질문 ${blocking.length}건에 답해 주세요.`,
+      '답해야 멈춘 분석이 이어져요.', { label: '질문에 답하기', action: 'questions', target: blocking[0].id })
+  }
 
   if (c.pending.length) {
     const first = c.pending[0]
-    return {
-      tone: 'warning', badge: '담당자 판단 필요', counts, done: aiDone,
-      todo: `${first.displayNo}${c.pending.length > 1 ? ` 외 ${c.pending.length - 1}개` : ''} 항목의 계약 범위를 판단해 주세요.`,
-      why: 'AI 범위 제안은 근거일 뿐이고, 범위 내·범위 밖·불명확은 담당자가 정해요.',
-      then: others.length ? `판단을 저장하면 판단 이력에 남아요. 고객 회신에 넣을 확인 질문 ${others.length}건도 남아 있어요.` : '판단을 저장하면 판단 이력에 남고, 다음 남은 항목을 이어서 볼 수 있어요.',
-      primary: { label: '판단하기', action: 'judge', itemKey: first.key },
-      secondary: others.length ? { label: '확인 질문 보기', action: 'questions' } : null }
+    return step('judge', `${STAGE_LABEL.judge} · ${c.pending.length}건`, `${more(c.pending.map((i) => i.name), '개 항목')}의 계약 범위를 확인해 주세요.`,
+      'AI 제안은 참고용이고, 범위는 담당자가 정해요.', { label: '계약 범위 판단하기', action: 'judge', target: first.key }, questionLink(others))
   }
 
   if (c.unclear.length) {
     const first = c.unclear[0]
-    return {
-      tone: 'warning', badge: '불명확한 판단 있음', counts, done: aiDone,
-      todo: `불명확으로 둔 ${first.displayNo}${c.unclear.length > 1 ? ` 외 ${c.unclear.length - 1}개` : ''} 항목을 다시 검토해 주세요.`,
-      why: '불명확으로 남은 항목이 있으면 최종 검토를 확정할 수 없어요.',
-      then: '범위 내나 범위 밖으로 판단을 바꾸면 이력에 새 판단이 남아요.',
-      primary: { label: '다시 검토', action: 'judge', itemKey: first.key }, secondary: null }
+    return step('unclear', `${STAGE_LABEL.unclear} · 불명확 ${c.unclear.length}건`, `불명확으로 둔 ${more(c.unclear.map((i) => i.name), '개 항목')}의 계약 범위를 다시 정해 주세요.`,
+      '불명확이 남아 있으면 최종 검토를 확정할 수 없어요.', { label: '다시 판단하기', action: 'judge', target: first.key }, questionLink(others))
   }
 
-  if (input.finalReview) return {
-    tone: 'brand', badge: '최종 검토 필요', counts, done: `${aiDone} 산정 초안까지 만들었어요.`.trim(),
-    todo: '대응 전략과 산정 내용을 최종 검토해 주세요.', why: '최종 검토를 마쳐야 견적을 쓸 수 있어요.',
-    then: '확정하면 견적 작성 단계로 넘어가요. 고객에게 자동으로 보내지 않아요.',
-    primary: { label: '최종 검토 열기', action: 'final' }, secondary: { label: '영향 산정 확인', action: 'impact' } }
+  if (input.finalReview)
+    return step('final', STAGE_LABEL.final, '대응 방법과 산정 결과를 최종 검토해 주세요.', '최종 검토를 마쳐야 견적을 쓸 수 있어요.',
+      { label: '최종 검토 열기', action: 'final' }, others.length ? questionLink(others) : { label: '영향 산정 보기', action: 'impact' })
 
-  if (others.length) return {
-    tone: 'brand', badge: '회신 내용 확인', counts, done: aiDone,
-    todo: `고객 회신에 넣을 확인 질문 ${others.length}건에 답해 주세요.`, why: '이 질문 때문에 분석이 멈춘 것은 아니지만, 답이 회신 초안에 들어가요.',
-    then: '답을 저장하면 회신 초안에 반영돼요. 고객에게 자동으로 보내지 않아요.',
-    primary: { label: '확인 질문 보기', action: 'questions' }, secondary: null }
+  if (others.length) {
+    const names = [...new Set(others.flatMap((q) => q.names))]
+    const finalOnly = others.some((q) => q.finalOnly)
+    const reply = others.every((q) => q.reply)
+    return step('reply', `${STAGE_LABEL.reply} · ${others.length}건`,
+      reply ? (names.length ? `${more(names, '개 항목')} 문의에 회신할 내용을 적어 주세요.` : `고객 회신에 넣을 답변 ${others.length}건을 적어 주세요.`)
+        : names.length ? `${more(names, '개 항목')} 관련 질문에 답해 주세요.` : `확인 질문 ${others.length}건에 답해 주세요.`,
+      finalOnly ? '분석은 이어지지만, 최종 확정 전에는 답해야 해요.' : reply ? '적은 답은 고객 회신 초안에 들어가요.' : '분석을 멈추지는 않지만, 답하면 결과가 더 정확해져요.',
+      { label: reply ? '답변 적기' : '질문에 답하기', action: 'questions', target: others[0].id })
+  }
 
-  if (input.quoteCount) return {
-    tone: 'success', badge: '견적 있음', counts, done: `${aiDone} 견적 ${input.quoteCount}건이 있어요.`.trim(),
-    todo: '견적 버전과 고객 전달·응답 기록을 확인해 주세요.', why: '합의는 고객 응답을 기록할 때만 남아요.',
-    then: '고객 응답을 기록하면 합의와 변경 이력에 반영돼요.', primary: { label: '견적 보기', action: 'quote' }, secondary: null }
+  if (input.quoteCount)
+    return step('quote', STAGE_LABEL.quote, '견적과 고객 응답 기록을 확인해 주세요.', '합의는 고객 응답을 기록할 때만 남아요.', { label: '견적 보기', action: 'quote' })
 
-  if (input.hasEstimate && !input.quoteWriteBlock) return {
-    tone: 'brand', badge: '견적 작성 가능', counts, done: `${aiDone} 영향 산정을 마쳤어요.`.trim(),
-    todo: '예상 공수와 비용을 확인하고 견적을 작성해 주세요.', why: '견적은 산정 결과를 바탕으로 고객에게 전할 금액이에요.',
-    then: '견적을 저장하면 내부 확인을 거쳐 고객 전달을 기록할 수 있어요. 자동으로 보내지 않아요.',
-    primary: { label: '견적 작성', action: 'quote-create' }, secondary: { label: '영향 산정 확인', action: 'impact' } }
+  if (input.hasEstimate && !input.quoteWriteBlock)
+    return step('estimate', STAGE_LABEL.estimate, '산정 결과를 확인하고 견적을 작성해 주세요.', '견적은 고객에게 자동으로 보내지 않아요.',
+      { label: '견적 작성', action: 'quote-create' }, { label: '영향 산정 보기', action: 'impact' })
 
-  if (input.hasEstimate) return {
-    tone: 'brand', badge: '산정 확인', counts, done: `${aiDone} 영향 산정 결과가 있어요.`.trim(),
-    todo: '예상 공수와 비용을 확인해 주세요.', why: '산정 결과가 견적 금액의 기준이 돼요.',
-    then: input.quoteWriteBlock, primary: { label: '영향 산정 확인', action: 'impact' }, secondary: null, blockedReason: input.quoteWriteBlock }
+  if (input.hasEstimate)
+    return { ...step('impact', STAGE_LABEL.impact, '예상 공수와 비용을 확인해 주세요.', input.quoteWriteBlock, { label: '영향 산정 보기', action: 'impact' }), blockedReason: input.quoteWriteBlock }
 
-  return {
-    tone: 'success', badge: c.total ? '검토 완료' : '확인 필요', counts, done: aiDone || '분석 결과가 있어요.',
-    todo: c.total ? '판단 이력과 회신 초안을 확인하고 다음 업무로 넘어가세요.' : '요청 상태를 확인해 주세요.',
-    why: c.total ? '모든 판단 대상 항목에 담당자 판단이 남아 있어요.' : '항목이 없어요.',
-    then: '추가 비용이 필요한 항목이 없으면 산정과 견적은 생기지 않아요.',
-    primary: c.total ? { label: '판단 이력 보기', action: 'history' } : null, secondary: null }
+  return c.total
+    ? step('reviewed', STAGE_LABEL.reviewed, '판단할 항목이 남아 있지 않아요.', '추가 비용이 생기는 항목이 없으면 산정과 견적은 만들지 않아요.', { label: '판단 이력 보기', action: 'history' })
+    : step('other', '확인 필요', '요청 항목이 없어요.', '항목 편집으로 원문을 항목으로 나눌 수 있어요.', null, null, 'neutral')
 }

@@ -17,16 +17,16 @@ test('첨부 거절 사유를 파일마다 보여 주고 같은 파일은 한 �
   assert.equal(flow.rejectedMessage([{ name: 'a.txt', reason: 'PDF가 아님' }], ['d.pdf']), '첨부하지 않은 파일: a.txt(PDF가 아님). PDF · 파일당 50MB 이하만 첨부할 수 있어요. 이미 첨부한 파일: d.pdf')
 })
 
-test('확인 질문은 담당자/고객 확인을 구분하고, 분석을 멈추게 하지 않은 질문에 "분석이 이어져요"를 단정하지 않는다', () => {
+test('확인 질문은 담당자/고객 확인·질문 이유·보완·최종 확정 전·나중에 답하기·모름을 유지하고, 회신 질문에 "분석이 이어져요"를 단정하지 않는다', () => {
   const src = readFileSync(new URL('../src/features/zr-request-analysis/RequestAnalysisLive.tsx', import.meta.url), 'utf8')
-  assert.match(src, /'고객 확인'|>고객 확인</)
-  assert.match(src, />담당자 확인</)
-  assert.match(src, /stops \? '답을 저장하면 멈춘 단계부터 분석이 이어져요\.'/)
-  assert.match(src, /'고객 회신 초안에 반영할 내용이에요\. 이 질문 때문에 분석이 멈춘 것은 아니에요\.'/)
-  assert.match(src, /미확인 · 답변 보완 필요/)
-  assert.match(src, /최종 확정 전 확인/)
-  assert.match(src, />나중에 답변</)
-  assert.match(src, /왜 묻나요 · \{question\.reason\}/)
+  assert.match(src, /'고객 확인' : '담당자 확인'/)
+  assert.match(src, /question\.reason && <p className="lra-q-why">/)
+  assert.match(src, /label: '보완 필요'/)
+  assert.match(src, /label: '최종 확정 전'/)
+  assert.match(src, />나중에 답하기</)
+  assert.match(src, />모름으로 저장</)
+  assert.match(src, /stops \? '저장하면 멈춘 단계부터 분석이 이어져요\.'/)
+  assert.match(src, /'고객 회신 초안에 반영돼요\. 고객에게 자동으로 보내지 않아요\.'/)
 })
 
 test('등록 창은 지금 서버 동작(등록하면 AI 분석 자동 시작)을 그대로 안내한다', () => {
