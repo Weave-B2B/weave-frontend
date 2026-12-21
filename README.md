@@ -2,6 +2,8 @@
 
 Weave 프론트엔드 저장소. React 19·TypeScript·Vite로 프로젝트와 계약 문서를 관리하고, 변경 요청을 접수해 AI 분석 결과를 검토한 뒤 공수 산정·합의·정산까지 처리하는 화면을 제공한다.
 
+[프로젝트 소개](https://github.com/Weave-B2B) · [서비스](https://zipercent.cloud) · [Backend MSA](https://github.com/Weave-B2B/weave-msa) · [AI Agent](https://github.com/Weave-B2B/weave-ai-agent) · [Infra](https://github.com/Weave-B2B/weave-infra) · [문서 안내](#문서-찾기)
+
 ## 주요 화면
 
 Weave QA 프로젝트의 영문 상세페이지 추가와 엑셀 다운로드 요청을 예시로, 계약 기준선 검토부터 견적 산정과 예산 확인까지의 흐름을 보여 준다.
