@@ -30,6 +30,8 @@ import { ProgressDrawer } from './ProgressDrawer'
 import { ItemEditor } from './ItemEditor'
 import { QuestionDrafts } from './QuestionDrafts'
 import { EffortEditor } from './EffortEditor'
+import { RequestAttachments } from '../requests/requestAttachments'
+import { questionTitle } from './questionText'
 
 type Props = {
   projectId: string
@@ -152,6 +154,7 @@ export function RequestAnalysisLive(props: Props) {
                     원문 {ui.expanded[at('original')] ? '접기' : '펼치기'}{ui.expanded[at('original')] ? <ChevronUp size={16} strokeWidth={1.5} /> : <ChevronDown size={16} strokeWidth={1.5} />}</button>
                 </div>
                 <p className={`utr-original-body${ui.expanded[at('original')] ? ' open' : ''}`}>{live.request?.sources.map((s) => s.mailMaskedBody || s.originalText).join('\n\n') || '원문이 없어요.'}</p>
+                <RequestAttachments projectId={projectId} files={(live.request?.sources ?? []).flatMap((s) => s.attachments ?? [])} />
               </section>
 
               {live.request?.intake && <IntakeNotice projectId={projectId} requestId={requestId} reviewVersionId={live.request.reviewVersionId} itemCount={items.length}
@@ -365,6 +368,7 @@ function QuestionCard({ question, items, onAnswer }: { question: OrchestrationQu
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const title = questionTitle(question)
   const targets = (question.item_ids || []).map((id) => items.find((i) => i.orchestrationItemId === id || i.requestItemId === id)?.displayNo).filter(Boolean)
   const [pending, setPending] = useState<{ value: string; disposition: 'provided' | 'unknown' } | null>(null)
   const closePending = useCallback(() => setPending(null), [])
@@ -377,12 +381,13 @@ function QuestionCard({ question, items, onAnswer }: { question: OrchestrationQu
     finally { setSaving(false) }
   }
   return <div className="lra-question">
-    <p>{question.target === 'client' && <span className="ut-badge brand">고객에게 확인할 질문</span>}<strong>{question.text}</strong>{question.blocking !== false && <span className="ut-badge warning">답해야 분석이 이어져요</span>}</p>
+    <p>{question.target === 'client' && <span className="ut-badge brand">고객에게 확인할 질문</span>}<strong>{title}</strong>{question.blocking !== false && <span className="ut-badge warning">답해야 분석이 이어져요</span>}</p>
     {targets.length > 0 && <p className="lra-note">대상 · {targets.join(', ')}</p>}
+    {question.question_id.startsWith('reply-') && question.reason && <p className="lra-note">{question.reason}</p>}
     {question.target === 'client' && <p className="lra-note">고객에게 보내지 않아요. 고객에게 받은 답을 담당자가 적어요.</p>}
     {question.choices?.length ? <div className="lra-choices">{question.choices.map((choice) => <button key={choice} type="button" className="ut-button secondary sm" disabled={saving} onClick={() => void submit(choice, 'provided')}>{choice}</button>)}</div> : null}
     {(question.allow_other !== false || !question.choices?.length) && <div className="lra-answer">
-      <textarea rows={2} value={text} disabled={saving} placeholder="답을 적어 주세요" aria-label={`${question.text} 답변`} onChange={(e) => setText(e.target.value)} />
+      <textarea rows={2} value={text} disabled={saving} placeholder="답을 적어 주세요" aria-label={`${title} 답변`} onChange={(e) => setText(e.target.value)} />
       <button type="button" className="ut-button primary sm" disabled={saving || !text.trim()} aria-busy={saving} onClick={() => void submit(text, 'provided')}>{saving ? '저장 중' : '답변 저장'}</button>
     </div>}
     <button type="button" className="lra-link" disabled={saving} onClick={() => void submit('모름', 'unknown')}>지금은 모름</button>

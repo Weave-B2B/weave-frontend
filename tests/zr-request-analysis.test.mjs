@@ -98,3 +98,25 @@ test('항목 번호는 기존 요청 상세의 저장 순서를 따른다', asyn
   const review = { items: [{ requestItemId: 'a' }, { requestItemId: 'b' }] }
   assert.deepEqual(numberLikeLegacy(items, review).map((i) => `${i.displayNo} ${i.text}`), ['R1 영문 상세', 'R2 상품 검색', 'R3 저장 전'])
 })
+
+test('새 요청 분석 화면의 고객 원문 영역은 기존 원문 첨부 컴포넌트로 첨부 파일을 보여 준다', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../src/features/zr-request-analysis/RequestAnalysisLive.tsx', import.meta.url), 'utf8')
+  const original = src.slice(src.indexOf('aria-label="고객 원문"'), src.indexOf('</section>', src.indexOf('aria-label="고객 원문"')))
+  assert.match(original, /<RequestAttachments projectId=\{projectId\} files=\{\(live\.request\?\.sources \?\? \[\]\)\.flatMap\(\(s\) => s\.attachments \?\? \[\]\)\} \/>/)
+  const { createElement } = await import('react')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const { RequestAttachments } = await server.ssrLoadModule('/src/features/requests/requestAttachments.tsx')
+  const html = renderToStaticMarkup(createElement(RequestAttachments, { projectId: 'p', files: [{ fileObjectId: 'f1', fileName: 'Ziper_QA_scope.pdf', fileSize: 2867 }] }))
+  assert.match(html, /Ziper_QA_scope\.pdf · 3 KB/)
+  assert.equal(renderToStaticMarkup(createElement(RequestAttachments, { projectId: 'p', files: [] })), '')
+})
+
+test('확인 질문 제목에는 AI가 붙인 항목 번호를 쓰지 않는다 (대상 번호는 항목 ID로 찾는다)', async () => {
+  const { questionTitle } = await server.ssrLoadModule('/src/features/zr-request-analysis/questionText.ts')
+  assert.equal(questionTitle({ question_id: 'reply-ri-3', text: 'R2 확인문의 답변: 영문 상세 번역 — 번역 제공 주체 확인' }), '영문 상세 번역 — 번역 제공 주체 확인')
+  assert.equal(questionTitle({ question_id: 'reply-ri-1', text: 'R1 일정 회신: 요청 일정 미정' }), '요청 일정 미정')
+  assert.equal(questionTitle({ question_id: 'q-1', text: 'R4 추가 작업 일정 확인' }), '추가 작업 일정 확인')
+  assert.equal(questionTitle({ question_id: 'q-2', text: '영문 상품 상세페이지 기능이 기준선 범위에 포함되나요?' }), '영문 상품 상세페이지 기능이 기준선 범위에 포함되나요?')
+  assert.equal(questionTitle({ question_id: 'reply-x', text: 'RFP 문서를 확인해 주세요' }), 'RFP 문서를 확인해 주세요')
+})
