@@ -54,7 +54,7 @@ export function ProjectAgreements({ projectId, onOpenRequest, onDocs }: { projec
     return () => controller.abort()
   }, [projectId, reload])
 
-  const open = (row: Row) => { patchLiveUi((u) => ({ quote: { ...u.quote, [row.requestId]: row.id } })); onOpenRequest(row.requestId) }
+  const open = (row: Row) => { patchLiveUi((u) => ({ quoteIntent: { ...u.quoteIntent, [row.requestId]: row.id } })); onOpenRequest(row.requestId) }
   const rows = load.status === 'ready' ? load.rows : []
   return <section className="ut-section utp-section" aria-label="제안·합의 문서">
     <SectionHead title="제안·합의 문서" count={load.status === 'ready' ? rows.length : undefined}

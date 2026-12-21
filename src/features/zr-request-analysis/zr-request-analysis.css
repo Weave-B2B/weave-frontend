@@ -262,3 +262,23 @@ button.lra-link{padding:0;border:0;background:none;color:var(--zr-fg-brand);font
 .lra-toast .lra-link{color:var(--zr-fg-inverse);text-decoration:underline}
 .lra-toast.is-error{background:var(--zr-bg-danger-strong, var(--zr-bg-inverse))}
 
+/* 고객 메일 (05-F12): 목적 선택·첨부·보내면 바뀌는 것 */
+.lra-mail-open{flex:none}
+.lra-purpose{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0;padding:0;border:0}
+.lra-purpose legend{margin-bottom:8px;font:600 13px/18px var(--zr-font-family);color:var(--zr-fg-secondary)}
+.lra-purpose label{display:flex;align-items:flex-start;gap:8px;padding:12px;border:var(--zr-border-default) solid var(--zr-stroke-field);border-radius:var(--zr-radius-lg);background:var(--zr-bg-surface);cursor:pointer}
+.lra-purpose label:hover{border-color:var(--zr-stroke-field-hover)}
+.lra-purpose label.on{border-color:var(--zr-stroke-brand);background:var(--zr-bg-selected)}
+.lra-purpose input{margin-top:3px}
+.lra-purpose strong{display:block;font:600 14px/20px var(--zr-font-family);color:var(--zr-fg-primary)}
+.lra-purpose small{display:block;margin-top:2px;font:500 12px/17px var(--zr-font-family);color:var(--zr-fg-tertiary)}
+.lra-attach-box{display:flex;flex-direction:column;gap:8px;padding:12px;border:var(--zr-border-default) solid var(--zr-stroke-default);border-radius:var(--zr-radius-lg);background:var(--zr-bg-field)}
+.lra-attach-head{display:flex;align-items:center;gap:8px;font:500 13px/18px var(--zr-font-family);color:var(--zr-fg-secondary)}
+.lra-attach-head strong{font-weight:600;color:var(--zr-fg-primary)}
+.lra-attach-head span{min-width:0;overflow-wrap:anywhere}
+.lra-effects{margin:4px 0 0;padding-left:18px;font:500 13px/19px var(--zr-font-family);color:var(--zr-fg-secondary)}
+.lra-pdf{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px}
+.lra-pdf-note{font:500 12px/17px var(--zr-font-family);color:var(--zr-fg-tertiary)}
+.lra-pdf-note.danger{color:var(--zr-fg-danger)}
+.lra-pdf-frame{width:100%;height:min(70vh,720px);border:var(--zr-border-default) solid var(--zr-stroke-default);border-radius:var(--zr-radius-lg)}
+@media (max-width:1365px){.lra-purpose{grid-template-columns:1fr}}

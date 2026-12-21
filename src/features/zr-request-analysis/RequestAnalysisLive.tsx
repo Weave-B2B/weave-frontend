@@ -3,7 +3,7 @@
  * AI 제안과 담당자 판단을 나눠 보이고, 고객에게 보내거나 계약·청구를 바꾸는 동작은 없다 */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { markChangeRequestViewed } from '../requests/api/changeRequests'
-import { ChevronDown, ChevronRight, ChevronUp, CircleAlert, FolderOpen, Inbox as InboxIcon, Sparkles } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronUp, CircleAlert, FolderOpen, Inbox as InboxIcon, Mail, Sparkles } from 'lucide-react'
 import { errorMessage } from '../../shared/api/client'
 import { aiScopeText, channelKorean, type MergedWorkspaceItem } from '../ai-workspace/ai-task/workspaceItem'
 import { PM_SCOPE_LABELS, type PmScopeChoice } from '../ai-workspace/ai-task/AiTaskOverlays'
@@ -23,10 +23,10 @@ import { QuoteLive, quoteWon } from './QuoteLive'
 import { QuoteEditor, quoteWriteBlock } from './QuoteEditor'
 import { FinalReview, FinalReviewActions, finalReviewBlock, useFinalReview } from './FinalReview'
 import { IntakeNotice, RequestMenu } from './RequestActions'
-import { ReplyDraft } from './ReplyDraft'
+import { ReplyDraft, type MailOpen } from './ReplyDraft'
 import { RequestBins, type RequestBin } from './RequestBins'
 import { AssistantPanel, questionOpenKey } from './AssistantPanel'
-import { isFinalOnly, isReplyQuestion, questionItems, questionStops } from './questionModel'
+import { isFinalOnly, isReplyQuestion, questionHeading, questionItems, questionStops } from './questionModel'
 import { ItemEditor } from './ItemEditor'
 import { QuestionDrafts } from './QuestionDrafts'
 import { EffortEditor } from './EffortEditor'
@@ -87,7 +87,7 @@ export function RequestAnalysisLive(props: Props) {
   const [editingEffort, setEditingEffort] = useState(false)
   const [creatingQuote, setCreatingQuote] = useState(false)
   const [askAnalyze, setAskAnalyze] = useState(0)
-  const [replying, setReplying] = useState(false)
+  const [mail, setMail] = useState<MailOpen | null>(null)
   const [bin, setBin] = useState<RequestBin | null>(null)
   const [inboxKey, setInboxKey] = useState(0)
   const title = live.request?.aiTitle || ui.aiTitles?.[requestId] || live.request?.title || '변경 요청'
@@ -114,8 +114,27 @@ export function RequestAnalysisLive(props: Props) {
       field?.querySelector<HTMLInputElement>('input')?.focus()
     })
   }
-  const quoteOpen = live.quotes?.status === 'ready' && live.quotes.versions.some((q) => q.proposalVersionId === ui.quote[requestId]) ? ui.quote[requestId] : ''
-  const openQuote = (id: string) => patchLiveUi((u) => ({ quote: { ...u.quote, [requestId]: id } }))
+  // 견적 화면은 주소(…&quote=<견적 버전 ID>)로 연다: 뒤로·앞으로 가기, 새로고침, 다른 요청에서 돌아오기가 같은 화면을 연다.
+  // 수신함에서 요청을 고르면 주소에 quote가 없으므로 언제나 원본 요청이 열린다
+  const [quoteParam, setQuoteParam] = useState(readQuoteParam)
+  useEffect(() => { const sync = () => setQuoteParam(readQuoteParam()); window.addEventListener('hashchange', sync); return () => window.removeEventListener('hashchange', sync) }, [])
+  const openQuote = useCallback((id: string, replace = false) => {
+    const next = quoteHash(id)
+    if (replace) { window.history.replaceState(window.history.state, '', next); setQuoteParam(id) } else window.location.hash = next.slice(1)
+  }, [])
+  // 제안·합의 목록에서 견적을 골라 온 경우: 한 번만 견적 화면으로 바꾼다 (뒤로 가기는 목록으로)
+  useEffect(() => {
+    const intent = getLiveUi().quoteIntent[requestId]
+    if (!intent) return
+    patchLiveUi((u) => { const quoteIntent = { ...u.quoteIntent }; delete quoteIntent[requestId]; return { quoteIntent } })
+    openQuote(intent, true)
+  }, [requestId, openQuote])
+  const quoteOpen = live.quotes?.status === 'ready' && live.quotes.versions.some((q) => q.proposalVersionId === quoteParam) ? quoteParam : ''
+  const quoteMissing = !!quoteParam && live.quotes?.status === 'ready' && !quoteOpen
+  const quoteVersionOf = (id: string) => live.quotes?.status === 'ready' ? live.quotes.versions.find((q) => q.proposalVersionId === id)?.versionNo ?? null : null
+  const kind = ui.kinds?.[requestId]
+  const mailLabel = kind === 'INQUIRY' ? '답변 메일 작성' : '메일 답장'
+  const openMail = (purpose: MailOpen['purpose'], prefill?: string) => { setMenu(null); setMail({ purpose, prefill }) }
   const loaded = live.load.status === 'ready'
   // 기존 AI 작업 화면처럼 연 요청을 읽음으로 바꾼다 (신규 표시·사이드바 숫자에서 빠진다)
   useEffect(() => { if (loaded) markChangeRequestViewed(projectId, requestId).catch(() => undefined) }, [loaded, projectId, requestId])
@@ -174,7 +193,7 @@ export function RequestAnalysisLive(props: Props) {
     else if (action === 'questions') openQuestion(itemKey)
     else if (action === 'judge' && itemKey) goJudge(itemKey)
     else if (action === 'reanalyze') setAskAnalyze((n) => n + 1)
-    else if (action === 'ask-customer') scrollTo('lra-drafts')
+    else if (action === 'ask-customer') openMail('reply', customerAsk(items.filter((i) => isTarget(i) && latestOf(i)?.scopeStatus === 'UNCLEAR')))
     else if (action === 'final') { patchLiveUi((u) => ({ target: { ...u.target, [requestId]: FINAL_TARGET } })); scrollTo('lra-final') }
     else if (action === 'impact') scrollTo('lra-impact')
     else if (action === 'quote-create') setCreatingQuote(true)
@@ -231,6 +250,7 @@ export function RequestAnalysisLive(props: Props) {
     else if (action.id === 'reason') goJudge(key)
     else if (action.id === 'detail') showItem(key)
     else if (action.id === 'question') { const q = openQuestionsOf(menuItem)[0]; if (q) openQuestion(q.question_id) }
+    else if (action.id === 'ask-customer') openMail('reply', customerAsk([menuItem]))
     else if (action.id === 'history') { showItem(key); requestAnimationFrame(() => document.getElementById(`lra-history-${key}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })) }
   }
   /** 지금 항목 다음에 판단할 항목 (판단 전인 항목 먼저) */
@@ -248,7 +268,7 @@ export function RequestAnalysisLive(props: Props) {
       : live.load.status === 'error' ? <State title="변경 요청을 불러오지 못했어요" description={live.load.message} action={<button type="button" className="ut-button secondary" onClick={() => void live.reload()}>다시 불러오기</button>} />
       : quoteOpen && live.quotes?.status === 'ready' && live.review ? <QuoteLive reviewId={live.review.reviewVersionId} reviewStatus={live.review.reviewStatus} crNumber={live.request?.crNumber || '변경 요청'}
         versions={live.quotes.versions} history={live.quotes.history} estimate={live.estimate} proposalId={quoteOpen} canApprove={props.canApprove === true}
-        onSelect={openQuote} onChanged={live.reloadQuotes} />
+        onSelect={openQuote} onChanged={live.reloadQuotes} onBack={() => openQuote('')} onSendMail={() => openMail('quote')} />
       : <>
         <section className="ut-workspace utr-workspace lra-main" aria-label={`${live.request?.crNumber || ''} 요청 상세`}>
           <div className="ut-scroll">
@@ -260,15 +280,18 @@ export function RequestAnalysisLive(props: Props) {
                   <h1>{title}</h1>
                   <p>{[live.request?.crNumber, live.request?.sources[0]?.requester || '요청자 미지정', projectName].join(' · ')}</p>
                 </div>
+                {live.request && <button type="button" className="ut-button secondary sm lra-mail-open" onClick={() => openMail('reply')}><Mail size={16} strokeWidth={1.5} aria-hidden />{mailLabel}</button>}
                 <button type="button" className={`utr-ai-toggle${ui.aiOpen ? ' on' : ''}`} aria-pressed={ui.aiOpen} onClick={() => patchLiveUi((u) => (u.aiOpen ? { aiOpen: false } : { aiOpen: true, inboxOpen: false }))}>
                   <Sparkles size={18} strokeWidth={1.5} />AI{live.questions.length > 0 && <span className="utr-count" aria-label={`확인 질문 ${live.questions.length}건`}>{live.questions.length}</span>}
                 </button>
                 <RequestMenu projectId={projectId} requestId={requestId} crNumber={live.request?.crNumber || '이 요청'} onRemoved={onBack} onUseLegacy={props.onUseLegacy}
                   onEditItems={live.review ? () => setEditingItems(true) : undefined} editItemsBlock={live.review && live.review.reviewStatus !== 'DRAFT' ? '확정된 검토 버전은 항목을 바꿀 수 없어요' : ''}
-                  onReplyMail={live.request ? () => setReplying(true) : undefined} onBin={setBin} />
+                  onReplyMail={live.request ? () => openMail('reply') : undefined} onBin={setBin} />
               </header>
 
               {live.load.status === 'ready' && <NextStepPanel step={step} onAction={runStep} />}
+              {quoteMissing && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />주소의 견적 버전을 이 요청에서 찾지 못해 요청 화면을 열었어요.
+                <button type="button" className="lra-link" onClick={() => openQuote('', true)}>알림 닫기</button></p>}
 
               <section className="utr-original" aria-label="고객 원문">
                 <div className="utr-original-head">
@@ -317,7 +340,7 @@ export function RequestAnalysisLive(props: Props) {
                     description={live.run.view?.runId ? '끝나면 이 자리에 항목이 나와요. 그동안 원문을 먼저 확인할 수 있어요.' : 'AI 분석을 시작하면 원문을 항목으로 나눠요.'} />}
               </section>
 
-              {live.review && <QuestionDrafts projectId={projectId} requestId={requestId} review={live.review} onSaved={() => void live.reload()} />}
+              {live.review && <QuestionDrafts projectId={projectId} requestId={requestId} review={live.review} onSaved={() => void live.reload()} onMail={(text) => openMail('reply', text)} />}
               <JudgmentHistory items={items} judgments={live.judgments} />
               <ImpactSection impact={live.impact} estimate={live.estimate} view={live.run.view} items={items} onOpenImpact={props.onOpenImpact}
                 canEdit={live.review?.reviewStatus === 'DRAFT'} onEdit={() => setEditingEffort(true)} />
@@ -379,7 +402,8 @@ export function RequestAnalysisLive(props: Props) {
           selected={items.find((i) => i.key === targetKey) ?? null} questions={live.questions} onAnswer={live.answer} onShowItem={showItem}
           steps={live.run.steps.map(userStep)} stepText={stepReason} holdReason={stepInput.holdReason ?? null}
           runBadge={live.run.loadingInitial ? { label: '상태 확인 중', tone: 'neutral' } : runBadge(live.run.view?.status, live.run.variant, live.run.view?.agentStates)}
-          onOpenWorkspace={props.onOpenWorkspace} onClose={() => patchLiveUi(() => ({ aiOpen: false }))} />}
+          onOpenWorkspace={props.onOpenWorkspace} onClose={() => patchLiveUi(() => ({ aiOpen: false }))}
+          onAskCustomer={(q) => { const linked = questionItems(q, items); openMail('reply', customerQuestion(questionHeading(q, linked.length === 1 ? itemName(linked[0].text) : null), linked)) }} />}
         {editingItems && live.review && <ItemEditor projectId={projectId} requestId={requestId} review={live.review} sourceId={live.request?.sources[0]?.requestSourceId ?? null}
           onClose={() => setEditingItems(false)} onSaved={() => { setEditingItems(false); void live.reload() }} />}
         {editingEffort && live.review && <EffortEditor projectId={projectId} reviewId={live.review.reviewVersionId} items={items.flatMap((i) => i.requestItemId ? [{ requestItemId: i.requestItemId, label: i.displayNo }] : [])} roleName={(code) => ROLE_NAMES[code] || code}
@@ -388,13 +412,33 @@ export function RequestAnalysisLive(props: Props) {
         {creatingQuote && live.review && live.estimate && <QuoteEditor reviewId={live.review.reviewVersionId} estimate={live.estimate} base={null} mode="create" defaultTitle={title}
           onClose={() => setCreatingQuote(false)} onSaved={(saved) => { setCreatingQuote(false); live.reloadQuotes(); openQuote(saved.proposalVersionId) }} />}
         {bin && <RequestBins projectId={projectId} projectName={projectName} bin={bin} onSwitch={setBin} onClose={() => setBin(null)} onChanged={() => setInboxKey((k) => k + 1)} />}
-        {replying && live.request && <ReplyDraft projectId={projectId} requestId={requestId} crNumber={live.request.crNumber || '이 요청'} request={live.request} view={live.run.view} onClose={() => setReplying(false)} />}
         {menu && menuItem && <ItemActionMenu menu={menu} onAction={onMenuAction} onClose={closeMenu}
           model={{ title: `${menuItem.displayNo} ${itemName(menuItem.text)}`, current: latestOf(menuItem)?.scopeStatus ?? null, judgeBlock: judgeBlockOf(menuItem),
             questions: openQuestionsOf(menuItem).length, hasHistory: !!latestOf(menuItem) }} />}
       </>}
+    {mail && live.request && <ReplyDraft key={`${requestId}:${mail.purpose}:${mail.prefill || ''}`} projectId={projectId} requestId={requestId} crNumber={live.request.crNumber || '이 요청'} request={live.request} view={live.run.view}
+      open={mail} quoteVersionOf={quoteVersionOf} onClose={() => { setMail(null); live.reloadQuotes() }}
+      onOpenQuote={live.quotes?.status === 'ready' && live.quotes.versions.length ? () => { setMail(null); openQuote([...(live.quotes as Extract<LiveQuotes, { status: 'ready' }>).versions].sort((a, b) => b.versionNo - a.versionNo)[0].proposalVersionId) } : undefined} />}
   </Shell>
 }
+
+const readQuoteParam = () => new URLSearchParams(window.location.hash.split('?')[1] || '').get('quote') || ''
+/** 지금 주소에서 quote 값만 바꾼 주소 */
+const quoteHash = (id: string) => {
+  const [path, query = ''] = window.location.hash.replace(/^#/, '').split('?')
+  const params = new URLSearchParams(query)
+  if (id) params.set('quote', id); else params.delete('quote')
+  const q = params.toString()
+  return `#${path}${q ? `?${q}` : ''}`
+}
+/** 불명확 항목을 고객에게 물어보는 메일 본문 (담당자가 고쳐 쓴다) */
+export const customerAsk = (items: { displayNo: string; text: string }[]) => items.length
+  ? `아래 항목의 범위를 정하려면 확인이 필요합니다.\n${items.map((i) => `- ${i.displayNo} ${itemName(i.text)}: `).join('\n')}`
+  : ''
+
+/** AI 고객 확인 질문을 고객에게 묻는 메일 본문 */
+export const customerQuestion = (heading: string, linked: { displayNo: string; text: string }[]) =>
+  `확인 부탁드립니다.\n- ${linked.length ? `${linked.map((i) => `${i.displayNo} ${itemName(i.text)}`).join(', ')}: ` : ''}${heading}`
 
 /** 다른 요청 열기: 앱이 주소 변경을 듣고 같은 요청 분석 화면으로 연다 */
 const openRequestByHash = (projectId: string, requestId: string) => {
@@ -689,7 +733,7 @@ function QuoteSection({ quotes, onOpen, writeBlock, onCreate, onRetry }: { quote
     <div className="lra-section-head">
       <h2 id="lra-quote">견적·합의 <span>{versions.length || ''}</span></h2>
       {quotes.status === 'ready' && !quotes.versions.length && <button type="button" className="ut-button secondary sm" disabled={!!writeBlock} title={writeBlock || undefined} onClick={onCreate}>견적 만들기</button>}
-      <p>견적은 고객에게 자동으로 보내지 않아요. 버전을 열어 내부 확인, 전달·응답을 기록해요. 합의는 고객 응답을 기록할 때만 남아요.</p>
+      <p>견적은 고객에게 자동으로 보내지 않아요. 버전을 열어 내부 확인을 받고, 승인된 견적서는 담당자가 확인해 메일로 보내요. 합의는 고객 응답을 기록할 때만 남아요.</p>
     </div>
     {quotes.status === 'error' ? <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />견적을 불러오지 못했어요. {quotes.message}<button type="button" className="lra-link" onClick={onRetry}>다시 불러오기</button></p>
       : !versions.length ? <p className="lra-empty">{writeBlock ? `아직 만든 견적이 없어요. ${writeBlock}` : '아직 만든 견적이 없어요. 견적 만들기로 초안을 만들어요.'}</p>
@@ -703,7 +747,7 @@ function QuoteSection({ quotes, onOpen, writeBlock, onCreate, onRetry }: { quote
             <td><button type="button" className="ut-button secondary sm" onClick={() => onOpen(v.proposalVersionId)}>열기</button></td>
           </tr>)}</tbody>
         </table></div>
-        {history.length > 0 && <ol className="lra-history" aria-label="견적·합의 이력">{history.map((h) => <li key={`${h.type}-${h.referenceId}-${h.occurredAt}`}>{when(h.occurredAt)} · {h.summary}</li>)}</ol>}
+        {history.length > 0 && <ol className="lra-history" aria-label="견적·합의 이력">{history.map((h) => <li key={`${h.type}-${h.referenceId}-${h.occurredAt}`}>{when(h.occurredAt)} · {h.type === 'DELIVERY' ? `고객 전달 · ${h.summary}` : h.type === 'CUSTOMER_RESPONSE' ? `고객 응답 · ${h.summary}` : h.summary}</li>)}</ol>}
       </>}
   </section>
 }

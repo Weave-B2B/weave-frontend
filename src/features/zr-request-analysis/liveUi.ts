@@ -20,8 +20,6 @@ export type LiveUi = {
   target: Record<string, string>
   /** 요청/항목 키별 펼침 */
   expanded: Record<string, boolean>
-  /** 요청별 연 견적 버전(proposalVersionId). 비면 요청 상세 */
-  quote: Record<string, string>
   /** 마지막으로 읽은 수신함의 내 확인 필요 수. 접힌 수신함 열기 칩에 보인다 */
   needsMe: number | null
   /** 지금 연 요청의 단계(상세 맨 위와 같은 이름). 수신함의 같은 요청 카드가 그대로 쓴다 */
@@ -34,10 +32,16 @@ export type LiveUi = {
   answers: Record<string, { choice: string; text: string }>
   /** 요청별 AI 대화 입력 중인 글 */
   chatDraft: Record<string, string>
+  /** 요청별 작성 중인 고객 메일. 창을 닫아도 남고, 보내거나 '작성 내용 지우기'를 누를 때만 지운다 */
+  mailDraft: Record<string, { purpose: 'reply' | 'quote'; to: string; subject: string; body: string }>
+  /** 제안·합의 목록에서 견적을 눌러 요청을 열 때 한 번만 쓰는 값 (요청 ID → 견적 버전 ID). 요청 화면이 주소로 옮기고 지운다 */
+  quoteIntent: Record<string, string>
+  /** 요청 종류 (목록 응답에서만 알 수 있다): 요청 ID → CHANGE·INQUIRY */
+  kinds: Record<string, 'CHANGE' | 'INQUIRY'>
 }
 
 const STORAGE_KEY = 'zr.requestAnalysis.ui'
-export const defaultLiveUi = (): LiveUi => ({ inboxOpen: true, aiOpen: false, tab: 'all', query: '', sort: 'NEWEST', projectId: '', inboxScroll: 0, selection: {}, target: {}, expanded: {}, quote: {}, needsMe: null, stage: null, aiTitles: {}, aiTab: 'chat', answers: {}, chatDraft: {} })
+export const defaultLiveUi = (): LiveUi => ({ inboxOpen: true, aiOpen: false, tab: 'all', query: '', sort: 'NEWEST', projectId: '', inboxScroll: 0, selection: {}, target: {}, expanded: {}, needsMe: null, stage: null, aiTitles: {}, aiTab: 'chat', answers: {}, chatDraft: {}, mailDraft: {}, quoteIntent: {}, kinds: {} })
 
 const read = (): LiveUi => {
   try {
