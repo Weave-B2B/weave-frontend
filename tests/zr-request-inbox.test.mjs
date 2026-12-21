@@ -1,16 +1,17 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createServer } from 'vite'
 const server = await createServer({ optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
 after(() => server.close())
 const { inboxStatus, inboxStatusLabel, itemCountLabel, filterLiveInbox, receivedLabel } = await server.ssrLoadModule('/src/features/zr-request-analysis/LiveInbox.tsx')
-const { UNSUPPORTED_SINGLE, UNSUPPORTED_MULTI } = await server.ssrLoadModule('/src/features/zr-request-analysis/UnsupportedProcessMenu.tsx')
+const { itemMenuActions, STRATEGY_NOTE } = await server.ssrLoadModule('/src/features/zr-request-analysis/ItemActionMenu.tsx')
 
 const row = (over) => ({ changeRequestId: 'cr', projectId: 'p', crNumber: 'CR-1', title: '요청', progressStatus: 'IN_REVIEW', scopeSummary: { totalItems: 2, pm: { unjudged: 0, unclear: 0 } }, ...over })
 
 test('수신함 상태는 실행·완료·실패·질문 대기·미판단·최종 검토·보류·고객 협의 순으로 정하고, 그 밖은 서버 진행 상태 문구를 쓴다', () => {
   assert.equal(inboxStatusLabel(row({ analysisRunStatus: 'FAILED' })), '분석 실패')
-  assert.equal(inboxStatusLabel(row({ analysisRunStatus: 'WAITING_INPUT', scopeSummary: { totalItems: 2, pm: { unjudged: 2, unclear: 0 } } })), '답변 필요')
+  assert.equal(inboxStatusLabel(row({ analysisRunStatus: 'WAITING_INPUT', scopeSummary: { totalItems: 2, pm: { unjudged: 2, unclear: 0 } } })), '추가 확인 필요')
   assert.equal(inboxStatusLabel(row({ analysisRunStatus: 'HELD', scopeSummary: { totalItems: 2, pm: { unjudged: 1, unclear: 0 } } })), '담당자 판단 필요')
   assert.equal(inboxStatusLabel(row({ analysisRunStatus: 'WAITING_PM_REVIEW' })), '최종 검토 필요')
   assert.equal(inboxStatusLabel(row({ analysisRunStatus: 'HELD' })), '담당자 확인 필요')
@@ -42,10 +43,18 @@ test('수신 시각은 오늘이면 시각, 어제면 어제, 그 전은 날짜�
   assert.equal(receivedLabel(null, now), '')
 })
 
-test('대응 7종은 서버가 없어 준비 중 안내를 보이고, 범위 판단은 항목 상세로 안내한다', () => {
-  assert.match(UNSUPPORTED_SINGLE, /서버 준비 중/)
-  assert.match(UNSUPPORTED_SINGLE, /항목 상세에서 저장/)
-  assert.match(UNSUPPORTED_MULTI, /하나씩/)
+test('항목 처리 메뉴는 실행할 수 있는 동작만 보인다 (비활성 버튼을 나열하지 않는다)', () => {
+  const fresh = itemMenuActions({ title: 'R1 검색 필터', current: null, judgeBlock: '', questions: 0, hasHistory: false })
+  assert.deepEqual(fresh.map((a) => a.label), ['범위 내', '범위 밖', '불명확', '이유를 적어 판단하기', 'AI 제안·계약 근거 보기'])
+  const judged = itemMenuActions({ title: 'R1 검색 필터', current: 'OUT_OF_SCOPE', judgeBlock: '', questions: 2, hasHistory: true })
+  assert.equal(judged.find((a) => a.id === 'pick' && a.current).label, '범위 밖')
+  assert.deepEqual(judged.slice(3).map((a) => a.label), ['이유를 적어 판단 바꾸기', 'AI 제안·계약 근거 보기', '확인 질문 2건 보기', '판단 이력 보기'])
+  // 확정된 검토 버전: 판단을 저장할 수 없으니 판단 동작을 아예 넣지 않는다
+  const frozen = itemMenuActions({ title: 'R1', current: 'OUT_OF_SCOPE', judgeBlock: '확정된 검토 버전이라 판단을 바꿀 수 없어요.', questions: 0, hasHistory: true })
+  assert.deepEqual(frozen.map((a) => a.id), ['detail', 'history'])
+  assert.match(STRATEGY_NOTE, /대응 전략.*최종 검토/)
+  const src = readFileSync(new URL('../src/features/zr-request-analysis/ItemActionMenu.tsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(src, /준비 중|<button[^>]*\sdisabled/)
 })
 
 test('수신함 정렬은 받은 시각(없으면 등록 시각) 기준으로 최근·오래된 순을 바꾼다', async () => {

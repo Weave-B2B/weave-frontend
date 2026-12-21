@@ -72,6 +72,7 @@ export type FinalReviewState = ReturnType<typeof useFinalReview>
 export function FinalReviewActions({ state, blocked, canApprove }: { state: FinalReviewState; blocked: boolean; canApprove: boolean }) {
   const reason = !canApprove ? '승인 권한이 있는 담당자만 확정하거나 보류할 수 있어요.' : blocked ? '판단이 끝나지 않은 항목이 있어요.' : !state.strategy ? '대응 전략을 먼저 골라 주세요.' : undefined
   return <>
+    {reason && <span className="lra-bar-note" role="status">{reason}</span>}
     <button type="button" className="ut-button secondary" disabled={!canApprove || !!state.saving} aria-busy={state.saving === 'hold'} onClick={() => void state.submit('hold')}>{state.saving === 'hold' ? '저장 중' : '검토 보류'}</button>
     <button type="button" className="ut-button primary" disabled={!!reason || !!state.saving} title={reason} aria-busy={state.saving === 'approve'} onClick={() => void state.submit('approve')}>{state.saving === 'approve' ? '저장 중' : '판단 확정'}</button>
   </>
