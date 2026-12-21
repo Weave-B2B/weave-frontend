@@ -20,13 +20,13 @@ test('등록하고 AI 분석은 등록 뒤 시작 API를 한 번 부른다', asy
 
 test('서버 자동 시작이 켜져 시작 요청이 충돌해도, 실행이 이미 있으면 시작된 것으로 본다 (두 번 시작하지 않음)', async () => {
   let starts = 0
-  const result = await flow.startAnalysisAfterRegister(true, async () => { starts++; throw new Error('CONFLICT') }, async () => true)
+  const result = await flow.startAnalysisAfterRegister(true, async () => { starts++; throw new Error('CONFLICT') }, async () => 'running')
   assert.deepEqual(result, { started: true })
   assert.equal(starts, 1)
 })
 
 test('시작이 실패하고 실행도 없으면 등록은 유지하고 다시 시작 방법을 안내한다', async () => {
-  const result = await flow.startAnalysisAfterRegister(true, async () => { throw new Error('기준선 없음') }, async () => false)
+  const result = await flow.startAnalysisAfterRegister(true, async () => { throw new Error('기준선 없음') }, async () => null)
   assert.equal(result.started, false)
   assert.match(result.message, /요청은 등록했지만 AI 분석을 시작하지 못했어요 \(기준선 없음\).*AI 분석 시작/)
 })
@@ -56,4 +56,24 @@ test('확인 질문은 담당자/고객 확인을 구분하고, 분석을 멈추
   assert.match(src, />담당자 확인</)
   assert.match(src, /question\.blocking !== false \? '답을 저장하면 멈춘 단계부터 분석이 이어져요\.' : '고객 회신 초안에 반영할 내용이에요/)
   assert.match(src, /왜 묻나요 · \{question\.reason\}/)
+})
+
+test('시작 요청이 실패했을 때 기존 실행이 실패·취소·중단이면 시작 성공으로 보지 않는다 (IT-08·09)', async () => {
+  for (const status of ['error', 'failed', 'cancelled', 'stopped', 'unknown_state']) {
+    const result = await flow.startAnalysisAfterRegister(true, async () => { throw new Error('CONFLICT') }, async () => status)
+    assert.equal(result.started, false, status)
+  }
+  const failed = await flow.startAnalysisAfterRegister(true, async () => { throw new Error('CONFLICT') }, async () => 'error')
+  assert.match(failed.message, /현재 실행 상태: 실패/)
+  for (const status of ['ready', 'running', 'waiting', 'waiting_input', 'waiting_final_review', 'completed']) {
+    assert.equal(flow.runStartedFromStatus(status), true, status)
+  }
+  assert.equal(flow.runStartedFromStatus(null), false)
+})
+
+test('시작 요청이 시간 초과로 실패해도 상태 조회로 실행 중이면 성공, 조회도 실패하면 재시작 안내 (IT-07)', async () => {
+  const timeout = () => { throw new Error('요청 시간이 초과됐어요') }
+  assert.deepEqual(await flow.startAnalysisAfterRegister(true, async () => timeout(), async () => 'running'), { started: true })
+  const r = await flow.startAnalysisAfterRegister(true, async () => timeout(), async () => { throw new Error('net') })
+  assert.equal(r.started, false)
 })

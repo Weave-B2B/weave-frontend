@@ -54,7 +54,7 @@ export function RequestCreateModal({ projectId: fixedProjectId, projectOptions, 
           requester: who || null, receivedAt: new Date(`${date}T09:00:00+09:00`).toISOString(), fileObjectIds })
         const request: ChangeRequest = { id: created.changeRequestId, number: created.crNumber, status: created.progressStatus, title, channel, owner: who || '미지정', date: date.slice(5).replace('-', '.'), reviewCount: 0, items: [] }
         const analysis = await startAnalysisAfterRegister(analyze, () => startOrchestration(projectId, created.changeRequestId),
-          () => getOrchestrationStatus(projectId, created.changeRequestId).then((view) => !!view?.runId))
+          () => getOrchestrationStatus(projectId, created.changeRequestId).then((view) => view?.runId ? view.status : null))
         if (analysis && !analysis.started) { setRegistered({ request, projectId, message: analysis.message }); return }
         onSave(request, analyze, projectId)
       } catch (reason) { setError(failMessage(reason)) } finally { setSaving(false) }

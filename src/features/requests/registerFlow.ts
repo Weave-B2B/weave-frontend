@@ -37,20 +37,29 @@ export function rejectedMessage(rejected: { name: string; reason: string }[], du
 
 export type AnalysisStart = { started: true } | { started: false; message: string } | null
 
+/** 실행이 살아 있거나 끝까지 간 상태. 실패·취소·중단·알 수 없는 상태는 시작 성공으로 보지 않는다 */
+const LIVE_RUN = new Set(['ready', 'queued', 'running', 'retrying', 'waiting', 'waiting_input', 'waiting_final_review', 'completed'])
+const RUN_LABEL: Record<string, string> = { error: '실패', failed: '실패', cancelled: '취소됨', canceled: '취소됨', stopped: '중단됨', aborted: '중단됨' }
+
+export function runStartedFromStatus(status: string | null | undefined): boolean {
+  return !!status && LIVE_RUN.has(status)
+}
+
 /**
  * 등록만 할 때는 분석을 시작하지 않는다. '등록하고 AI 분석'일 때만 등록이 성공한 뒤 기존 시작 API를 한 번 부른다.
- * 서버 자동 시작이 켜져 있으면 같은 요청의 Run을 서버가 다시 쓰므로(기존 Run 확인) 두 번 실행되지 않는다.
- * 시작이 실패해도 등록은 그대로 두고, 요청 화면의 'AI 분석 시작'으로 다시 시작하도록 안내한다.
+ * 시작 요청이 실패하면 실행 상태를 조회한다. 서버 자동 시작으로 이미 대기·실행 중이면 시작된 것으로 보고,
+ * 실행이 없거나 실패·취소·중단 상태면 등록은 유지하고 다시 시작하도록 안내한다.
  */
-export async function startAnalysisAfterRegister(analyze: boolean, start: () => Promise<unknown>, hasRun?: () => Promise<boolean>): Promise<AnalysisStart> {
+export async function startAnalysisAfterRegister(analyze: boolean, start: () => Promise<unknown>, runStatus?: () => Promise<string | null>): Promise<AnalysisStart> {
   if (!analyze) return null
   try {
     await start()
     return { started: true }
   } catch (reason) {
-    // 서버 자동 시작이 먼저 Run을 만들고 실행 중이면 시작 요청이 충돌할 수 있다. 이미 실행이 있으면 시작된 것으로 본다
-    if (hasRun && await hasRun().catch(() => false)) return { started: true }
-    const detail = reason instanceof Error && reason.message ? ` (${reason.message})` : ''
+    const status = runStatus ? await runStatus().catch(() => null) : null
+    if (runStartedFromStatus(status)) return { started: true }
+    const state = status ? ` · 현재 실행 상태: ${RUN_LABEL[status] ?? status}` : ''
+    const detail = reason instanceof Error && reason.message ? ` (${reason.message}${state})` : state ? ` (${state.slice(3)})` : ''
     return { started: false, message: `요청은 등록했지만 AI 분석을 시작하지 못했어요${detail}. 요청 화면의 'AI 분석 시작'으로 다시 시작해 주세요.` }
   }
 }
