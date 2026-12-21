@@ -85,9 +85,10 @@ button.lra-link{padding:0;border:0;background:none;color:var(--zr-fg-brand);font
 .lra-fields .ute-field{min-width:0}
 .lra-fields .ute-field input{width:100%;min-width:0;box-sizing:border-box}
 .zr-on .lra-frame>.wv-pd-main{position:relative}
-.zr-on .lra-frame .wv-pd-lnb{position:absolute;top:0;left:0;height:56px;padding:0 32px}
-@media (max-width:1439px){.zr-on .lra-frame .wv-pd-lnb{padding:0 24px}}
-@media (min-width:1920px){.zr-on .lra-frame .wv-pd-lnb{padding:0 40px}}
+/* GNB 경로: 사이드바 접힘과 무관하게 공통 경로(.zr-gnb-crumbs)와 같은 자리에 고정 */
+.zr-on .lra-frame .wv-pd-lnb{position:fixed;top:0;left:264px;z-index:11;height:56px;padding:0}
+@media (min-width:1440px){.zr-on .lra-frame .wv-pd-lnb{left:272px}}
+@media (min-width:1920px){.zr-on .lra-frame .wv-pd-lnb{left:280px}}
 .lra-crumb{padding:0;border:0;background:none;font:inherit;color:inherit;cursor:pointer}
 .lra-crumb:hover{color:#191f28;text-decoration:underline}
 .lra-crumb:focus-visible{outline:2px solid #3182f6;outline-offset:2px;border-radius:2px}
