@@ -381,9 +381,9 @@ function QuestionCard({ question, items, onAnswer }: { question: OrchestrationQu
     finally { setSaving(false) }
   }
   return <div className="lra-question">
-    <p>{question.target === 'client' && <span className="ut-badge brand">고객에게 확인할 질문</span>}<strong>{title}</strong>{question.blocking !== false && <span className="ut-badge warning">답해야 분석이 이어져요</span>}</p>
+    <p>{question.target === 'client' ? <span className="ut-badge brand">고객 확인</span> : <span className="ut-badge">담당자 확인</span>}<strong>{title}</strong>{question.blocking !== false && <span className="ut-badge warning">답해야 분석이 이어져요</span>}</p>
     {targets.length > 0 && <p className="lra-note">대상 · {targets.join(', ')}</p>}
-    {question.question_id.startsWith('reply-') && question.reason && <p className="lra-note">{question.reason}</p>}
+    {question.reason && <p className="lra-note">왜 묻나요 · {question.reason}</p>}
     {question.target === 'client' && <p className="lra-note">고객에게 보내지 않아요. 고객에게 받은 답을 담당자가 적어요.</p>}
     {question.choices?.length ? <div className="lra-choices">{question.choices.map((choice) => <button key={choice} type="button" className="ut-button secondary sm" disabled={saving} onClick={() => void submit(choice, 'provided')}>{choice}</button>)}</div> : null}
     {(question.allow_other !== false || !question.choices?.length) && <div className="lra-answer">
@@ -391,13 +391,14 @@ function QuestionCard({ question, items, onAnswer }: { question: OrchestrationQu
       <button type="button" className="ut-button primary sm" disabled={saving || !text.trim()} aria-busy={saving} onClick={() => void submit(text, 'provided')}>{saving ? '저장 중' : '답변 저장'}</button>
     </div>}
     <button type="button" className="lra-link" disabled={saving} onClick={() => void submit('모름', 'unknown')}>지금은 모름</button>
-    <p className="lra-note">답을 저장하면 멈춘 단계부터 분석이 이어져요.{question.assumption_if_unknown ? ` 모름으로 두면 이렇게 가정해요: ${question.assumption_if_unknown}` : ''}</p>
-    {pending && <UtModal title="답을 저장하고 분석을 이어갈까요?" width={480} onClose={closePending}
+    <p className="lra-note">{question.blocking !== false ? '답을 저장하면 멈춘 단계부터 분석이 이어져요.' : '고객 회신 초안에 반영할 내용이에요. 이 질문 때문에 분석이 멈춘 것은 아니에요.'}</p>
+    {question.assumption_if_unknown && <p className="lra-note">모름으로 두면 이렇게 가정해요 · {question.assumption_if_unknown}</p>}
+    {pending && <UtModal title={question.blocking !== false ? '답을 저장하고 분석을 이어갈까요?' : '답을 저장할까요?'} width={480} onClose={closePending}
       footer={<>
         <button type="button" className="ut-button secondary" onClick={closePending}>취소</button>
         <button type="button" className="ut-button primary" onClick={() => void save(pending.value, pending.disposition)}>저장하고 이어서 분석</button>
       </>}>
-      <p className="lra-dialog-text">답({pending.disposition === 'unknown' ? '지금은 모름' : `“${pending.value}”`})을 저장하고, 멈춘 단계부터 분석을 이어가요.</p>
+      <p className="lra-dialog-text">답({pending.disposition === 'unknown' ? '지금은 모름' : `“${pending.value}”`})을 저장{question.blocking !== false ? '하고, 멈춘 단계부터 분석을 이어가요.' : '해요. 저장 뒤 서버가 남은 분석 단계를 이어갈 수 있어요.'}</p>
       <p className="lra-dialog-text">실제 AI를 호출해 사용량이 들어요.</p>
     </UtModal>}
     {error && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{error} 입력한 답은 그대로 있어요.</p>}
