@@ -8,6 +8,7 @@ import { errorMessage } from '../../shared/api/client'
 import { getCurrentBaseline, listDocuments, type BaselineDetail, type BaselineDocument, type DocumentSummary, type JudgmentRole } from '../documents/api/documents'
 import { createConfirmedBaseline, getBaseline, listBaselines, listDocumentVersions, type BaselineSummary, type DocumentVersion } from '../documents/api/baselineDocs'
 import { UtButton, UtModal, UtSegment } from '../../demo/ut56/ui'
+import { PrevBaselines } from './BaselineHistoryLive'
 import { BaselineDocsScreen } from '../documents/BaselineDocsScreen'
 import { hashWithView, type BaselineDocsProject } from '../documents/baselineDocsModel'
 import { SectionHead, StateBox, Tag } from '../../demo/ut56/projects/ui'
@@ -31,6 +32,7 @@ export type DocsManage = { project: BaselineDocsProject; live: boolean; memberNa
 const readDocsView = () => new URLSearchParams(window.location.hash.split('?')[1] || '').get('view')
 export function DocsLive({ projectId, canManage, manage }: { projectId: string; canManage: boolean; manage: DocsManage }) {
   const [workspace, setWorkspace] = useState<string | null>(() => readDocsView())
+  const [prev, setPrev] = useState(false)
   const openWorkspace = (view: string) => { window.history.pushState(window.history.state, '', hashWithView(view || 'baseline:')); setWorkspace(view || 'baseline:') }
   const closeWorkspace = () => { window.history.pushState(window.history.state, '', hashWithView('')); setWorkspace(null) }
   useEffect(() => { const sync = () => setWorkspace(readDocsView()); window.addEventListener('popstate', sync); return () => window.removeEventListener('popstate', sync) }, [])
@@ -40,10 +42,11 @@ export function DocsLive({ projectId, canManage, manage }: { projectId: string; 
       <span className="utp-grow" />
       <button type="button" className="utp-link" onClick={closeWorkspace}>기준선과 문서 요약으로</button>
     </div>} />
-  return <DocsSummary projectId={projectId} canManage={canManage} onWorkspace={openWorkspace} />
+  if (prev) return <PrevBaselines projectId={projectId} canJudge={manage.canJudge} onBack={() => setPrev(false)} onOpen={(id) => openWorkspace(`baseline:${id}`)} onChanged={() => undefined} />
+  return <DocsSummary projectId={projectId} canManage={canManage} onWorkspace={openWorkspace} onPrev={() => setPrev(true)} />
 }
 
-function DocsSummary({ projectId, canManage, onWorkspace }: { projectId: string; canManage: boolean; onWorkspace: (view: string) => void }) {
+function DocsSummary({ projectId, canManage, onWorkspace, onPrev }: { projectId: string; canManage: boolean; onWorkspace: (view: string) => void; onPrev: () => void }) {
   const [load, setLoad] = useState<Load<{ baseline: BaselineDetail | null; documents: DocumentSummary[] }>>({ state: 'loading' })
   const [reload, setReload] = useState(0)
   const [panel, setPanel] = useState<Panel | null>(null)
@@ -61,6 +64,7 @@ function DocsSummary({ projectId, canManage, onWorkspace }: { projectId: string;
   const reviewable = data ? data.documents.filter((doc) => doc.latestVersion) : []
   return <section className="ut-section utp-section">
     <SectionHead title="기준선과 문서" count={baseline ? baseline.documents.length + 1 : undefined} desc="현재 적용 중인 기준과 원본 위치예요 · 판단과 산정은 각 기록 당시 버전을 따로 보관해요">
+      <UtButton size="sm" onClick={onPrev}>이전 기준선</UtButton>
       <UtButton size="sm" disabled={!reviewable.length} onClick={() => onWorkspace('ai:')}>AI로 함께 검토</UtButton>
     </SectionHead>
     {notice && <div className="utp-origin utp-origin-block" role="status"><Info size={16} strokeWidth={1.5} aria-hidden="true" /><span><strong>{notice}</strong></span>
@@ -85,7 +89,7 @@ function DocsSummary({ projectId, canManage, onWorkspace }: { projectId: string;
       <button type="button" className="utp-link" onClick={() => setPanel({ kind: 'baseline-compare' })}>이전 기준선과 비교</button>
       {canManage && <button type="button" className="utp-link" onClick={() => setPanel({ kind: 'new-start' })}>새 기준선 버전</button>}
       <span className="utp-grow" />
-      <button type="button" className="utp-link" onClick={() => onWorkspace('history')}>기준선 이력·휴지통</button>
+      <button type="button" className="utp-link" onClick={onPrev}>이전 기준선·휴지통</button>
       <button type="button" className="utp-link" onClick={() => onWorkspace('baseline:')}>기준선 관리 (AI 추천·판단 근거 바꾸기)</button>
     </div>}
     {panel?.kind === 'versions' && <VersionDrawer projectId={projectId} doc={panel.doc} currentNo={baseline?.baselineVersionNo ?? null} onClose={() => setPanel(null)} onCompare={() => onWorkspace(`detail:${panel.doc.documentId}`)} />}
