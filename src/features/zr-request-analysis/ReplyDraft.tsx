@@ -8,12 +8,12 @@ import { Drawer } from './Drawer'
 import { ApiError, errorMessage } from '../../shared/api/client'
 import { UtModal } from '../../demo/ut56/ui'
 import {
-  classifyGmailActionError, createChangeRequestGmailDraft, getChangeRequestQuotationAttachment, getMailConnection, listChangeRequestGmailReplies, sendChangeRequestGmailReply,
+  classifyGmailActionError, createChangeRequestGmailDraft, getMailAuthorizeUrl, getMailComposeAuthorizeUrl, mailAuthorizeTarget, getChangeRequestQuotationAttachment, getMailConnection, listChangeRequestGmailReplies, sendChangeRequestGmailReply,
   type ChangeRequestGmailReplyItem, type MailConnection, type QuotationAttachmentView,
 } from '../settings/api/mail'
 import type { OrchestrationView, RequestDetailDto } from '../ai-workspace/api/workflow'
 import { createIdempotencyKey, evaluateGmailAuthState, extractEmailAddress, pickReplyDraft, validateReplyForm, type ReplyFormErrors } from '../ai-workspace/reply-mail/replyMailModel'
-import { remainingTodos } from '../ai-workspace/ai-task/runTodos'
+import { remainingTodos, TODO_OWNER_LABELS, TODO_STATUS_LABELS } from '../ai-workspace/ai-task/runTodos'
 import { getLiveUi, patchLiveUi, type LiveUi } from './liveUi'
 import { attachmentState, mailRules, PURPOSE_LABEL, sendEffects, type MailPurpose } from './mailModel'
 import { QuotePdfButtons } from './QuotePdf'
@@ -65,6 +65,9 @@ export function ReplyDraft({ projectId, requestId, crNumber, request, view, open
   const [confirming, setConfirming] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
   const sendKey = useRef(createIdempotencyKey())
+  const [authorizing, setAuthorizing] = useState(false)
+  const [showOriginal, setShowOriginal] = useState(false)
+  const openTodos = useMemo(() => remainingTodos(view?.todos), [view?.todos])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -110,6 +113,12 @@ export function ReplyDraft({ projectId, requestId, crNumber, request, view, open
     setStatus({ tone: 'error', text: info.uncertain ? `${info.message} ${what === '저장' ? '저장됐는지 Gmail 임시보관함을' : '보내졌는지 회신 기록과 Gmail 보낸편지함을'} 먼저 확인해 주세요.` : info.message })
     if (info.needsAuth) getMailConnection().then(setConnection, () => undefined)
   }
+  // 기존 회신 메일 화면과 같은 Gmail 권한 연결: 돌아오면 작성 중 내용은 요청별로 남아 있다
+  const authorize = async () => {
+    setAuthorizing(true); setStatus(null)
+    try { window.location.assign(mailAuthorizeTarget((await (auth.status === 'needs_compose' ? getMailComposeAuthorizeUrl() : getMailAuthorizeUrl())).authorizeUrl)) }
+    catch (e) { setStatus({ tone: 'error', text: errorMessage(e) }); setAuthorizing(false) }
+  }
   const copy = async () => {
     try { await navigator.clipboard.writeText(`${values.subject}\n\n${values.body}`); setStatus({ tone: 'ok', text: '제목과 본문을 복사했어요.' }) }
     catch { setStatus({ tone: 'error', text: '복사하지 못했어요. 본문을 직접 선택해 복사해 주세요.' }) }
@@ -130,7 +139,7 @@ export function ReplyDraft({ projectId, requestId, crNumber, request, view, open
       const result = await sendChangeRequestGmailReply(projectId, requestId, {
         to: values.to.trim(), subject: values.subject.trim(), body: values.body, quotation,
         // 서버는 끝나지 않은 AI 할 일이 남으면 답장을 막는다. 이번 답장에서 빼는 것으로만 알리고, 할 일 상태는 바꾸지 않는다
-        idempotencyKey: sendKey.current, skippedTodoIds: remainingTodos(view?.todos).map((t) => t.todo_id),
+        idempotencyKey: sendKey.current, skippedTodoIds: openTodos.map((t) => t.todo_id),
       })
       sendKey.current = createIdempotencyKey()
       setConfirming(false)
@@ -176,6 +185,10 @@ export function ReplyDraft({ projectId, requestId, crNumber, request, view, open
           <span><strong>{PURPOSE_LABEL[p]}</strong><small>{p === 'reply' ? '문의 답변·진행 안내·일정 조율·자료 요청. 견적서 없이 보내요.' : '승인된 최신 견적서 PDF를 붙여 공식으로 보내요.'}</small></span>
         </label>)}
       </fieldset>
+      <div className="lra-mail-original">
+        <button type="button" className="lra-link" aria-expanded={showOriginal} onClick={() => setShowOriginal(!showOriginal)}>{showOriginal ? '고객 원문 접기' : `고객 원문 보기 · ${crNumber}`}</button>
+        {showOriginal && <p>{request.sources.map((s) => s.mailMaskedBody || s.originalText).join('\n\n') || '원문이 없어요.'}</p>}
+      </div>
       {ai.availableDrafts.length > 1 && <label className="ute-field"><span>AI 초안 불러오기</span>
         <select value={kind ?? ''} disabled={working} onChange={(e) => pick(e.target.value)}>{ai.availableDrafts.map((d) => <option key={d.kind} value={d.kind}>{d.label}</option>)}</select></label>}
       {!ai.hasAiDraft && <p className="lra-note">AI 회신 초안이 아직 없어요. 직접 쓸 수 있어요.</p>}
@@ -196,8 +209,13 @@ export function ReplyDraft({ projectId, requestId, crNumber, request, view, open
       </div>
       {connection !== undefined && !auth.ready && <div className="lra-notice warning" role="status"><CircleAlert size={20} strokeWidth={1.5} aria-hidden />
         <div><strong>Gmail 연결이 필요해요</strong><p>{authMessage} 복사는 지금도 할 수 있어요.</p></div>
+        {auth.status !== 'checking' && <button type="button" className="ut-button primary sm" disabled={authorizing} aria-busy={authorizing} onClick={() => void authorize()}>{auth.status === 'needs_compose' ? '보내기 권한 연결' : auth.status === 'expired' ? 'Gmail 다시 연결' : 'Gmail 연결'}</button>}
         <button type="button" className="ut-button secondary sm" onClick={() => { window.location.hash = '/settings-integration' }}>메일 연동 설정</button></div>}
       {status && <p className={status.tone === 'ok' ? 'lra-note' : 'lra-error'} role={status.tone === 'ok' ? 'status' : 'alert'}>{status.tone === 'error' && <CircleAlert size={16} strokeWidth={1.5} aria-hidden />}{status.text}</p>}
+      {openTodos.length > 0 && <details className="lra-mail-todos">
+        <summary>이번 메일에서 제외되는 AI 할 일 {openTodos.length}건 · 상태는 바뀌지 않아요</summary>
+        <ul>{openTodos.map((t) => <li key={t.todo_id}>{t.title} · {TODO_OWNER_LABELS[t.owner] || t.owner} · {TODO_STATUS_LABELS[t.status] || t.status}</li>)}</ul>
+      </details>}
       <p className="lra-note">보내기는 담당자가 확인 창에서 직접 눌러야 해요. 임시저장은 Gmail 임시보관함에만 저장되고 고객에게 가지 않아요. 작성 중인 내용은 창을 닫아도 이 요청에 남아요.</p>
       <button type="button" className="lra-link" disabled={history === null} onClick={() => setShowHistory(true)}>회신 기록 {history?.length ?? ''}</button>
     </Drawer>
