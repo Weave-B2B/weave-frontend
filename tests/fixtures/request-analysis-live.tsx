@@ -88,7 +88,12 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const value = hit[1](method, body)
   return value === null ? new Response(null, { status: 204 }) : new Response(JSON.stringify(value), { status: 200, headers: { 'Content-Type': 'application/json' } })
 }
-const [{ createRoot }, React, { RequestAnalysisLive }, { setApiSession }] = await Promise.all([
-  import('react-dom/client'), import('react'), import('../../src/features/zr-request-analysis/RequestAnalysisLive'), import('../../src/shared/api/client'), import('../../src/app/styles')])
+const [{ createRoot }, React, { RequestAnalysisLive }, { setApiSession }, { SidebarContext }] = await Promise.all([
+  import('react-dom/client'), import('react'), import('../../src/features/zr-request-analysis/RequestAnalysisLive'), import('../../src/shared/api/client'), import('../../src/components/Sidebar'), import('../../src/app/styles')])
 setApiSession('local-fixture', 'c-1')
-createRoot(document.getElementById('root')!).render(React.createElement(RequestAnalysisLive, { projectId: P, requestId: R, projectName: PROJECT, onBack: () => undefined, onUseLegacy: () => undefined, canApprove: true }))
+// 실서비스와 같은 왼쪽 메뉴가 보이도록 로그인 후 메뉴 값을 준다. 메뉴를 눌러도 이동하지 않는다
+const stay = () => undefined
+const sidebar = { workspace: '테스트 회사', role: 'OWNER', onHome: stay, onProjects: stay, onRequests: stay, onSettings: stay, onInvoice: stay, onOpportunities: stay, onAgreements: stay,
+  userName: 'User Test', userEmail: 'qa@example.test', favorites: [{ id: P, name: PROJECT }], onOpenFavorite: stay, newRequestCount: 0 }
+createRoot(document.getElementById('root')!).render(React.createElement(SidebarContext.Provider, { value: sidebar },
+  React.createElement(RequestAnalysisLive, { projectId: P, requestId: R, projectName: PROJECT, onBack: () => undefined, onUseLegacy: () => undefined, canApprove: true })))
