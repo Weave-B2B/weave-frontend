@@ -32,6 +32,7 @@ import { QuestionDrafts } from './QuestionDrafts'
 import { EffortEditor } from './EffortEditor'
 import { RequestAttachments } from '../requests/requestAttachments'
 import { questionTitle } from './questionText'
+import { countsLine, itemCounts, nextStep, type NextAction, type NextStepInput } from './nextStep'
 
 type Props = {
   projectId: string
@@ -115,7 +116,31 @@ export function RequestAnalysisLive(props: Props) {
   const loaded = live.load.status === 'ready'
   // 기존 AI 작업 화면처럼 연 요청을 읽음으로 바꾼다 (신규 표시·사이드바 숫자에서 빠진다)
   useEffect(() => { if (loaded) markChangeRequestViewed(projectId, requestId).catch(() => undefined) }, [loaded, projectId, requestId])
-  const pendingCount = Object.values(live.judgments).length ? items.filter((i) => i.requestItemId && !nonScopeLabel(i) && !(live.judgments[i.requestItemId]?.length)).length : 0
+  const judgmentsLoaded = Object.keys(live.judgments).length > 0
+  const latestScope: NextStepInput['latestScope'] = Object.fromEntries(Object.entries(live.judgments).map(([id, list]) => [id, [...(list || [])].sort((a, b) => b.version - a.version)[0]?.scopeStatus]))
+  const stepInput: NextStepInput = {
+    runStatus: live.run.view?.status ?? null, runBusy: live.run.busy, hasRun: !!live.run.view?.runId,
+    failureText: live.run.view?.status === 'error' ? runReason(live.run.view.reason, RUN_FAILED) : null,
+    items: items.map((i) => ({ key: i.key, scopeTarget: !nonScopeLabel(i), requestItemId: i.requestItemId ?? null, displayNo: i.displayNo })),
+    latestScope, judgmentsLoaded,
+    questions: live.questions.map((q) => ({ blocking: q.blocking !== false, target: q.target === 'client' ? 'client' : 'pm' })),
+    finalReview: finalOpen, hasEstimate: !!live.estimate?.lines?.length,
+    quoteCount: live.quotes?.status === 'ready' ? live.quotes.versions.length : 0,
+    quoteWriteBlock: quoteWriteBlock(live.review?.reviewStatus, live.estimate),
+  }
+  const step = nextStep(stepInput)
+  const scrollTo = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+  const runStep = (action: NextAction, itemKey?: string) => {
+    if (action === 'start') setAskAnalyze((n) => n + 1)
+    else if (action === 'run') scrollTo('lra-run')
+    else if (action === 'questions') scrollTo('lra-questions')
+    else if (action === 'judge' && itemKey) goJudge(itemKey)
+    else if (action === 'final') { patchLiveUi((u) => ({ target: { ...u.target, [requestId]: FINAL_TARGET } })); scrollTo('lra-final') }
+    else if (action === 'impact') scrollTo('lra-impact')
+    else if (action === 'quote-create') setCreatingQuote(true)
+    else if (action === 'quote' && live.quotes?.status === 'ready') { const latest = [...live.quotes.versions].sort((a, b) => b.versionNo - a.versionNo)[0]; if (latest) openQuote(latest.proposalVersionId) }
+    else if (action === 'history') scrollTo('lra-history')
+  }
 
   const quoteNo = quoteOpen && live.quotes?.status === 'ready' ? live.quotes.versions.find((q) => q.proposalVersionId === quoteOpen)?.versionNo : undefined
   const crumbs: Crumb[] = [{ label: '요청 분석' }, { label: projectName, onClick: onBack }, { label: live.request?.crNumber || '변경 요청', onClick: quoteOpen ? () => openQuote('') : undefined }]
@@ -146,6 +171,8 @@ export function RequestAnalysisLive(props: Props) {
                   onReplyMail={live.request ? () => setReplying(true) : undefined} onBin={setBin} />
               </header>
 
+              {live.load.status === 'ready' && <NextStepPanel step={step} onAction={runStep} />}
+
               <section className="utr-original" aria-label="고객 원문">
                 <div className="utr-original-head">
                   <h2>고객 원문</h2>
@@ -172,7 +199,7 @@ export function RequestAnalysisLive(props: Props) {
               <section className="utr-items" aria-label="요청 항목">
                 <div className="utr-section-head">
                   <h2>요청 항목 <span>{items.length || ''}</span></h2>
-                  {items.length > 0 && <p>판단 필요 {pendingCount} · AI 범위 제안은 근거일 뿐이에요. 범위 판단은 담당자가 저장해요.</p>}
+                  {items.length > 0 && <p>{countsLine(itemCounts(stepInput), judgmentsLoaded)} · AI 범위 제안은 근거일 뿐이에요. 범위 판단은 담당자가 저장해요.</p>}
                 </div>
                 {items.length ? <table className="utr-table lra-table">
                   <colgroup><col className="c-check" /><col className="c-expand" /><col className="c-no" /><col /><col className="c-status" /><col className="c-process" /></colgroup>
@@ -216,7 +243,7 @@ export function RequestAnalysisLive(props: Props) {
               </div>
               <div className="utr-bar-actions">
                 <button type="button" className="ut-button primary" aria-haspopup="menu" aria-expanded={menu?.from === 'bar'}
-                  onClick={(e) => setMenu({ keys: selection, labels: selection.map(labelOf), from: 'bar', trigger: e.currentTarget })}>{selection.length}개 항목 처리<ChevronUp size={16} strokeWidth={1.5} /></button>
+                  onClick={(e) => setMenu({ keys: selection, labels: selection.map(labelOf), from: 'bar', trigger: e.currentTarget })}>{selection.length}개 항목 처리 방법 선택<ChevronUp size={16} strokeWidth={1.5} /></button>
               </div>
             </> : <>
               <label className="utr-select">
@@ -230,7 +257,7 @@ export function RequestAnalysisLive(props: Props) {
               <div className="utr-bar-actions">
                 {targetKey === FINAL_TARGET ? <FinalReviewActions state={final} blocked={!!finalReviewBlock(live.review, live.judgments)} canApprove={props.canApprove === true} />
                   : <button type="button" className="ut-button primary" aria-haspopup="menu" aria-expanded={menu?.from === 'bar'} disabled={!targetKey}
-                    onClick={(e) => targetKey && setMenu({ keys: [targetKey], labels: [labelOf(targetKey)], from: 'bar', trigger: e.currentTarget })}>처리<ChevronDown size={16} strokeWidth={1.5} /></button>}
+                    onClick={(e) => targetKey && setMenu({ keys: [targetKey], labels: [labelOf(targetKey)], from: 'bar', trigger: e.currentTarget })}>처리 방법 선택<ChevronDown size={16} strokeWidth={1.5} /></button>}
               </div>
             </>}
           </div>}
@@ -272,6 +299,24 @@ function Shell({ projectId, requestId, onBack, crumbs, children }: Props & { cru
 
 function State({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return <section className="ut-workspace"><div className="ut-state"><FolderOpen size={24} strokeWidth={1.5} aria-hidden /><strong>{title}</strong>{description && <p>{description}</p>}{action}</div></section>
+}
+
+/** 지금 해야 할 일: 단계·AI가 한 일·담당자 행동·이유·다음 결과를 한 곳에. 주 행동은 하나만 둔다 */
+function NextStepPanel({ step, onAction }: { step: ReturnType<typeof nextStep>; onAction: (action: NextAction, itemKey?: string) => void }) {
+  return <section className={`lra-next tone-${step.tone}`} aria-labelledby="lra-next-title">
+    <div className="lra-next-head">
+      <span className={`ut-badge ${step.tone === 'neutral' ? '' : step.tone}`.trim()}>{step.badge}</span>
+      <span className="lra-next-counts">{step.counts}</span>
+    </div>
+    {step.done && <p className="lra-next-done">{step.done}</p>}
+    <h2 id="lra-next-title" className="lra-next-todo"><span>지금 해야 할 일</span>{step.todo}</h2>
+    <p className="lra-next-why">{step.why}</p>
+    {step.then && <p className="lra-next-then"><span>다음 단계</span>{step.then}</p>}
+    {(step.primary || step.secondary) && <div className="lra-next-actions">
+      {step.primary && <button type="button" className="ut-button primary sm" onClick={() => onAction(step.primary!.action, step.primary!.itemKey)}>{step.primary.label}</button>}
+      {step.secondary && <button type="button" className="ut-button secondary sm" onClick={() => onAction(step.secondary!.action, step.secondary!.itemKey)}>{step.secondary.label}</button>}
+    </div>}
+  </section>
 }
 
 /** 서버가 넘긴 내부 오류 문장(영문 예외 등)은 사용자 문구로 바꾼다 */
@@ -478,7 +523,7 @@ function ItemRow({ item, judgments, open, checked, menuOpen, onToggle, onCheck, 
 function JudgmentHistory({ items, judgments }: { items: MergedWorkspaceItem[]; judgments: Judgments }) {
   const rows = items.flatMap((item) => (item.requestItemId ? judgments[item.requestItemId] ?? [] : []).map((h) => ({ ...h, no: item.displayNo })))
     .sort((a, b) => Date.parse(b.judgedAt) - Date.parse(a.judgedAt))
-  return <section className="utr-history" aria-label="판단 이력">
+  return <section className="utr-history" aria-label="판단 이력" id="lra-history">
     <div className="utr-section-head"><h2>판단 이력 <span>{rows.length}</span></h2></div>
     {rows.length ? <ol className="utr-history-list">{rows.map((h) => <li key={h.pmJudgmentId}>
       <span className="utr-meta">{when(h.judgedAt)}</span>

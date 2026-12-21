@@ -199,3 +199,16 @@ button.lra-link{padding:0;border:0;background:none;color:var(--zr-fg-brand);font
 .lra-drawer>.lra-drawer-hint{display:flex;align-items:center;gap:6px;padding:12px 24px 0;font:400 13px/18px var(--zr-font-family);color:var(--zr-fg-secondary);border-top:var(--zr-border-default) solid var(--zr-stroke-default)}
 .lra-drawer-hint svg{flex:none;color:var(--zr-icon-warning)}
 .lra-drawer-hint+footer{border-top:0}
+/* 지금 해야 할 일 — 요청 상세 맨 위. 주 행동 하나, 보조 행동 하나까지 */
+.lra-next{display:flex;flex-direction:column;gap:6px;margin:0 0 var(--zr-panel-padding);padding:16px 20px;border-radius:var(--zr-radius-lg);background:var(--zr-bg-surface-subtle);border-left:3px solid var(--zr-stroke-divider)}
+.lra-next.tone-brand{border-left-color:var(--zr-fg-brand)}
+.lra-next.tone-warning{border-left-color:var(--zr-fg-warning)}
+.lra-next.tone-danger{border-left-color:var(--zr-fg-danger)}
+.lra-next.tone-success{border-left-color:var(--zr-fg-success)}
+.lra-next-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.lra-next-counts{font:500 13px/18px var(--zr-font-family);color:var(--zr-fg-secondary)}
+.lra-next-done,.lra-next-why{font:400 13px/19px var(--zr-font-family);color:var(--zr-fg-tertiary);overflow-wrap:anywhere}
+.lra-next-todo{display:flex;flex-direction:column;gap:2px;margin-top:4px;font:600 16px/24px var(--zr-font-family);color:var(--zr-fg-primary);overflow-wrap:anywhere}
+.lra-next-todo span,.lra-next-then span{font:600 12px/16px var(--zr-font-family);color:var(--zr-fg-tertiary)}
+.lra-next-then{display:flex;flex-direction:column;gap:2px;margin-top:4px;font:400 13px/19px var(--zr-font-family);color:var(--zr-fg-secondary);overflow-wrap:anywhere}
+.lra-next-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
