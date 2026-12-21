@@ -16,7 +16,7 @@ type Props = {
   reviewId: string; reviewStatus: string; crNumber: string
   versions: agreement.ProposalResponse[]; history: agreement.HistoryEvent[]; estimate: EstimateSummaryDto | null
   proposalId: string; canApprove: boolean
-  onBack: () => void; onSelect: (proposalVersionId: string) => void; onChanged: () => void
+  onSelect: (proposalVersionId: string) => void; onChanged: () => void
 }
 type Approval = { status: 'loading' } | { status: 'ready'; value: agreement.InternalApprovalResponse | null } | { status: 'error'; message: string }
 type Dialog = 'request' | 'approve' | 'deliver' | 'respond' | 'versions' | 'edit' | 'create' | null
@@ -54,7 +54,7 @@ export const quotePhase = (proposal: agreement.ProposalResponse, isLatest: boole
   return matched && approval?.internalApprovalStatus === 'APPROVED' ? 'approved' : matched && approval?.internalApprovalStatus === 'PENDING' ? 'pending' : 'draft'
 }
 
-export function QuoteLive({ reviewId, reviewStatus, crNumber, versions, history, estimate, proposalId, canApprove, onBack, onSelect, onChanged }: Props) {
+export function QuoteLive({ reviewId, reviewStatus, crNumber, versions, history, estimate, proposalId, canApprove, onSelect, onChanged }: Props) {
   const sorted = [...versions].sort((a, b) => b.versionNo - a.versionNo)
   const proposal = sorted.find((v) => v.proposalVersionId === proposalId) || sorted[0]
   const v = proposal.versionNo
@@ -139,14 +139,14 @@ export function QuoteLive({ reviewId, reviewStatus, crNumber, versions, history,
   return <>
     <section className="ut-workspace" aria-label={`${crNumber} 견적 v${v}`}>
       <div className="ut-scroll"><div className="ut-page ute-page ute-quote">
-        {phase === 'approved' && lastResponse && <Notice tone={lastResponse.status === 'APPROVED' ? 'positive' : 'info'} role="status" title={`고객 응답을 기록했어요 · ${responseLabel(lastResponse.status)} · ${stamp(lastResponse.occurredAt)}`}>
-          응답한 사람 {lastResponse.summary} · 청구는 만들지 않았고 고객에게 보내지 않았어요.{lastResponse.status === 'APPROVED' ? ' 합의 금액은 예산·정산에 반영돼요.' : ''}</Notice>}
-        {phase === 'stale' && estimate && <Notice tone="warning" role="status" title="견적 재검토가 필요해요">견적 v{v}를 만든 뒤 산정이 바뀌었어요. 견적 v{v}는 그대로이고, 새 산정으로 새 버전을 만들어요.</Notice>}
-        <Header backLabel="요청 분석으로 돌아가기" onBack={onBack} title={title}
+        <Header title={title}
           badge={`견적 v${v}${phase === 'approved' ? ' · 승인' : phase === 'pending' ? ' · 확인 대기' : proposal.status === 'DELIVERED' ? ' · 고객 전달' : ''}`} badgeTone={phase === 'approved' ? 'success' : 'brand'}
           meta={`견적 v${v} · ${stamp(proposal.createdAt)} 저장 · ${crNumber} · 보기 상태예요`}
           action={isLatest && phase !== 'pending' && phase !== 'stale' && <UtButton variant="secondary" aria-haspopup="dialog" disabled={!!writeBlock} title={writeBlock || undefined}
             onClick={() => setDialog(editableDraft ? 'edit' : 'create')}>{editableDraft ? '견적 고치기' : '새 버전 만들기'}</UtButton>} />
+        {phase === 'approved' && lastResponse && <Notice tone={lastResponse.status === 'APPROVED' ? 'positive' : 'info'} role="status" title={`고객 응답을 기록했어요 · ${responseLabel(lastResponse.status)} · ${stamp(lastResponse.occurredAt)}`}>
+          응답한 사람 {lastResponse.summary} · 청구는 만들지 않았고 고객에게 보내지 않았어요.{lastResponse.status === 'APPROVED' ? ' 합의 금액은 예산·정산에 반영돼요.' : ''}</Notice>}
+        {phase === 'stale' && estimate && <Notice tone="warning" role="status" title="견적 재검토가 필요해요">견적 v{v}를 만든 뒤 산정이 바뀌었어요. 견적 v{v}는 그대로이고, 새 산정으로 새 버전을 만들어요.</Notice>}
         <Notice tone="info" title="고객에게는 표시한 내용만 보여요">내부 원가, 마진, 내부 메모, AI 판단, 내부 링크는 고객용 미리보기와 고객 문서에 들어가지 않아요.</Notice>
         <Section id="ute-customer" title="고객에게 보일 내용" desc="이 내용만 고객용 미리보기와 고객 문서에 들어가요. 고치려면 '견적 고치기'를 누르고, 확인·전달된 견적은 새 버전으로 만들어요.">
           <div className="ute-panel"><p className="ute-small">견적 v{v} · {stamp(proposal.createdAt)} 저장 · 견적과 산정 버전은 따로 올라가요</p>

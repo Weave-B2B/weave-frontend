@@ -82,11 +82,17 @@ async function request<T>(path: string, options: RequestOptions): Promise<T> {
 }
 
 export const jsonBody = (value: unknown) => ({ method: 'POST', body: JSON.stringify(value) })
-/** 사용자에게 보여 줄 오류 문구. 서버 내부 오류(5xx)나 연결 실패는 알아듣기 쉬운 말로 바꾸고, 확인용 코드는 뒤에 붙인다 (QA G-2) */
-export const errorMessage = (error: unknown) => error instanceof ApiError
-  ? `${error.status >= 500 && (error.code === 'HTTP_ERROR' || /서버 요청에 실패/.test(error.message)) ? '서버에 일시적인 문제가 있어 요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.' : error.message} [${error.code}${error.status ? ` · ${error.status}` : ''}]`
-  : error instanceof TypeError && /fetch|network|load failed/i.test(error.message) ? '서버에 연결하지 못했어요. 인터넷 연결이나 서버 상태를 확인한 뒤 다시 시도해 주세요.'
-  : error instanceof Error ? error.message : '처리 중 오류가 발생했습니다.'
+/** 사용자에게 보여 줄 오류 문구. 서버 내부 오류(5xx)나 연결 실패는 알아듣기 쉬운 말로 바꾼다 (QA G-2).
+ * 확인용 코드([CODE · 상태])는 화면에 두지 않고 개발 환경 콘솔에만 남긴다 (C 시각 검수 3차) */
+export const errorMessage = (error: unknown) => {
+  if (error instanceof ApiError) {
+    if (import.meta.env?.DEV) console.warn(`[api] ${error.code}${error.status ? ` · ${error.status}` : ''}`, error.message)
+    return error.code === 'INVALID_RESPONSE' ? '서버 응답을 읽지 못했어요. 잠시 후 다시 시도해 주세요.'
+      : error.status >= 500 && (error.code === 'HTTP_ERROR' || /서버 요청에 실패/.test(error.message)) ? '서버에 일시적인 문제가 있어 요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.' : error.message
+  }
+  return error instanceof TypeError && /fetch|network|load failed/i.test(error.message) ? '서버에 연결하지 못했어요. 인터넷 연결이나 서버 상태를 확인한 뒤 다시 시도해 주세요.'
+    : error instanceof Error ? error.message : '처리 중 오류가 발생했어요.'
+}
 
 /** 화면 안내용: 개발 코드([CODE · 상태])를 빼고 사람이 읽는 문장만 */
 export const userMessage = (error: unknown) => errorMessage(error).replace(/\s*\[[A-Z0-9_]+(?: · \d+)?\]$/, '')

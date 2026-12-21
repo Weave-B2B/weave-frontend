@@ -2,6 +2,7 @@ import { CompanyMailPolicy } from './CompanyMailPolicy'
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronRight, ExternalLink, RefreshCw, Unplug, X } from 'lucide-react'
 import { errorMessage } from '../../shared/api/client'
+import { plainError } from '../../shared/lib/plainError'
 import {
   deleteJiraMapping,
   disconnectJira,
@@ -302,6 +303,8 @@ export function IntegrationSettings({ companyId, memberRole, zr = false }: { com
     }
   }
   const [mailConsent, setMailConsent] = useState(false)
+  const [jiraTesting, setJiraTesting] = useState<string | null>(null)
+  const [jiraTest, setJiraTest] = useState<{ projectId: string; ok: boolean; message: string } | null>(null)
   const [mailRedirecting, setMailRedirecting] = useState(false)
   const connect = () => run(async () => {
     const { authorizeUrl } = await getMailAuthorizeUrl()
@@ -354,7 +357,7 @@ export function IntegrationSettings({ companyId, memberRole, zr = false }: { com
     <div className="wv-int-tabs"><span className="active">연동 관리 / 데이터 수집</span></div>
     {!companyId && <p className="wv-int-message" role="status">로그인 후 워크스페이스를 선택하면 외부 계정을 연결할 수 있습니다.</p>}
     {loading && <p role="status">연결 정보를 불러오는 중…</p>}
-    {error && <div className="wv-int-message error" role="alert">{error}<button type="button" aria-label="오류 닫기" onClick={() => setError('')}><X size={16} /></button></div>}
+    {error && <div className="wv-int-message error" role="alert">{zr ? plainError(error) : error}<button type="button" aria-label="오류 닫기" onClick={() => setError('')}><X size={16} /></button></div>}
     {notice && <p className="wv-int-message" role="status">{notice}</p>}
     {companyId && canAdminCompany && <CompanyMailPolicy key={companyId + ':' + refresh} companyId={companyId} />}
     {zr ? <GmailZr loading={loading} available={available} syncing={syncing} redirecting={mailRedirecting} connection={connection} active={active} connected={connected} delayed={mailSyncDelayed}
@@ -389,7 +392,8 @@ export function IntegrationSettings({ companyId, memberRole, zr = false }: { com
       onConnect={(id) => void connectJira(id)} onDisconnect={() => setDialog('jira-disconnect')} onToggle={toggleProjectExpand} onClose={() => setExpandedJiraProjectId(null)}
       onCloudId={setJiraCloudId} onProjectKey={setJiraProjectKey}
       onSave={(project) => void run(async () => { await saveJiraMapping(project.projectId, jiraCloudId, jiraProjectKey); await reload(); setExpandedJiraProjectId(null); setNotice(`${project.projectName}에 Jira 프로젝트(${jiraProjectKey})를 연결했습니다.`) })}
-      onTest={(project) => void run(async () => { const res = await testJiraMapping(project.projectId); await reload(); if (res.ok) setNotice(res.message); else setError(res.message) })}
+      testing={jiraTesting} testResult={jiraTest}
+      onTest={(project) => { setJiraTest(null); setJiraTesting(project.projectId); void run(async () => { try { const res = await testJiraMapping(project.projectId); await reload(); setJiraTest({ projectId: project.projectId, ok: res.ok, message: plainError(res.message) }) } finally { setJiraTesting(null) } }) }}
       onShare={(project, mapping) => void run(async () => { await setJiraMappingShared(project.projectId, !mapping.sharedWithProject); await reload(); setNotice(mapping.sharedWithProject ? '프로젝트 Jira 공유를 중단했습니다.' : '프로젝트 팀원에게 Jira 조회를 공유했습니다.') })}
       onDelete={(project) => void run(async () => { await deleteJiraMapping(project.projectId); await reload(); setNotice(`${project.projectName}의 Jira 매핑을 해제했습니다.`) })} /> : <>
     <section className="wv-int-service" aria-label="Jira 연동">
@@ -840,7 +844,7 @@ export function IntegrationSettings({ companyId, memberRole, zr = false }: { com
 
     <section className="wv-int-service unavailable" aria-label="Slack 연동"><div className="wv-int-service-head"><span className="wv-int-icon wv-int-logo-shell"><ServiceLogo name="slack" /></span><div><h3>Slack</h3><p>Slack 채널의 고객 요청 수집</p></div><span className="wv-int-status">지원 준비 중</span></div><p>Slack 수집은 아직 지원하지 않아요. 연결과 연결 테스트를 쓸 수 없어요.</p></section>
     <aside className="wv-int-help"><strong>Gmail 권한 안내</strong><ul><li>메일 읽기와 임시저장 권한을 요청해요. Google은 임시저장 권한에 이메일 전송 기능도 포함해 표시해요.</li><li>Ziper에서 만든 메일은 Gmail 임시보관함에 저장되고 자동으로 보내지 않아요.</li><li>수집 대상 등록 전 메일은 동기화에서 최근 1~30일 범위로 다시 수집할 수 있어요.</li><li>연결을 해제해도 이미 수집된 변경 요청과 원문은 삭제되지 않아요.</li></ul></aside>
-    {zr && (dialog === 'rule' || dialog === 'sync' || dialog === 'disconnect') && <MailDialogZr kind={dialog} busy={busy} error={error} projects={projects} projectId={projectId} sender={sender} days={days} ruleMove={ruleMove || null}
+    {zr && (dialog === 'rule' || dialog === 'sync' || dialog === 'disconnect') && <MailDialogZr kind={dialog} busy={busy} error={plainError(error)} projects={projects} projectId={projectId} sender={sender} days={days} ruleMove={ruleMove || null}
       onProjectId={setProjectId} onSender={setSender} onDays={setDays} onClose={() => { if (!busy) setDialog(null) }}
       onAdd={() => void run(async () => { await addSenderRule(projectId, sender); await reload(); setDialog(null); setNotice(ruleMove?.kind === 'move' ? `발신자를 이 프로젝트로 옮겼어요. 이미 수집한 요청은 ${ruleMove.from}에 남아요.` : '수집 대상을 추가했어요.') })}
       onSync={() => void run(async () => { const result = await syncMail(days || undefined); await reload(); setDialog(null); setNotice(syncResultMessage(result)) })}

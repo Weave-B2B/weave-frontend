@@ -30,6 +30,8 @@ import { ProgressDrawer } from './ProgressDrawer'
 import { ItemEditor } from './ItemEditor'
 import { QuestionDrafts } from './QuestionDrafts'
 import { EffortEditor } from './EffortEditor'
+import { RequestAttachments } from '../requests/requestAttachments'
+import { questionTitle } from './questionText'
 
 type Props = {
   projectId: string
@@ -115,14 +117,16 @@ export function RequestAnalysisLive(props: Props) {
   useEffect(() => { if (loaded) markChangeRequestViewed(projectId, requestId).catch(() => undefined) }, [loaded, projectId, requestId])
   const pendingCount = Object.values(live.judgments).length ? items.filter((i) => i.requestItemId && !nonScopeLabel(i) && !(live.judgments[i.requestItemId]?.length)).length : 0
 
-  return <Shell {...props} crumbs={['요청 분석', projectName, live.request?.crNumber || '변경 요청']}>
+  const quoteNo = quoteOpen && live.quotes?.status === 'ready' ? live.quotes.versions.find((q) => q.proposalVersionId === quoteOpen)?.versionNo : undefined
+  const crumbs: Crumb[] = [{ label: '요청 분석' }, { label: projectName, onClick: onBack }, { label: live.request?.crNumber || '변경 요청', onClick: quoteOpen ? () => openQuote('') : undefined }]
+  return <Shell {...props} crumbs={quoteOpen ? [...crumbs, { label: quoteNo ? `견적 v${quoteNo}` : '견적' }] : crumbs}>
     {ui.inboxOpen && !quoteOpen && <LiveInbox key={inboxKey} projectId={projectId} projectName={projectName} activeId={requestId} onOpen={openRequest} />}
     {live.load.status === 'loading' ? <State title="변경 요청을 불러오는 중이에요" />
       : live.load.status === 'denied' ? <State title="이 변경 요청을 볼 수 없어요" description="요청이 없거나 이 프로젝트를 볼 권한이 없어요." action={<button type="button" className="ut-button secondary" onClick={onBack}>프로젝트로 돌아가기</button>} />
       : live.load.status === 'error' ? <State title="변경 요청을 불러오지 못했어요" description={live.load.message} action={<button type="button" className="ut-button secondary" onClick={() => void live.reload()}>다시 불러오기</button>} />
       : quoteOpen && live.quotes?.status === 'ready' && live.review ? <QuoteLive reviewId={live.review.reviewVersionId} reviewStatus={live.review.reviewStatus} crNumber={live.request?.crNumber || '변경 요청'}
         versions={live.quotes.versions} history={live.quotes.history} estimate={live.estimate} proposalId={quoteOpen} canApprove={props.canApprove === true}
-        onBack={() => openQuote('')} onSelect={openQuote} onChanged={live.reloadQuotes} />
+        onSelect={openQuote} onChanged={live.reloadQuotes} />
       : <>
         <section className="ut-workspace utr-workspace lra-main" aria-label={`${live.request?.crNumber || ''} 요청 상세`}>
           <div className="ut-scroll">
@@ -150,6 +154,7 @@ export function RequestAnalysisLive(props: Props) {
                     원문 {ui.expanded[at('original')] ? '접기' : '펼치기'}{ui.expanded[at('original')] ? <ChevronUp size={16} strokeWidth={1.5} /> : <ChevronDown size={16} strokeWidth={1.5} />}</button>
                 </div>
                 <p className={`utr-original-body${ui.expanded[at('original')] ? ' open' : ''}`}>{live.request?.sources.map((s) => s.mailMaskedBody || s.originalText).join('\n\n') || '원문이 없어요.'}</p>
+                <RequestAttachments projectId={projectId} files={(live.request?.sources ?? []).flatMap((s) => s.attachments ?? [])} />
               </section>
 
               {live.request?.intake && <IntakeNotice projectId={projectId} requestId={requestId} reviewVersionId={live.request.reviewVersionId} itemCount={items.length}
@@ -251,13 +256,14 @@ const openRequestByHash = (projectId: string, requestId: string) => {
 }
 
 /** 공용 사이드바·GNB 안에 본문만 그린다. 설정·로그아웃·회사 전환·AI 작업·알림은 공용 틀이 맡는다 */
-function Shell({ projectId, requestId, onBack, crumbs, children }: Props & { crumbs: string[]; children: ReactNode }) {
-  return <AppFrame sidebar={{ active: '변경 요청', favorite: crumbs[1], onFavorite: onBack }}>
+type Crumb = { label: string; onClick?: () => void }
+function Shell({ projectId, requestId, onBack, crumbs, children }: Props & { crumbs: Crumb[]; children: ReactNode }) {
+  return <AppFrame sidebar={{ active: '변경 요청', favorite: crumbs[1].label, onFavorite: onBack }}>
     <div className="wv-pd lra-frame">
       <main className="wv-pd-main">
         <AppGnb onBack={onBack} projectId={projectId} requestId={requestId} />
-        <nav className="wv-pd-lnb" aria-label="현재 위치"><span className="wv-pd-crumbs">{crumbs.map((label, index) => <span key={`${label}-${index}`} aria-current={index === crumbs.length - 1 ? 'page' : undefined}>
-          {index > 0 && <i aria-hidden="true" />}{index === 1 ? <button type="button" className="lra-crumb" onClick={onBack}>{label}</button> : label}</span>)}</span></nav>
+        <nav className="wv-pd-lnb" aria-label="현재 위치"><span className="wv-pd-crumbs">{crumbs.map(({ label, onClick }, index) => <span key={`${label}-${index}`} aria-current={index === crumbs.length - 1 ? 'page' : undefined}>
+          {index > 0 && <i aria-hidden="true" />}{onClick ? <button type="button" className="lra-crumb" onClick={onClick}>{label}</button> : label}</span>)}</span></nav>
         <div className="ut56 lra"><div className="ut-main lra-body">{children}</div></div>
       </main>
     </div>
@@ -362,6 +368,7 @@ function QuestionCard({ question, items, onAnswer }: { question: OrchestrationQu
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const title = questionTitle(question)
   const targets = (question.item_ids || []).map((id) => items.find((i) => i.orchestrationItemId === id || i.requestItemId === id)?.displayNo).filter(Boolean)
   const [pending, setPending] = useState<{ value: string; disposition: 'provided' | 'unknown' } | null>(null)
   const closePending = useCallback(() => setPending(null), [])
@@ -374,12 +381,13 @@ function QuestionCard({ question, items, onAnswer }: { question: OrchestrationQu
     finally { setSaving(false) }
   }
   return <div className="lra-question">
-    <p>{question.target === 'client' && <span className="ut-badge brand">고객에게 확인할 질문</span>}<strong>{question.text}</strong>{question.blocking !== false && <span className="ut-badge warning">답해야 분석이 이어져요</span>}</p>
+    <p>{question.target === 'client' && <span className="ut-badge brand">고객에게 확인할 질문</span>}<strong>{title}</strong>{question.blocking !== false && <span className="ut-badge warning">답해야 분석이 이어져요</span>}</p>
     {targets.length > 0 && <p className="lra-note">대상 · {targets.join(', ')}</p>}
+    {question.question_id.startsWith('reply-') && question.reason && <p className="lra-note">{question.reason}</p>}
     {question.target === 'client' && <p className="lra-note">고객에게 보내지 않아요. 고객에게 받은 답을 담당자가 적어요.</p>}
     {question.choices?.length ? <div className="lra-choices">{question.choices.map((choice) => <button key={choice} type="button" className="ut-button secondary sm" disabled={saving} onClick={() => void submit(choice, 'provided')}>{choice}</button>)}</div> : null}
     {(question.allow_other !== false || !question.choices?.length) && <div className="lra-answer">
-      <textarea rows={2} value={text} disabled={saving} placeholder="답을 적어 주세요" aria-label={`${question.text} 답변`} onChange={(e) => setText(e.target.value)} />
+      <textarea rows={2} value={text} disabled={saving} placeholder="답을 적어 주세요" aria-label={`${title} 답변`} onChange={(e) => setText(e.target.value)} />
       <button type="button" className="ut-button primary sm" disabled={saving || !text.trim()} aria-busy={saving} onClick={() => void submit(text, 'provided')}>{saving ? '저장 중' : '답변 저장'}</button>
     </div>}
     <button type="button" className="lra-link" disabled={saving} onClick={() => void submit('모름', 'unknown')}>지금은 모름</button>

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { errorMessage } from '../../shared/api/client'
 import { getEstimateRateCard, listRateCards, listProjects, type ProjectListItem, type EstimateRateCard, type RateCardSummary } from '../projects/api/projects'
 import { RateCardViews, type RateCardListItem, type RateCardRow } from './RateCardViews'
+import { Info } from 'lucide-react'
+import { UtButton, UtModal } from '../../demo/ut56/ui'
 import { CompanyRateImport } from './CompanyRateImport'
 import { getCompanyRateCurrent, type CompanyRateCurrent } from './api/companyRateCard'
 import { Modal } from '../../components/Modal'
@@ -110,7 +112,7 @@ export function RateCardSettings({ project: initialProject, canEdit, zr = false 
     }
   }
 
-  const noticeBanner = <><strong>단가 적용 순서</strong><p>프로젝트 특약 단가를 먼저 적용하고, 특약에 없는 직군·등급은 조직 표준 단가를 사용합니다.</p></>
+  const noticeBanner = <>{zr && <Info size={16} strokeWidth={1.5} aria-hidden="true" className="wv-rate-card__notice-icon" />}<strong>단가 적용 순서</strong><p>프로젝트 특약 단가를 먼저 적용하고, 특약에 없는 직군·등급은 조직 표준 단가를 사용합니다.</p></>
   const projectToolbar = <div className="wv-rate-card__toolbar">
     <label>조회 프로젝트
       <select value={project?.id ?? ''} onChange={e => { const hit = projects.find(p => p.projectId === e.target.value); if (hit) setProject({ id: hit.projectId, name: hit.projectName }) }}>
@@ -121,11 +123,18 @@ export function RateCardSettings({ project: initialProject, canEdit, zr = false 
     {canEdit && !companyLoading && !companyCurrent && !companyError && <span>조직 표준 단가표가 아직 등록되지 않았어요.</span>}
   </div>
 
+  // 10-8-23: 새 디자인에서는 조회 실패를 표 안에만 두어 머리말·'새 단가표'·작은 탭이 그대로 보이게 한다 (코드 원문은 화면에 두지 않음)
+  const zrListError = zr && !selected && (companyError || error) ? <div className="wv-table-state is-error" role="alert">
+    <strong>단가표를 불러오지 못했어요</strong><span>등록된 단가표가 없다는 뜻은 아니에요. 다시 시도해 주세요.</span>
+    <button type="button" className="utp-text-button" onClick={() => { if (companyError) setCompanyRetry(v => v + 1); if (error) reload() }}>다시 시도</button>
+  </div> : null
   return <>
-    {companyError && <div className="wv-rate-card__alert" role="alert"><span><strong>조직 표준 단가표를 불러오지 못했어요</strong>등록된 단가표가 없다는 뜻은 아니에요. 다시 시도해 주세요.<small>{companyError}</small></span><button type="button" onClick={() => setCompanyRetry(v => v + 1)}>다시 시도</button></div>}
-    {error && <div className="wv-rate-card__alert" role="alert"><span><strong>프로젝트 단가표를 불러오지 못했어요</strong>등록된 단가표가 없다는 뜻은 아니에요. 다시 시도해 주세요.<small>{error}</small></span><button type="button" onClick={reload}>다시 시도</button></div>}
+    {!zr && companyError && <div className="wv-rate-card__alert" role="alert"><span><strong>조직 표준 단가표를 불러오지 못했어요</strong>등록된 단가표가 없다는 뜻은 아니에요. 다시 시도해 주세요.<small>{companyError}</small></span><button type="button" onClick={() => setCompanyRetry(v => v + 1)}>다시 시도</button></div>}
+    {!zr && error && <div className="wv-rate-card__alert" role="alert"><span><strong>프로젝트 단가표를 불러오지 못했어요</strong>등록된 단가표가 없다는 뜻은 아니에요. 다시 시도해 주세요.<small>{error}</small></span><button type="button" onClick={reload}>다시 시도</button></div>}
     {loading && <p role="status">단가표를 불러오는 중이에요…</p>}
-    {(!loading || uploadOpen || !selected) && !error && <RateCardViews
+    {(!loading || uploadOpen || !selected) && (!error || !!zrListError) && <RateCardViews
+      zr={zr}
+      listState={zrListError}
       view={editing ? 'edit' : selected ? 'detail' : 'list'}
       title={viewingCompany ? `조직 표준 단가 v${companyCurrent.versionNo}` : `${project?.name ?? '프로젝트'} 특약 단가 v${detail?.rateCardVersionNo ?? ''}`}
       status={viewingCompany ? '적용 중' : list?.find(item => item.rateCardVersionId === selected)?.isCurrent ? '적용 중' : undefined}
@@ -156,7 +165,19 @@ export function RateCardSettings({ project: initialProject, canEdit, zr = false 
     {!loading && !error && editing && <p role="status">직접 입력 저장과 초안 저장은 아직 지원되지 않습니다. 입력 내용은 저장되지 않습니다.</p>}
     {uploadOpen && project && canEditProject && <CompanyRateImport zr={zr} projectId={project.id} onRegistered={reload} onClose={() => setUploadOpen(false)} />}
     {companyOpen && <CompanyRateImport zr={zr} onClose={() => setCompanyOpen(false)} onRegistered={() => setCompanyRetry(v => v + 1)} />}
-    {chooserOpen && <Modal label="새 단가표" onClose={() => setChooserOpen(false)} className="wv-rate-card-dialog">
+    {chooserOpen && (zr ? <UtModal title="새 단가표 등록" onClose={() => setChooserOpen(false)} width={400}
+      footer={<><UtButton onClick={() => setChooserOpen(false)}>취소</UtButton><UtButton variant="primary" disabled={scope === 'company' ? !canEdit : !projects.some(item => item.projectId === chosenId && (canEdit || item.myProjectRole === 'PM'))} onClick={() => { setChooserOpen(false); if (scope === 'company') setCompanyOpen(true); else { const selectedProject = projects.find(item => item.projectId === chosenId); if (selectedProject) { setProject({ id: selectedProject.projectId, name: selectedProject.projectName }); setUploadOpen(true) } } }}>다음</UtButton></>}>
+      {/* 10-8-2 등록 종류 고르기. 권한 조건과 다음 단계는 기존 창과 같다 */}
+      <div className="utp-modal-stack">
+        <div className="utp-radio-group" role="radiogroup" aria-label="등록 종류">
+          <label><input type="radio" name="rate-scope" checked={scope === 'company'} disabled={!canEdit} onChange={() => setScope('company')} /><span>조직 표준 단가표 (관리자 전용)</span></label>
+          <label><input type="radio" name="rate-scope" checked={scope === 'project'} onChange={() => setScope('project')} /><span>프로젝트 특약 단가표 (관리자 · PM)</span></label>
+        </div>
+        {scope === 'project' && <label className="utp-field"><span>대상 프로젝트</span>
+          <select className="utp-select-field" value={chosenId} onChange={e => setChosenId(e.target.value)}><option value="">프로젝트 선택</option>{projects.map(item => <option key={item.projectId} value={item.projectId}>{item.projectName}</option>)}</select>
+          {projectError && <span className="utp-field-error" role="alert">프로젝트 목록을 불러오지 못했어요. 다시 열어 주세요.</span>}</label>}
+      </div>
+    </UtModal> : <Modal label="새 단가표" onClose={() => setChooserOpen(false)} className="wv-rate-card-dialog">
       <header><h2>새 단가표 등록</h2><button type="button" aria-label="닫기" onClick={() => setChooserOpen(false)}>×</button></header>
       <div className="wv-rate-scope-list">
         <label className={`wv-rate-scope-option ${scope === 'company' ? 'is-active' : ''}`}>
@@ -180,6 +201,6 @@ export function RateCardSettings({ project: initialProject, canEdit, zr = false 
         <button type="button" onClick={() => setChooserOpen(false)}>취소</button>
         <button type="button" className="wv-rate-card-dialog__primary" disabled={scope === 'company' ? !canEdit : !projects.some(item => item.projectId === chosenId && (canEdit || item.myProjectRole === 'PM'))} onClick={() => { setChooserOpen(false); if (scope === 'company') setCompanyOpen(true); else { const selectedProject = projects.find(item => item.projectId === chosenId); if (selectedProject) { setProject({ id: selectedProject.projectId, name: selectedProject.projectName }); setUploadOpen(true) } } }}>다음</button>
       </footer>
-    </Modal>}
+    </Modal>)}
   </>
 }

@@ -6,6 +6,7 @@ import { today } from '../../shared/lib/format'
 import { type ChangeRequest } from '../../shared/types/domain'
 import { isAcceptedFile, uploadFile } from '../documents/api/documents'
 import { ApiError } from '../../shared/api/client'
+import { attachmentSize } from './requestAttachments'
 import { createChangeRequest, channels } from './api/changeRequests'
 
 const failMessage = (error: unknown) => error instanceof ApiError && error.status === 403 ? '이 프로젝트의 문서를 바꿀 권한이 없어요.'
@@ -29,7 +30,7 @@ export function RequestCreateModal({ projectId: fixedProjectId, projectOptions, 
     const all = Array.from(list || [])
     const valid = projectId ? all.filter(isAcceptedFile) : all
     setError(valid.length < all.length ? 'PDF 형식의 50MB 이하 파일만 첨부할 수 있어요.' : '')
-    return valid.map((file) => ({ name: file.name, size: `${Math.max(1, Math.round(file.size / 1_048_576))}MB`, file }))
+    return valid.map((file) => ({ name: file.name, size: attachmentSize(file.size).replace(/^ · /, ''), file }))
   }
   const save = async (analyze: boolean) => {
     if (choosing && !projectId) { setError('프로젝트를 선택해 주세요.'); return }

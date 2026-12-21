@@ -4,8 +4,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { getDepartureOptions, leaveCompany, transferCompanyOwnership, withdrawAccount, type DepartureOptions, type DepartureProof, type MyProfile } from '../auth/api/auth'
 import { errorMessage } from '../../shared/api/client'
+import { plainError } from '../../shared/lib/plainError'
 import { GoogleButton } from '../auth/pages/auth'
-import { AlertTriangle, Info } from 'lucide-react'
+import { AlertTriangle, Info, XCircle } from 'lucide-react'
 import { UtButton, UtModal } from '../../demo/ut56/ui'
 
 type Action = DepartureProof['confirmation']
@@ -28,7 +29,7 @@ export function DepartureLive({ companyId, mode, onMembershipChanged, onWithdraw
     const controller = new AbortController()
     setLoadError('')
     getDepartureOptions(controller.signal).then((value) => { if (!controller.signal.aborted) setOptions(value) })
-      .catch((reason) => { if (!controller.signal.aborted) setLoadError(errorMessage(reason)) })
+      .catch((reason) => { if (!controller.signal.aborted) setLoadError(plainError(errorMessage(reason))) })
     return () => controller.abort()
   }, [attempt, companyId])
   const member = options?.memberships.find((item) => item.companyId === companyId)
@@ -76,7 +77,7 @@ function DepartureDialog({ action, options, companyId, member, onClose, onDone }
       if (action === 'WITHDRAW_ACCOUNT') { await withdrawAccount(proof); onDone(null) }
       else if (companyId) onDone(action === 'TRANSFER_OWNERSHIP' ? await transferCompanyOwnership(companyId, target, proof) : await leaveCompany(companyId, proof))
       return null
-    } catch (reason) { const message = errorMessage(reason); setError(message); return message }
+    } catch (reason) { const message = plainError(errorMessage(reason)); setError(message); return message }
     finally { submitting.current = false; setBusy(false) }
   }
   const danger = action !== 'TRANSFER_OWNERSHIP'
@@ -86,8 +87,8 @@ function DepartureDialog({ action, options, companyId, member, onClose, onDone }
         : !ready && <UtButton variant={danger ? 'danger' : 'primary'} disabled>Google 확인 후 {GOOGLE_VERB[action]}</UtButton>}</>}>
     <div className="utp-modal-stack">
       {copy.desc && <p className="utp-muted">{copy.desc}</p>}
-      {copy.warning && <p className="utp-callout warning">{copy.warning}</p>}
-      {copy.note && <p className="utp-muted">{copy.note}</p>}
+      {copy.warning && <p className="zr-inline-note warning"><AlertTriangle size={16} strokeWidth={1.5} aria-hidden="true" />{copy.warning}</p>}
+      {copy.note && <p className="zr-inline-note info"><Info size={16} strokeWidth={1.5} aria-hidden="true" />{copy.note}</p>}
       {action === 'TRANSFER_OWNERSHIP' && <label className="utp-field"><span>새 소유자</span>
         <select className="utp-select-field" value={target} disabled={busy} onChange={(event) => setTarget(event.target.value)}>
           <option value="">활성 구성원 선택</option>
@@ -100,7 +101,7 @@ function DepartureDialog({ action, options, companyId, member, onClose, onDone }
         : ready && options.googleReauthenticationAvailable
           ? <GoogleButton text="signin_with" label={`Google 확인 후 ${GOOGLE_VERB[action]}`} onCredential={submit} />
           : <p className="zr-inline-note info"><Info size={16} strokeWidth={1.5} aria-hidden="true" />내용을 확인한 뒤 Google 계정으로 본인 인증해 주세요.</p>}
-      {error && <p className="utp-field-error" role="alert">{error}</p>}
+      {error && <p className="zr-inline-note danger" role="alert"><XCircle size={16} strokeWidth={1.5} aria-hidden="true" />{error}</p>}
     </div>
   </UtModal>
 }

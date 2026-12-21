@@ -1,12 +1,14 @@
 /* 10-6-1~4·18·19 Gmail 연동 · 10-6-9 Jira 연동 · 10-6-10~13 GitHub 연동 새 디자인.
  * 상태·동작은 IntegrationSettings가 그대로 갖고 여기서는 그리기만 한다 (같은 API, 같은 확인 창, 같은 안내 문구 기준) */
 import type { ReactNode } from 'react'
-import { Info, Search } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Info, Search, XCircle } from 'lucide-react'
 import { UtBadge, UtButton, UtModal, type UtTone } from '../../demo/ut56/ui'
 import type { MailConnection, SenderRule } from './api/mail'
 import type { JiraConnection, JiraMapping, JiraProjectOption, JiraSite } from './api/jira'
 import type { GithubConnection, GithubRepositoryMapping, GithubRepositoryOption } from './api/github'
 
+/** 12. 21. 06:00 */
+const shortTime = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : `${d.getMonth() + 1}. ${d.getDate()}. ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 type ProjectOption = { projectId: string; projectName: string }
 type Status = string | undefined
 
@@ -34,6 +36,8 @@ export type JiraZrProps = {
   onConnect: (projectId?: string) => void; onDisconnect: () => void; onToggle: (projectId: string) => void; onClose: () => void
   onCloudId: (value: string) => void; onProjectKey: (value: string) => void
   onSave: (project: ProjectOption) => void; onTest: (project: ProjectOption) => void; onShare: (project: ProjectOption, mapping: JiraMapping) => void; onDelete: (project: ProjectOption) => void
+  /** 10-6-20·21: 연결 테스트 진행 중인 프로젝트와 마지막 결과(행 아래 Inline) */
+  testing?: string | null; testResult?: { projectId: string; ok: boolean; message: string } | null
 }
 
 export function JiraZr(p: JiraZrProps) {
@@ -78,13 +82,16 @@ export function JiraZr(p: JiraZrProps) {
               <div><UtButton type="submit" variant="primary" size="sm" disabled={!p.available || !p.cloudId || !p.projectKey}>저장</UtButton><UtButton size="sm" disabled={p.busy} onClick={p.onClose}>취소</UtButton></div>
               <div><button type="button" className="zi-text" disabled={!p.available} onClick={() => p.onConnect(project.projectId)}>새 Jira 사이트 연결</button>
                 {mapping && <>
-                  <UtButton size="sm" disabled={!p.available} onClick={() => p.onTest(project)}>연결 테스트</UtButton>
+                  <UtButton size="sm" disabled={!p.available} onClick={() => p.onTest(project)}>{p.testing === project.projectId ? '연결 테스트 중…' : '연결 테스트'}</UtButton>
                   {p.canAdminCompany && <UtButton size="sm" disabled={!p.available || (!mapping.sharedWithProject && !!shared && shared.mappingId !== mapping.mappingId)} onClick={() => p.onShare(project, mapping)}>{mapping.sharedWithProject ? '공유 중단' : '팀원에게 조회 공유'}</UtButton>}
                   <UtButton variant="danger" size="sm" disabled={!p.available} onClick={() => p.onDelete(project)}>해제</UtButton></>}
               </div>
             </div>
           </form>
-        </td></tr>]
+        </td></tr>,
+        p.testResult?.projectId === project.projectId && <tr key={project.projectId + ':test'} className="zi-test"><td colSpan={4}>
+          <p className={`zr-inline-note ${p.testResult.ok ? 'success' : 'danger'}`} role="status">{p.testResult.ok ? <CheckCircle2 size={16} strokeWidth={1.5} aria-hidden="true" /> : <AlertTriangle size={16} strokeWidth={1.5} aria-hidden="true" />}
+            {p.testResult.ok ? '연결 테스트 성공' : '연결 테스트 실패'} · {p.testResult.message}</p></td></tr>]
       })}</tbody></table></div>}
   </section>
 }
@@ -166,11 +173,11 @@ export function GmailZr(p: GmailZrProps) {
   return <section className="zi-service" aria-label="Gmail 연동">
     <Head title="Gmail 연동" badge={badge} desc="이메일 수집과 고객 회신·견적서 메일 임시저장 및 발송에 사용해요. 만든 메일은 Gmail에 임시저장되며 자동 발송되지 않아요."
       extra={<>
-        {p.connected && <p className="zi-sub">{p.connection?.emailAddress}{p.active ? ` · ${p.connection?.canCompose ? '메일 임시저장·발송 가능' : '메일 임시저장·발송 추가 동의 필요'}` : ''}{p.connection?.lastSyncedAt ? ` · 마지막 동기화 ${new Date(p.connection.lastSyncedAt).toLocaleString('ko-KR')}` : ''}</p>}
+        {p.connected && <p className="zi-sub">{p.connection?.emailAddress}{p.active ? ` · ${p.connection?.canCompose ? '메일 임시저장·발송 가능' : '메일 임시저장·발송 추가 동의 필요'}` : ''}{p.connection?.lastSyncedAt ? ` · 마지막 동기화 ${shortTime(p.connection.lastSyncedAt)}` : ''}</p>}
         {p.redirecting && <div className="zi-callout info" role="status"><strong>Google 인증 창이 열렸어요</strong><span>인증 창에서 권한을 허용하면 이 화면으로 돌아와요. 창을 닫으면 연결되지 않고 지금 설정은 그대로예요.</span></div>}
-        {status === 'EXPIRED' && <p className="zi-callout warning" role="status">Google 인증이 만료됐어요. Gmail을 다시 연결해 주세요.</p>}
-        {status === 'ERROR' && <p className="zi-callout danger" role="status">연결에 오류가 있어요. 상태를 새로고침하거나 다시 연결해 주세요.</p>}
-        {p.delayed && <p className="zi-callout warning" role="status">마지막 동기화 후 24시간이 지나 새로운 메일을 확인하지 못했을 수 있어요.</p>}
+        {status === 'EXPIRED' && <p className="zr-inline-note warning" role="status"><AlertTriangle size={16} strokeWidth={1.5} aria-hidden="true" />Google 인증이 만료됐어요. Gmail을 다시 연결해 주세요.</p>}
+        {status === 'ERROR' && <p className="zr-inline-note danger" role="status"><XCircle size={16} strokeWidth={1.5} aria-hidden="true" />연결에 오류가 있어요. 상태를 새로고침하거나 다시 연결해 주세요.</p>}
+        {p.delayed && <p className="zr-inline-note warning" role="status"><AlertTriangle size={16} strokeWidth={1.5} aria-hidden="true" />마지막 동기화 후 24시간이 지나 새로운 메일을 확인하지 못했을 수 있어요.</p>}
         {p.active && p.connection?.tokenExpiresAt && <p className="zi-sub">인증 만료 예정 · {new Date(p.connection.tokenExpiresAt).toLocaleString('ko-KR')} · Google 인증을 다시 요청할 수 있어요.</p>}
         {p.active && !p.connection?.watching && <p className="zi-sub">실시간 알림이 꺼져 있어요. 수동 동기화를 쓸 수 있어요.</p>}
       </>}

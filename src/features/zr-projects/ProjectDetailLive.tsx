@@ -1,6 +1,7 @@
 /* 새 디자인 프로젝트 상세 (실서비스). 개요·요청은 새 디자인으로 그리고, 새 디자인에 아직 없는 기존 기능(작업·일정, 예산·정산, 멤버)은
  * 기존 탭 화면을 그대로 연다. 서버가 지원하지 않는 탭은 '준비 중'으로 두고 예시 값으로 채우지 않는다 */
-import { useContext, useEffect, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { AlertTriangle, CheckCircle2, Info } from 'lucide-react'
 import { ProjectAgreements } from '../zr-agreements/ProjectAgreements'
 import { errorMessage } from '../../shared/api/client'
 import type { Project } from '../../shared/types/domain'
@@ -16,7 +17,8 @@ import { DocsLive } from './DocsLive'
 import { ProjectEditDialog, useCanEditProject } from './ProjectEditDialog'
 import { useProjectAccess } from '../projects/ProjectAccessNotice'
 import { ProjectStatusSettings } from '../projects/ProjectStatusSettings'
-import { DismissedPanel, moveRequestsToTrash, TrashPanel } from './RequestManage'
+import { moveRequestsToTrash } from './RequestManage'
+import { RequestBins } from '../zr-request-analysis/RequestBins'
 import { RequestCreateModal } from '../requests/RequestCreateModal'
 import { BudgetLive, WorkLive } from './ExecutionLive'
 import { AiActivityContext, AiActivityPanel } from '../ai-workspace/aiActivity'
@@ -124,7 +126,7 @@ export function ProjectDetailLive(props: ProjectDetailLiveProps) {
     <UtTabs label="프로젝트 상세" value={tab} tabs={LIVE_TABS} onChange={selectTab} />
     <div role="tabpanel" aria-label={LIVE_TABS.find((item) => item.id === tab)?.label} className="utp-live-panel">
       {tab === 'overview' && <OverviewLive overview={overview} requests={requests} onRetry={retryOverview} onSaved={retryOverview} onTab={selectTab} onOpenRequest={(id) => props.onOpenRequest(project.id, id)} projectId={project.id} />}
-      {tab === 'requests' && <RequestsLive projectId={project.id} canManage={props.canManage} requests={requests} onRetry={retryRequests} onOpen={(id) => props.onOpenRequest(project.id, id)} />}
+      {tab === 'requests' && <RequestsLive projectId={project.id} projectName={project.name} canManage={props.canManage} requests={requests} onRetry={retryRequests} onOpen={(id) => props.onOpenRequest(project.id, id)} />}
       {tab === 'opportunities' && <NotReady title="제안 기회" desc="제안 기회를 저장·조회하는 서버 기능이 아직 없어요. 요청 분석에서 AI가 짚은 후보는 요청 화면에서 확인해요." />}
       {tab === 'proposal' && <ProjectAgreements projectId={project.id} onOpenRequest={(id) => props.onOpenRequest(project.id, id)} onDocs={() => selectTab('docs')} />}
       {tab === 'docs' && <DocsLive projectId={project.id} canManage={props.canManage} manage={docsManage} />}
@@ -247,14 +249,26 @@ function OverviewLive({ overview, requests, onRetry, onSaved, onTab, onOpenReque
 }
 
 type RequestFilter = string
-function RequestsLive({ projectId, canManage, requests, onRetry, onOpen }: { projectId: string; canManage: boolean; requests: Load<ChangeRequestListItem[]>; onRetry: () => void; onOpen: (id: string) => void }) {
+/** 08-2-8 휴지통으로 옮기기 확인. 기본 초점은 취소 */
+function MoveConfirm({ count, onCancel, onConfirm }: { count: number; onCancel: () => void; onConfirm: () => void }) {
+  const cancel = useRef<HTMLButtonElement>(null)
+  useEffect(() => { document.querySelector<HTMLButtonElement>('.utp-move-cancel')?.focus() }, [])
+  return <UtModal title={`요청 ${count}건을 휴지통으로 옮길까요?`} onClose={onCancel} width={560}
+    footer={<><button ref={cancel} type="button" className="ut-button secondary utp-move-cancel" onClick={onCancel}>취소</button><UtButton variant="danger" onClick={onConfirm}>휴지통으로 옮기기</UtButton></>}>
+    <div className="utp-modal-stack">
+      <p className="utp-muted">요청, 항목, 판단 기록은 지우지 않아요. 휴지통에서 언제든 복원할 수 있어요.</p>
+      <div className="lra-notice info" role="note"><Info size={20} strokeWidth={1.5} aria-hidden="true" /><div><strong>제안·합의에 쓰인 요청은 옮기지 않아요</strong><p>해당 요청은 요청 목록에 그대로 남아요.</p></div></div>
+    </div>
+  </UtModal>
+}
+function RequestsLive({ projectId, projectName, canManage, requests, onRetry, onOpen }: { projectId: string; projectName: string; canManage: boolean; requests: Load<ChangeRequestListItem[]>; onRetry: () => void; onOpen: (id: string) => void }) {
   const [filter, setFilter] = useState<RequestFilter>('open')
   const [order, setOrder] = useState<'newest' | 'oldest'>('newest')
-  const [view, setView] = useState<'list' | 'trash' | 'dismissed'>('list')
+  const [bin, setBin] = useState<'trash' | 'dismissed' | null>(null)
   const [checked, setChecked] = useState<string[]>([])
   const [creating, setCreating] = useState(false)
   const [moving, setMoving] = useState(false)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<{ tone: 'success' | 'warning'; text: string } | null>(null)
   const [confirming, setConfirming] = useState(false)
   const at = (item: ChangeRequestListItem) => item.receivedAt || item.createdAt || ''
   const rows = requests.state === 'ready' ? requests.data
@@ -269,18 +283,18 @@ function RequestsLive({ projectId, canManage, requests, onRetry, onOpen }: { pro
     setConfirming(false); setMoving(true)
     const done = await moveRequestsToTrash(projectId, targets)
     setMoving(false); setChecked([])
-    setNotice(done.length === targets.length ? `요청 ${done.length}건을 휴지통으로 옮겼어요.` : `${targets.length - done.length}건을 휴지통으로 옮기지 못했어요.`)
+    // 08-2-9·10: 건수는 서버가 성공으로 돌려준 id 기준
+    setNotice(done.length === targets.length ? { tone: 'success', text: `요청 ${done.length}건을 휴지통으로 옮겼어요. 휴지통에서 복원할 수 있어요.` }
+      : { tone: 'warning', text: `요청 ${done.length}건을 휴지통으로 옮겼어요. ${targets.length - done.length}건은 옮기지 못했어요. 제안·합의에 쓰인 요청은 옮길 수 없어요.` })
     onRetry()
   }
-  if (view === 'trash') return <TrashPanel projectId={projectId} canPurge={canManage} onBack={() => setView('list')} onChanged={onRetry} />
-  if (view === 'dismissed') return <DismissedPanel projectId={projectId} onBack={() => setView('list')} onChanged={onRetry} />
   return <section className="ut-section utp-section">
     <SectionHead title="요청" count={requests.state === 'ready' ? rows.length : undefined} desc="요청을 누르면 요청 분석에서 원문·AI 결과·담당자 판단을 봐요">
-      <UtButton size="sm" onClick={() => setView('dismissed')}>제외된 메일</UtButton>
-      <UtButton size="sm" onClick={() => setView('trash')}>휴지통</UtButton>
-      <UtButton size="sm" variant="primary" onClick={() => setCreating(true)}>요청 직접 등록</UtButton>
+      <UtButton size="sm" onClick={() => setBin('dismissed')}>제외된 메일</UtButton>
+      <UtButton size="sm" onClick={() => setBin('trash')}>휴지통</UtButton>
+      <UtButton size="sm" onClick={() => setCreating(true)}>요청 등록</UtButton>
     </SectionHead>
-    {notice && <div className="utp-origin utp-origin-block" role="status"><span><strong>{notice}</strong></span><button type="button" className="utp-link" onClick={() => setNotice('')}>닫기</button></div>}
+    {notice && <p className={`zr-inline-note ${notice.tone} utp-request-notice`} role="status">{notice.tone === 'success' ? <CheckCircle2 size={16} strokeWidth={1.5} aria-hidden="true" /> : <AlertTriangle size={16} strokeWidth={1.5} aria-hidden="true" />}{notice.text}</p>}
     <div className="utp-row">
       <UtSelect label="상태" prefix="상태" value={filter} align="left" options={[{ id: 'open', label: '열린 요청' }, { id: 'all', label: '전체' }, ...statuses.map((id) => ({ id, label: statusLabel(id) }))]} onChange={(next) => { setFilter(next); setChecked([]) }} />
       <UtSelect label="정렬" prefix="정렬" value={order} align="left" options={[{ id: 'newest', label: '받은 순 (최근)' }, { id: 'oldest', label: '받은 순 (오래된)' }] as { id: 'newest' | 'oldest'; label: string }[]} onChange={setOrder} />
@@ -289,10 +303,10 @@ function RequestsLive({ projectId, canManage, requests, onRetry, onOpen }: { pro
         <UtButton size="sm" variant="danger" disabled={moving} onClick={() => setConfirming(true)}>{moving ? '옮기는 중' : '휴지통으로 옮기기'}</UtButton></>}
     </div>
     <div className="ut-table-wrap"><div className="utp-table-scroll"><table className="ut-table utp-table">
-      <thead><tr><th className="utp-check"><input type="checkbox" aria-label="보이는 요청 모두 선택" checked={allChecked} onChange={() => setChecked(allChecked ? [] : rows.map((row) => row.changeRequestId))} /></th><th>요청</th><th>상태</th><th>항목</th><th>받은 때</th></tr></thead>
+      <thead><tr><th className="utp-check"><input type="checkbox" aria-label="보이는 요청 모두 선택" ref={(el) => { if (el) el.indeterminate = !allChecked && rows.some((row) => checked.includes(row.changeRequestId)) }} checked={allChecked} onChange={() => setChecked(allChecked ? [] : rows.map((row) => row.changeRequestId))} /></th><th>요청</th><th>상태</th><th>항목</th><th>받은 때</th></tr></thead>
       {requests.state === 'ready' && <tbody>{rows.map((request) => {
         const pm = request.scopeSummary?.pm
-        return <tr key={request.changeRequestId} className="clickable" onClick={() => onOpen(request.changeRequestId)}>
+        return <tr key={request.changeRequestId} className={`clickable${checked.includes(request.changeRequestId) ? ' is-selected' : ''}`} onClick={() => onOpen(request.changeRequestId)}>
           <td className="utp-check" onClick={(event) => event.stopPropagation()}><input type="checkbox" aria-label={`${reqTitle(request)} 선택`} checked={checked.includes(request.changeRequestId)} onChange={() => toggle(request.changeRequestId)} /></td>
           <td style={{ minWidth: 240 }}><button type="button" className="utp-row-button" onClick={(event) => { event.stopPropagation(); onOpen(request.changeRequestId) }}>{reqTitle(request)}</button><small>{request.crNumber} · {REQUEST_KIND_LABELS[kindOf(request.requestKind)]}{request.requester ? ` · ${request.requester}` : ''}{request.isNew ? ' · 새 요청' : ''}</small></td>
           <td className="nowrap"><Tag tone={request.progressStatus === 'RECEIVED' ? 'warning' : request.progressStatus === 'CLOSED' ? 'success' : 'neutral'}>{statusLabel(request.progressStatus)}</Tag>{request.needsReanalysis && <small>재분석 필요</small>}</td>
@@ -306,12 +320,11 @@ function RequestsLive({ projectId, canManage, requests, onRetry, onOpen }: { pro
       {requests.state === 'error' && <StateBox kind="error" title="요청을 불러오지 못했어요" desc={`다시 불러오기 전에는 요청이 없다고 보지 않아요. ${requests.message}`} action="다시 불러오기" onAction={onRetry} />}
       {requests.state === 'ready' && !rows.length && <StateBox kind="empty" title={filter === 'open' ? '열린 요청이 없어요' : '요청이 없어요'} desc={filter === 'open' ? '끝나지 않은 요청이 0건이에요. 전체에서 끝난 요청을 볼 수 있어요.' : '이 프로젝트에 등록된 요청이 없어요.'} />}
     </div>
-    {confirming && <UtModal title={`요청 ${checked.length}건을 휴지통으로 옮길까요?`} onClose={() => setConfirming(false)} width={420}
-      footer={<><UtButton onClick={() => setConfirming(false)}>취소</UtButton><UtButton variant="danger" onClick={() => void toTrash()}>휴지통으로 옮기기</UtButton></>}>
-      <p className="utp-muted">휴지통에서 복원할 수 있어요. 제안에 쓰인 요청은 서버가 옮기지 않아요.</p></UtModal>}
+    {confirming && <MoveConfirm count={checked.length} onCancel={() => setConfirming(false)} onConfirm={() => void toTrash()} />}
+    {bin && <RequestBins projectId={projectId} projectName={projectName} bin={bin} canPurge={canManage} onSwitch={setBin} onClose={() => setBin(null)} onChanged={onRetry} />}
     {creating && <RequestCreateModal projectId={projectId} onClose={() => setCreating(false)} onSave={(request, analyze) => {
       setCreating(false); onRetry()
-      if (analyze && request.id) onOpen(request.id); else setNotice('변경 요청을 등록했어요.')
+      if (analyze && request.id) onOpen(request.id); else setNotice({ tone: 'success', text: '변경 요청을 등록했어요.' })
     }} />}
   </section>
 }
