@@ -183,6 +183,16 @@ await scenario('A12', '판단 중 고객 문의: 항목 처리 메뉴와 AI 고�
   return page
 })
 
+await scenario('A13', '메일 창에서 고객 원문을 보고, 이번 메일에서 빠지는 AI 할 일과 상태 불변을 확인한다. Gmail 연결은 그 자리에서 할 수 있다', async () => {
+  const page = await open('cr02', { gmail: 'off' })
+  const d = await openMail(page); await ready(d)
+  await d.getByRole('button', { name: /고객 원문 보기/ }).click()
+  await d.locator('.lra-mail-original p').getByText(/검색 필터 동시 적용 범위/).waitFor()
+  assert.match(await d.locator('.lra-mail-todos summary').innerText(), /제외되는 AI 할 일 \d+건 · 상태는 바뀌지 않아요/)
+  await d.getByRole('button', { name: 'Gmail 연결', exact: true }).waitFor()
+  return page
+})
+
 // ── B. 정식 견적서 전달 ─────────────────────────────────────
 await scenario('B01', '산정 결과가 있는 요청의 일반 회신: 서버 규칙을 알리고 보내기를 막으며 견적서 전달로 바꿀 길을 준다', async () => {
   const page = await open('quote')

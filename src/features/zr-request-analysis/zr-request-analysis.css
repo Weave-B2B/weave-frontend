@@ -282,3 +282,7 @@ button.lra-link{padding:0;border:0;background:none;color:var(--zr-fg-brand);font
 .lra-pdf-note.danger{color:var(--zr-fg-danger)}
 .lra-pdf-frame{width:100%;height:min(70vh,720px);border:var(--zr-border-default) solid var(--zr-stroke-default);border-radius:var(--zr-radius-lg)}
 @media (max-width:1365px){.lra-purpose{grid-template-columns:1fr}}
+.lra-mail-original p{max-height:160px;margin-top:8px;padding:12px;overflow:auto;border-radius:var(--zr-radius-lg);background:var(--zr-bg-field);font:500 13px/19px var(--zr-font-family);color:var(--zr-fg-secondary);white-space:pre-wrap}
+.lra-mail-todos{font:500 13px/18px var(--zr-font-family);color:var(--zr-fg-secondary)}
+.lra-mail-todos summary{cursor:pointer;color:var(--zr-fg-primary)}
+.lra-mail-todos ul{margin:8px 0 0;padding-left:18px}
