@@ -334,7 +334,7 @@ function RunPanel({ live, crNumber, projectId, onSettings, askAnalyze, onOpenWor
     {run.variant === 'cancelled' && <p className="lra-note">분석을 취소했어요. 지금까지의 결과와 판단은 그대로예요. 이어서 실행하면 멈춘 단계부터 다시 해요.</p>}
     {baselineRequired && <div className="lra-notice warning" role="status"><CircleAlert size={20} strokeWidth={1.5} aria-hidden />
       <div><strong>프로젝트 기준선이 없어 분석하지 못했어요</strong><p>계약 문서로 기준선을 만든 뒤 다시 시도해 주세요.</p></div>
-      <button type="button" className="ut-button secondary sm" onClick={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(projectId)}` }}>기준선 설정 (기존 화면)</button></div>}
+      <button type="button" className="ut-button secondary sm" onClick={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(projectId)}` }}>기준선 설정</button></div>}
     {status === 'waiting' && run.view?.reason && <p className="lra-error" role="status"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />분석을 보류했어요 · {runReason(run.view.reason, '확인이 필요한 내용이 있어요.')}</p>}
     {status === 'error' && !baselineRequired && <div className="lra-notice danger" role="alert"><CircleAlert size={20} strokeWidth={1.5} aria-hidden />
       <div><strong>AI 분석이 멈췄어요</strong><p>{failure?.text || runReason(run.view?.reason, RUN_FAILED)}</p></div>
@@ -360,7 +360,7 @@ function BlockedNotice({ message, onSettings }: { message: string; onSettings?: 
       <strong>{rateCard ? '프로젝트에 유효한 현재 단가표가 없어요' : '분석을 시작하기 전에 확인할 것이 있어요'}</strong>
       <p>{rateCard ? '' : `${message} `}분석은 실행되지 않았고 사용량도 들지 않았어요.</p>
     </div>
-    {rateCard && onSettings && <button type="button" className="ut-button secondary sm" onClick={onSettings}>단가표 등록 (기존 화면)</button>}
+    {rateCard && onSettings && <button type="button" className="ut-button secondary sm" onClick={onSettings}>단가표 등록</button>}
   </div>
 }
 
@@ -540,7 +540,7 @@ function ImpactSection({ impact, estimate, view, items, onOpenImpact, canEdit, o
     <div className="lra-section-head">
       <h2 id="lra-impact">영향 산정 <span>{lines.length}</span></h2>
       {lines.length > 0 && <button type="button" className="ut-button secondary sm" disabled={!canEdit} title={canEdit ? undefined : '확정된 검토 버전은 공수를 바꿀 수 없어요'} onClick={onEdit}>공수 편집</button>}
-      {onOpenImpact && <button type="button" className="ut-button ghost sm" onClick={onOpenImpact}>영향·견적 상세 (기존 화면)</button>}
+      {onOpenImpact && <button type="button" className="ut-button ghost sm" onClick={onOpenImpact}>영향·견적 상세 보기</button>}
       <p>{summary}</p>
     </div>
     {lines.length > 0 && <>

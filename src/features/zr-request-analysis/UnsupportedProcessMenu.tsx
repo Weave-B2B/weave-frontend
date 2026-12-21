@@ -1,11 +1,11 @@
 /* 행·하단 바 [처리] 메뉴 (실서비스). 대응 7종 저장은 서버가 없어 모두 '준비 중'으로 고를 수 없다.
- * 범위 판단(범위 내·범위 밖·판단 보류)은 항목 상세에서 저장되므로, 항목이 하나면 그 자리로 보내는 동작만 둔다 */
+ * 범위 판단(범위 내·범위 밖·불명확)은 항목 상세에서 저장되므로, 항목이 하나면 그 자리로 보내는 동작만 둔다 */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { responseLabel, responseOrder } from '../../demo/ut56/requests/detail'
 
 export type ProcessMenuState = { keys: string[]; labels: string[]; from: 'bar' | 'row'; trigger: HTMLElement }
 
-export const UNSUPPORTED_SINGLE = '항목별 대응 저장은 서버 준비 중이에요. 범위 판단(범위 내·범위 밖·판단 보류)은 항목 상세에서 저장돼요. 요청 전체의 대응 전략(유상 변경합의·맞교환·무상 지원)은 분석이 끝난 뒤 최종 검토에서 정해요.'
+export const UNSUPPORTED_SINGLE = '항목별 대응 저장은 서버 준비 중이에요. 범위 판단(범위 내·범위 밖·불명확)은 항목 상세에서 저장돼요. 요청 전체의 대응 전략(유상 변경합의·맞교환·무상 지원)은 분석이 끝난 뒤 최종 검토에서 정해요.'
 export const UNSUPPORTED_MULTI = '여러 항목을 한 번에 처리하는 기능은 서버 준비 중이에요. 항목을 하나씩 열어 범위 판단을 저장해 주세요.'
 
 export function UnsupportedProcessMenu({ menu, onJudge, onClose }: { menu: ProcessMenuState; onJudge: (key: string) => void; onClose: () => void }) {

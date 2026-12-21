@@ -36,3 +36,17 @@ test('등록 창은 누른 버튼에만 진행 표시를 하고, 분석 시작 A
   assert.doesNotMatch(src, /startOrchestration/)
   assert.match(src, /REGISTER_ANALYSIS_NOTE/)
 })
+
+test('미리보기 창은 같은 파일이면 부모가 다시 그려져도 서명 URL을 다시 받지 않는다 (LV-16)', () => {
+  const src = readFileSync(new URL('../src/features/documents/PreviewModal.tsx', import.meta.url), 'utf8')
+  assert.match(src, /\}, \[preview\.fileObjectId\]\)/)
+  assert.doesNotMatch(src, /\}, \[preview, source\]\)/)
+})
+
+test('AI 분석 단계는 근거 0건 범위 판정을 완료가 아니라 근거 없음으로 표시한다 (LV-07)', () => {
+  for (const f of ['orchestrationSteps.ts', 'orchestrationTransitions.ts']) {
+    const src = readFileSync(new URL(`../src/features/ai-workspace/ai-task/${f}`, import.meta.url), 'utf8')
+    assert.match(src, /연결된 계약 근거 없음/)
+    assert.match(src, /'근거 없음'/)
+  }
+})

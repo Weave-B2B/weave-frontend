@@ -17,11 +17,11 @@ import { kindOf } from '../requests/requestKind'
 
 const statusText: Record<ProjectStatus, string> = { PREPARING: '준비 중', IN_PROGRESS: '진행 중', COMPLETED: '완료', CANCELLED: '취소' }
 const date = (value: string | null | undefined) => value ? value.slice(0, 10).replace(/-/g, '.') : '미정'
-const runLabels: Record<string, string> = { QUEUED: '대기 중', RUNNING: '진행 중', COMPLETED: '완료', FAILED: '실패', CANCELLED: '취소', WAITING_INPUT: '확인 질문 대기', WAITING_PM_REVIEW: '담당자 검토 대기', HELD: '담당자 확인 대기' }
-/** 문의·일정 요청은 판단 확정이 없어 담당자 대기 상태를 회신 대기로 보인다 */
+const runLabels: Record<string, string> = { QUEUED: '대기 중', RUNNING: '진행 중', COMPLETED: '완료', FAILED: '실패', CANCELLED: '취소', WAITING_INPUT: '확인 질문 대기', WAITING_PM_REVIEW: '담당자 확인 필요', HELD: '담당자 확인 필요' }
+/** 문의·일정 요청은 판단 확정이 없어 담당자 대기 상태를 요청 상세와 같은 '담당자 확인 필요'로 보인다 */
 const runLabel = (item: ChangeRequestListItem) => {
   const status = item.analysisRunStatus || ''
-  if (kindOf(item.requestKind) === 'INQUIRY' && (status === 'HELD' || status === 'WAITING_PM_REVIEW')) return '회신 대기'
+  if (kindOf(item.requestKind) === 'INQUIRY' && (status === 'HELD' || status === 'WAITING_PM_REVIEW')) return '담당자 확인 필요'
   return runLabels[status] || item.analysisRunStatus
 }
 const count = (n: number | null | undefined, unit = '건') => n == null ? '확인 불가' : `${n}${unit}`

@@ -116,7 +116,7 @@ export function ZrHome({ onOpenRequest, onProjects, onNeedsReview, onBilling }: 
           action={<UtButton size="sm" onClick={() => setRetry((value) => value + 1)}>다시 시도</UtButton>} /></div>
         : <div className="ut-metric-row uth-metrics">
           <UtMetric label="확인 필요 프로젝트" value={attention?.available && attention.needsReviewProjects != null ? attention.needsReviewProjects : null} unit="개" description="고객 요청이 들어온 프로젝트" onOpen={onNeedsReview || onProjects} />
-          <UtMetric label="요청 대응 추가 합의" value={null} description="합의 기록을 모으는 서버 기능 준비 중" />
+          <UtMetric label="요청 대응 추가 합의" value={null} description="회사 전체 합계는 서버 기능 준비 중 · 프로젝트별 금액은 프로젝트 개요에서 봐요" onOpen={onProjects} />
           <UtMetric label="무상 지원 실제 부담" value={null} description="작업 기록 집계 서버 기능 준비 중" />
           <UtMetric label="청구 전 · 미입금" value={billingCounts ? `${billingCounts.before} · ${billingCounts.unpaid}` : null} unit={billingCounts ? '건' : undefined} description={billingDesc} onOpen={onBilling} />
         </div>}

@@ -37,7 +37,7 @@ export function aiScopeText(label: MergedWorkspaceItem['aiLabel']): { main: stri
     case 'APPROVED_CHANGE':
       return { main: '범위 내', sub: '변경합의로 승인된 내용 · 신규 견적 제외', tag: '변경합의' }
     case 'UNCLEAR':
-      return { main: '판단 보류', sub: '추가 확인 필요' }
+      return { main: '불명확', sub: '추가 확인 필요' }
     default:
       return { main: '분석 전', sub: 'AI 검토 대기' }
   }

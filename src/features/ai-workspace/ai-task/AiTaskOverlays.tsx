@@ -19,7 +19,7 @@ export type PmScopeChoice = 'IN_SCOPE' | 'OUT_OF_SCOPE' | 'UNCLEAR'
 export const PM_SCOPE_LABELS: Record<PmScopeChoice, string> = {
   IN_SCOPE: '범위 내',
   OUT_OF_SCOPE: '범위 밖',
-  UNCLEAR: '판단 보류',
+  UNCLEAR: '불명확',
 }
 
 const STRATEGY_OPTIONS = [

@@ -273,7 +273,7 @@ export function buildDisplayQuestions(params: {
 export function deriveOverallScopeStatus(mergedItems: MergedWorkspaceItem[]): string {
   if (!mergedItems.length) return '검토 항목 분석 전'
   if (mergedItems.some((i) => i.aiLabel === 'OUT_OF_SCOPE')) return '범위 밖 가능성 · 담당자 검토 필요'
-  if (mergedItems.some((i) => i.aiLabel === 'UNCLEAR')) return '추가 확인 필요 · 판단 보류'
+  if (mergedItems.some((i) => i.aiLabel === 'UNCLEAR')) return '추가 확인 필요 · 불명확'
   if (mergedItems.every((i) => i.aiLabel === 'IN_SCOPE' || i.aiLabel === 'APPROVED_CHANGE')) {
     return '기존 계약 범위 내 가능성'
   }

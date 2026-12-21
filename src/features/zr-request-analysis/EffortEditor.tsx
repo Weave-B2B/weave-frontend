@@ -71,7 +71,7 @@ export function EffortEditor({ projectId, reviewId, items, roleName, itemNo, onC
   }
   return <UtModal title="공수 편집" width={760} onClose={() => { if (!saving) onClose() }}
     footer={<>
-      {onOpenLegacy && <button type="button" className="lra-link lra-footer-left" disabled={saving} onClick={onOpenLegacy}>경비·할인 등 산정 상세 (기존 화면)</button>}
+      {onOpenLegacy && <button type="button" className="lra-link lra-footer-left" disabled={saving} onClick={onOpenLegacy}>경비·할인 등 산정 상세</button>}
       <button type="button" className="ut-button secondary" disabled={saving} onClick={onClose}>취소</button>
       <button type="button" className="ut-button primary" disabled={saving || (!changes.length && !addedReady.length) || invalid.length > 0 || addedInvalid} aria-busy={saving} onClick={() => void save()}>{saving ? '저장 중' : '저장'}</button>
     </>}>

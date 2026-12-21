@@ -1,6 +1,6 @@
 /* 요청 최종 검토 (05-F10·F10b, 실서비스). 기존 AI 작업 화면의 판단 확정·검토 보류를 새 화면에 옮겼다.
  * 대응 전략(유상 변경 합의·맞교환·무상 지원)을 본문에서 고르고, 확정·보류는 하단 액션 바에서 한다.
- * 담당자 판단이 빠졌거나 '판단 보류'면 확정을 막는다 */
+ * 담당자 판단이 빠졌거나 '불명확'이면 확정을 막는다 */
 import { useState } from 'react'
 import { CircleAlert, Info, TriangleAlert } from 'lucide-react'
 import { errorMessage } from '../../shared/api/client'

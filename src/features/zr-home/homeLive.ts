@@ -22,7 +22,7 @@ export function buildLiveTasks(requests: ChangeRequestListItem[], attention: Pro
     }
     const unjudged = request.scopeSummary?.pm ? request.scopeSummary.pm.unjudged + request.scopeSummary.pm.unclear : 0
     if (reanalysis.has(request.changeRequestId) || request.needsReanalysis) todo.push({ ...base, type: '요청 재판단', title: titleOf(request), detail: '기준 문서가 바뀌어 다시 확인이 필요해요' })
-    else if (unjudged > 0) todo.push({ ...base, type: '요청 판단', title: titleOf(request), detail: `판단할 항목 ${unjudged}개` })
+    else if (unjudged > 0) todo.push({ ...base, type: '요청 판단', title: titleOf(request), detail: `확인할 항목 ${unjudged}개` })
     else if (request.progressStatus === 'RECEIVED') todo.push({ ...base, type: '신규 요청', title: titleOf(request), detail: '접수 후 아직 검토를 시작하지 않았어요' })
   }
   const recent = (a: LiveTask, b: LiveTask) => b.at.localeCompare(a.at)

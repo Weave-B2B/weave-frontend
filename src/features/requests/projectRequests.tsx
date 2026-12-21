@@ -37,7 +37,7 @@ export function analysisBadge(analysis: string | null | undefined): { label: str
 export const UNJUDGED = '담당자 판단 · 미확정'
 /** 항목 하나의 최근 담당자 판단 → 문구 (판단 전이면 미확정) */
 export const itemJudgmentLabel = (pm: string | null | undefined) =>
-  pm === 'IN_SCOPE' ? '범위 내' : pm === 'OUT_OF_SCOPE' ? '범위 밖' : pm === 'UNCLEAR' ? '판단 보류' : UNJUDGED
+  pm === 'IN_SCOPE' ? '범위 내' : pm === 'OUT_OF_SCOPE' ? '범위 밖' : pm === 'UNCLEAR' ? '불명확' : UNJUDGED
 /** 항목 행 번호: AI 화면과 같은 번호(displayNo). 없으면 항목이 하나면 '요청', 여럿이면 순서대로 R1~ */
 export const itemLabel = (displayNo: string | null | undefined, index: number, total: number) =>
   displayNo || (total === 1 ? '요청' : `R${index + 1}`)
