@@ -181,6 +181,7 @@ export function RequestAnalysisLive(props: Props) {
                     원문 {ui.expanded[at('original')] ? '접기' : '펼치기'}{ui.expanded[at('original')] ? <ChevronUp size={16} strokeWidth={1.5} /> : <ChevronDown size={16} strokeWidth={1.5} />}</button>
                 </div>
                 <p className={`utr-original-body${ui.expanded[at('original')] ? ' open' : ''}`}>{live.request?.sources.map((s) => s.mailMaskedBody || s.originalText).join('\n\n') || '원문이 없어요.'}</p>
+                {live.request?.sources.some((s) => s.summary) && <p className="lra-summary"><span>요약</span>{live.request.sources.map((s) => s.summary).filter(Boolean).join(' ')}</p>}
                 <RequestAttachments projectId={projectId} files={(live.request?.sources ?? []).flatMap((s) => s.attachments ?? [])} />
               </section>
 
@@ -199,6 +200,7 @@ export function RequestAnalysisLive(props: Props) {
               <section className="utr-items" aria-label="요청 항목">
                 <div className="utr-section-head">
                   <h2>요청 항목 <span>{items.length || ''}</span></h2>
+                  {live.review && <button type="button" className="ut-button secondary sm" disabled={live.review.reviewStatus !== 'DRAFT'} title={live.review.reviewStatus !== 'DRAFT' ? '확정된 검토 버전은 항목을 바꿀 수 없어요' : undefined} onClick={() => setEditingItems(true)}>항목 편집</button>}
                   {items.length > 0 && <p>{countsLine(itemCounts(stepInput), judgmentsLoaded)} · AI 범위 제안은 근거일 뿐이에요. 범위 판단은 담당자가 저장해요.</p>}
                 </div>
                 {items.length ? <table className="utr-table lra-table">

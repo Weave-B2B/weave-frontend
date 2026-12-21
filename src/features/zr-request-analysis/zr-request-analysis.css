@@ -200,7 +200,7 @@ button.lra-link{padding:0;border:0;background:none;color:var(--zr-fg-brand);font
 .lra-drawer-hint svg{flex:none;color:var(--zr-icon-warning)}
 .lra-drawer-hint+footer{border-top:0}
 /* 지금 해야 할 일 — 요청 상세 맨 위. 주 행동 하나, 보조 행동 하나까지 */
-.lra-next{display:flex;flex-direction:column;gap:6px;margin:0 0 var(--zr-panel-padding);padding:16px 20px;border-radius:var(--zr-radius-lg);background:var(--zr-bg-surface-subtle);border-left:3px solid var(--zr-stroke-divider)}
+.lra-next{display:flex;flex-direction:column;gap:6px;margin:0 0 8px;padding:16px 20px;border-radius:var(--zr-radius-lg);background:var(--zr-bg-surface-subtle);border-left:3px solid var(--zr-stroke-divider)}
 .lra-next.tone-brand{border-left-color:var(--zr-fg-brand)}
 .lra-next.tone-warning{border-left-color:var(--zr-fg-warning)}
 .lra-next.tone-danger{border-left-color:var(--zr-fg-danger)}
@@ -217,3 +217,7 @@ button.lra-link{padding:0;border:0;background:none;color:var(--zr-fg-brand);font
 .lra-question-later{display:flex;gap:16px}
 .lra-question .lra-choices .ut-button.secondary{background:var(--zr-bg-surface);border:1px solid var(--zr-stroke-divider)}
 .lra-question .lra-choices .ut-button.secondary:hover{background:var(--zr-bg-hover)}
+.lra-summary{display:flex;gap:8px;margin-top:8px;font:400 13px/19px var(--zr-font-family);color:var(--zr-fg-secondary);overflow-wrap:anywhere}
+.lra-summary span{flex:none;font-weight:600;color:var(--zr-fg-tertiary)}
+.lra .utr-items>.utr-section-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px}
+.lra .utr-items>.utr-section-head>p{grid-column:1/-1}

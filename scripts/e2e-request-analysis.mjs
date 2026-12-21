@@ -39,6 +39,13 @@ await scenario('E04', '수신함에서 현재 요청이 선택돼 보인다', as
   await page.close()
 })
 
+await scenario('L01', '기존 화면에 있던 요청 요약과 항목 편집을 신규 화면에서 바로 찾을 수 있다', async () => {
+  const { page } = await open('cr02')
+  await page.locator('.lra-summary').getByText(/검색 필터의 동시 적용 범위/).waitFor()
+  await page.getByRole('region', { name: '요청 항목' }).getByRole('button', { name: '항목 편집' }).waitFor()
+  await page.close()
+})
+
 await scenario('E05', '첨부 파일을 원문에서 열면 미리보기가 열린다', async () => {
   const { page } = await open('cr02')
   await page.getByRole('button', { name: /Ziper_QA_scope\.pdf · 3 KB/ }).click()

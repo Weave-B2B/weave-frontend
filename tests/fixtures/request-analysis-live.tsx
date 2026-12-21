@@ -52,7 +52,7 @@ const routes: [RegExp, (m: string, body: unknown) => unknown][] = [
   [new RegExp(`/change-requests/${R}/orchestrations/answers$`), (_m, body) => { const b = body as { questionId: string; answer: string }; view.questions = view.questions.map((q) => q.question_id === b.questionId ? { ...q, status: 'resolved', answer: b.answer, disposition: 'provided' } : q); view.stateRevision++; return view }],
   [new RegExp(`/change-requests/${R}/view$`), () => null],
   [new RegExp(`/change-requests/${R}$`), () => ({ changeRequestId: R, projectId: P, title: '[QA-1221] 가상 테스트 · 검색 필터와 영문 상세', aiTitle: '검색 필터·영문 번역 확인', crNumber: 'CR-02', progressStatus: 'RECEIVED', createdAt: now, reviewVersionId: RV, needsReanalysis: false, intake: null,
-    sources: [{ requestSourceId: 's-1', originalText: '첨부 자료에서 검색 필터 동시 적용 범위와 영문 상세 번역 제공 주체를 확인해 주세요. 상품 수와 일정은 미정입니다.', requester: '', channel: 'MEETING', receivedAt: now, attachments: [{ fileObjectId: 'f-1', fileName: 'Ziper_QA_scope.pdf', fileSize: 2807, contentType: 'application/pdf' }] }] })],
+    sources: [{ requestSourceId: 's-1', originalText: '첨부 자료에서 검색 필터 동시 적용 범위와 영문 상세 번역 제공 주체를 확인해 주세요. 상품 수와 일정은 미정입니다.', summary: '검색 필터의 동시 적용 범위와 영문 상세 번역 제공 주체 확인을 요청했습니다. 상품 수와 일정은 미정입니다.', requester: '', channel: 'MEETING', receivedAt: now, attachments: [{ fileObjectId: 'f-1', fileName: 'Ziper_QA_scope.pdf', fileSize: 2807, contentType: 'application/pdf' }] }] })],
   [new RegExp(`/estimates/reviews/${RV}$`), () => estimate],
   [new RegExp(`/agreements/reviews/${RV}/(history|proposals)$`), () => []],
   [/\/files\/[^/]+\/download-url/, () => ({ downloadUrl: 'about:blank', originalFilename: 'Ziper_QA_scope.pdf', mimeType: 'application/pdf', expiresAt: now })],
