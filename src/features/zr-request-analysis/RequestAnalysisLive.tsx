@@ -87,7 +87,7 @@ export function RequestAnalysisLive(props: Props) {
   const [replying, setReplying] = useState(false)
   const [bin, setBin] = useState<RequestBin | null>(null)
   const [inboxKey, setInboxKey] = useState(0)
-  const title = live.request?.aiTitle || live.request?.title || '변경 요청'
+  const title = live.request?.aiTitle || ui.aiTitles?.[requestId] || live.request?.title || '변경 요청'
   const projectName = live.project?.projectName || props.projectName || '프로젝트'
   const openRequest = props.onOpenRequest ?? openRequestByHash
   const items = live.items

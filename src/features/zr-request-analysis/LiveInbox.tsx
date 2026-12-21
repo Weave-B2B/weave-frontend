@@ -12,7 +12,7 @@ import gmail from '../../demo/ut56/requests/icons/gmail.svg'
 import slack from '../../demo/ut56/requests/icons/slack.svg'
 import fileText from '../../demo/ut56/requests/icons/file-text.svg'
 import mail from '../../demo/ut56/requests/icons/mail.svg'
-import { patchLiveUi, useLiveUi, type LiveInboxTab } from './liveUi'
+import { getLiveUi, patchLiveUi, useLiveUi, type LiveInboxTab } from './liveUi'
 import { needsMe, STAGE_LABEL, STAGE_TONE, type StageKind, type StageMark } from './requestStage'
 
 export type InboxStatus = 'analyzing' | 'needs-me' | 'waiting' | 'done' | 'other'
@@ -123,6 +123,13 @@ export function LiveInbox({ projectId, projectName, activeId, onOpen }: { projec
   const filtered = ui.query.trim() !== '' || ui.tab !== 'all'
   const needsMe = load.status === 'ready' ? counts['needs-me'] : null
   useEffect(() => { if (needsMe !== null) patchLiveUi(() => ({ needsMe })) }, [needsMe])
+  // 상세 응답에는 AI 제목이 없어 수신함 카드와 상세 제목이 달라 보이지 않게 목록의 AI 제목을 넘긴다
+  useEffect(() => {
+    if (load.status !== 'ready') return
+    const titles = Object.fromEntries(load.rows.flatMap((r) => r.aiTitle ? [[r.changeRequestId, r.aiTitle]] : []))
+    const current = getLiveUi().aiTitles || {}
+    if (Object.entries(titles).some(([id, t]) => current[id] !== t)) patchLiveUi((u) => ({ aiTitles: Object.fromEntries(Object.entries({ ...u.aiTitles, ...titles }).slice(-300)) }))
+  }, [load])
 
   return <aside className="utr-inbox" aria-label="수신함">
     <div className="utr-inbox-head">

@@ -48,6 +48,8 @@ await scenario('S01', '같은 요청이 수신함·상세 맨 위·AI 분석에�
   const body = await page.locator('.lra-main').innerText()
   assert.doesNotMatch(body, /분석을 보류했어요|Agent [123]|총괄|실행 ID|작업 보류/)
   assert.match(body, /최종 확정 대기/)
+  // 상세 응답에 AI 제목이 없어도 수신함 카드와 같은 제목을 보인다
+  await page.locator('.utr-title h1').getByText('검색 필터·영문 번역 확인').waitFor({ timeout: 3000 })
   await page.close()
 })
 

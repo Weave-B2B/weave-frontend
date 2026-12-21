@@ -26,10 +26,12 @@ export type LiveUi = {
   needsMe: number | null
   /** 지금 연 요청의 단계(상세 맨 위와 같은 이름). 수신함의 같은 요청 카드가 그대로 쓴다 */
   stage: { id: string; mark: StageMark } | null
+  /** 목록 응답에만 오는 요청 AI 제목. 상세 제목이 수신함 카드와 같게 보이도록 쓴다 */
+  aiTitles: Record<string, string>
 }
 
 const STORAGE_KEY = 'zr.requestAnalysis.ui'
-export const defaultLiveUi = (): LiveUi => ({ inboxOpen: true, aiOpen: false, tab: 'all', query: '', sort: 'NEWEST', projectId: '', inboxScroll: 0, selection: {}, target: {}, expanded: {}, quote: {}, needsMe: null, stage: null })
+export const defaultLiveUi = (): LiveUi => ({ inboxOpen: true, aiOpen: false, tab: 'all', query: '', sort: 'NEWEST', projectId: '', inboxScroll: 0, selection: {}, target: {}, expanded: {}, quote: {}, needsMe: null, stage: null, aiTitles: {} })
 
 const read = (): LiveUi => {
   try {
