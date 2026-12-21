@@ -468,3 +468,10 @@
 .utp-radio-card input{margin-top:3px}
 .utp-radio-card strong{display:block;font:600 14px/22px var(--wv-font-sans);color:var(--zr-fg-primary)}
 .utp-radio-card small{display:block;font:400 13px/20px var(--wv-font-sans);color:var(--zr-fg-secondary)}
+/* 08-2-7 선택한 행 · DS 체크박스 */
+.utp-table tr.is-selected>td{background:var(--zr-bg-tint-brand,#ecf3fe)}
+.utp-check input[type=checkbox],.utp-table input[type=checkbox],.zr-check input[type=checkbox],.utp-check-line input[type=checkbox],.zi-repo input[type=checkbox]{appearance:none;-webkit-appearance:none;width:18px;height:18px;margin:0;border:1.5px solid var(--zr-stroke-strong,#c5cbd3);border-radius:5px;background:var(--zr-bg-surface,#fff);display:inline-grid;place-content:center;cursor:pointer;vertical-align:middle;flex:none}
+.utp-check input[type=checkbox]:checked,.utp-table input[type=checkbox]:checked,.zr-check input[type=checkbox]:checked,.utp-check-line input[type=checkbox]:checked,.zi-repo input[type=checkbox]:checked{border-color:var(--zr-bg-brand,#3182f6);background:var(--zr-bg-brand,#3182f6) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.2l2.6 2.6L12 5.4' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat}
+.utp-check input[type=checkbox]:indeterminate,.utp-table input[type=checkbox]:indeterminate{border-color:var(--zr-bg-brand,#3182f6);background:var(--zr-bg-brand,#3182f6) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8h7' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/14px no-repeat}
+.utp-check input[type=checkbox]:focus-visible,.utp-table input[type=checkbox]:focus-visible{outline:2px solid var(--zr-bg-brand,#3182f6);outline-offset:2px}
+.zr-inline-note.danger svg[class*=triangle]{color:var(--zr-fg-danger,#e42939)}

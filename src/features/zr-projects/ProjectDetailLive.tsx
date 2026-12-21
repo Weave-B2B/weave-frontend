@@ -253,11 +253,11 @@ type RequestFilter = string
 function MoveConfirm({ count, onCancel, onConfirm }: { count: number; onCancel: () => void; onConfirm: () => void }) {
   const cancel = useRef<HTMLButtonElement>(null)
   useEffect(() => { document.querySelector<HTMLButtonElement>('.utp-move-cancel')?.focus() }, [])
-  return <UtModal title={`요청 ${count}건을 휴지통으로 옮길까요?`} onClose={onCancel} width={480}
+  return <UtModal title={`요청 ${count}건을 휴지통으로 옮길까요?`} onClose={onCancel} width={560}
     footer={<><button ref={cancel} type="button" className="ut-button secondary utp-move-cancel" onClick={onCancel}>취소</button><UtButton variant="danger" onClick={onConfirm}>휴지통으로 옮기기</UtButton></>}>
     <div className="utp-modal-stack">
       <p className="utp-muted">요청, 항목, 판단 기록은 지우지 않아요. 휴지통에서 언제든 복원할 수 있어요.</p>
-      <p className="utp-callout info"><Info size={16} strokeWidth={1.5} aria-hidden="true" />제안·합의에 쓰인 요청은 옮기지 않아요.</p>
+      <div className="lra-notice info" role="note"><Info size={20} strokeWidth={1.5} aria-hidden="true" /><div><strong>제안·합의에 쓰인 요청은 옮기지 않아요</strong><p>해당 요청은 요청 목록에 그대로 남아요.</p></div></div>
     </div>
   </UtModal>
 }
@@ -294,7 +294,7 @@ function RequestsLive({ projectId, projectName, canManage, requests, onRetry, on
       <UtButton size="sm" onClick={() => setBin('trash')}>휴지통</UtButton>
       <UtButton size="sm" onClick={() => setCreating(true)}>요청 등록</UtButton>
     </SectionHead>
-    {notice && <p className={`zr-inline-note ${notice.tone} utp-request-notice`} role="status">{notice.tone === 'success' ? <CheckCircle2 size={16} strokeWidth={1.5} aria-hidden="true" /> : <AlertTriangle size={16} strokeWidth={1.5} aria-hidden="true" />}{notice.text}<button type="button" className="utp-text-button" onClick={() => setNotice(null)}>닫기</button></p>}
+    {notice && <p className={`zr-inline-note ${notice.tone} utp-request-notice`} role="status">{notice.tone === 'success' ? <CheckCircle2 size={16} strokeWidth={1.5} aria-hidden="true" /> : <AlertTriangle size={16} strokeWidth={1.5} aria-hidden="true" />}{notice.text}</p>}
     <div className="utp-row">
       <UtSelect label="상태" prefix="상태" value={filter} align="left" options={[{ id: 'open', label: '열린 요청' }, { id: 'all', label: '전체' }, ...statuses.map((id) => ({ id, label: statusLabel(id) }))]} onChange={(next) => { setFilter(next); setChecked([]) }} />
       <UtSelect label="정렬" prefix="정렬" value={order} align="left" options={[{ id: 'newest', label: '받은 순 (최근)' }, { id: 'oldest', label: '받은 순 (오래된)' }] as { id: 'newest' | 'oldest'; label: string }[]} onChange={setOrder} />
@@ -303,10 +303,10 @@ function RequestsLive({ projectId, projectName, canManage, requests, onRetry, on
         <UtButton size="sm" variant="danger" disabled={moving} onClick={() => setConfirming(true)}>{moving ? '옮기는 중' : '휴지통으로 옮기기'}</UtButton></>}
     </div>
     <div className="ut-table-wrap"><div className="utp-table-scroll"><table className="ut-table utp-table">
-      <thead><tr><th className="utp-check"><input type="checkbox" aria-label="보이는 요청 모두 선택" checked={allChecked} onChange={() => setChecked(allChecked ? [] : rows.map((row) => row.changeRequestId))} /></th><th>요청</th><th>상태</th><th>항목</th><th>받은 때</th></tr></thead>
+      <thead><tr><th className="utp-check"><input type="checkbox" aria-label="보이는 요청 모두 선택" ref={(el) => { if (el) el.indeterminate = !allChecked && rows.some((row) => checked.includes(row.changeRequestId)) }} checked={allChecked} onChange={() => setChecked(allChecked ? [] : rows.map((row) => row.changeRequestId))} /></th><th>요청</th><th>상태</th><th>항목</th><th>받은 때</th></tr></thead>
       {requests.state === 'ready' && <tbody>{rows.map((request) => {
         const pm = request.scopeSummary?.pm
-        return <tr key={request.changeRequestId} className="clickable" onClick={() => onOpen(request.changeRequestId)}>
+        return <tr key={request.changeRequestId} className={`clickable${checked.includes(request.changeRequestId) ? ' is-selected' : ''}`} onClick={() => onOpen(request.changeRequestId)}>
           <td className="utp-check" onClick={(event) => event.stopPropagation()}><input type="checkbox" aria-label={`${reqTitle(request)} 선택`} checked={checked.includes(request.changeRequestId)} onChange={() => toggle(request.changeRequestId)} /></td>
           <td style={{ minWidth: 240 }}><button type="button" className="utp-row-button" onClick={(event) => { event.stopPropagation(); onOpen(request.changeRequestId) }}>{reqTitle(request)}</button><small>{request.crNumber} · {REQUEST_KIND_LABELS[kindOf(request.requestKind)]}{request.requester ? ` · ${request.requester}` : ''}{request.isNew ? ' · 새 요청' : ''}</small></td>
           <td className="nowrap"><Tag tone={request.progressStatus === 'RECEIVED' ? 'warning' : request.progressStatus === 'CLOSED' ? 'success' : 'neutral'}>{statusLabel(request.progressStatus)}</Tag>{request.needsReanalysis && <small>재분석 필요</small>}</td>
