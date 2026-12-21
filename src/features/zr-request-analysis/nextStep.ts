@@ -9,7 +9,16 @@ export type NextStepInput = {
   runBusy: boolean
   hasRun: boolean
   failureText: string | null
-  items: { key: string; scopeTarget: boolean; requestItemId: string | null; displayNo: string; name: string }[]
+  /** 서버가 분석을 멈춰 둔 이유(실행 상태 waiting). 사용자에게 보일 수 있는 문구만 */
+  holdReason?: string | null
+  /** 요청 내용이 바뀌어 서버가 다시 분석이 필요하다고 표시한 요청 */
+  needsReanalysis?: boolean
+  /** 마지막 분석 뒤에 저장한 담당자 판단이 있다 (아직 분석에 반영되지 않았다) */
+  judgedAfterRun?: boolean
+  /** 확정(동결)된 검토 버전. 판단을 바꾸거나 다시 분석할 수 없다 */
+  frozen?: boolean
+  /** noEvidence: AI가 계약 근거를 찾지 못한 항목 */
+  items: { key: string; scopeTarget: boolean; requestItemId: string | null; displayNo: string; name: string; noEvidence?: boolean }[]
   /** requestItemId → 마지막 판단 (없으면 미판단). judgmentsLoaded가 false면 판단 수를 세지 않는다 */
   latestScope: Record<string, 'IN_SCOPE' | 'OUT_OF_SCOPE' | 'UNCLEAR' | undefined>
   judgmentsLoaded: boolean
@@ -21,7 +30,7 @@ export type NextStepInput = {
   quoteWriteBlock: string
 }
 
-export type NextAction = 'start' | 'run' | 'questions' | 'judge' | 'final' | 'impact' | 'quote-create' | 'quote' | 'history'
+export type NextAction = 'start' | 'run' | 'questions' | 'judge' | 'reanalyze' | 'ask-customer' | 'final' | 'impact' | 'quote-create' | 'quote' | 'history'
 type Action = { label: string; action: NextAction; target?: string }
 export type NextStep = {
   kind: StageKind
@@ -67,7 +76,7 @@ export function nextStep(input: NextStepInput): NextStep {
   const c = itemCounts(input)
   const blocking = input.questions.filter((q) => q.blocking)
   const others = input.questions.filter((q) => !q.blocking)
-  const questionLink = (list: typeof input.questions): Action | null => list.length ? { label: `확인 질문 ${list.length}건`, action: 'questions', target: list[0].id } : null
+  const questionLink = (list: typeof input.questions): Action | null => list.length ? { label: `AI 질문 ${list.length}건`, action: 'questions', target: list[0].id } : null
 
   if (input.runBusy || input.runStatus === 'running' || input.runStatus === 'retrying')
     return step('analyzing', STAGE_LABEL.analyzing, 'AI가 요청을 항목으로 나누고 계약 범위를 검토하고 있어요.', '끝나면 할 일이 이 자리에 나와요.', { label: '진행 상황 보기', action: 'run' })
@@ -82,23 +91,30 @@ export function nextStep(input: NextStepInput): NextStep {
     const names = [...new Set(blocking.flatMap((q) => q.names))]
     return step('answer', `${STAGE_LABEL.answer} · ${blocking.length}건`,
       names.length ? `${more(names, '개 항목')} 관련 질문에 답해 주세요.` : `확인 질문 ${blocking.length}건에 답해 주세요.`,
-      '답해야 멈춘 분석이 이어져요.', { label: '질문에 답하기', action: 'questions', target: blocking[0].id })
+      '답해야 멈춘 분석이 이어져요. AI 어시스턴트에서 답해요.', { label: 'AI 질문 확인하기', action: 'questions', target: blocking[0].id })
   }
 
-  if (c.pending.length) {
+  const hold = input.runStatus === 'waiting'
+  const reanalyze: Action = { label: '다시 분석하기', action: 'reanalyze' }
+  /** 저장한 판단은 다시 분석해야 산정과 최종 검토에 반영된다 (서버 재분석이 확정 판단을 읽는다) */
+  const canReanalyze = !input.frozen && (hold || !!input.needsReanalysis) && (!!input.judgedAfterRun || !!input.needsReanalysis)
+
+  if (c.pending.length && !input.frozen) {
     const first = c.pending[0]
     return step('judge', `${STAGE_LABEL.judge} · ${c.pending.length}건`, `${more(c.pending.map((i) => i.name), '개 항목')}의 계약 범위를 확인해 주세요.`,
-      'AI 제안은 참고용이고, 범위는 담당자가 정해요.', { label: '계약 범위 판단하기', action: 'judge', target: first.key }, questionLink(others))
+      first.noEvidence ? 'AI가 계약 근거를 찾지 못했어요. 범위는 담당자가 정해요.' : 'AI 제안은 참고용이고, 범위는 담당자가 정해요.',
+      { label: '계약 범위 판단하기', action: 'judge', target: first.key }, questionLink(others))
   }
 
-  if (c.unclear.length) {
+  if (c.unclear.length && !input.frozen) {
     const first = c.unclear[0]
-    return step('unclear', `${STAGE_LABEL.unclear} · 불명확 ${c.unclear.length}건`, `불명확으로 둔 ${more(c.unclear.map((i) => i.name), '개 항목')}의 계약 범위를 다시 정해 주세요.`,
-      '불명확이 남아 있으면 최종 검토를 확정할 수 없어요.', { label: '다시 판단하기', action: 'judge', target: first.key }, questionLink(others))
+    return step('unclear', `${STAGE_LABEL.unclear} · 불명확 ${c.unclear.length}건`, `불명확으로 둔 ${more(c.unclear.map((i) => i.name), '개 항목')}의 계약 범위를 정해 주세요.`,
+      '불명확이 남으면 최종 검토가 열리지 않아요. 고객 확인이 필요하면 질문 초안을 남기고 다른 항목부터 볼 수 있어요.',
+      { label: '다시 판단하기', action: 'judge', target: first.key }, questionLink(others) ?? { label: '고객 확인 질문 쓰기', action: 'ask-customer' })
   }
 
   if (input.finalReview)
-    return step('final', STAGE_LABEL.final, '대응 방법과 산정 결과를 최종 검토해 주세요.', '최종 검토를 마쳐야 견적을 쓸 수 있어요.',
+    return step('final', STAGE_LABEL.final, '대응 전략을 고르고 판단을 확정해 주세요.', '확정해야 견적을 쓸 수 있어요. 고객에게 자동으로 보내지 않아요.',
       { label: '최종 검토 열기', action: 'final' }, others.length ? questionLink(others) : { label: '영향 산정 보기', action: 'impact' })
 
   if (others.length) {
@@ -108,9 +124,17 @@ export function nextStep(input: NextStepInput): NextStep {
     return step('reply', `${STAGE_LABEL.reply} · ${others.length}건`,
       reply ? (names.length ? `${more(names, '개 항목')} 문의에 회신할 내용을 적어 주세요.` : `고객 회신에 넣을 답변 ${others.length}건을 적어 주세요.`)
         : names.length ? `${more(names, '개 항목')} 관련 질문에 답해 주세요.` : `확인 질문 ${others.length}건에 답해 주세요.`,
-      finalOnly ? '분석은 이어지지만, 최종 확정 전에는 답해야 해요.' : reply ? '적은 답은 고객 회신 초안에 들어가요.' : '분석을 멈추지는 않지만, 답하면 결과가 더 정확해져요.',
-      { label: reply ? '답변 적기' : '질문에 답하기', action: 'questions', target: others[0].id })
+      finalOnly ? '분석은 이어지지만, 최종 확정 전에는 답해야 해요.' : reply ? `적은 답은 고객 회신 초안에 들어가요.${canReanalyze ? ' 지금 모르면 다시 분석부터 할 수 있어요.' : ''}` : '분석을 멈추지는 않지만, 답하면 결과가 더 정확해져요.',
+      { label: 'AI 질문 확인하기', action: 'questions', target: others[0].id }, canReanalyze ? reanalyze : null)
   }
+
+  if (canReanalyze)
+    return step('reanalyze', STAGE_LABEL.reanalyze, input.judgedAfterRun ? '저장한 판단을 반영해 다시 분석해 주세요.' : '요청 내용이 바뀌었어요. 다시 분석해 주세요.',
+      '다시 분석해야 산정과 최종 검토로 넘어가요. 실제 AI를 호출해 사용량이 들어요.', reanalyze, input.hasEstimate ? { label: '영향 산정 보기', action: 'impact' } : null)
+
+  if (hold && !input.frozen)
+    return step('held', STAGE_LABEL.held, input.holdReason || '담당자 확인이 필요해 분석이 멈춰 있어요.', '필요한 내용을 확인한 뒤 다시 분석하면 이어져요.',
+      { label: 'AI 분석 보기', action: 'run' }, reanalyze)
 
   if (input.quoteCount)
     return step('quote', STAGE_LABEL.quote, '견적과 고객 응답 기록을 확인해 주세요.', '합의는 고객 응답을 기록할 때만 남아요.', { label: '견적 보기', action: 'quote' })

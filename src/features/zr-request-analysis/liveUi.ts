@@ -28,10 +28,16 @@ export type LiveUi = {
   stage: { id: string; mark: StageMark } | null
   /** 목록 응답에만 오는 요청 AI 제목. 상세 제목이 수신함 카드와 같게 보이도록 쓴다 */
   aiTitles: Record<string, string>
+  /** AI 어시스턴트 탭 */
+  aiTab: 'chat' | 'runs'
+  /** 저장 전 확인 질문 답(질문 ID별). AI 어시스턴트를 닫았다 열어도 남는다 */
+  answers: Record<string, { choice: string; text: string }>
+  /** 요청별 AI 대화 입력 중인 글 */
+  chatDraft: Record<string, string>
 }
 
 const STORAGE_KEY = 'zr.requestAnalysis.ui'
-export const defaultLiveUi = (): LiveUi => ({ inboxOpen: true, aiOpen: false, tab: 'all', query: '', sort: 'NEWEST', projectId: '', inboxScroll: 0, selection: {}, target: {}, expanded: {}, quote: {}, needsMe: null, stage: null, aiTitles: {} })
+export const defaultLiveUi = (): LiveUi => ({ inboxOpen: true, aiOpen: false, tab: 'all', query: '', sort: 'NEWEST', projectId: '', inboxScroll: 0, selection: {}, target: {}, expanded: {}, quote: {}, needsMe: null, stage: null, aiTitles: {}, aiTab: 'chat', answers: {}, chatDraft: {} })
 
 const read = (): LiveUi => {
   try {

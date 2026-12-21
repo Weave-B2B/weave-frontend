@@ -1,15 +1,14 @@
 /* 새 디자인 요청 분석 (실서비스). 로그인 뒤 'AI 작업 및 판단' 자리에서 전환 스위치가 켜졌을 때만 열린다.
  * 원문 → AI 실행 상태(Agent 1·2·3·총괄) → PM 확인 질문 → 항목별 AI 범위 제안·계약 근거 → 담당자 판단 저장·이력, 오른쪽은 요청별 AI 채팅.
  * AI 제안과 담당자 판단을 나눠 보이고, 고객에게 보내거나 계약·청구를 바꾸는 동작은 없다 */
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { markChangeRequestViewed } from '../requests/api/changeRequests'
-import { ChevronDown, ChevronRight, ChevronUp, CircleAlert, FolderOpen, Inbox as InboxIcon, Send, Sparkles, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronUp, CircleAlert, FolderOpen, Inbox as InboxIcon, Sparkles } from 'lucide-react'
 import { errorMessage } from '../../shared/api/client'
 import { aiScopeText, channelKorean, type MergedWorkspaceItem } from '../ai-workspace/ai-task/workspaceItem'
 import { PM_SCOPE_LABELS, type PmScopeChoice } from '../ai-workspace/ai-task/AiTaskOverlays'
-import { useRequestChat } from '../ai-workspace/ai-task/useRequestChat'
 import * as workflow from '../ai-workspace/api/workflow'
-import type { OrchestrationQuestionDto } from '../ai-workspace/api/workflow'
+import { isScopeTarget } from '../ai-workspace/itemScope'
 import type { ExecutionStepItem, OrchestrationScreenVariant } from '../ai-workspace/ai-task/orchestrationTypes'
 import { UtModal, UtState } from '../../demo/ut56/ui'
 import { Checkbox } from '../../demo/ut56/requests/Checkbox'
@@ -19,19 +18,19 @@ import { useLiveRequestAnalysis, type Judgments, type LiveQuotes } from './useLi
 import { canOpenDocument, openDocument, type DocumentRef } from './openDocument'
 import { LiveInbox } from './LiveInbox'
 import { getLiveUi, patchLiveUi, useLiveUi } from './liveUi'
-import { UnsupportedProcessMenu, type ProcessMenuState } from './UnsupportedProcessMenu'
+import { FROZEN_JUDGE_BLOCK, ItemActionMenu, STRATEGY_NOTE, UNSAVED_ITEM_BLOCK, type ItemMenuAction, type ProcessMenuState } from './ItemActionMenu'
 import { QuoteLive, quoteWon } from './QuoteLive'
 import { QuoteEditor, quoteWriteBlock } from './QuoteEditor'
 import { FinalReview, FinalReviewActions, finalReviewBlock, useFinalReview } from './FinalReview'
 import { IntakeNotice, RequestMenu } from './RequestActions'
 import { ReplyDraft } from './ReplyDraft'
 import { RequestBins, type RequestBin } from './RequestBins'
-import { ProgressDrawer } from './ProgressDrawer'
+import { AssistantPanel, questionOpenKey } from './AssistantPanel'
+import { isFinalOnly, isReplyQuestion, questionItems, questionStops } from './questionModel'
 import { ItemEditor } from './ItemEditor'
 import { QuestionDrafts } from './QuestionDrafts'
 import { EffortEditor } from './EffortEditor'
 import { RequestAttachments } from '../requests/requestAttachments'
-import { questionTitle } from './questionText'
 import { countsLine, itemCounts, itemName, nextStep, type NextAction, type NextStepInput } from './nextStep'
 
 type Props = {
@@ -80,6 +79,10 @@ export function RequestAnalysisLive(props: Props) {
   const live = useLiveRequestAnalysis(projectId, requestId)
   const ui = useLiveUi()
   const [menu, setMenu] = useState<ProcessMenuState | null>(null)
+  /** 선택한 항목을 순서대로 판단하는 중이면 남은 항목 키(첫 번째가 지금 항목)와 처음 개수 */
+  const [queue, setQueue] = useState<{ keys: string[]; total: number } | null>(null)
+  const [notice, setNotice] = useState<{ tone: 'saving' | 'ok' | 'error'; text: string; retry?: () => void } | null>(null)
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [editingItems, setEditingItems] = useState(false)
   const [editingEffort, setEditingEffort] = useState(false)
   const [creatingQuote, setCreatingQuote] = useState(false)
@@ -117,13 +120,25 @@ export function RequestAnalysisLive(props: Props) {
   // 기존 AI 작업 화면처럼 연 요청을 읽음으로 바꾼다 (신규 표시·사이드바 숫자에서 빠진다)
   useEffect(() => { if (loaded) markChangeRequestViewed(projectId, requestId).catch(() => undefined) }, [loaded, projectId, requestId])
   const judgmentsLoaded = Object.keys(live.judgments).length > 0
+  /** 확정(동결)된 검토 버전은 서버가 판단 저장·항목 편집을 받지 않는다 */
+  const frozen = !!live.review && live.review.reviewStatus !== 'DRAFT'
+  /** 범위 판단 대상: 최종 확정 조건·기존 화면과 같은 규칙(항목 유형·의도, 이전 기준 문의 항목은 판단을 남긴 경우만) */
+  const reviewItemOf = (item: MergedWorkspaceItem) => live.review?.items.find((r) => r.requestItemId === item.requestItemId)
+  const isTarget = (item: MergedWorkspaceItem) => { const r = reviewItemOf(item); return r ? isScopeTarget(r.itemType, r.intent, !!live.judgments[r.requestItemId]?.length) : !nonScopeLabel(item) }
+  const judgeBlockOf = (item: MergedWorkspaceItem | undefined) => !item?.requestItemId ? UNSAVED_ITEM_BLOCK : frozen ? FROZEN_JUDGE_BLOCK : ''
+  const latestOf = (item: MergedWorkspaceItem | undefined) => (item?.requestItemId ? live.judgments[item.requestItemId]?.[0] : undefined)
+  // 마지막 분석 뒤에 저장한 판단이 있으면 아직 산정·최종 검토에 반영되지 않았다 (서버는 다시 분석할 때 확정 판단을 읽는다)
+  const lastRunAt = Math.max(0, Date.parse(live.run.view?.runCreatedAt || '') || 0, ...Object.values(live.run.view?.latestProgressByStage ?? {}).map((e) => Date.parse(e.occurredAt) || 0))
+  const lastJudgedAt = Math.max(0, ...Object.values(live.judgments).map((list) => Date.parse(list?.[0]?.judgedAt || '') || 0))
   const latestScope: NextStepInput['latestScope'] = Object.fromEntries(Object.entries(live.judgments).map(([id, list]) => [id, [...(list || [])].sort((a, b) => b.version - a.version)[0]?.scopeStatus]))
   const stepInput: NextStepInput = {
     runStatus: live.run.view?.status ?? null, runBusy: live.run.busy, hasRun: !!live.run.view?.runId,
     failureText: live.run.view?.status === 'error' ? runReason(live.run.view.reason, RUN_FAILED) : null,
-    items: items.map((i) => ({ key: i.key, scopeTarget: !nonScopeLabel(i), requestItemId: i.requestItemId ?? null, displayNo: i.displayNo, name: itemName(i.text) })),
+    holdReason: live.run.view?.status === 'waiting' ? runReason(live.run.view.reason, '') || null : null,
+    needsReanalysis: live.request?.needsReanalysis === true, judgedAfterRun: lastJudgedAt > 0 && lastJudgedAt > lastRunAt, frozen,
+    items: items.map((i) => ({ key: i.key, scopeTarget: isTarget(i), requestItemId: i.requestItemId ?? null, displayNo: i.displayNo, name: itemName(i.text), noEvidence: !!i.aiLabel && i.evidences.length === 0 })),
     latestScope, judgmentsLoaded,
-    questions: live.questions.filter((q) => q.status === 'open').map((q) => ({ id: q.question_id, blocking: questionStops(q), finalOnly: q.policy?.block_level === 'final_review',
+    questions: live.questions.filter((q) => q.status === 'open').map((q) => ({ id: q.question_id, blocking: questionStops(q), finalOnly: isFinalOnly(q),
       reply: isReplyQuestion(q), names: questionItems(q, items).map((i) => itemName(i.text)) })),
     finalReview: finalOpen, hasEstimate: !!live.estimate?.lines?.length,
     quoteCount: live.quotes?.status === 'ready' ? live.quotes.versions.length : 0,
@@ -137,22 +152,91 @@ export function RequestAnalysisLive(props: Props) {
     const current = getLiveUi().stage
     if (current?.id !== requestId || current.mark.kind !== step.kind || current.mark.label !== stageLabel) patchLiveUi(() => ({ stage: { id: requestId, mark: { kind: step.kind, label: stageLabel } } }))
   }, [loaded, requestId, step.kind, stageLabel])
-  /** 확인 질문을 펼치고 그 질문으로 보낸다 */
-  const openQuestion = (questionId: string) => {
-    patchLiveUi((u) => ({ expanded: { ...u.expanded, [at(`q:${questionId}`)]: true } }))
-    requestAnimationFrame(() => document.getElementById(`lra-q-${questionId}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+  /** AI 어시스턴트를 열어 확인 질문으로 보낸다: 대화 탭 → 그 질문의 대상 항목 맥락 → 질문 펼침 → 답변 입력에 초점 */
+  const openQuestion = (questionId?: string) => {
+    const question = live.questions.find((q) => q.question_id === questionId) ?? live.questions[0]
+    const linked = question ? questionItems(question, items) : []
+    patchLiveUi((u) => ({ aiOpen: true, inboxOpen: false, aiTab: 'chat',
+      target: linked.length && !linked.some((i) => i.key === u.target[requestId]) ? { ...u.target, [requestId]: linked[0].key } : u.target,
+      expanded: question ? { ...u.expanded, [questionOpenKey(requestId, question.question_id)]: true } : u.expanded }))
+    if (!question) return
+    setTimeout(() => {
+      const card = document.getElementById(`lra-q-${question.question_id}`)
+      card?.scrollIntoView({ block: 'center' })
+      card?.querySelector<HTMLElement>('input, textarea')?.focus()
+    }, 80)
   }
+  const openRuns = () => patchLiveUi(() => ({ aiOpen: true, inboxOpen: false, aiTab: 'runs' }))
   const scrollTo = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
   const runStep = (action: NextAction, itemKey?: string) => {
     if (action === 'start') setAskAnalyze((n) => n + 1)
-    else if (action === 'run') scrollTo('lra-run')
-    else if (action === 'questions') { if (itemKey) openQuestion(itemKey); else scrollTo('lra-questions') }
+    else if (action === 'run') { if (live.run.view?.status === 'error' || !live.run.view) scrollTo('lra-run'); else openRuns() }
+    else if (action === 'questions') openQuestion(itemKey)
     else if (action === 'judge' && itemKey) goJudge(itemKey)
+    else if (action === 'reanalyze') setAskAnalyze((n) => n + 1)
+    else if (action === 'ask-customer') scrollTo('lra-drafts')
     else if (action === 'final') { patchLiveUi((u) => ({ target: { ...u.target, [requestId]: FINAL_TARGET } })); scrollTo('lra-final') }
     else if (action === 'impact') scrollTo('lra-impact')
     else if (action === 'quote-create') setCreatingQuote(true)
     else if (action === 'quote' && live.quotes?.status === 'ready') { const latest = [...live.quotes.versions].sort((a, b) => b.versionNo - a.versionNo)[0]; if (latest) openQuote(latest.proposalVersionId) }
     else if (action === 'history') scrollTo('lra-history')
+  }
+
+  const say = (next: typeof notice) => {
+    clearTimeout(noticeTimer.current)
+    setNotice(next)
+    if (next?.tone === 'ok') noticeTimer.current = setTimeout(() => setNotice(null), 6000)
+  }
+  useEffect(() => () => clearTimeout(noticeTimer.current), [])
+  /** 판단을 저장한 뒤: 순서대로 판단 중이면 다음 항목으로 보낸다 */
+  const afterJudged = (key: string) => {
+    if (!queue || !queue.keys.includes(key)) return
+    const keys = queue.keys.filter((k) => k !== key)
+    if (keys.length) { setQueue({ keys, total: queue.total }); goJudge(keys[0]) }
+    else { setQueue(null); say({ tone: 'ok', text: `선택한 ${queue.total}개 항목을 모두 봤어요. 맨 위에서 다음 할 일을 확인해 주세요.` }) }
+  }
+  /** [처리] 메뉴에서 고른 범위 판단을 바로 저장한다 (기존 AI 작업 화면의 항목 메뉴와 같은 동작). 이유는 비워 둔다 */
+  const quickJudge = async (key: string, choice: PmScopeChoice) => {
+    const item = items.find((i) => i.key === key)
+    if (!item?.requestItemId) return
+    const name = itemName(item.text)
+    say({ tone: 'saving', text: `${name} 판단을 저장하고 있어요.` })
+    try {
+      await live.judge(item.requestItemId, choice, '', item.evidences.map((e) => e.id))
+      say({ tone: 'ok', text: `저장했어요 · ${name} · ${PM_SCOPE_LABELS[choice]}` })
+      afterJudged(key)
+    } catch (e) { say({ tone: 'error', text: `${name} 판단을 저장하지 못했어요. ${errorMessage(e)}`, retry: () => void quickJudge(key, choice) }) }
+  }
+  /** 선택한 항목을 위에서부터 하나씩 판단한다. 저장은 항목마다 담당자가 직접 한다 */
+  const startQueue = (keys: string[]) => {
+    const ordered = items.filter((i) => keys.includes(i.key) && !judgeBlockOf(i)).map((i) => i.key)
+    if (!ordered.length) return
+    setSelection([])
+    if (ordered.length > 1) setQueue({ keys: ordered, total: ordered.length })
+    goJudge(ordered[0])
+  }
+  const skipQueue = () => { if (queue) { const keys = queue.keys.slice(1); if (keys.length) { setQueue({ keys, total: queue.total }); goJudge(keys[0]) } else setQueue(null) } }
+  const showItem = (key: string) => {
+    patchLiveUi((u) => ({ target: { ...u.target, [requestId]: key }, expanded: { ...u.expanded, [at(key)]: true } }))
+    requestAnimationFrame(() => document.getElementById(`lra-row-${key}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+  }
+  const openQuestionsOf = (item: MergedWorkspaceItem) => live.questions.filter((q) => q.status === 'open' && questionItems(q, items).includes(item))
+  const menuItem = menu ? items.find((i) => i.key === menu.key) : undefined
+  const selectable = selection.filter((key) => !judgeBlockOf(items.find((i) => i.key === key)))
+  const onMenuAction = (action: ItemMenuAction) => {
+    const key = menu?.key
+    closeMenu()
+    if (!key || !menuItem) return
+    if (action.id === 'pick') void quickJudge(key, action.choice)
+    else if (action.id === 'reason') goJudge(key)
+    else if (action.id === 'detail') showItem(key)
+    else if (action.id === 'question') { const q = openQuestionsOf(menuItem)[0]; if (q) openQuestion(q.question_id) }
+    else if (action.id === 'history') { showItem(key); requestAnimationFrame(() => document.getElementById(`lra-history-${key}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })) }
+  }
+  /** 지금 항목 다음에 판단할 항목 (판단 전인 항목 먼저) */
+  const nextPending = (key: string) => {
+    const counts = itemCounts({ ...stepInput, latestScope: { ...latestScope } })
+    return counts.pending.find((i) => i.key !== key) ?? null
   }
 
   const quoteNo = quoteOpen && live.quotes?.status === 'ready' ? live.quotes.versions.find((q) => q.proposalVersionId === quoteOpen)?.versionNo : undefined
@@ -177,7 +261,7 @@ export function RequestAnalysisLive(props: Props) {
                   <p>{[live.request?.crNumber, live.request?.sources[0]?.requester || '요청자 미지정', projectName].join(' · ')}</p>
                 </div>
                 <button type="button" className={`utr-ai-toggle${ui.aiOpen ? ' on' : ''}`} aria-pressed={ui.aiOpen} onClick={() => patchLiveUi((u) => (u.aiOpen ? { aiOpen: false } : { aiOpen: true, inboxOpen: false }))}>
-                  <Sparkles size={18} strokeWidth={1.5} />AI
+                  <Sparkles size={18} strokeWidth={1.5} />AI{live.questions.length > 0 && <span className="utr-count" aria-label={`확인 질문 ${live.questions.length}건`}>{live.questions.length}</span>}
                 </button>
                 <RequestMenu projectId={projectId} requestId={requestId} crNumber={live.request?.crNumber || '이 요청'} onRemoved={onBack} onUseLegacy={props.onUseLegacy}
                   onEditItems={live.review ? () => setEditingItems(true) : undefined} editItemsBlock={live.review && live.review.reviewStatus !== 'DRAFT' ? '확정된 검토 버전은 항목을 바꿀 수 없어요' : ''}
@@ -200,13 +284,10 @@ export function RequestAnalysisLive(props: Props) {
 
               {live.request?.intake && <IntakeNotice projectId={projectId} requestId={requestId} reviewVersionId={live.request.reviewVersionId} itemCount={items.length}
                 intake={live.request.intake} started={!!live.run.view?.runId} onDismissed={onBack} onAccepted={() => void live.reload()} />}
-              <RunPanel live={live} crNumber={live.request?.crNumber || '이 요청'} projectId={projectId} onSettings={props.onSettings} askAnalyze={askAnalyze} onOpenWorkspace={props.onOpenWorkspace} />
+              <RunPanel live={live} crNumber={live.request?.crNumber || '이 요청'} projectId={projectId} onSettings={props.onSettings} askAnalyze={askAnalyze} onOpenRuns={openRuns} />
               {finalOpen && <FinalReview state={final} review={live.review} judgments={live.judgments} canApprove={props.canApprove === true}
                 crNumber={live.request?.crNumber || '이 요청'} itemNo={itemNo} amount={live.estimate?.supplyAmount != null ? quoteWon(live.estimate.supplyAmount, live.estimate.currency || 'KRW') : null}
                 onFocusItem={(id) => { const key = items.find((i) => i.requestItemId === id)?.key; if (key) goJudge(key) }} />}
-
-              {live.questions.length > 0 && <QuestionSection questions={live.questions} items={items} onAnswer={live.answer} onFocusItem={goJudge}
-                isOpen={(id) => ui.expanded[at(`q:${id}`)]} onToggle={(id, open) => patchLiveUi((u) => ({ expanded: { ...u.expanded, [at(`q:${id}`)]: open } }))} />}
 
               <section className="utr-items" aria-label="요청 항목">
                 <div className="utr-section-head">
@@ -221,12 +302,16 @@ export function RequestAnalysisLive(props: Props) {
                       onChange={(on) => setSelection(on ? items.map((i) => i.key) : [])} /></th>
                     <th aria-hidden /><th>번호</th><th>항목</th><th>상태</th><th className="end">처리</th>
                   </tr></thead>
-                  <tbody>{items.map((item) => <ItemRow key={item.key} item={item} judgments={live.judgments} onJudge={live.judge}
-                    open={!!ui.expanded[at(item.key)]} onToggle={() => patchLiveUi((u) => ({ expanded: { ...u.expanded, [at(item.key)]: !u.expanded[at(item.key)] } }))}
+                  <tbody>{items.map((item) => { const next = queue ? null : nextPending(item.key); return <ItemRow key={item.key} item={item} judgments={live.judgments} onJudge={live.judge}
+                    open={!!ui.expanded[at(item.key)]} onToggle={() => patchLiveUi((u) => ({ expanded: { ...u.expanded, [at(item.key)]: !u.expanded[at(item.key)] }, target: u.expanded[at(item.key)] ? u.target : { ...u.target, [requestId]: item.key } }))}
+                    target={isTarget(item)} questionCount={openQuestionsOf(item).length} onQuestions={() => openQuestion(openQuestionsOf(item)[0]?.question_id)}
                     checked={selection.includes(item.key)} onCheck={(on) => setSelection(on ? [...selection, item.key] : selection.filter((k) => k !== item.key))}
-                    menuOpen={menu?.from === 'row' && menu.keys[0] === item.key}
-                    onMenu={(trigger) => setMenu({ keys: [item.key], labels: [item.displayNo], from: 'row', trigger })}
-                    onOpenDocument={(ref) => openDocument(projectId, ref)} />)}</tbody>
+                    menuOpen={menu?.from === 'row' && menu.key === item.key}
+                    onMenu={(trigger) => setMenu({ key: item.key, from: 'row', trigger })}
+                    judgeBlock={judgeBlockOf(item)} onSaved={() => afterJudged(item.key)}
+                    nextLabel={next ? `다음 항목 판단하기 · ${next.name}` : queue ? '' : '다음 할 일 보기'}
+                    onNext={() => next ? goJudge(next.key) : document.getElementById('lra-next-title')?.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+                    onOpenDocument={(ref) => openDocument(projectId, ref)} /> })}</tbody>
                 </table>
                   : <UtState kind={live.run.view?.runId ? 'loading' : 'empty'} title={live.run.view?.runId ? 'AI가 원문을 읽고 항목을 나누고 있어요' : '아직 항목을 나누지 않았어요'}
                     description={live.run.view?.runId ? '끝나면 이 자리에 항목이 나와요. 그동안 원문을 먼저 확인할 수 있어요.' : 'AI 분석을 시작하면 원문을 항목으로 나눠요.'} />}
@@ -248,6 +333,13 @@ export function RequestAnalysisLive(props: Props) {
                   ? <button type="button" className="ut-button primary" onClick={() => document.getElementById('lra-run')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>{live.run.busy ? '분석 진행 보기' : '분석 상태 보기'}</button>
                   : <button type="button" className="ut-button primary" disabled={live.run.loadingInitial} onClick={() => setAskAnalyze((n) => n + 1)}>AI 분석 시작</button>}
               </div>
+            </> : queue ? <>
+              <div className="utr-bar-target"><strong>순서대로 판단 중 · {queue.total - queue.keys.length + 1}/{queue.total}</strong>
+                <span className="utr-ellipsis">{labelOf(queue.keys[0])} {itemName(items.find((i) => i.key === queue.keys[0])?.text || '')} · 판단은 항목마다 직접 저장해요</span></div>
+              <div className="utr-bar-actions">
+                <button type="button" className="ut-button secondary" onClick={skipQueue}>건너뛰기</button>
+                <button type="button" className="ut-button secondary" onClick={() => setQueue(null)}>끝내기</button>
+              </div>
             </> : selection.length ? <>
               <div className="utr-bar-target">
                 <Checkbox checked={selection.length === items.length} mixed={selection.length < items.length} label="선택 해제" onChange={() => setSelection([])} />
@@ -255,8 +347,9 @@ export function RequestAnalysisLive(props: Props) {
                 <button type="button" className="utr-link" onClick={() => setSelection([])}>선택 해제</button>
               </div>
               <div className="utr-bar-actions">
-                <button type="button" className="ut-button primary" aria-haspopup="menu" aria-expanded={menu?.from === 'bar'}
-                  onClick={(e) => setMenu({ keys: selection, labels: selection.map(labelOf), from: 'bar', trigger: e.currentTarget })}>{selection.length}개 항목 처리 방법 선택<ChevronUp size={16} strokeWidth={1.5} /></button>
+                {selectable.length ? <button type="button" className="ut-button primary" title="여러 항목을 한 번에 저장하지 않아요. 하나씩 확인하며 저장해요." onClick={() => startQueue(selection)}>
+                  {selectable.length > 1 ? `${selectable.length}개 순서대로 판단하기` : '계약 범위 판단하기'}</button>
+                  : <span className="lra-bar-note" role="status">{judgeBlockOf(items.find((i) => i.key === selection[0]))}</span>}
               </div>
             </> : <>
               <label className="utr-select">
@@ -269,13 +362,24 @@ export function RequestAnalysisLive(props: Props) {
               </label>
               <div className="utr-bar-actions">
                 {targetKey === FINAL_TARGET ? <FinalReviewActions state={final} blocked={!!finalReviewBlock(live.review, live.judgments)} canApprove={props.canApprove === true} />
-                  : <button type="button" className="ut-button primary" aria-haspopup="menu" aria-expanded={menu?.from === 'bar'} disabled={!targetKey}
-                    onClick={(e) => targetKey && setMenu({ keys: [targetKey], labels: [labelOf(targetKey)], from: 'bar', trigger: e.currentTarget })}>처리 방법 선택<ChevronDown size={16} strokeWidth={1.5} /></button>}
+                  : <>
+                    <button type="button" className="ut-button secondary" aria-haspopup="menu" aria-expanded={menu?.from === 'bar'} disabled={!targetKey}
+                      onClick={(e) => targetKey && setMenu({ key: targetKey, from: 'bar', trigger: e.currentTarget })}>처리 방법 선택<ChevronDown size={16} strokeWidth={1.5} /></button>
+                    {step.primary && <button type="button" className="ut-button primary" onClick={() => runStep(step.primary!.action, step.primary!.target)}>
+                      {step.primary.action === 'judge' ? `${itemName(items.find((i) => i.key === step.primary!.target)?.text || '')} ${step.kind === 'unclear' ? '다시 판단하기' : '판단하기'}` : step.primary.label}</button>}
+                  </>}
               </div>
             </>}
+            {notice && <p className={`lra-toast is-${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>{notice.text}
+              {notice.retry && <button type="button" className="lra-link" onClick={notice.retry}>다시 저장</button>}
+              {notice.tone !== 'saving' && <button type="button" className="lra-link" onClick={() => say(null)}>닫기</button>}</p>}
           </div>}
         </section>
-        {ui.aiOpen && <ChatPanel projectId={projectId} requestId={requestId} onClose={() => patchLiveUi(() => ({ aiOpen: false }))} />}
+        {ui.aiOpen && <AssistantPanel projectId={projectId} requestId={requestId} crNumber={live.request?.crNumber || '이 요청'} items={items}
+          selected={items.find((i) => i.key === targetKey) ?? null} questions={live.questions} onAnswer={live.answer} onShowItem={showItem}
+          steps={live.run.steps.map(userStep)} stepText={stepReason} holdReason={stepInput.holdReason ?? null}
+          runBadge={live.run.loadingInitial ? { label: '상태 확인 중', tone: 'neutral' } : runBadge(live.run.view?.status, live.run.variant, live.run.view?.agentStates)}
+          onOpenWorkspace={props.onOpenWorkspace} onClose={() => patchLiveUi(() => ({ aiOpen: false }))} />}
         {editingItems && live.review && <ItemEditor projectId={projectId} requestId={requestId} review={live.review} sourceId={live.request?.sources[0]?.requestSourceId ?? null}
           onClose={() => setEditingItems(false)} onSaved={() => { setEditingItems(false); void live.reload() }} />}
         {editingEffort && live.review && <EffortEditor projectId={projectId} reviewId={live.review.reviewVersionId} items={items.flatMap((i) => i.requestItemId ? [{ requestItemId: i.requestItemId, label: i.displayNo }] : [])} roleName={(code) => ROLE_NAMES[code] || code}
@@ -285,7 +389,9 @@ export function RequestAnalysisLive(props: Props) {
           onClose={() => setCreatingQuote(false)} onSaved={(saved) => { setCreatingQuote(false); live.reloadQuotes(); openQuote(saved.proposalVersionId) }} />}
         {bin && <RequestBins projectId={projectId} projectName={projectName} bin={bin} onSwitch={setBin} onClose={() => setBin(null)} onChanged={() => setInboxKey((k) => k + 1)} />}
         {replying && live.request && <ReplyDraft projectId={projectId} requestId={requestId} crNumber={live.request.crNumber || '이 요청'} request={live.request} view={live.run.view} onClose={() => setReplying(false)} />}
-        {menu && <UnsupportedProcessMenu menu={menu} onJudge={goJudge} onClose={closeMenu} />}
+        {menu && menuItem && <ItemActionMenu menu={menu} onAction={onMenuAction} onClose={closeMenu}
+          model={{ title: `${menuItem.displayNo} ${itemName(menuItem.text)}`, current: latestOf(menuItem)?.scopeStatus ?? null, judgeBlock: judgeBlockOf(menuItem),
+            questions: openQuestionsOf(menuItem).length, hasHistory: !!latestOf(menuItem) }} />}
       </>}
   </Shell>
 }
@@ -332,7 +438,7 @@ function NextStepPanel({ step, onAction }: { step: ReturnType<typeof nextStep>; 
 /** 서버가 넘긴 내부 오류 문장(영문 예외 등)은 사용자 문구로 바꾼다 */
 export const runReason = (text: string | null | undefined, fallback: string) => text && /[가-힣]/.test(text) ? text : fallback
 const RUN_FAILED = '분석 중 문제가 생겨 멈췄어요. 멈춘 단계부터 이어서 실행하거나 요청 전체를 다시 분석해 주세요.'
-const STEP_BADGE: Record<ExecutionStepItem['badgeVariant'], string> = { success: 'success', info: 'brand', warning: 'warning', error: 'danger', neutral: 'neutral' }
+const stepReason = (step: ExecutionStepItem) => step.tone === 'error' ? runReason(step.liveMessage || step.summary, '이 단계에서 멈췄어요.') : step.liveMessage || step.summary
 
 /** AI 분석 섹션 상태: AI가 할 일을 마치고 담당자를 기다리면(서버 waiting) '분석 완료', 질문 대기면 '답변 대기'.
  *  맨 위 '지금 해야 할 일'이 담당자 할 일을 맡으므로 여기서는 AI 진행만 말한다 */
@@ -340,7 +446,7 @@ export function runBadge(status: string | undefined, variant: OrchestrationScree
   if (status === 'waiting_input') return { label: '답변 대기', tone: 'warning' }
   if (status === 'waiting') {
     const done = Object.values(agents ?? {}).every((a) => !a || a.status === 'COMPLETED' || a.status === 'SKIPPED' || a.status === 'NOT_STARTED')
-    return done ? { label: '분석 완료', tone: 'success' } : { label: '담당자 확인 대기', tone: 'warning' }
+    return done ? { label: 'AI 검토 완료', tone: 'success' } : { label: '담당자 확인 대기', tone: 'warning' }
   }
   return { label: VARIANT_LABEL[variant], tone: VARIANT_TONE[variant] || 'neutral' }
 }
@@ -348,12 +454,12 @@ export function runBadge(status: string | undefined, variant: OrchestrationScree
 /** 화면에 보이는 단계 이름. 실행 번호 같은 내부 값은 진행 기록에만 두고, 보류는 '최종 확정 대기'로 쓴다 */
 export function userStep(step: ExecutionStepItem): ExecutionStepItem {
   if (step.key === 'accepted') return { ...step, title: '분석 요청 접수', summary: '분석 요청을 받았어요' }
-  if (step.key === 'waiting_hold') return { ...step, title: '최종 확정 대기', badgeLabel: '대기' }
+  if (step.key === 'waiting_hold') return { ...step, title: '담당자 확인 대기', badgeLabel: '대기' }
   if (step.key === 'waiting_input') return { ...step, title: step.badgeLabel === '정보 필요' ? '확인 질문 답변 대기' : '담당자 판단 대기' }
   return step
 }
 
-function RunPanel({ live, crNumber, projectId, onSettings, askAnalyze, onOpenWorkspace }: { live: ReturnType<typeof useLiveRequestAnalysis>; crNumber: string; projectId: string; onSettings?: () => void; askAnalyze: number; onOpenWorkspace?: () => void }) {
+function RunPanel({ live, crNumber, projectId, onSettings, askAnalyze, onOpenRuns }: { live: ReturnType<typeof useLiveRequestAnalysis>; crNumber: string; projectId: string; onSettings?: () => void; askAnalyze: number; onOpenRuns: () => void }) {
   const { run } = live
   const started = !!run.view?.runId
   const status = run.view?.status
@@ -363,8 +469,6 @@ function RunPanel({ live, crNumber, projectId, onSettings, askAnalyze, onOpenWor
   const closed = status === 'completed'
   const running = run.busy || status === 'ready' || status === 'running'
   const [confirming, setConfirming] = useState<'analyze' | 'resume' | 'recalculate' | 'cancel' | null>(null)
-  const [record, setRecord] = useState(false)
-  const stepText = (step: ExecutionStepItem) => step.tone === 'error' ? runReason(step.liveMessage || step.summary, '이 단계에서 멈췄어요.') : step.liveMessage || step.summary
   const failureCode = run.errorDetail?.code || run.view?.failureCode
   const baselineRequired = run.variant === 'failed' && failureCode === 'PROJECT_BASELINE_NOT_FOUND'
   const workbookChanged = run.variant === 'failed' && failureCode === 'IMPACT_WORKBOOK_CHANGED'
@@ -373,13 +477,6 @@ function RunPanel({ live, crNumber, projectId, onSettings, askAnalyze, onOpenWor
   useEffect(() => { if (askAnalyze) setConfirming('analyze') }, [askAnalyze])
   const limitReached = /호출 한도/.test(run.errorDetail?.message || '')
   const badge = runBadge(status, run.variant, run.view?.agentStates)
-  const shownSteps = run.steps.map(userStep)
-  /** 진행 중·실패면 단계를 펼쳐 두고, 끝났으면 한 줄 요약만 둔다. 근거 없음 같은 주의 단계는 요약에 남긴다 */
-  const settled = !running && status !== 'error' && run.variant !== 'failed' && run.variant !== 'partial_failure'
-  const [showSteps, setShowSteps] = useState(false)
-  const stepsOpen = !settled || showSteps
-  const doneCount = shownSteps.filter((st) => st.tone === 'completed').length
-  const caution = shownSteps.filter((st) => st.tone !== 'completed' && st.key !== 'waiting_hold' && st.key !== 'waiting_input').map((st) => `${st.title} · ${st.badgeLabel}`)
   return <section className="lra-section" aria-labelledby="lra-run">
     <div className="lra-section-head">
       <h2 id="lra-run">AI 분석</h2>
@@ -389,7 +486,7 @@ function RunPanel({ live, crNumber, projectId, onSettings, askAnalyze, onOpenWor
       {started && (run.variant === 'failed' || run.variant === 'partial_failure' || run.variant === 'cancelled') && !workbookChanged && <button type="button" className="ut-button ghost sm" disabled={running || limitReached} onClick={() => setConfirming('resume')}>이어서 실행</button>}
       {workbookChanged && <button type="button" className="ut-button ghost sm" disabled={running || limitReached} onClick={() => setConfirming('recalculate')}>현재 승인 자료로 재산정</button>}
       {cancellable && <button type="button" className="ut-button ghost sm" onClick={() => setConfirming('cancel')}>취소 요청</button>}
-      <p>AI가 요청을 항목으로 나누고, 계약 범위를 검토하고, 영향을 산정해요. 결과는 제안이고 고객에게 보내지 않아요. 분석 시작은 PM·관리자만 할 수 있어요.</p>
+      {started && <button type="button" className="ut-button ghost sm" onClick={onOpenRuns}>실행 기록 보기</button>}
     </div>
     {confirming === 'cancel' && <UtModal title="AI 분석을 취소할까요?" width={480} onClose={closeConfirm}
       footer={<>
@@ -418,22 +515,12 @@ function RunPanel({ live, crNumber, projectId, onSettings, askAnalyze, onOpenWor
     {baselineRequired && <div className="lra-notice warning" role="status"><CircleAlert size={20} strokeWidth={1.5} aria-hidden />
       <div><strong>프로젝트 기준선이 없어 분석하지 못했어요</strong><p>계약 문서로 기준선을 만든 뒤 다시 시도해 주세요.</p></div>
       <button type="button" className="ut-button secondary sm" onClick={() => { window.location.hash = `/baseline-docs?project=${encodeURIComponent(projectId)}` }}>기준선 설정</button></div>}
-    {status === 'waiting' && <p className="lra-note" role="status">최종 확정 대기 · {runReason(run.view?.reason, '담당자 판단과 답변이 끝나면 최종 확정할 수 있어요.')}</p>}
     {status === 'error' && !baselineRequired && <div className="lra-notice danger" role="alert"><CircleAlert size={20} strokeWidth={1.5} aria-hidden />
       <div><strong>AI 분석이 멈췄어요</strong><p>{failure?.text || runReason(run.view?.reason, RUN_FAILED)}</p></div>
       {(!failure || failure.retry) && !workbookChanged && <button type="button" className="ut-button secondary sm" disabled={running || limitReached} onClick={() => setConfirming('resume')}>다시 시도</button>}</div>}
     {limitReached && <p className="lra-error" role="status"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />이 요청은 AI 호출 한도에 도달했어요. 더 실행할 수 없어요. 새 요청으로 검토해 주세요.</p>}
     {blocked && <BlockedNotice message={run.errorDetail!.message} onSettings={onSettings} />}
     {run.errorDetail && !blocked && status !== 'error' && !limitReached && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{run.errorDetail.stageTitle} · {runReason(run.errorDetail.message, RUN_FAILED)}</p>}
-    {!blocked && shownSteps.length > 0 && settled && <button type="button" className="lra-steps-toggle" aria-expanded={stepsOpen} onClick={() => setShowSteps((v) => !v)}>
-      {stepsOpen ? <ChevronDown size={16} strokeWidth={1.5} aria-hidden /> : <ChevronRight size={16} strokeWidth={1.5} aria-hidden />}
-      분석 단계 {shownSteps.length}개 중 {doneCount}개 완료{caution.length ? <span className="lra-steps-caution"> · {caution.join(' · ')}</span> : null}</button>}
-    {!blocked && shownSteps.length > 0 && stepsOpen && <ol className="lra-steps">{shownSteps.map((step) => <li key={step.key} className={`is-${step.tone}`}>
-      <strong>{step.title}</strong><span className={`ut-badge ${STEP_BADGE[step.badgeVariant]}`}>{step.badgeLabel}</span>
-      <p>{stepText(step)}</p>
-    </li>)}</ol>}
-    {!blocked && run.steps.length > 0 && <button type="button" className="lra-link" onClick={() => setRecord(true)}>진행 기록 보기</button>}
-    {record && <ProgressDrawer crNumber={crNumber} state={badge.label} steps={run.steps} reason={stepText} onOpenWorkspace={onOpenWorkspace} onClose={() => setRecord(false)} />}
   </section>
 }
 
@@ -450,156 +537,22 @@ function BlockedNotice({ message, onSettings }: { message: string; onSettings?: 
   </div>
 }
 
-/** 서버 질문 값으로만 나누는 기준 (기존 질문 카드와 같다). 모름으로 넘긴 답은 보완 대상, 최종 확정 전에만 필요한 질문은 분석을 멈추지 않는다 */
-const isSupplement = (q: OrchestrationQuestionDto) => q.status === 'resolved' && q.disposition === 'unknown'
-const isFinalOnly = (q: OrchestrationQuestionDto) => q.policy?.block_level === 'final_review'
-export const questionStops = (q: OrchestrationQuestionDto) => q.status === 'open' && q.blocking !== false && !isFinalOnly(q)
-export const isReplyQuestion = (q: Pick<OrchestrationQuestionDto, 'question_id'> & { field?: string | null }) => q.field === 'reply' || q.question_id.startsWith('reply-')
-/** 질문에 연결된 항목 (AI 항목 ID 또는 저장 항목 ID로 찾는다) */
-export const questionItems = (q: OrchestrationQuestionDto, items: MergedWorkspaceItem[]) =>
-  (q.item_ids || []).flatMap((id) => items.filter((i) => i.orchestrationItemId === id || i.requestItemId === id).slice(0, 1))
-
-/** 분석을 멈춘 질문 → 최종 확정 전 질문 → 그 밖의 열린 질문 → 보완할 질문 → 답한 질문 순. 서버 질문을 합치거나 빼지 않고 순서만 정한다 */
-const questionRank = (q: OrchestrationQuestionDto) => q.status === 'resolved' ? (isSupplement(q) ? 3 : 4) : isFinalOnly(q) ? 1 : q.blocking !== false ? 0 : 2
-export const orderQuestions = (list: OrchestrationQuestionDto[]) => list.map((q, i) => [q, i] as const).sort((a, b) => questionRank(a[0]) - questionRank(b[0]) || a[1] - b[1]).map(([q]) => q)
-const KIND_ORDER = ['분석 대기', '최종 확정 전', '회신', '확인 권장', '보완 필요', '답변 완료']
-export function questionSummary(list: OrchestrationQuestionDto[]) {
-  const labels = list.map((q) => questionKind(q).label)
-  return KIND_ORDER.map((k) => [k, labels.filter((l) => l === k).length] as const).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(' · ')
-}
-/** 질문 종류 배지: 무엇 때문에 답해야 하는지 한 단어로 */
-export function questionKind(q: OrchestrationQuestionDto & { field?: string | null }): { label: string; tone: string; priority: boolean } {
-  if (isSupplement(q)) return { label: '보완 필요', tone: 'warning', priority: false }
-  if (q.status === 'resolved') return { label: '답변 완료', tone: 'success', priority: false }
-  if (isFinalOnly(q)) return { label: '최종 확정 전', tone: 'warning', priority: true }
-  if (q.blocking !== false) return { label: '분석 대기', tone: 'warning', priority: true }
-  return isReplyQuestion(q) ? { label: '회신', tone: 'neutral', priority: false } : { label: '확인 권장', tone: 'neutral', priority: false }
-}
-/** 제목이 항목 문장을 그대로 쓰면(회신 질문) 항목 이름을 앞에서 뗀다 */
-export function questionHeading(q: OrchestrationQuestionDto, name: string | null) {
-  const title = questionTitle(q)
-  if (!name) return title
-  const rest = title.startsWith(name) ? title.slice(name.length).replace(/^\s*[—–:-]\s*/, '').trim() : ''
-  return rest || title
-}
-
-type QuestionSectionProps = {
-  questions: OrchestrationQuestionDto[]; items: MergedWorkspaceItem[]
-  onAnswer: (id: string, text: string, disposition: 'provided' | 'unknown') => Promise<void>; onFocusItem: (key: string) => void
-  isOpen: (id: string) => boolean | undefined; onToggle: (id: string, open: boolean) => void
-}
-
-/** 확인 질문: 먼저 답할 질문(분석 대기·최종 확정 전)을 위에, 그 밖의 열린 질문은 접어 두고, 보완·답변 완료는 한 줄로 묶어 접는다 */
-function QuestionSection({ questions, items, onAnswer, onFocusItem, isOpen, onToggle }: QuestionSectionProps) {
-  const ordered = orderQuestions(questions)
-  const open = ordered.filter((q) => q.status !== 'resolved')
-  const done = ordered.filter((q) => q.status === 'resolved')
-  const supplements = done.filter(isSupplement).length
-  const [showDone, setShowDone] = useState(false)
-  const expanded = (q: OrchestrationQuestionDto) => isOpen(q.question_id) ?? q === open[0]
-  const card = (q: OrchestrationQuestionDto) => <QuestionCard key={q.question_id} question={q} items={items} onAnswer={onAnswer} onFocusItem={onFocusItem}
-    open={expanded(q)} onToggle={() => onToggle(q.question_id, !expanded(q))} />
-  return <section className="lra-section" aria-labelledby="lra-questions">
-    <div className="lra-section-head"><h2 id="lra-questions">확인 질문 <span>{questions.length}</span></h2><span className="lra-section-meta">{questionSummary(questions)}</span></div>
-    {open.length > 0 && <ul className="lra-qlist">{open.map(card)}</ul>}
-    {done.length > 0 && <>
-      <button type="button" className="lra-qdone-toggle" aria-expanded={showDone} onClick={() => setShowDone((v) => !v)}>
-        {showDone ? <ChevronDown size={16} strokeWidth={1.5} aria-hidden /> : <ChevronRight size={16} strokeWidth={1.5} aria-hidden />}
-        {supplements === done.length ? `모름·나중에로 저장한 질문 ${done.length}건 · 보완할 수 있어요` : `답한 질문 ${done.length}건${supplements ? ` · 보완 필요 ${supplements}건` : ''}`}</button>
-      {showDone && <ul className="lra-qlist">{done.map(card)}</ul>}
-    </>}
-  </section>
-}
-
-type QuestionCardProps = {
-  question: OrchestrationQuestionDto & { field?: string | null }; items: MergedWorkspaceItem[]; open: boolean; onToggle: () => void
-  onAnswer: (id: string, text: string, disposition: 'provided' | 'unknown') => Promise<void>; onFocusItem: (key: string) => void
-}
-
-function QuestionCard({ question, items, open, onToggle, onAnswer, onFocusItem }: QuestionCardProps) {
-  const [choice, setChoice] = useState('')
-  const [text, setText] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const [pending, setPending] = useState<{ value: string; disposition: 'provided' | 'unknown' } | null>(null)
-  const closePending = useCallback(() => setPending(null), [])
-  const linked = questionItems(question, items)
-  const name = linked[0] ? itemName(linked[0].text) : null
-  const title = questionHeading(question, name)
-  const kind = questionKind(question)
-  const supplement = isSupplement(question)
-  const resolved = question.status === 'resolved' && !supplement
-  const stops = questionStops(question)
-  const finalOnly = isFinalOnly(question)
-  const assumed = question.policy?.assumption_allowed || (!question.policy && question.blocking === false)
-  const choices = question.choices ?? []
-  const allowText = question.allow_other !== false || !choices.length
-  const value = choice || text.trim()
-  const submit = (v: string, disposition: 'provided' | 'unknown') => { if (!saving && v.trim()) setPending({ value: v, disposition }) }
-  const save = async (v: string, disposition: 'provided' | 'unknown') => {
-    setPending(null)
-    setSaving(true); setError('')
-    try { await onAnswer(question.question_id, v, disposition); setText(''); setChoice('') }
-    catch (e) { setError(errorMessage(e)) }
-    finally { setSaving(false) }
-  }
-  const bodyId = `lra-q-body-${question.question_id}`
-  return <li id={`lra-q-${question.question_id}`} className={`lra-q${kind.priority ? ' is-priority' : ''}${open ? ' open' : ''}`}>
-    <div className="lra-q-head">
-      <button type="button" className="lra-q-toggle" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
-        {open ? <ChevronDown size={16} strokeWidth={1.5} aria-hidden /> : <ChevronRight size={16} strokeWidth={1.5} aria-hidden />}
-        <span className="lra-q-title">{title}</span>
-      </button>
-      <span className="lra-q-meta">
-        {name && linked[0] && <button type="button" className="lra-q-item" title={`${linked[0].displayNo} ${linked[0].text} 항목으로 이동`} onClick={() => onFocusItem(linked[0].key)}>{name}</button>}
-        <span className={`ut-badge ${question.target === 'client' ? 'brand' : ''}`.trim()}>{question.target === 'client' ? '고객 확인' : '담당자 확인'}</span>
-        <span className={`ut-badge ${kind.tone}`}>{kind.label}</span>
-      </span>
-    </div>
-    {open && <div className="lra-q-body" id={bodyId}>
-      {question.reason && <p className="lra-q-why">{question.reason}</p>}
-      {question.target === 'client' && !resolved && <p className="lra-note">고객에게 받은 답을 적어요. 고객에게 자동으로 보내지 않아요.</p>}
-      {(resolved || supplement) && <p className="lra-q-answer"><span>{supplement ? '미확인으로 저장' : '저장한 답'}</span>{question.answer || '모름'}</p>}
-      {supplement && <p className="lra-note">{assumed ? '가정을 표시하고 분석을 계속했어요. 지금 보완하면 영향을 받는 분석만 다시 진행해요.' : '확인한 내용을 보완하면 이 질문에 필요한 분석을 이어가요.'}</p>}
-      {!resolved && <>
-        {choices.length > 0 && <div className="lra-qchoices" role="radiogroup" aria-label="답변 선택">{choices.map((c) => <label key={c} className={choice === c ? 'on' : ''}>
-          <input type="radio" name={`lra-q-${question.question_id}`} checked={choice === c} disabled={saving} onChange={() => { setChoice(c); setText('') }} />{c}</label>)}</div>}
-        {allowText && <label className="lra-qtext">
-          {choices.length > 0 && <span>선택지에 없으면 직접 입력</span>}
-          <textarea rows={2} value={text} disabled={saving} placeholder={choices.length ? '직접 입력' : '답을 적어 주세요'} aria-label={`${title} 답변`}
-            onChange={(e) => { setText(e.target.value); if (e.target.value) setChoice('') }} />
-        </label>}
-        <div className="lra-qactions">
-          <button type="button" className="ut-button primary sm" disabled={saving || !value} aria-busy={saving} onClick={() => submit(value, 'provided')}>{saving ? '저장 중' : supplement ? '보완 답변 저장' : '답변 저장'}</button>
-          {!supplement && <span className="lra-qalt">
-            <button type="button" className="lra-link" disabled={saving} title="확인할 수 없는 내용이면 미확인으로 저장해요" onClick={() => submit('모름', 'unknown')}>모름으로 저장</button>
-            <button type="button" className="lra-link" disabled={saving} title="지금은 건너뛰고 미확인으로 저장해요. 나중에 보완할 수 있어요" onClick={() => submit('나중에 답변', 'unknown')}>나중에 답하기</button>
-          </span>}
-        </div>
-        {!supplement && <p className="lra-note">모름·나중에 답하기는 둘 다 미확인으로 저장되고, 나중에 보완할 수 있어요.</p>}
-        {!supplement && question.assumption_if_unknown && <p className="lra-note">{assumed ? '미확인이면 이렇게 가정하고 분석해요' : '참고 가정(필수 확인을 대신하지 않아요)'} · {question.assumption_if_unknown}</p>}
-      </>}
-    </div>}
-    {pending && <UtModal title={stops ? '답을 저장하고 분석을 이어갈까요?' : '답을 저장할까요?'} width={480} onClose={closePending}
-      footer={<>
-        <button type="button" className="ut-button secondary" onClick={closePending}>취소</button>
-        <button type="button" className="ut-button primary" onClick={() => void save(pending.value, pending.disposition)}>{stops ? '저장하고 이어서 분석' : '저장'}</button>
-      </>}>
-      <p className="lra-dialog-text">{pending.disposition === 'unknown' ? `미확인(${pending.value})으로 저장해요.` : `“${pending.value}”로 저장해요.`} {stops ? '저장하면 멈춘 단계부터 분석이 이어져요.' : finalOnly ? '분석은 계속되고, 최종 확정 전에 이 답을 확인해요.' : isReplyQuestion(question) ? '고객 회신 초안에 반영돼요. 고객에게 자동으로 보내지 않아요.' : '저장 뒤 서버가 남은 분석 단계를 이어갈 수 있어요.'}</p>
-      <p className="lra-dialog-text">분석이 이어지면 실제 AI를 호출해 사용량이 들어요.</p>
-    </UtModal>}
-    {error && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{error} 입력한 답은 그대로 있어요.</p>}
-  </li>
-}
-
 type ItemRowProps = {
   item: MergedWorkspaceItem; judgments: Judgments; open: boolean; checked: boolean; menuOpen: boolean
+  /** 범위 판단 대상인지 (최종 확정 조건과 같은 규칙) */
+  target: boolean
+  /** 판단을 저장할 수 없는 이유. 저장할 수 있으면 빈 문자열 */
+  judgeBlock: string
+  onSaved: () => void; nextLabel: string; onNext: () => void
+  /** 이 항목에 연결된 열린 AI 확인 질문 수 */
+  questionCount: number; onQuestions: () => void
   onToggle: () => void; onCheck: (on: boolean) => void; onMenu: (trigger: HTMLElement) => void
   onJudge: (id: string, choice: PmScopeChoice, reason: string, evidenceIds: string[]) => Promise<void>; onOpenDocument: (ref: DocumentRef) => Promise<string | null>
 }
 
 /** 체크는 다중 선택, 제목은 상세 펼침, 행 끝 [처리]는 대응 메뉴. 상태는 담당자 판단을 앞세우고 AI 제안은 제목 옆에 따로 둔다 */
-function ItemRow({ item, judgments, open, checked, menuOpen, onToggle, onCheck, onMenu, onJudge, onOpenDocument }: ItemRowProps) {
+function ItemRow({ item, judgments, open, checked, menuOpen, target, judgeBlock, onSaved, nextLabel, onNext, questionCount, onQuestions, onToggle, onCheck, onMenu, onJudge, onOpenDocument }: ItemRowProps) {
+  const [savedLabel, setSavedLabel] = useState('')
   const [docError, setDocError] = useState('')
   const history = item.requestItemId ? judgments[item.requestItemId] ?? [] : []
   const latest = history[0]
@@ -612,14 +565,15 @@ function ItemRow({ item, judgments, open, checked, menuOpen, onToggle, onCheck, 
   const save = async () => {
     if (!choice || !item.requestItemId || saving) return
     setSaving(true); setError('')
-    try { await onJudge(item.requestItemId, choice, reason, item.evidences.map((e) => e.id)); setChoice(''); setReason('') }
+    try { await onJudge(item.requestItemId, choice, reason, item.evidences.map((e) => e.id)); setSavedLabel(PM_SCOPE_LABELS[choice]); setChoice(''); setReason(''); onSaved() }
     catch (e) { setError(errorMessage(e)) }
     finally { setSaving(false) }
   }
   const status = latest ? { tone: SCOPE_TONE[latest.scopeStatus], label: `확정 · ${PM_SCOPE_LABELS[latest.scopeStatus]}` }
-    : nonScope ? { tone: 'neutral', label: '범위 판정 대상 아님' } : { tone: 'warning', label: '판단 필요' }
+    : target ? { tone: 'warning', label: '판단 필요' } : { tone: 'neutral', label: '범위 판정 대상 아님' }
+  const hintId = `lra-judge-hint-${item.key}`
   return <>
-    <tr className={checked ? 'selected' : ''}>
+    <tr className={checked ? 'selected' : ''} id={`lra-row-${item.key}`}>
       <td><Checkbox checked={checked} label={`${item.displayNo} 선택`} onChange={onCheck} /></td>
       <td><button type="button" className="ut-icon-button" aria-expanded={open} aria-label={`${item.displayNo} 상세 ${open ? '접기' : '펼치기'}`} onClick={onToggle}>
         {open ? <ChevronDown size={18} strokeWidth={1.5} /> : <ChevronRight size={18} strokeWidth={1.5} />}</button></td>
@@ -646,16 +600,21 @@ function ItemRow({ item, judgments, open, checked, menuOpen, onToggle, onCheck, 
         </li>)}</ul> : '연결된 근거가 없어요.'}
           {docError && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{docError}</p>}</dd>
       </dl>
-      {item.requestItemId ? <fieldset className="lra-judge" id={`lra-judge-${item.key}`} disabled={saving}>
-        <legend>담당자 범위 판단</legend>
+      {questionCount > 0 && <p className="lra-item-q">이 항목에 AI 확인 질문 {questionCount}건이 있어요. <button type="button" className="lra-link" onClick={onQuestions}>AI 질문 확인하기</button></p>}
+      {judgeBlock ? <p className="lra-note">{judgeBlock}</p> : <fieldset className="lra-judge" id={`lra-judge-${item.key}`} disabled={saving}>
+        <legend>{latest ? `담당자 범위 판단 바꾸기 · 지금 ${PM_SCOPE_LABELS[latest.scopeStatus]}` : target ? '담당자 범위 판단' : '담당자 범위 판단 (선택)'}</legend>
         <div className="lra-choices" role="radiogroup" aria-label={`${item.displayNo} 범위 판단`}>{CHOICES.map((c) => <label key={c}>
-          <input type="radio" name={`lra-${item.key}`} checked={choice === c} onChange={() => setChoice(c)} />{PM_SCOPE_LABELS[c]}</label>)}</div>
-        <textarea rows={2} value={reason} placeholder="판단 이유 (이력에 남아요)" aria-label="판단 이유" onChange={(e) => setReason(e.target.value)} />
-        <button type="button" className="ut-button primary sm" disabled={!choice || saving} aria-busy={saving} onClick={() => void save()}>{saving ? '저장 중' : '판단 저장'}</button>
-        <p className="lra-note">여기서는 범위 판단만 저장해요. 단순 이행·무상 지원·추가 비용 협의 같은 업무 대응은 아직 저장하지 않아요.</p>
+          <input type="radio" name={`lra-${item.key}`} checked={choice === c} onChange={() => { setChoice(c); setSavedLabel('') }} />{PM_SCOPE_LABELS[c]}</label>)}</div>
+        <textarea rows={2} value={reason} placeholder="판단 이유 (선택 · 이력에 남아요)" aria-label="판단 이유" onChange={(e) => setReason(e.target.value)} />
+        <div className="lra-judge-actions">
+          <button type="button" className="ut-button primary sm" disabled={!choice || saving} aria-busy={saving} aria-describedby={!choice ? hintId : undefined} onClick={() => void save()}>{saving ? '저장 중' : latest ? '바꾼 판단 저장' : '판단 저장'}</button>
+          {!choice && !saving && !savedLabel && <span className="lra-note" id={hintId}>범위 내·범위 밖·불명확 중 하나를 고르면 저장할 수 있어요.</span>}
+          {savedLabel && <span className="lra-judge-done" role="status">저장했어요 · {savedLabel}{nextLabel && <button type="button" className="lra-link" onClick={onNext}>{nextLabel}</button>}</span>}
+        </div>
+        <p className="lra-note">{STRATEGY_NOTE}</p>
         {error && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />판단을 저장하지 못했어요. {error} 고른 값은 그대로 있어요.</p>}
-      </fieldset> : <p className="lra-note">항목 저장이 끝나면 판단할 수 있어요.</p>}
-      {history.length > 0 && <ol className="lra-history" aria-label="판단 이력">{history.map((h) => <li key={h.pmJudgmentId}>
+      </fieldset>}
+      {history.length > 0 && <ol className="lra-history" id={`lra-history-${item.key}`} aria-label="판단 이력">{history.map((h) => <li key={h.pmJudgmentId}>
         {when(h.judgedAt)} · v{h.version} · {PM_SCOPE_LABELS[h.scopeStatus]}{h.judgmentReason ? ` · ${h.judgmentReason}` : ''}</li>)}</ol>}
     </div></td></tr>}
   </>
@@ -673,38 +632,6 @@ function JudgmentHistory({ items, judgments }: { items: MergedWorkspaceItem[]; j
       <span className="utr-meta">담당자 판단</span>
     </li>)}</ol> : <p className="utr-empty-line">아직 이 요청에서 남긴 판단이 없어요.</p>}
   </section>
-}
-
-function ChatPanel({ projectId, requestId, onClose }: { projectId: string; requestId: string; onClose: () => void }) {
-  const chat = useRequestChat(projectId, requestId)
-  const [draft, setDraft] = useState('')
-  const [docError, setDocError] = useState('')
-  const send = () => {
-    if (!draft.trim() || chat.sending) return
-    void chat.send(draft.trim())
-    setDraft('')
-  }
-  return <aside className="ut-workspace lra-chat" aria-label="AI 어시스턴트">
-    <header><div className="lra-chat-title"><h2>AI 어시스턴트</h2><button type="button" className="ut-icon-button" aria-label="AI 어시스턴트 닫기" onClick={onClose}><X size={20} strokeWidth={1.5} /></button></div><p>이 요청의 분석 결과와 계약 문서를 근거로 답해요. 대화는 항목별이 아니라 이 요청 하나로 이어져요. 고객에게 보내지 않아요.</p></header>
-    <ol className="lra-messages" aria-live="polite">
-      {chat.loading && <li className="lra-note">대화를 불러오는 중이에요.</li>}
-      {chat.messages.map((m) => <li key={m.messageId} className={m.role === 'USER' ? 'is-user' : 'is-ai'}>
-        <p>{m.content}</p>
-        {m.citations.length > 0 && <ul className="lra-cites">{m.citations.map((c, i) => <li key={`${m.messageId}-${i}`} className="ut-badge">
-          {canOpenDocument(c) ? <button type="button" title="원본 열기" onClick={() => void openDocument(projectId, c).then((message) => setDocError(message || ''))}>{c.documentTitle || c.sourceType}{c.pageNumber ? ` ${c.pageNumber}쪽` : ''}</button>
-            : <>{c.documentTitle || c.sourceType}{c.pageNumber ? ` ${c.pageNumber}쪽` : ''}</>}</li>)}</ul>}
-      </li>)}
-      {chat.sending && <li className="is-ai lra-note">답을 만들고 있어요.</li>}
-    </ol>
-    {docError && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{docError}</p>}
-    {chat.error && <p className="lra-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} aria-hidden />{chat.error}{chat.canRetry && <button type="button" className="lra-link" onClick={chat.retry}>다시 보내기</button>}</p>}
-    <div className="lra-composer">
-      <textarea rows={3} value={draft} placeholder="이 요청에 대해 물어보세요" aria-label="AI에게 질문"
-        onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }} />
-      <button type="button" className="ut-icon-button" aria-label="보내기" disabled={!draft.trim() || chat.sending} onClick={send}><Send size={20} strokeWidth={1.5} /></button>
-    </div>
-    <p className="lra-note">AI가 정리한 내용이에요. 범위 판단과 업무 확정은 담당자가 해요.</p>
-  </aside>
 }
 
 const ROLE_NAMES: Record<string, string> = { PM: '기획·PM', UX: '디자인', FE: '프론트엔드', BE: '백엔드', QA: 'QA' }

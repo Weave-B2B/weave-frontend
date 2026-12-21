@@ -1,6 +1,7 @@
 /** 로컬 검증 전용: 요청 분석 신규 화면을 가상 응답으로 띄운다. 운영 API로 요청을 보내지 않는다.
  *  기본(cr02) 응답은 실서비스 CR-02(프로젝트 ㅁㄴㅇ, 2026-12-21 조회)의 목록·상세·검토 버전·분석 상태 값을 옮겼다. ID만 짧게 바꿨다.
- *  ?case=cr02(기본) | blocking | judged | estimate | running | error  · 쓰기 요청은 window.__writes 에 남는다 */
+ *  ?case=cr02(기본) | blocking | many | supplement | judged | estimate | running | error | frozen | fail  · 쓰기 요청은 window.__writes 에 남는다.
+ *  저장한 판단은 이 탭의 sessionStorage에 두어 새로고침 뒤에도 남는지 볼 수 있다 */
 if (!import.meta.env.DEV) throw new Error('Local fixture only')
 const P = 'p-1', R = 'cr-2', RV = 'rv-2'
 const params = new URLSearchParams(location.search)
@@ -14,16 +15,24 @@ const items = [
   { requestItemId: 'ri-2', itemType: 'deadline', content: '요청 일정 — 미정', requestSourceId: 's-1', sourceStart: 107, sourceEnd: 123, changeKind: null, intent: 'inform' },
   { requestItemId: 'ri-3', itemType: 'dependency', content: '영문 상세 번역 — 번역 제공 주체 확인', requestSourceId: 's-1', sourceStart: 58, sourceEnd: 106, changeKind: null, intent: 'confirmation' },
 ]
-const judged: Record<string, { pmJudgmentId: string; version: number; scopeStatus: string; judgmentReason: string | null; judgedAt: string }[]> = {
-  'ri-1': kase === 'judged' || kase === 'estimate' ? [{ pmJudgmentId: 'j1', version: 1, scopeStatus: 'OUT_OF_SCOPE', judgmentReason: '기존 범위에 없는 동시 적용 조건', judgedAt: now }] : [],
+type Judged = { pmJudgmentId: string; version: number; scopeStatus: string; judgmentReason: string | null; judgedAt: string }
+const STORE = `fixture.judged.${kase}`
+const seed: Record<string, Judged[]> = {
+  'ri-1': kase === 'judged' || kase === 'estimate' || kase === 'frozen' ? [{ pmJudgmentId: 'j1', version: 1, scopeStatus: 'OUT_OF_SCOPE', judgmentReason: '기존 범위에 없는 동시 적용 조건', judgedAt: now }] : [],
   'ri-2': [], 'ri-3': [],
 }
-const status = kase === 'running' ? 'running' : kase === 'error' ? 'error' : 'waiting'
-const questions = kase === 'judged' || kase === 'estimate' ? [] : [
+const judged: Record<string, Judged[]> = JSON.parse(sessionStorage.getItem(STORE) || 'null') || seed
+const status = kase === 'running' ? 'running' : kase === 'error' ? 'error' : kase === 'estimate' ? 'waiting_final_review' : kase === 'frozen' ? 'completed' : 'waiting'
+const questions = kase === 'judged' || kase === 'estimate' || kase === 'frozen' ? [] : [
   ...(kase === 'supplement' ? [
     { question_id: 'q-sup', text: '번역 검수 담당이 정해졌나요?', status: 'resolved', disposition: 'unknown', answer: '모름', item_ids: ['CR-2'], blocking: true, target: 'pm', reason: '검수 공수 산정에 필요해요', choices: [], allow_other: true, assumption_if_unknown: '고객 검수로 보고 산정해요', policy: { assumption_allowed: true } },
     { question_id: 'q-final', text: '상품 수 상한이 있나요?', status: 'open', item_ids: ['CR-1'], blocking: true, target: 'client', reason: '견적 금액 범위를 정하려면 필요해요', choices: ['100개 이하', '100개 초과'], allow_other: true, assumption_if_unknown: null, policy: { block_level: 'final_review' } }] : []),
-  ...(kase === 'blocking' ? [{ question_id: 'q-scope-1', text: '가격 범위와 브랜드 필터를 함께 적용하는 기능을 정의한 기준선 문서가 있나요?', status: 'open', item_ids: ['CR-1'], blocking: true, target: 'pm', reason: '계약 범위를 판단할 근거가 없어요', choices: ['있음', '없음'], allow_other: true, assumption_if_unknown: '기준선에 없는 것으로 보고 추가 범위로 검토해요' }] : []),
+  ...(kase === 'many' ? [
+    { question_id: 'q-scope-1', text: '가격 범위와 브랜드 필터를 함께 적용하는 기능을 정의한 기준선 문서가 있나요?', status: 'open', item_ids: ['CR-1'], blocking: true, target: 'pm', reason: '계약 범위를 판단할 근거가 없어요', choices: ['있음', '없음'], allow_other: true, assumption_if_unknown: '기준선에 없는 것으로 보고 추가 범위로 검토해요' },
+    { question_id: 'q-final', text: '상품 수 상한이 있나요?', status: 'open', item_ids: ['CR-1', 'CR-2'], blocking: true, target: 'client', reason: '견적 금액 범위를 정하려면 필요해요', choices: ['100개 이하', '100개 초과'], allow_other: true, assumption_if_unknown: null, policy: { block_level: 'final_review' } },
+    { question_id: 'q-all', text: '이번 요청의 회신 기한이 정해져 있나요?', status: 'open', item_ids: [], blocking: false, target: 'pm', reason: '회신 일정 안내에 필요해요', choices: [], allow_other: true, assumption_if_unknown: null },
+    { question_id: 'q-sup', text: '번역 검수 담당이 정해졌나요?', status: 'resolved', disposition: 'unknown', answer: '모름', item_ids: ['CR-2'], blocking: true, target: 'pm', reason: '검수 공수 산정에 필요해요', choices: [], allow_other: true, assumption_if_unknown: '고객 검수로 보고 산정해요', policy: { assumption_allowed: true } }] : []),
+  ...(kase === 'blocking' || kase === 'fail' ? [{ question_id: 'q-scope-1', text: '가격 범위와 브랜드 필터를 함께 적용하는 기능을 정의한 기준선 문서가 있나요?', status: 'open', item_ids: ['CR-1'], blocking: true, target: 'pm', reason: '계약 범위를 판단할 근거가 없어요', choices: ['있음', '없음'], allow_other: true, assumption_if_unknown: '기준선에 없는 것으로 보고 추가 범위로 검토해요' }] : []),
   { question_id: `reply-${R}-2`, field: 'reply', text: 'R2 확인문의 답변: 영문 상세 번역 — 번역 제공 주체 확인', status: 'open', item_ids: ['CR-2'], blocking: false, target: 'pm', reason: '고객 답장에 넣을 회신 내용', choices: [], allow_other: true, assumption_if_unknown: null, answer: null, disposition: null, stage: 'agent3' },
 ]
 const view = { runId: 'run-214ba212', status, action: null, reason: status === 'error' ? '기준선이 바뀌었어요. 현재 기준선으로 다시 분석해 주세요.' : '미확정 항목·단가·계약 판단이 남아 있어 최종 확정을 보류합니다.', stateRevision: 32,
@@ -39,6 +48,7 @@ const view = { runId: 'run-214ba212', status, action: null, reason: status === '
   todos: [{ todo_id: 'answer_confirmation:CR-1', kind: 'answer_confirmation', title: 'R1 확인문의 답변', item_ids: ['CR-1'], owner: 'pm', status: 'pending' }, { todo_id: 'pm_reply:CR-2', kind: 'pm_reply', title: 'R2 확인문의 답변', item_ids: ['CR-2'], owner: 'pm', status: 'pending' }, { todo_id: 'draft_reply', kind: 'draft_reply', title: '답장 초안 작성', item_ids: [], owner: 'ai', status: 'pending' }] }
 const estimate = kase === 'estimate' ? { totalMd: 3, mdByRole: { FE: 3 }, totalCost: 900000, totalPrice: 1200000, margin: 0.25, currency: 'KRW', supplyAmount: 1200000,
   lines: [{ estimateLineId: 'e1', requestItemId: 'ri-1', jobRoleCode: 'FE', task: '검색 필터 동시 적용', estimatedMd: 3, internalAmount: 900000, sellingAmount: 1200000, assumptions: null, estimateStatus: 'DRAFT', itemIds: ['ri-1'] }] } : { totalMd: null, mdByRole: null, totalCost: null, totalPrice: null, margin: null, currency: 'KRW', lines: [] }
+const chatLog: Record<string, unknown>[] = []
 const routes: [RegExp, (m: string, body: unknown) => unknown][] = [
   [/\/auth\/refresh$/, () => ({ accessToken: 'local-fixture', expiresIn: 3600 })],
   [/\/users\/me$/, () => ({ memberId: 'm-1', userId: 'u-1', name: 'User Test', email: 'qa@example.test', companies: [{ companyId: 'c-1', companyName: '테스트 회사', role: 'OWNER', companyMemberId: 'm-1' }], selectedCompanyId: 'c-1' })],
@@ -54,12 +64,22 @@ const routes: [RegExp, (m: string, body: unknown) => unknown][] = [
       scopeSummary: { totalItems: 5, pm: { judgedItems: 0, inScope: 0, outOfScope: 0, unclear: 0, unjudged: 5 }, ai: null, analysisStatus: null, items: [] } }],
     page: 0, size: 100, totalElements: 2, totalPages: 1, hasNext: false })],
   [/\/change-requests$/, () => ({ items: [], page: 0, size: 100, totalElements: 0, totalPages: 0, hasNext: false })],
-  [new RegExp(`/change-requests/${R}/review-versions/${RV}$`), () => ({ reviewVersionId: RV, reviewStatus: 'DRAFT', itemRevision: 1, reviewVersionNo: 1, questionRevision: 0, questions: [], items })],
+  [new RegExp(`/change-requests/${R}/review-versions/${RV}$`), () => ({ reviewVersionId: RV, reviewStatus: kase === 'frozen' ? 'FROZEN' : 'DRAFT', itemRevision: 1, reviewVersionNo: 1, questionRevision: 0, questions: [], items })],
   [new RegExp(`/change-requests/${R}/scope-analysis$`), () => ({ changeRequestId: R, reviewVersionId: RV, latestStatus: 'COMPLETED', analysis: null, items: [] })],
   [new RegExp(`/change-requests/${R}/impact-analysis$`), () => ({ changeRequestId: R, reviewVersionId: RV, aiAnalysisId: null, analysisStatus: kase === 'estimate' ? 'COMPLETED' : null, resultStatus: null, errorCode: null, retryable: null })],
   [new RegExp(`/change-requests/${R}/orchestrations/status$`), () => view],
   [new RegExp(`/change-requests/${R}/orchestrations/progress`), () => ({ runId: view.runId, events: [], lastSeq: 0 })],
   [new RegExp(`/change-requests/${R}/orchestrations/answers$`), (_m, body) => { const b = body as { questionId: string; answer: string }; view.questions = view.questions.map((q) => q.question_id === b.questionId ? { ...q, status: 'resolved', answer: b.answer, disposition: 'provided' } : q); view.stateRevision++; return view }],
+  [new RegExp(`/change-requests/${R}/orchestrations/reanalyze$`), () => { view.status = 'waiting_final_review'; view.reason = ''; view.stateRevision++; return view }],
+  [new RegExp(`/change-requests/${R}/chat/messages`), (method, body) => {
+    if (method === 'GET') return { threadId: 't-1', projectId: P, changeRequestId: R, messages: chatLog }
+    const text = (body as { question?: string }).question || ''
+    const base = { threadId: 't-1', projectId: P, changeRequestId: R, clientMessageId: null, createdAt: new Date().toISOString(), citations: [] }
+    const user = { ...base, messageId: `u${chatLog.length}`, role: 'USER', content: text }
+    const ai = { ...base, messageId: `a${chatLog.length}`, role: 'ASSISTANT', content: '가상 응답이에요. 실제 AI를 호출하지 않았어요.' }
+    chatLog.push(user, ai)
+    return { threadId: 't-1', userMessage: user, assistantMessage: ai }
+  }],
   [new RegExp(`/change-requests/${R}/view$`), () => null],
   [new RegExp(`/change-requests/${R}$`), () => ({ changeRequestId: R, projectId: P, title: '[QA-1221] 가상 테스트 · 검색 필터와 영문 상세', crNumber: 'CR-02', progressStatus: 'RECEIVED', createdAt: '2026-12-21T03:22:08.571813Z', reviewVersionId: RV, needsReanalysis: false, intake: null,
     sources: [{ requestSourceId: 's-1', originalText: ORIGINAL, summary: '검색 필터의 동시 적용 범위와 영문 상세 번역 제공 주체 확인을 요청했습니다. 상품 수와 일정은 미정입니다.', requester: null, channel: 'MEETING', receivedAt: received, attachments: [{ fileObjectId: 'f-1', fileName: 'Ziper_QA_scope.pdf', fileSize: 2807, contentType: 'application/pdf' }] }] })],
@@ -77,10 +97,17 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const method = (init?.method || 'GET').toUpperCase()
   const body = init?.body ? JSON.parse(String(init.body)) : null
   if (method !== 'GET') window.__writes.push({ method, path: url.pathname, body })
+  // fail: 답변 저장은 첫 번째만 실패한다 (다시 저장 확인용)
+  if (kase === 'fail' && method === 'POST' && /orchestrations\/answers$/.test(url.pathname) && !sessionStorage.getItem('fixture.answerFailed')) {
+    sessionStorage.setItem('fixture.answerFailed', '1')
+    return new Response(JSON.stringify({ code: 'INTERNAL_ERROR', message: '서버에 일시적인 문제가 있어요.' }), { status: 500, headers: { 'Content-Type': 'application/json' } })
+  }
   const judgment = /\/request-items\/(ri-\d)\/judgments$/.exec(url.pathname)
   if (judgment) {
     const id = judgment[1]
-    if (method === 'POST') { const b = body as { scopeStatus: string; judgmentReason: string | null }; judged[id] = [...(judged[id] || []), { pmJudgmentId: `j${Date.now()}`, version: (judged[id]?.length || 0) + 1, scopeStatus: b.scopeStatus, judgmentReason: b.judgmentReason, judgedAt: new Date().toISOString() }]; return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }) }
+    if (method === 'POST' && kase === 'fail') return new Response(JSON.stringify({ code: 'INTERNAL_ERROR', message: '서버에 일시적인 문제가 있어요.' }), { status: 500, headers: { 'Content-Type': 'application/json' } })
+    if (method === 'POST' && kase === 'frozen') return new Response(JSON.stringify({ code: 'SCOPE_REVIEW_VERSION_FROZEN', message: '확정된 검토 버전은 변경할 수 없습니다.' }), { status: 409, headers: { 'Content-Type': 'application/json' } })
+    if (method === 'POST') { const b = body as { scopeStatus: string; judgmentReason: string | null }; judged[id] = [{ pmJudgmentId: `j${Date.now()}`, version: (judged[id]?.length || 0) + 1, scopeStatus: b.scopeStatus, judgmentReason: b.judgmentReason, judgedAt: new Date().toISOString() }, ...(judged[id] || [])]; sessionStorage.setItem(STORE, JSON.stringify(judged)); return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }) }
     return new Response(JSON.stringify({ requestItemId: id, judgments: judged[id] || [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
   }
   const hit = routes.find(([re]) => re.test(url.pathname + url.search))
