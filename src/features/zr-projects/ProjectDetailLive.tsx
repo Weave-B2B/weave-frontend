@@ -126,7 +126,7 @@ export function ProjectDetailLive(props: ProjectDetailLiveProps) {
     <UtTabs label="프로젝트 상세" value={tab} tabs={LIVE_TABS} onChange={selectTab} />
     <div role="tabpanel" aria-label={LIVE_TABS.find((item) => item.id === tab)?.label} className="utp-live-panel">
       {tab === 'overview' && <OverviewLive overview={overview} requests={requests} onRetry={retryOverview} onSaved={retryOverview} onTab={selectTab} onOpenRequest={(id) => props.onOpenRequest(project.id, id)} projectId={project.id} />}
-      {tab === 'requests' && <RequestsLive projectId={project.id} projectName={project.name} requests={requests} onRetry={retryRequests} onOpen={(id) => props.onOpenRequest(project.id, id)} />}
+      {tab === 'requests' && <RequestsLive projectId={project.id} projectName={project.name} canManage={props.canManage} requests={requests} onRetry={retryRequests} onOpen={(id) => props.onOpenRequest(project.id, id)} />}
       {tab === 'opportunities' && <NotReady title="제안 기회" desc="제안 기회를 저장·조회하는 서버 기능이 아직 없어요. 요청 분석에서 AI가 짚은 후보는 요청 화면에서 확인해요." />}
       {tab === 'proposal' && <ProjectAgreements projectId={project.id} onOpenRequest={(id) => props.onOpenRequest(project.id, id)} onDocs={() => selectTab('docs')} />}
       {tab === 'docs' && <DocsLive projectId={project.id} canManage={props.canManage} manage={docsManage} />}
@@ -261,7 +261,7 @@ function MoveConfirm({ count, onCancel, onConfirm }: { count: number; onCancel: 
     </div>
   </UtModal>
 }
-function RequestsLive({ projectId, projectName, requests, onRetry, onOpen }: { projectId: string; projectName: string; requests: Load<ChangeRequestListItem[]>; onRetry: () => void; onOpen: (id: string) => void }) {
+function RequestsLive({ projectId, projectName, canManage, requests, onRetry, onOpen }: { projectId: string; projectName: string; canManage: boolean; requests: Load<ChangeRequestListItem[]>; onRetry: () => void; onOpen: (id: string) => void }) {
   const [filter, setFilter] = useState<RequestFilter>('open')
   const [order, setOrder] = useState<'newest' | 'oldest'>('newest')
   const [bin, setBin] = useState<'trash' | 'dismissed' | null>(null)
@@ -321,7 +321,7 @@ function RequestsLive({ projectId, projectName, requests, onRetry, onOpen }: { p
       {requests.state === 'ready' && !rows.length && <StateBox kind="empty" title={filter === 'open' ? '열린 요청이 없어요' : '요청이 없어요'} desc={filter === 'open' ? '끝나지 않은 요청이 0건이에요. 전체에서 끝난 요청을 볼 수 있어요.' : '이 프로젝트에 등록된 요청이 없어요.'} />}
     </div>
     {confirming && <MoveConfirm count={checked.length} onCancel={() => setConfirming(false)} onConfirm={() => void toTrash()} />}
-    {bin && <RequestBins projectId={projectId} projectName={projectName} bin={bin} onSwitch={setBin} onClose={() => setBin(null)} onChanged={onRetry} />}
+    {bin && <RequestBins projectId={projectId} projectName={projectName} bin={bin} canPurge={canManage} onSwitch={setBin} onClose={() => setBin(null)} onChanged={onRetry} />}
     {creating && <RequestCreateModal projectId={projectId} onClose={() => setCreating(false)} onSave={(request, analyze) => {
       setCreating(false); onRetry()
       if (analyze && request.id) onOpen(request.id); else setNotice({ tone: 'success', text: '변경 요청을 등록했어요.' })
